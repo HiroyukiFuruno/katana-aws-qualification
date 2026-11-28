@@ -84,9 +84,20 @@ export function serviceLessonResults(
     [...lesson.assessment, ...retryQuestions],
     answers,
   );
+  const exhaustedSkills = new Set(
+    completion.missingSkillIds.filter(
+      (skillId) =>
+        retrySkills.has(skillId) &&
+        retryQuestions.filter((question) => question.skillId === skillId).every(({ id }) => answers[id]),
+    ),
+  );
+  const restartQuestionIds = [...lesson.assessment, ...retryQuestions]
+    .filter(({ skillId }) => exhaustedSkills.has(skillId))
+    .map(({ id }) => id);
   return {
     ...completion,
     retryQuestions,
+    restartQuestionIds,
     unansweredSkills: skillIds.filter((id) => !attemptedSkills.has(id)),
   };
 }

@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import lesson from '../../src/applied/serviceLessons/content/vpc-private-egress/ja.json' with {
   type: 'json',
 };
+import { appliedServiceLessonRecordKey } from '../../src/applied/serviceLessons/record';
 import { termAnchor } from '../../src/glossaryAnchor';
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
@@ -90,6 +91,41 @@ test('the VPC service lesson gates explanations and records every required decis
   await expect(page.getByRole('button', { name: '別の設問で再確認する' })).toHaveCount(0);
   await page.goto(localePath('en', `study/applied/services/${lesson.id}/slides`));
   await expect(page.getByRole('status').filter({ hasText: 'Unit completed' })).toBeVisible();
+});
+
+test('exhausted VPC attempts can be restarted without losing other skills or past answers', async ({
+  page,
+}) => {
+  await page.goto(slides);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+  await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
+  const [first, ...otherSkills] = lesson.assessment;
+  const reassessment = lesson.reassessment[0];
+  const wrong = { actionId: first.accepted[0].actionId, reasonId: first.reasons[1].id };
+  await page.goto(questionUrl(first));
+  await selectAnswer(page, first, wrong);
+  for (const question of otherSkills) {
+    await page.goto(questionUrl(question));
+    await selectAnswer(page, question);
+  }
+  await page.goto(`${slides}?step=result`);
+  await page.getByRole('button', { name: '別の設問で再確認する' }).click();
+  const wrongAgain = {
+    actionId: reassessment.actions[1].id,
+    reasonId: reassessment.accepted[0].reasonId,
+  };
+  await selectAnswer(page, reassessment, wrongAgain);
+  await page.getByRole('button', { name: messages.ja.lessonNext, exact: true }).click();
+  await page.getByRole('button', { name: '復習してもう一度試す' }).click();
+  await page.reload();
+  await expect(page.getByText(lesson.objective, { exact: true })).toBeVisible();
+  await page.goto(questionUrl(first));
+  await selectAnswer(page, first);
+  await page.goto(`${slides}?step=result`);
+  await expect(page.getByRole('status').filter({ hasText: '学習完了' })).toBeVisible();
+  const key = appliedServiceLessonRecordKey(lesson.id, { kind: 'guest' });
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), key);
+  expect(saved.pastAnswers).toEqual([{ [first.id]: wrong, [reassessment.id]: wrongAgain }]);
 });
 
 test('VPC records keep a rejected pairing separate between signed-in accounts', async ({ page }) => {

@@ -57,6 +57,13 @@ test('keeps valid fields while discarding obsolete steps, questions, and answer 
         obsolete: { actionId: 'old-action', reasonId: 'old-reason' },
         'restore-version': { actionId: 'remove-marker', reasonId: 'obsolete-reason' },
       },
+      pastAnswers: [
+        { obsolete: { actionId: 'old-action', reasonId: 'old-reason' } },
+        {
+          'private-access': { actionId: 'make-public', reasonId: 'least-privilege' },
+          'restore-version': { actionId: 'remove-marker', reasonId: 'obsolete-reason' },
+        },
+      ],
       completed: true,
       stepId: 'removed-step',
     }),
@@ -65,6 +72,7 @@ test('keeps valid fields while discarding obsolete steps, questions, and answer 
 
   expect(decoded).toEqual({
     answers: { 'private-access': { actionId: 'use-role', reasonId: 'least-privilege' } },
+    pastAnswers: [{ 'private-access': { actionId: 'make-public', reasonId: 'least-privilege' } }],
     stepId: 'intro',
   });
 });

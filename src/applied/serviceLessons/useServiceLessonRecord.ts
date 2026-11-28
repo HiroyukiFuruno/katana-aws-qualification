@@ -7,6 +7,8 @@ import {
   decodeAppliedServiceLessonRecord,
   encodeAppliedServiceLessonRecord,
 } from './record';
+import { serviceLessonResults } from './steps';
+import type { ServiceLesson } from './types';
 
 export function useServiceLessonRecord(
   storageKey: string,
@@ -27,6 +29,7 @@ export function useServiceLessonRecord(
   const [record, setRecord] = useState<AppliedServiceLessonRecord>(() => {
     const verified = saved();
     return {
+      ...verified,
       stepId:
         requestedStep && schema.stepIds.includes(requestedStep)
           ? requestedStep
@@ -51,34 +54,52 @@ export function useServiceLessonRecord(
     }
   }
 
-  function currentAnswers() {
-    return { ...record.answers, ...saved()?.answers };
+  function current() {
+    return failed ? record : (saved() ?? record);
   }
 
   function goTo(stepId: string) {
-    if (schema.stepIds.includes(stepId)) save({ stepId, answers: currentAnswers() });
+    if (schema.stepIds.includes(stepId)) save({ ...current(), stepId });
   }
 
   function submit(questionId: string, answer: DecisionAnswer) {
-    const answers = currentAnswers();
-    save({ ...record, answers: { ...answers, [questionId]: answers[questionId] ?? answer } });
+    const latest = current();
+    save({
+      ...latest,
+      stepId: record.stepId,
+      answers: { ...latest.answers, [questionId]: latest.answers[questionId] ?? answer },
+    });
+  }
+
+  function restart(lesson: ServiceLesson) {
+    const latest = current();
+    const { restartQuestionIds } = serviceLessonResults(lesson, latest.answers);
+    if (!restartQuestionIds.length) return;
+    const answers = { ...latest.answers };
+    const past = Object.fromEntries(restartQuestionIds.map((id) => [id, answers[id]]));
+    for (const id of restartQuestionIds) delete answers[id];
+    save({ stepId: schema.stepIds[0], answers, pastAnswers: [...(latest.pastAnswers ?? []), past] });
   }
 
   function consentChanged() {
-    if (canStoreAppliedSlides(accountId)) save({ ...record, answers: currentAnswers() });
+    if (canStoreAppliedSlides(accountId)) save({ ...current(), stepId: record.stepId });
     else setFailed(false);
   }
 
   useEffect(() => {
-    function clear(event: StorageEvent) {
-      if (event.newValue === null && (event.key === storageKey || event.key === null)) {
+    function sync(event: StorageEvent) {
+      if (event.key !== storageKey && event.key !== null) return;
+      if (event.newValue === null) {
         setRecord({ stepId: schema.stepIds[0], answers: {} });
         setFailed(false);
+        return;
       }
+      const synced = decodeAppliedServiceLessonRecord(event.newValue, schema);
+      if (synced) setRecord((local) => ({ ...synced, stepId: local.stepId }));
     }
-    window.addEventListener('storage', clear);
-    return () => window.removeEventListener('storage', clear);
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
   }, [storageKey, schema]);
 
-  return { record, failed, goTo, submit, consentChanged, retry: () => save(record) };
+  return { record, failed, goTo, submit, consentChanged, restart, retry: () => save(record) };
 }

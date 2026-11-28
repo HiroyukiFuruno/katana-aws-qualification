@@ -10,12 +10,14 @@ export function ServiceLessonResult({
   answers,
   result,
   onReassess,
+  onRestart,
 }: {
   lesson: ServiceLesson;
   locale: Locale;
   answers: Readonly<Record<string, DecisionAnswer>>;
   result: ReturnType<typeof serviceLessonResults>;
   onReassess(stepId: string): void;
+  onRestart(): void;
 }) {
   const labels = copy[locale];
   const nextQuestion = result.retryQuestions.find(({ id }) => !answers[id]);
@@ -33,11 +35,15 @@ export function ServiceLessonResult({
             </li>
           ))}
       </ul>
-      {nextQuestion && (
+      {nextQuestion ? (
         <button type="button" className="primary" onClick={() => onReassess(`retry/${nextQuestion.id}`)}>
           {labels.reassess}
         </button>
-      )}
+      ) : result.restartQuestionIds.length > 0 ? (
+        <button type="button" className="primary" onClick={onRestart}>
+          {labels.restart}
+        </button>
+      ) : null}
     </section>
   );
 }

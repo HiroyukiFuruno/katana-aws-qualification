@@ -11,8 +11,11 @@ export type AppliedServiceLessonAnswer = Readonly<{
   reasonId: string;
 }>;
 
+type Answers = Readonly<Record<string, AppliedServiceLessonAnswer>>;
+
 export type AppliedServiceLessonRecord = Readonly<{
-  answers: Readonly<Record<string, AppliedServiceLessonAnswer>>;
+  answers: Answers;
+  pastAnswers?: readonly Answers[];
   stepId: string;
 }>;
 
@@ -75,22 +78,27 @@ function answer(value: unknown, allowed: { actions: Set<string>; reasons: Set<st
   return { actionId: entry.actionId, reasonId: entry.reasonId };
 }
 
+function normalizedAnswers(value: unknown, questions: ReturnType<typeof schemaIndex>['questions']) {
+  const answers: Record<string, AppliedServiceLessonAnswer> = {};
+  for (const [questionId, savedAnswer] of Object.entries(object(value) ?? {})) {
+    const valid = questions.get(questionId);
+    if (!valid) continue;
+    const submitted = answer(savedAnswer, valid);
+    if (submitted) answers[questionId] = submitted;
+  }
+  return answers;
+}
+
 function normalizedRecord(value: unknown, schema: AppliedServiceLessonSchema) {
   const saved = object(value);
   if (!saved) return undefined;
   const index = schemaIndex(schema);
-  const answers: Record<string, AppliedServiceLessonAnswer> = {};
-  const savedAnswers = object(saved.answers);
-  if (savedAnswers) {
-    for (const [questionId, savedAnswer] of Object.entries(savedAnswers)) {
-      const valid = index.questions.get(questionId);
-      if (!valid) continue;
-      const submitted = answer(savedAnswer, valid);
-      if (submitted) answers[questionId] = submitted;
-    }
-  }
+  const pastAnswers = (Array.isArray(saved.pastAnswers) ? saved.pastAnswers : [])
+    .map((entry) => normalizedAnswers(entry, index.questions))
+    .filter((entry) => Object.keys(entry).length > 0);
   return {
-    answers,
+    answers: normalizedAnswers(saved.answers, index.questions),
+    ...(pastAnswers.length ? { pastAnswers } : {}),
     stepId:
       typeof saved.stepId === 'string' && index.steps.has(saved.stepId)
         ? saved.stepId
@@ -101,9 +109,11 @@ function normalizedRecord(value: unknown, schema: AppliedServiceLessonSchema) {
 function assertWritableRecord(record: AppliedServiceLessonRecord, schema: AppliedServiceLessonSchema) {
   const index = schemaIndex(schema);
   if (!index.steps.has(record.stepId)) throw new Error('stepId is not allowed');
-  for (const [questionId, submitted] of Object.entries(record.answers)) {
-    const allowed = index.questions.get(questionId);
-    if (!allowed || !answer(submitted, allowed)) throw new Error('answer is not allowed');
+  for (const answers of [record.answers, ...(record.pastAnswers ?? [])]) {
+    for (const [questionId, submitted] of Object.entries(answers)) {
+      const allowed = index.questions.get(questionId);
+      if (!allowed || !answer(submitted, allowed)) throw new Error('answer is not allowed');
+    }
   }
 }
 

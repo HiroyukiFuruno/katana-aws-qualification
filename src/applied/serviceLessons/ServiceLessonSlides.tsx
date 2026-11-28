@@ -63,7 +63,7 @@ function ServiceLessonSession({
   const labels = copy[locale];
   const steps = useMemo(() => serviceLessonSteps(lesson), [lesson]);
   const schema = useMemo(() => serviceLessonSchema(steps), [steps]);
-  const { record, failed, goTo, submit, consentChanged, retry } = useServiceLessonRecord(
+  const { record, failed, goTo, submit, consentChanged, restart, retry } = useServiceLessonRecord(
     storageKey,
     schema,
     accountId,
@@ -88,13 +88,13 @@ function ServiceLessonSession({
   const directory = localePath(locale, appliedIndexPage);
   const leave = () => location.assign(directory);
 
-  function move(stepId: string) {
+  function move(action: () => void) {
     const url = new URL(location.href);
     if (url.searchParams.has('step')) {
       url.searchParams.delete('step');
       history.replaceState(history.state, '', url);
     }
-    goTo(stepId);
+    action();
   }
 
   return (
@@ -112,9 +112,9 @@ function ServiceLessonSession({
       catalogLabel={appliedSlideCopy(locale).contents}
       onCatalog={leave}
       previousHref={previousId ? appliedSlideHref(articleHref, previousId) : undefined}
-      onPrevious={previousId ? () => move(previousId) : undefined}
+      onPrevious={previousId ? () => move(() => goTo(previousId)) : undefined}
       nextLabel={nextId ? undefined : appliedSlideCopy(locale).contents}
-      onNext={question && !submitted ? undefined : nextId ? () => move(nextId) : leave}
+      onNext={question && !submitted ? undefined : nextId ? () => move(() => goTo(nextId)) : leave}
       error={failed ? t('progressStorageFailed') : undefined}
       onRetry={retry}
     >
@@ -142,7 +142,8 @@ function ServiceLessonSession({
             locale={locale}
             answers={record.answers}
             result={result}
-            onReassess={move}
+            onReassess={(id) => move(() => goTo(id))}
+            onRestart={() => move(() => restart(lesson))}
           />
         )}
         {step.kind !== 'result' && (

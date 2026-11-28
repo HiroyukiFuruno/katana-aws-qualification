@@ -36,14 +36,21 @@ test('a saved plan survives another device, date edits and cancellation without 
       .selectOption('clf-c02');
     await page.getByRole('button', { name: t.learningPlanCreate, exact: true }).click();
     const result = page.locator('.learning-plan-result');
-    await result.getByRole('button', { name: t.learningPlanSave, exact: true }).click();
+    const save = result.getByRole('button', { name: t.learningPlanSave, exact: true });
+    await expect(save).toBeEnabled();
+    const bounds = await save.boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    expect(bounds?.width).toBeGreaterThan(260);
+    await save.click();
     await expect(result.getByText(t.learningPlanSaved, { exact: true })).toBeVisible();
     await expect(result.locator('a[href^="/ja/study/clf-c02/learn/"]').first()).toHaveAttribute(
       'href',
       materialPath,
     );
 
-    const linked = await openMemberMilestones(page, member);
+    await page.locator('.learning-plan-heading').getByRole('link', { name: t.accountDashboard }).click();
+    await page.getByRole('tab', { name: t.dashboardSectionPlanning, exact: true }).click();
+    const linked = page.locator('.dashboard-widget-kind-milestones .milestones-panel');
     const generated = linked
       .locator('.milestone-row')
       .filter({ hasText: t.learningPlanAgendaGenerated })

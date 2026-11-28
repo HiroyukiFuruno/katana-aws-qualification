@@ -1,0 +1,910 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "relatedServiceIds": ["ec2"],
+  "title": "使用 EC2 和 ALB 在故障期间维持 Web 服务",
+  "objective": "在两个可用区部署面向互联网的 ALB 和私有 EC2 实例。目标出现异常时，保留可用的请求路径并查明原因。替换 EC2 实例时，选择能让服务持续运行的步骤。",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "主要 AWS 服务"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR 和子网"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "路由与连接"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "从私有环境连接 S3"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "安全回退结账服务的部署"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "设计弹性架构",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "对应任务 2.2 中使用多个可用区的 ALB 和 EC2 保持可用目标，并选择用于衡量可用性的指标。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性和业务连续性",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "对应配置 ALB 健康检查，以及区分连接超时与响应代码不匹配。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性和业务连续性",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "对应多可用区的部署和运维，在调查一个可用区时保留另一个可用区的正常目标。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性和业务连续性",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "对应 Auto Scaling 组的健康检查和替换异常实例的条件。"
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "区分用户到 ALB 与 ALB 到 EC2 的两个连接，选择 EC2 应允许的连接来源和端口。"
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "健康检查超时时，排查 ALB 到 EC2 的连接以及应用程序的监听端口。"
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "健康检查收到意外响应代码时，判断应修正检查路径还是成功代码设置。"
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "只有一个可用区的目标异常时，保证另一个可用区继续提供服务并具备足够的处理能力。"
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "所有目标均异常时，能说明 ALB 向异常目标转发请求的条件，并检查对用户的影响。"
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "区分 ALB 的请求转发判断与 Auto Scaling 组的实例替换判断。"
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "验证新 EC2 实例能处理请求，并在停止旧实例前让已有连接处理完毕。"
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "Amazon EC2 和 ALB 各自的用途",
+      "paragraphs": [
+        "Amazon EC2 提供可运行应用程序的虚拟服务器。Application Load Balancer（ALB）接收 HTTP 和 HTTPS 请求，可以根据主机名或 URL 路径选择请求目标。如果希望分配 TCP 等连接而无须解析 HTTP，可考虑 Network Load Balancer（NLB）。",
+        "配送公司的运维人员管理面向互联网的配送查询服务。用户通过 HTTPS 查看最新配送状态。一个可用区（AZ）中的应用程序发生故障时，另一个可用区要能够继续处理当前的请求量。",
+        "公开入口是 Application Load Balancer（ALB）。EC2 实例位于两个可用区的私有子网中，均没有公有 IP 地址。应用程序不在实例内保存会话，因此同一请求可由不同实例处理。"
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancer 概述",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目标组",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Elastic Load Balancing 的负载均衡器类型",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "从用户到 ALB，再从 ALB 到 EC2",
+      "paragraphs": [
+        "浏览器连接到 ALB 的 HTTPS 监听器端口 443。监听器规则将请求转发给目标组，ALB 再建立到已注册 EC2 实例 8080 端口的连接。本例依内部策略在这段连接上使用 HTTP。若要求加密延伸至内部网络，可考虑对目标也使用 HTTPS。",
+        "在 EC2 安全组中，仅允许来自 ALB 安全组的 8080 端口入站连接。ALB 也须允许应用请求和健康检查所需的出站流量。浏览器能通过 HTTPS 连接 ALB，只说明第一段连接成功，还需确认 ALB 到 EC2 的连接。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 监听器",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目标组",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 安全组",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "在另一个可用区继续提供服务",
+      "paragraphs": [
+        "在东京区域的两个可用区为 ALB 配置子网，并将两个可用区的 EC2 实例都注册到目标组。本例启用了目标组的跨可用区负载均衡，向异常目标转发的阈值保持默认设置。",
+        "如果可用区 A 的应用发生故障，B 的目标仍然正常，请保留正常目标并调查故障。确认 B 能否单独处理请求量，并检查用户的响应时间和错误率。只修改检查条件，让 A 显示正常，可能使用户的请求再次发往仍有问题的目标。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 目标组健康检查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "目标组属性与注销延迟",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "根据原因代码开始调查",
+      "paragraphs": [
+        "本例中，ALB 使用 HTTP 查询 EC2 的 8080 端口上的 /health，并将状态代码 200 视为成功。新注册的目标通过第一次健康检查后便可接收请求。",
+        "若为 Target.Timeout，检查 ALB 能否连到 EC2 的端口、应用是否在此端口监听、是否及时响应。若为 Target.ResponseCodeMismatch，核对应用返回的状态代码以及 ALB 配置的检查路径和成功代码。将错误代码视为成功可能使用户请求发往无法正常响应的目标。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 目标组健康检查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 安全组",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "所有目标均异常时会发生什么",
+      "paragraphs": [
+        "启用的可用区中所有目标同时异常时，ALB 仍可能转发请求。根据故障开放（fail-open）行为，请求也会发往异常目标。请查看图中两个可用区都标红的状态。",
+        "对照 HealthyHostCount、UnHealthyHostCount、用户收到的 5xx 响应、原因代码和近期变更。区分 ALB 产生的 5xx 与目标返回的 5xx。若部署导致故障，则按已批准的恢复流程回到最近的正常配置，然后检查用户连接和各可用区的目标响应。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 目标组健康检查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "目标组属性与注销延迟",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 的 CloudWatch 指标",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "选择用于替换 EC2 实例的判断依据",
+      "paragraphs": [
+        "Auto Scaling 组会在多个可用区维持 EC2 实例。默认的 EC2 健康检查查看实例状态等信号。如果需要根据 ALB 报告的应用故障替换实例，请在与目标组关联的 Auto Scaling 组中启用 Elastic Load Balancing 健康检查。",
+        "ALB 决定是否向目标转发请求，Auto Scaling 组决定是否替换 EC2 实例。考虑启动后的健康检查宽限期，再确认替换后的实例已注册为目标并通过健康检查。"
+      ],
+      "sources": [
+        {
+          "label": "Auto Scaling 组的健康检查",
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目标组健康检查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "保留正常目标，再切换实例",
+      "paragraphs": [
+        "先注册新的 EC2 实例，确认它通过健康检查并能处理用户请求，然后注销旧实例。如果新目标仍异常，保留旧目标，先解决新实例的问题。",
+        "注销旧目标时，为处理中的连接留出完成时间。确认目标状态从 draining 变为 unused，且已有请求未因注销而失败，再停止实例。"
+      ],
+      "sources": [
+        {
+          "label": "目标组属性与注销延迟",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目标组健康检查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "配送公司的运维人员将配送查询服务发布到互联网。用户连接面向互联网的 ALB 的 HTTPS 443 端口，应用程序运行在私有子网的 EC2 实例上，使用 HTTP 8080 端口。哪种设置能提供服务，同时避免让用户直接连接 EC2？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "允许用户连接 ALB 的 443 端口，并且仅允许来自 ALB 安全组的连接访问 EC2 的 8080 端口。"
+        },
+        {
+          "id": "a2",
+          "text": "通过 ALB 的 8080 端口接收用户连接，并允许互联网访问 EC2 的 443 端口。"
+        },
+        {
+          "id": "a3",
+          "text": "为 EC2 分配公有 IP 地址，允许所有用户访问其 8080 端口。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "用户到 ALB 的连接会延伸到 EC2，无法设置不同的连接来源。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 会建立另一条到 EC2 的连接，可以单独设置 EC2 接受的端口与连接来源。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB 的 HTTPS 监听器只能把请求发到 EC2 上具有相同编号的端口。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "ALB 在 443 端口接收用户的连接，再建立到 EC2 的连接。仅允许来自 ALB 安全组的流量进入 EC2 的 8080 端口。验证用户可通过 ALB 访问服务，且无法直连 EC2。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "会员网站的运维人员通过公开 ALB 的 HTTPS 443 端口接收连接。应用程序运行在私有子网的 EC2 实例中，监听 HTTP 9000 端口。要阻止用户直接连接 EC2，应如何配置 EC2 安全组？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "允许互联网访问 EC2 的 443 端口。"
+        },
+        {
+          "id": "a2",
+          "text": "允许 ALB 安全组访问 EC2 的 9000 端口。"
+        },
+        {
+          "id": "a3",
+          "text": "允许 ALB 安全组访问 EC2 的 443 端口。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "由 ALB 建立到 EC2 的连接，目的端口是应用程序的监听端口。"
+        },
+        {
+          "id": "r2",
+          "text": "EC2 的接收端口必须与 ALB 监听器的端口编号相同。"
+        },
+        {
+          "id": "r3",
+          "text": "对于来自 ALB 的连接，EC2 安全组不会生效。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ALB 在 443 端口接收连接，通过目标组转发到 EC2 的 9000 端口。确认 ALB 安全组允许发出流量，且 EC2 安全组允许来自 ALB 安全组的连接。"
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "字幕服务的运维人员将 ALB 配置为检查 EC2 的 8080 端口上的 /health。只有可用区 A 的实例显示 Target.Timeout。B 的目标正常，能继续处理请求。排查 A 时应先检查什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "检查 ALB 是否能访问 A 中 EC2 的 8080 端口，以及应用程序是否在该端口监听。"
+        },
+        {
+          "id": "a2",
+          "text": "把 404 添加到健康检查的成功代码中。"
+        },
+        {
+          "id": "a3",
+          "text": "只要用户能连接公开 ALB 的 443 端口，就把 A 的检查判为成功。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "超时表示已收到 HTTP 响应，但代码不在成功条件内。"
+        },
+        {
+          "id": "r2",
+          "text": "超时表示未在配置的时间内收到健康检查的响应。"
+        },
+        {
+          "id": "r3",
+          "text": "只要用户与 ALB 连接正常，ALB 到 A 的 EC2 的连接也正常。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "检查安全组与网络路径，确认 ALB 能访问 EC2 的目标端口。检查应用程序日志和响应时间。用户能连接 ALB 时，ALB 到 A 的 EC2 仍可能有问题。"
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "票务服务的运维人员发现 Target.ResponseCodeMismatch。ALB 访问 /health 时收到 301，与成功代码 200 不符。新的 /ready 只在应用已就绪时返回 HTTP 200。如何让真正能处理请求的目标才被标为正常？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "仅将 /health 返回的 301 设为成功。"
+        },
+        {
+          "id": "a2",
+          "text": "将检查路径改为 /ready，确认正常时返回 200、异常时返回不同结果。"
+        },
+        {
+          "id": "a3",
+          "text": "放行 ALB 与 EC2 之间的所有流量，保持原有检查路径。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "收到 301 即可证明应用程序能处理用户请求。"
+        },
+        {
+          "id": "r2",
+          "text": "代码不匹配表明 HTTP 请求从未到达 EC2。"
+        },
+        {
+          "id": "r3",
+          "text": "已收到 HTTP 响应，应选择能反映应用处理能力的检查路径并匹配正确的成功代码。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "改用 /ready 测试两种状态。确认正常目标收到业务流量，故意设置异常的测试目标不会被标为正常。"
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "商品搜索服务在一个 ALB 目标组中注册了可用区 A 和 B 的 EC2，并启用了跨可用区负载均衡。A 的所有目标均异常，B 的目标正常且能处理日常请求量。运维人员怎样在不中断服务的同时进行调查？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "注销两个可用区中的所有目标，查明原因后再注册。"
+        },
+        {
+          "id": "a2",
+          "text": "扩大健康检查的成功代码范围，让请求重新发往 A。"
+        },
+        {
+          "id": "a3",
+          "text": "保留 B 中正常的目标，调查 A 时查看用户的响应时间和错误。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "这种配置允许 ALB 继续向 B 的正常目标转发请求。注销 B 会失去可用的请求处理路径。"
+        },
+        {
+          "id": "r2",
+          "text": "一旦 A 出现故障，就要注销 B 的目标以保护服务。"
+        },
+        {
+          "id": "r3",
+          "text": "增加 A 的成功代码会改善应用程序的状态。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "确认 B 的目标正常，用户的操作能成功且响应时间和错误率可接受。保持 B 可用的同时，调查 A 的原因代码与近期变更。"
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "预约服务的运维人员看到，ALB 启用的两个可用区中，正常的 EC2 目标数为 0。目标组启用了跨可用区负载均衡，并使用默认的异常时转发阈值。近期未进行部署。要了解对用户的影响，先做什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "记录正常目标数为 0，说明用户请求完全无法到达 EC2。"
+        },
+        {
+          "id": "a2",
+          "text": "注销所有目标，等待用户面临的错误消失。"
+        },
+        {
+          "id": "a3",
+          "text": "考虑请求仍可能发往异常实例，分别检查用户响应、ALB 和目标的 5xx，并核对原因代码。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "使用默认阈值时，所有已注册目标都异常会触发故障开放，ALB 仍可向异常目标发送请求。"
+        },
+        {
+          "id": "r2",
+          "text": "所有目标都异常时，ALB 会阻断每一条连接。"
+        },
+        {
+          "id": "r3",
+          "text": "跨可用区负载均衡会让 ALB 自动增加正常目标数。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "观察用户的请求和响应，区分 5xx 的来源。检查健康检查的原因代码与共同依赖项，再根据影响选择已获批准的恢复操作。"
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "预订服务将 Auto Scaling 组中的 EC2 实例关联到 ALB 目标组。实例正在运行且通过了 EC2 状态检查，但应用没有通过 ALB 健康检查。Auto Scaling 组仅使用默认的 EC2 健康检查。若希望根据 ALB 报告的应用故障替换实例，应配置什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在 ALB 监听器中允许向异常目标转发。"
+        },
+        {
+          "id": "a2",
+          "text": "在对应的 Auto Scaling 组中启用 Elastic Load Balancing 健康检查。"
+        },
+        {
+          "id": "a3",
+          "text": "保留 EC2 健康检查，并取消与 ALB 目标组的关联。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB 一旦报告目标异常，Auto Scaling 组会无条件替换实例。"
+        },
+        {
+          "id": "r2",
+          "text": "EC2 状态检查总会返回与 ALB 的 HTTP 健康检查相同的结果。"
+        },
+        {
+          "id": "r3",
+          "text": "要让 Auto Scaling 组根据 ALB 报告的异常替换实例，必须在组中启用该类检查。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "确认 Auto Scaling 组与目标组关联，并启用 ELB 健康检查。考虑启动宽限期，再确认新实例已注册、通过健康检查并能处理用户请求。"
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "图片上传服务的旧 EC2 目标还有上传正在进行。新实例已通过 ALB 健康检查和一次测试上传。目标组设置了注销后允许现有连接完成的延迟。运维人员应按什么顺序切换？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "注销旧目标，确认其中的上传完成，再停止旧实例。"
+        },
+        {
+          "id": "a2",
+          "text": "先停止旧实例，再注销并查看上传结果。"
+        },
+        {
+          "id": "a3",
+          "text": "先注销新实例，再停止旧实例。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "开始注销时，所有正在上传的请求均会立即中断。"
+        },
+        {
+          "id": "r2",
+          "text": "停止旧实例会使 ALB 把已建立的连接直接转移到新实例。"
+        },
+        {
+          "id": "r3",
+          "text": "注销后，ALB 停止向旧目标发出新请求，并可留出时间让现有连接完成。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "确认新实例能处理请求后注销旧目标。确认旧目标的上传和注销都已完成后再停止实例。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "订单系统的运维人员将公开 ALB 的 HTTPS 监听器端口从 443 改为 8443。私有子网中的 EC2 仍用 HTTP 8080 端口，且只接受来自 ALB 的连接。如何调整访问控制？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "允许用户访问 ALB 的 8443 端口，继续仅允许 ALB 安全组访问 EC2 的 8080 端口。"
+        },
+        {
+          "id": "a2",
+          "text": "先将 EC2 的监听端口和安全组改为 8443。"
+        },
+        {
+          "id": "a3",
+          "text": "让用户直连 EC2 的 8080 端口，不修改 ALB。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "修改 ALB 的公开端口会自动修改目标的端口。"
+        },
+        {
+          "id": "r2",
+          "text": "用户到 ALB 与 ALB 到应用程序是两条独立的连接，改变公开监听端口不要求同步更改 EC2 的端口。"
+        },
+        {
+          "id": "r3",
+          "text": "修改 ALB 监听器后，EC2 安全组不再生效。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "验证用户可连接 ALB 的 8443 端口，并通过它取得 EC2 的响应。目标组的端口和 EC2 允许的连接来源维持原设置。"
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "归档历史服务的运维人员将 EC2 上的健康检查服务迁至 9000 端口。ALB 的检查随后显示 Target.Timeout。应用程序主体继续在 8080 端口正常处理请求。要使用新的检查端口，应核对什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "将 ALB 的公开监听器端口改为 9000。"
+        },
+        {
+          "id": "a2",
+          "text": "核对 ALB 检查端口，以及 ALB 到 EC2 的 9000 端口的出站和入站规则。"
+        },
+        {
+          "id": "a3",
+          "text": "将检查的成功代码由 200 改为 404。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "应用请求和健康检查可以使用不同端口。超时说明新检查端点没有及时响应。"
+        },
+        {
+          "id": "r2",
+          "text": "公开监听器总是与健康检查使用同一端口。"
+        },
+        {
+          "id": "r3",
+          "text": "超时表示目标已返回 404 响应。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "核对目标组的检查端口，以及 ALB 的出站和 EC2 的入站规则是否允许 9000 端口。先在测试实例上验证健康检查，再确认普通请求仍可处理。"
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "报表服务团队将应用的健康检查路径从 /health 改为 /ready。ALB 还在请求 /health，EC2 返回 404，状态显示 Target.ResponseCodeMismatch。要让正常的实例才接收请求，团队应检查并修改什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "把 404 添加为成功代码。"
+        },
+        {
+          "id": "a2",
+          "text": "延长连接超时。"
+        },
+        {
+          "id": "a3",
+          "text": "验证 /ready 在应用正常时返回成功、故障时返回失败，并让 ALB 检查 /ready。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "已经收到 HTTP 响应，但当前路径返回的代码与成功条件不一致。"
+        },
+        {
+          "id": "r2",
+          "text": "延长等待时间会把 404 变成 200。"
+        },
+        {
+          "id": "r3",
+          "text": "将所有响应视为成功仍然能检测应用程序异常。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "现有连接可以获得响应，下一步比较检查路径和成功代码。在测试实例上验证 /ready 在正常和故障时的结果，再更新 ALB 配置。"
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "搜索服务在一个 ALB 目标组中注册了两个可用区的 EC2，并启用了跨可用区负载均衡。B 的所有目标均异常。A 的目标正常，但容量不足以处理增加的请求。团队可以在 A 增加 EC2 实例。运维人员该怎么做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "保留 A 中的正常目标，增加 EC2 实例并确认新增目标通过健康检查。"
+        },
+        {
+          "id": "a2",
+          "text": "先注销 A 中的正常目标再调查 B。"
+        },
+        {
+          "id": "a3",
+          "text": "仅将 B 中的异常目标标为正常，以增加处理容量。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "增加正常目标的容量可以接受更多请求，无须让请求重新发往异常目标。"
+        },
+        {
+          "id": "r2",
+          "text": "注销两个可用区的目标后，ALB 可补足应用的处理容量。"
+        },
+        {
+          "id": "r3",
+          "text": "改变健康检查结果会让 B 的应用程序恢复处理。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "保持 A 的现有目标工作，确认同一目标组的新 EC2 通过健康检查。观察用户响应时间和错误率，确认容量满足需求。"
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "订单服务发布后，运维人员发现 ALB 目标组在两个启用的可用区内的 EC2 全部异常。跨可用区负载均衡已启用，使用默认的异常时转发阈值。用户仍收到 5xx，且回到最近的正常配置的流程已获批准。怎样处理？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "认定 ALB 已阻断所有用户请求，只等待自动替换实例。"
+        },
+        {
+          "id": "a2",
+          "text": "考虑请求仍可能到达异常实例，调查原因代码和近期变更，按批准流程回退，再检查 5xx 和目标状态。"
+        },
+        {
+          "id": "a3",
+          "text": "将健康检查的所有响应视为成功，以免用户等待。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "所有已注册目标均异常时，ALB 会故障开放，仍可将请求转发给异常目标。"
+        },
+        {
+          "id": "r2",
+          "text": "只有 B 中存在正常目标时，故障目标才会收到转发请求。"
+        },
+        {
+          "id": "r3",
+          "text": "所有目标均异常时，ALB 会停止所有网络连接。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "按应急流程降低用户影响。区分 ALB 与目标返回的 5xx，核对异常原因和发布中的变化。恢复后验证用户操作和各可用区的目标状态。"
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "媒体服务在 Auto Scaling 组中使用 ELB 健康检查。刚启动的 EC2 还没有通过 ALB 的检查，目前仍在配置的宽限期内。其他正常目标继续提供服务。运维人员在判断自动替换设置有误之前应核对什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "因初次检查失败而注销所有正常目标。"
+        },
+        {
+          "id": "a2",
+          "text": "确认宽限期、新实例的启动和检查结果，分别核对目标何时接收流量，以及何时可能开始替换。"
+        },
+        {
+          "id": "a3",
+          "text": "ALB 本应在首次检查失败后立即替换 EC2，因此删除 Auto Scaling 组。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "启动宽限期决定 ALB 监听器是否接受用户请求。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 是否转发与 Auto Scaling 组是否替换实例是不同判断，后者会考虑宽限期。"
+        },
+        {
+          "id": "r3",
+          "text": "启用 ELB 健康检查后，检查失败时的宽限期总会停用。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "检查应用程序能否在预期启动时间内响应。分别查看 ALB 的目标状态和 Auto Scaling 组的替换活动。"
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "文档搜索服务的运维人员向 ALB 目标组注册了一台新 EC2。旧实例能处理搜索请求，但新实例的健康检查失败。要在不中断搜索服务的情况下更换实例，接下来怎么做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "立刻停止旧实例，让流量优先到达新实例。"
+        },
+        {
+          "id": "a2",
+          "text": "只向异常的新实例转发，并用实际用户请求观察是否恢复。"
+        },
+        {
+          "id": "a3",
+          "text": "保留正常的旧实例并修复新实例。验证新实例通过检查且能执行实际搜索后，再注销和停止旧实例。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "新实例注册后，未通过健康检查也能作为正常目标接收请求。"
+        },
+        {
+          "id": "r2",
+          "text": "切换期间要有可用的目标。旧实例应在处理中的连接完成后再停止。"
+        },
+        {
+          "id": "r3",
+          "text": "停止旧实例会使新实例自动通过健康检查。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "保留旧实例，调查新实例的原因代码和应用响应。新实例正常后再注销旧实例，并确认已有请求已完成且注销结束，然后停止旧实例。"
+    }
+  ]
+}

@@ -12,7 +12,7 @@ import {
   appliedServiceGroups,
   appliedServiceId,
 } from '../src/applied/serviceCatalog.ts';
-import { appliedServiceLessons } from '../src/applied/serviceLessons/routes.ts';
+import { appliedServiceLessons, serviceLessonCovers } from '../src/applied/serviceLessons/routes.ts';
 import { appliedReflection } from '../src/applied/slideContent.ts';
 import { imageForSlot, imagePlacementsFor, imageSlot } from '../src/images/catalog.ts';
 import { localePath, locales } from '../src/locales.ts';
@@ -67,8 +67,8 @@ for (const locale of locales) {
     const html = await htmlAt(detail);
     const group = appliedServiceGroups.find(({ caseId }) => caseId === entry.id);
     assert(group, entry.id);
-    const related = appliedServiceLessons(locale).filter(({ serviceId }) =>
-      group.products.some((product) => appliedServiceId(product) === serviceId),
+    const related = appliedServiceLessons(locale).filter((lesson) =>
+      group.products.some((product) => serviceLessonCovers(lesson, appliedServiceId(product))),
     );
     for (const { href } of related) assert(html.includes(`href="${href}"`), `${detail}: ${href}`);
     const slides = appliedSlideHref(detail);

@@ -1,10 +1,16 @@
 import { type Locale, localePath } from '../../locales.ts';
 import catalog from './catalog.json' with { type: 'json' };
+import type { ServiceLesson } from './types.ts';
 
 const directory = 'study/applied/services';
 
-type ServiceEntry = { title: string; objective: string; serviceId: string };
+type ServiceIdentity = Pick<ServiceLesson, 'serviceId' | 'relatedServiceIds'>;
+type ServiceEntry = Pick<ServiceLesson, 'title' | 'objective'> & ServiceIdentity;
 const localized: Record<Locale, Record<string, ServiceEntry>> = catalog;
+
+export function serviceLessonCovers(lesson: ServiceIdentity, serviceId: string) {
+  return lesson.serviceId === serviceId || lesson.relatedServiceIds?.includes(serviceId) === true;
+}
 
 export const serviceLessonPages = Object.keys(localized.ja).map((id) => `${directory}/${id}`);
 export const serviceLessonSlidePages = serviceLessonPages.map((page) => `${page}/slides`);

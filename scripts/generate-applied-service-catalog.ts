@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import {
+  appliedServiceGroups,
+  appliedServiceId,
+  appliedServiceProducts,
+} from '../src/applied/serviceCatalog.ts';
 import { assessServiceCompletion } from '../src/applied/serviceLessons/assessment.ts';
 import type { ServiceLesson } from '../src/applied/serviceLessons/types.ts';
 import { locales } from '../src/locales.ts';
@@ -10,10 +15,16 @@ const lessonIds = (await readdir(`${path}/content`, { withFileTypes: true }))
   .map(({ name }) => name)
   .sort();
 assert(lessonIds.length, 'No authored service lessons');
+const serviceIds = new Set(appliedServiceProducts.map(appliedServiceId));
+assert.equal(serviceIds.size, appliedServiceProducts.length, 'Duplicate AWS service IDs');
+for (const { products, caseId } of appliedServiceGroups)
+  for (const product of products)
+    assert(appliedServiceProducts.includes(product), `${caseId}: unknown AWS service ${product}`);
 const catalog = Object.fromEntries(locales.map((locale) => [locale, {}]));
 const idsFor = (lesson: ServiceLesson) => ({
   id: lesson.id,
   serviceId: lesson.serviceId,
+  relatedServiceIds: lesson.relatedServiceIds ?? [],
   steps: lesson.sections.map(({ id, sources }) => [
     id,
     sources.map(({ url, language }) => [url, language]),
@@ -44,6 +55,9 @@ for (const id of lessonIds) {
   const canonical = JSON.parse(await readFile(`${base}/ja.json`, 'utf8')) as ServiceLesson;
   assert.equal(canonical.id, id, base);
   const identity = idsFor(canonical);
+  const lessonServices = [identity.serviceId, ...identity.relatedServiceIds];
+  assert.equal(new Set(lessonServices).size, lessonServices.length, `${id}: duplicate AWS services`);
+  for (const serviceId of lessonServices) assert(serviceIds.has(serviceId), `${id}: ${serviceId}`);
   for (const locale of locales) {
     const lesson = JSON.parse(await readFile(`${base}/${locale}.json`, 'utf8')) as ServiceLesson;
     assert.deepEqual(idsFor(lesson), identity, `${id}/${locale}`);
@@ -73,12 +87,22 @@ for (const id of lessonIds) {
       );
     }
     Object.assign(catalog[locale], {
-      [id]: { title: lesson.title, objective: lesson.objective, serviceId: lesson.serviceId },
+      [id]: {
+        title: lesson.title,
+        objective: lesson.objective,
+        serviceId: lesson.serviceId,
+        relatedServiceIds: lesson.relatedServiceIds,
+      },
     });
   }
 }
-const serialized = `${JSON.stringify(catalog, null, 2)}\n`;
-if (process.argv.includes('--check'))
-  assert.equal(await readFile(`${path}/catalog.json`, 'utf8'), serialized);
-else await writeFile(`${path}/catalog.json`, serialized);
+const catalogPath = `${path}/catalog.json`;
+const formatted = Bun.spawnSync(
+  [process.execPath, 'run', 'biome', 'format', '--stdin-file-path', catalogPath],
+  { stdin: Buffer.from(JSON.stringify(catalog, null, 2)), stderr: 'inherit' },
+);
+assert.equal(formatted.exitCode, 0, catalogPath);
+const serialized = formatted.stdout.toString();
+if (process.argv.includes('--check')) assert.equal(await readFile(catalogPath, 'utf8'), serialized);
+else await writeFile(catalogPath, serialized);
 console.log(`Validated ${lessonIds.length} applied service lessons in ${locales.length} languages`);

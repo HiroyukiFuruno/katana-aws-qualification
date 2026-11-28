@@ -5,12 +5,15 @@ import { messages } from '../messages';
 import studyCopy from '../qualificationLearning/copy.json' with { type: 'json' };
 import { appliedContentFor } from './cases.ts';
 import { appliedCases, appliedDirectory, appliedSlideHref } from './routes.ts';
-import { appliedSearchCopy, appliedServiceGroups, appliedServiceId } from './serviceCatalog';
-import { appliedServiceLessons } from './serviceLessons/routes.ts';
+import {
+  appliedSearchCopy,
+  appliedServiceGroups,
+  appliedServiceId,
+  appliedServiceProducts,
+} from './serviceCatalog';
+import { appliedServiceLessons, serviceLessonCovers } from './serviceLessons/routes.ts';
 import { appliedReflection, appliedSlideCopy } from './slideContent.ts';
 import { appliedSlideKey, canStoreAppliedSlides, readAppliedSlide } from './slideRecord.ts';
-
-const products = [...new Set(appliedServiceGroups.flatMap((group) => group.products))];
 
 export function AppliedDirectoryPage({ locale, interactive }: { locale: Locale; interactive: boolean }) {
   const directory = appliedDirectory(locale);
@@ -21,11 +24,11 @@ export function AppliedDirectoryPage({ locale, interactive }: { locale: Locale; 
     : appliedServiceGroups;
   const cases = new Map(appliedCases(locale).map((entry) => [entry.id, entry]));
   const entries = appliedServiceLessons(locale);
-  const services = products.filter((product) =>
-    entries.some((lesson) => lesson.serviceId === appliedServiceId(product)),
+  const services = appliedServiceProducts.filter((product) =>
+    entries.some((lesson) => serviceLessonCovers(lesson, appliedServiceId(product))),
   );
   const lessons = selected
-    ? entries.filter((lesson) => lesson.serviceId === appliedServiceId(selected))
+    ? entries.filter((lesson) => serviceLessonCovers(lesson, appliedServiceId(selected)))
     : entries;
   const copy = messages[locale];
   return (

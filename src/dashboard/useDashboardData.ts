@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { loadDashboardWidgets } from './loadWidgets';
-import { clearDashboardSync, type DashboardSyncStatus } from './pending';
+import type { DashboardSyncStatus } from './pending';
 import type { DashboardPreferences } from './preferenceTypes';
 import type { DashboardServices } from './services';
 import type { DashboardDataState, DashboardViewProps } from './viewTypes';
@@ -9,7 +9,8 @@ type State = {
   cycle: object;
   data: Map<string, DashboardDataState>;
   lessons: DashboardViewProps['lessons'];
-  syncStatus: DashboardSyncStatus;
+  recommendation: DashboardDataState;
+  syncStatus: DashboardSyncStatus | null;
 };
 export function useDashboardData(
   cycle: {
@@ -24,7 +25,8 @@ export function useDashboardData(
     cycle,
     data: new Map(),
     lessons: { status: 'loading', items: [] },
-    syncStatus: clearDashboardSync,
+    recommendation: { status: 'loading' as const },
+    syncStatus: null,
   });
   useEffect(() => {
     let active = true;
@@ -32,7 +34,8 @@ export function useDashboardData(
       cycle,
       data: new Map(),
       lessons: { status: 'loading', items: [] },
-      syncStatus: clearDashboardSync,
+      recommendation: { status: 'loading' as const },
+      syncStatus: null,
     });
     if (!cycle.enabled)
       return () => {
@@ -44,6 +47,9 @@ export function useDashboardData(
       summary: cycle.services.summary,
       isCurrent: () => active,
       retry,
+      publishRecommendation(recommendation) {
+        if (active) setState((previous) => ({ ...previous, recommendation }));
+      },
       publish(ids, value) {
         if (!active) return;
         setState((previous) => {
@@ -52,19 +58,20 @@ export function useDashboardData(
           return { ...previous, cycle, data };
         });
       },
-    })
-      .catch(() => {
-        if (!active) return;
-        setState((previous) => ({
-          ...previous,
-          data: new Map(
-            cycle.preferences.widgets
-              .filter((widget) => widget.visible)
-              .map((widget) => [widget.id, { status: 'error' as const, retry }]),
-          ),
-        }));
-      })
-      .then(() => cycle.services.syncStatus())
+    }).catch(() => {
+      if (!active) return;
+      setState((previous) => ({
+        ...previous,
+        recommendation: { status: 'error', retry },
+        data: new Map(
+          cycle.preferences.widgets
+            .filter((widget) => widget.visible)
+            .map((widget) => [widget.id, { status: 'error' as const, retry }]),
+        ),
+      }));
+    });
+    void cycle.services
+      .syncStatus()
       .then((syncStatus) => {
         if (active) setState((previous) => ({ ...previous, syncStatus }));
       })
@@ -90,6 +97,7 @@ export function useDashboardData(
         cycle,
         data: new Map<string, DashboardDataState>(),
         lessons: { status: 'loading' as const, items: [] },
-        syncStatus: clearDashboardSync,
+        recommendation: { status: 'loading' as const },
+        syncStatus: null,
       };
 }

@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { localePath } from '../../locales';
+import { MilestonesPanel } from '../../milestones/MilestonesPanel';
+import { useMilestones } from '../../milestones/useMilestones';
 import { PageIntro } from '../../PageIntro';
 import { usePreferences } from '../../preferences';
 import type { DashboardViewProps } from '../viewTypes';
 import { DashboardDensityContext } from '../visual/DashboardDensity';
 import { DashboardControls } from './DashboardControls';
+import { DashboardRecommendation } from './DashboardRecommendation';
 import { DashboardSections } from './DashboardSections';
 import { dashboardDisplayFacets } from './dashboardDisplayFacets';
 import {
@@ -13,10 +16,27 @@ import {
   saveDashboardDensity,
 } from './dashboardPresentation';
 import './dashboard.css';
+import './dashboard-recommendation.css';
 
 export function DashboardView(props: DashboardViewProps) {
   const { locale, t } = usePreferences();
   const [density, setDensity] = useState(readDashboardDensity);
+  const [section, setSection] = useState('activity');
+  const [showUnconfiguredPlans, setShowUnconfiguredPlans] = useState(false);
+  const details = useRef<HTMLHeadingElement>(null);
+  const allowed = props.owner === 'member' || props.consented;
+  const milestones = useMilestones(allowed ? (props.milestoneApi ?? null) : null);
+  const hasPlanningWidget = props.preferences.widgets.some(
+    ({ kind, visible }) => kind === 'milestones' && visible,
+  );
+  const showPlanning = () => {
+    if (hasPlanningWidget) setSection('planning');
+    else setShowUnconfiguredPlans(true);
+    requestAnimationFrame(() => {
+      details.current?.focus();
+      details.current?.scrollIntoView({ block: 'start' });
+    });
+  };
   const changeDensity = (next: DashboardDensity) => {
     setDensity(next);
     saveDashboardDensity(next);
@@ -26,7 +46,6 @@ export function DashboardView(props: DashboardViewProps) {
     ready?.status === 'ready' ? ready.summary.facets : undefined,
     props.lessons.items,
   );
-  const allowed = props.owner === 'member' || props.consented;
   return (
     <main id="main" className="shell dashboard-page">
       <PageIntro>
@@ -50,7 +69,16 @@ export function DashboardView(props: DashboardViewProps) {
               {t('progressStorageAllow')}
             </button>
           )}
+          <a href={localePath(locale, 'study/fundamentals')}>{t('dashboardRecommendationStart')}</a>
         </section>
+      )}
+      {allowed && (
+        <DashboardRecommendation
+          {...props}
+          milestones={milestones}
+          timezone={props.preferences.filters.timezone}
+          onPlanning={showPlanning}
+        />
       )}
       <div className="dashboard-toolbar">
         {props.storageControl}
@@ -75,9 +103,29 @@ export function DashboardView(props: DashboardViewProps) {
         </p>
       )}
       {allowed && (
-        <DashboardDensityContext.Provider value={density}>
-          <DashboardSections {...props} density={density} />
-        </DashboardDensityContext.Provider>
+        <section className="dashboard-detail-section" aria-labelledby="dashboard-details-title">
+          <h2 id="dashboard-details-title" ref={details} tabIndex={-1}>
+            {t('dashboardRecommendationDetails')}
+          </h2>
+          {showUnconfiguredPlans && !hasPlanningWidget && (
+            <MilestonesPanel
+              model={milestones}
+              timezone={props.preferences.filters.timezone}
+              certificationIds={null}
+              chart="table"
+              id="dashboard-plan-management"
+            />
+          )}
+          <DashboardDensityContext.Provider value={density}>
+            <DashboardSections
+              {...props}
+              density={density}
+              milestones={milestones}
+              requestedSection={section}
+              onSection={setSection}
+            />
+          </DashboardDensityContext.Provider>
+        </section>
       )}
       {props.owner === 'guest' && props.consented && (
         <aside className="card dashboard-account-pitch">

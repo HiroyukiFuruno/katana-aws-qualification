@@ -27,6 +27,8 @@ export type DashboardViewProps = {
   pendingLearning: boolean;
   syncUnreadable?: boolean;
   data: ReadonlyMap<string, DashboardDataState>;
+  recommendation: DashboardDataState;
+  recommendationSyncing: boolean;
   lessons: { status: 'loading' | 'ready' | 'error'; items: DashboardLessonData[] };
   onPreferences: (preferences: DashboardPreferences) => void;
   onApply: () => void;

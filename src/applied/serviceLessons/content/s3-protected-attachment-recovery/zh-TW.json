@@ -1,0 +1,827 @@
+{
+  "id": "s3-protected-attachment-recovery",
+  "serviceId": "s3",
+  "title": "在 Amazon S3 中保護與還原非公開的業務檔案",
+  "objective": "設計僅允許獲授權的使用者儲存與讀取業務檔案的方案。遇到與加密金鑰有關的存取錯誤，或需要還原誤刪和誤覆寫的文件時，能夠說明該檢查什麼。",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "認証と認可"
+    },
+    {
+      "slug": "data-protection",
+      "title": "データ保護"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "ルーティングと接続"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "プライベートな環境から S3 に接続する"
+    }
+  ],
+  "glossaryTerms": [
+    "S3",
+    "Bucket",
+    "Object key",
+    "S3 key prefix",
+    "S3 Block Public Access",
+    "IAM role",
+    "Temporary security credentials",
+    "Bucket policy",
+    "GetObject",
+    "PutObject",
+    "CopyObject",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "VPC",
+    "Private subnet",
+    "EC2",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "VPC endpoint policy",
+    "SSE-S3",
+    "SSE-KMS",
+    "AWS KMS key",
+    "Key policy",
+    "KMS GenerateDataKey",
+    "KMS Decrypt",
+    "HTTP status code",
+    "Explicit deny",
+    "CloudTrail",
+    "CloudTrail data event",
+    "S3 Versioning",
+    "Object version ID",
+    "Delete marker",
+    "DeleteObject",
+    "DeleteObjectVersion",
+    "ListBucketVersions",
+    "S3 Lifecycle",
+    "Noncurrent version",
+    "S3 Object Lock",
+    "Legal hold",
+    "ARN",
+    "HTTPS",
+    "Backup",
+    "KMS customer managed key",
+    "S3 Object Lock compliance mode"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "只處理所屬分公司負責的客戶附件",
+      "paragraphs": [
+        "配送公司的應用程式會儲存託運單，並在確認使用者身分和配送紀錄的存取權限後才傳回檔案。東區分公司的附件存放於 S3 儲存貯體 shipment-files-prod，索引鍵字首為 branches/east/attachments/。",
+        "東區分公司的應用程式運行在私有子網路中。它不得存取其他分公司的文件，也不得存取 audit/ 字首下的稽核文件。"
+      ],
+      "sources": [
+        {
+          "label": "封鎖對 Amazon S3 儲存資源的公開存取",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 API 操作所需的權限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "private-architecture",
+      "title": "設定公開存取限制與應用程式權限",
+      "paragraphs": [
+        "應用程式負責檢查使用者是否有權檢視配送紀錄。應用程式使用執行個體 IAM 角色的臨時安全憑證為送往同一區域 S3 的請求簽章。請在圖中分別檢視使用者到應用程式的路徑，以及應用程式到 S3 的路徑。",
+        "保持啟用 S3 封鎖公開存取。只對東區分公司的附件物件 ARN 授予該角色 s3:GetObject 和 s3:PutObject。使用者可以檢視哪些配送紀錄，由應用程式逐一檢查。"
+      ],
+      "sources": [
+        {
+          "label": "封鎖對 Amazon S3 儲存資源的公開存取",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 API 操作所需的權限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 的閘道端點",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "根據加密需求選擇金鑰",
+      "paragraphs": [
+        "S3 預設使用 SSE-S3 加密新上傳的物件。如果企業需要自行管理金鑰並稽核金鑰的使用，應選擇 SSE-KMS，使用與儲存貯體同一區域的對稱客戶受管 KMS 金鑰。",
+        "對 SSE-KMS 物件執行單一請求上傳需要目標金鑰的 kms:GenerateDataKey，讀取需要 kms:Decrypt。修改儲存貯體的預設加密設定後，要分別檢查已有物件和新物件使用的加密設定。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 儲存貯體的預設加密",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/bucket-encryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "使用 SSE-KMS 及其所需權限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "denied-request",
+      "title": "查明請求在哪一層被拒絕",
+      "paragraphs": [
+        "S3 沒有回應時，先檢查連線路徑。如果 S3 拒絕存取，請找出失敗的操作、送出請求的角色、目標物件索引鍵和經過的端點，逐一核對角色的許可政策、儲存貯體政策與端點政策。",
+        "如果物件使用 SSE-KMS，還要核對 KMS 金鑰的存取權限和金鑰政策。使用 CloudTrail 時，請確認目標儲存貯體的物件操作已納入資料事件的記錄範圍。"
+      ],
+      "sources": [
+        {
+          "label": "疑難排解 Amazon S3 中的存取遭拒錯誤",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/troubleshoot-403-errors.html",
+          "language": "ja"
+        },
+        {
+          "label": "使用 SSE-KMS 及其所需權限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "使用 CloudTrail 記錄 S3 API 操作",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/enable-cloudtrail-logging-for-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "versioned-recovery",
+      "title": "檢查物件版本，還原誤刪的文件",
+      "paragraphs": [
+        "在已啟用版本控制的儲存貯體中，未指定版本 ID 執行 DeleteObject 會將刪除標記設為目前版本。一般的 GetObject 將無法讀取該索引鍵，但刪除前儲存的物件版本仍然存在。",
+        "還原人員列出版本，核對目標物件索引鍵上的刪除標記 ID，並確認緊鄰標記之前的物件資料版本仍在。按 ID 刪除該標記後，可以使用一般的 GetObject 取得先前的資料。",
+        "如果多個刪除標記連續存在，移除最新的標記後，下一個標記可能成為目前版本。請按從新到舊的順序比對目標物件索引鍵的物件版本。"
+      ],
+      "sources": [
+        {
+          "label": "透過 S3 版本控制保留多個物件版本",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "管理刪除標記",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/ManagingDelMarkers.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 API 操作所需的權限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "從已啟用版本控制的儲存貯體中刪除版本",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "overwrite-recovery",
+      "title": "區分意外覆寫與指定版本已被刪除",
+      "paragraphs": [
+        "物件遭到誤覆寫時，請確認所需版本的內容與 ID。使用 CopyObject 將該版本複製到同一個索引鍵，建立新的目前版本。如果所需版本已永久刪除，請尋找備份或其他副本。",
+        "還原角色使用 s3:ListBucketVersions 列出物件版本，使用目標索引鍵的 s3:DeleteObjectVersion 刪除刪除標記。操作後，用應用程式的正常讀取操作確認內容，並記錄操作涉及的版本 ID 和結果。"
+      ],
+      "sources": [
+        {
+          "label": "還原舊的物件版本",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/RestoringPreviousVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "從已啟用版本控制的儲存貯體中刪除版本",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 API 操作所需的權限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "title": "設定還原期限並保護指定版本",
+      "paragraphs": [
+        "生命週期規則可以為非目前版本指定過期條件。版本過期後將永久刪除。設定期限時，要考慮發現誤操作所需的時間、能夠還原資料的期限和各版本的儲存成本。",
+        "如果需要防止指定物件版本被刪除或更改，可以使用 S3 物件鎖定的保留期限或法務保存。保護作用於指定版本。仍可新增版本或刪除標記，因此還原時也要檢視版本清單。",
+        "如果即使是管理員也不得縮短保留期或提前刪除受保護的版本，請採用合規模式。"
+      ],
+      "sources": [
+        {
+          "label": "透過 S3 版本控制保留多個物件版本",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 生命週期過期設定",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 物件鎖定",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/object-lock.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "private-access",
+      "outcome": "說明使用者、應用程式和 S3 各自負責的授權控制，並將儲存與讀取權限限制在所需業務檔案的範圍內。"
+    },
+    {
+      "id": "encryption-access",
+      "outcome": "選擇滿足要求的加密方案，並說明不同操作需要哪些 KMS 權限。"
+    },
+    {
+      "id": "object-recovery",
+      "outcome": "識別因刪除標記而無法讀取的檔案，確認正確版本並還原正常讀取。"
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "從仍保留的舊版本還原被誤覆寫的檔案。"
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "識別已被永久刪除的版本，並判斷能否透過其他副本還原。"
+    },
+    {
+      "id": "retention-protection",
+      "outcome": "根據還原期限和防刪除要求，決定如何使用 S3 版本控制、生命週期和物件鎖定。"
+    }
+  ],
+  "practice": [
+    {
+      "id": "public-read-practice",
+      "skillId": "private-access",
+      "scenario": "配送公司透過東區分公司的應用程式傳回 shipment-files-prod 儲存貯體中 branches/east/attachments/ 下的附件。應用程式按使用者檢查存取權限，S3 必須繼續封鎖公開存取。維運人員應設定什麼權限？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "只允許應用程式的 IAM 角色對東區分公司的附件執行 s3:GetObject。"
+        },
+        {
+          "id": "a2",
+          "text": "將儲存貯體名稱交給使用者，允許他們匿名讀取該字首下的所有物件。"
+        },
+        {
+          "id": "a3",
+          "text": "為了處理東區分公司的請求，授予應用程式讀取儲存貯體中所有物件的權限。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "儲存貯體必須公開，S3 才能對已簽名的請求進行權限判斷。"
+        },
+        {
+          "id": "r2",
+          "text": "可以將權限限制在與附件索引鍵匹配的物件 ARN 範圍內，S3 會評估應用程式角色的權限。"
+        },
+        {
+          "id": "r3",
+          "text": "如果由應用程式執行使用者授權，就必須授予對整個儲存貯體的存取權限。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "在分公司角色的政策中僅允許存取匹配所需物件的 ARN。確認應用程式能針對該託運單檢查使用者權限，並確認 S3 會拒絕對其他分公司附件的讀取請求。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-import-and-read",
+      "skillId": "private-access",
+      "scenario": "薪資系統的維運人員使用東區辦公室專用的 EC2 執行個體。應用程式將薪資單保存在非公開的 payroll-docs 儲存貯體的 offices/east/ 下，並從這裡讀取。應用程式負責使用者授權。它不需要存取 offices/west/ 或專用稽核文件。哪種設定合適？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "向 EC2 角色授予面向整個儲存貯體的 s3:*，把所有限制交給應用程式。"
+        },
+        {
+          "id": "a2",
+          "text": "保持封鎖公開存取，只允許 EC2 角色對 offices/east/ 下的物件執行 s3:PutObject 和 s3:GetObject。"
+        },
+        {
+          "id": "a3",
+          "text": "關閉儲存貯體的封鎖公開存取設定，只允許匿名讀取薪資單。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 評估簽署請求的角色的權限，因此可以同時限制操作和物件 ARN。"
+        },
+        {
+          "id": "r2",
+          "text": "在 S3 中按部門設定公開存取會同時在應用程式內完成使用者授權。"
+        },
+        {
+          "id": "r3",
+          "text": "EC2 角色的寫入權限和讀取權限無法分別限制。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "只對東區辦公室的物件授予相應權限。確認應用程式可儲存與讀取目標薪資單，存取其他辦公室和匿名讀取的請求都會被拒絕。"
+    },
+    {
+      "id": "kms-single-request-upload",
+      "skillId": "encryption-access",
+      "scenario": "保險公司的文件管理程式切換到使用公司自行管理金鑰的 SSE-KMS。應用程式原有的 S3 寫入範圍未變，但透過單次 PutObject 請求上傳小型文件時被拒絕。為確認所需的 KMS 權限，維運人員應檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "核對金鑰所在區域，並檢查應用程式角色能否對該金鑰執行 kms:GenerateDataKey。"
+        },
+        {
+          "id": "a2",
+          "text": "只授予對該金鑰執行 kms:Decrypt 的權限，因為寫入與讀取的權限要求相同。"
+        },
+        {
+          "id": "a3",
+          "text": "允許不加密地寫入儲存貯體中的所有物件。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "設定 S3 預設加密時，會自動給角色授予相應的 KMS 權限。"
+        },
+        {
+          "id": "r2",
+          "text": "使用 SSE-KMS 單次上傳不僅需要寫入 S3 的權限，還需要建立資料金鑰的權限。"
+        },
+        {
+          "id": "r3",
+          "text": "如果儲存貯體和金鑰位於不同區域，角色就不需要 KMS 權限。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "確認儲存貯體和 KMS 金鑰位於同一區域，並核對角色權限和金鑰政策。僅允許對所選金鑰建立資料金鑰，並確認上傳後的物件採用了預期的加密方式。"
+    },
+    {
+      "id": "recover-specific-delete-marker",
+      "skillId": "object-recovery",
+      "scenario": "費用申報系統的還原人員調查為何無法從已啟用版本控制的儲存貯體讀取 receipt.pdf。前一天有人執行過一次未指定版本 ID 的刪除操作。版本清單顯示目前版本是刪除標記 m1，下一筆為內容正確的物件版本 v3。如何用一般讀取操作取得 v3？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "再次執行未指定版本 ID 的 DeleteObject。"
+        },
+        {
+          "id": "a2",
+          "text": "使用 v3 的版本 ID 執行 DeleteObject。"
+        },
+        {
+          "id": "a3",
+          "text": "刪除受影響的索引鍵上的標記時指定刪除標記 m1 的 ID。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "刪除當前的刪除標記後，先前的資料版本成為目前版本，GetObject 即可讀取。"
+        },
+        {
+          "id": "r2",
+          "text": "省略版本 ID 會移除當前的刪除標記。"
+        },
+        {
+          "id": "r3",
+          "text": "刪除資料版本 v3 會自動還原該版本。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "用還原角色移除 m1 前，確認物件索引鍵正確，並驗證 m1 確實是刪除標記。隨後透過應用程式執行一般讀取，並確認內容和版本 ID 與 v3 一致。"
+    },
+    {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "庫存服務的維運人員誤將錯誤內容寫入了已啟用版本控制的 S3 儲存貯體中的 stock.csv。目前版本 v4 內容有誤，上一個版本 v3 已確認無誤。應該怎麼做才能讓應用程式以一般操作讀取正確內容，同時保留 v4 供調查？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "使用 CopyObject 將 v3 複製到同一個物件索引鍵，建立新的目前版本。"
+        },
+        {
+          "id": "a2",
+          "text": "使用 v3 的版本 ID 執行 DeleteObject。"
+        },
+        {
+          "id": "a3",
+          "text": "不指定版本 ID 執行 DeleteObject，等待 v3 成為目前版本。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "未指定版本 ID 的刪除操作會立即使之前的檔案成為目前版本。"
+        },
+        {
+          "id": "r2",
+          "text": "使用舊版本的內容建立新的目前版本，能將 v4 保留在版本歷史記錄中。"
+        },
+        {
+          "id": "r3",
+          "text": "永久刪除舊版本會把它的內容寫回目前版本。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "確認 v3 的內容和 ID 後進行複製。確認一般的 GetObject 可以讀取正確內容，且 v4 仍可供調查。"
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "發票服務的復原負責人需要還原已啟用版本控制的 S3 儲存貯體中 invoice.pdf 的 v9。操作紀錄顯示，維護人員指定 v9 執行 DeleteObject 並已成功。版本清單中已不包含 v9，但獨立備份中有一份比對後確認與 v9 一致的副本。復原人員應該如何處理？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "查找同一個物件索引鍵下的刪除標記，移除找到的所有標記。"
+        },
+        {
+          "id": "a2",
+          "text": "暫停版本控制，再重新啓用。"
+        },
+        {
+          "id": "a3",
+          "text": "將備份副本還原到目標物件索引鍵，再透過應用程式的一般的讀取操作確認內容。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "依版本 ID 永久刪除的資料無法從同一個儲存貯體的版本清單還原。"
+        },
+        {
+          "id": "r2",
+          "text": "即使指定版本被永久刪除，資料仍在刪除標記下面。"
+        },
+        {
+          "id": "r3",
+          "text": "重新啓用版本控制會重新建立已刪除的版本。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "使用已比對的備份副本，確認還原目標索引鍵和檔案內容。透過應用程式讀取已還原的發票，並記錄本次操作。"
+    },
+    {
+      "id": "delete-protection-period",
+      "skillId": "retention-protection",
+      "scenario": "合約系統將電子簽署的合約保存在已啟用版本控制的 S3 儲存貯體中。指定的合約版本需要保護一年，期間即使是管理員也不能刪除該版本或縮短保留期限。仍允許更新同一個物件索引鍵。哪項設定符合要求？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "僅啟用版本控制，並保留刪除指定資料版本的權限。"
+        },
+        {
+          "id": "a2",
+          "text": "使用 S3 物件鎖定的合規模式，將指定物件版本保留一年。"
+        },
+        {
+          "id": "a3",
+          "text": "設定生命週期規則，在一天後永久刪除非目前版本。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "啟用版本控制並保留舊版本後，刪除指定版本的請求都會被拒絕。"
+        },
+        {
+          "id": "r2",
+          "text": "生命週期過期規則會鎖定每個物件版本，使其在到期前不可刪除。"
+        },
+        {
+          "id": "r3",
+          "text": "物件鎖定可以在保留期間保護指定版本免遭刪除，同時仍允許創建新的版本。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "核對目標版本和保留截止時間。使用測試物件確認，在設定的期限內，刪除受保護版本和縮短保留期的請求都會被拒絕。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "partner-request-role",
+      "skillId": "private-access",
+      "scenario": "配送整合團隊希望 B 公司專用的應用程式只能從同一帳戶的非公開的 partner-docs 儲存貯體讀取 partners/b/ 下的物件。該應用程式嘗試讀取 H 公司的文件時必須被拒絕。B 公司員工透過應用程式登入，無須直接連線到 S3。哪項設定合適？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "允許 B 公司應用程式的角色對 partners/b/ 下的物件執行 s3:GetObject，並保持封鎖公開存取。"
+        },
+        {
+          "id": "a2",
+          "text": "允許匿名存取儲存貯體的 GetObject，任何知道連結的人均可直接打開文件。"
+        },
+        {
+          "id": "a3",
+          "text": "允許應用程式角色讀取所有合作夥伴的物件。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "使用者登入應用程式後，S3 會自動為該使用者調整權限。"
+        },
+        {
+          "id": "r2",
+          "text": "發往 S3 的請求由應用程式角色簽署，因此可把該角色的讀取權限限制在 B 公司的物件範圍內。"
+        },
+        {
+          "id": "r3",
+          "text": "要拒絕讀取其他公司的物件，必須將儲存貯體設為公開。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "確認應用程式可讀取 B 公司的文件，並檢查匿名請求和超出角色權限範圍的讀取請求都被拒絕。"
+    },
+    {
+      "id": "find-read-key-permission",
+      "skillId": "encryption-access",
+      "scenario": "報表服務仍能讀取早先用 SSE-S3 加密的報表。它使用相同的 S3 讀取權限和網路路徑，但讀取新報表時被拒絕。新報表使用同一區域的客戶受管 KMS 金鑰進行 SSE-KMS 加密。維運人員該先檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "只檢查是否有權限對 KMS 金鑰執行 kms:GenerateDataKey。"
+        },
+        {
+          "id": "a2",
+          "text": "檢查能否修改 S3 儲存貯體的公開存取設定。"
+        },
+        {
+          "id": "a3",
+          "text": "檢查報表服務的角色是否有權以用來加密新報表的 KMS 金鑰執行 kms:Decrypt。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "讀取 SSE-KMS 物件需要使用對應的金鑰執行解密的權限。"
+        },
+        {
+          "id": "r2",
+          "text": "讀取時，S3 只檢查建立資料金鑰的權限，無須解密權限。"
+        },
+        {
+          "id": "r3",
+          "text": "允許匿名讀取物件即可讓調用方解密。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "識別金鑰和發起請求的角色，然後核對角色權限和金鑰政策。修正後，確認服務可讀取新報表，且使用權限範圍以外的金鑰加密的文件仍然不可讀。"
+    },
+    {
+      "id": "stacked-delete-markers",
+      "skillId": "object-recovery",
+      "scenario": "配送服務的復原人員在已啟用版本控制的 S3 儲存貯體中檢查 delivery.csv。先前執行過兩次未指定版本 ID 的刪除操作。版本清單從新到舊依次顯示：目前的刪除標記 m2、前一個刪除標記 m1、正確的資料版本 v5。m2 和 m1 已核准移除。應該怎麼做才能透過一般請求重新讀取 v5？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "確認 m2 和 m1 都是目標物件索引鍵上的刪除標記，然後分別按 ID 刪除。"
+        },
+        {
+          "id": "a2",
+          "text": "按 ID 只刪除當前標記 m2。"
+        },
+        {
+          "id": "a3",
+          "text": "再次執行不指定版本 ID 的 DeleteObject。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "不指定版本 ID 的刪除操作會移除剩餘的刪除標記。"
+        },
+        {
+          "id": "r2",
+          "text": "移除最新的刪除標記時，之前的標記也會自動消失。"
+        },
+        {
+          "id": "r3",
+          "text": "只移除 m2 會讓 m1 成為目前版本，一般的 GetObject 仍然無法讀取檔案。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "逐項比對目標物件索引鍵和標記 ID，只刪除已核准的標記。保留資料版本 v5，並在還原後確認一般的 GetObject 可以讀取它。"
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "合約服務的維運人員要從已啟用版本控制的 S3 儲存貯體還原被誤覆寫的 contract.pdf。目前版本 v8 有誤，前一個版本 v7 也是尚未核准的草稿。需要還原的是已核准的版本 v6。應該怎麼做才能透過同一個物件索引鍵傳回已核准的內容，同時保留 v7 和 v8 供稽核？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "選擇最新的舊版本 v7，複製到同一個物件索引鍵。"
+        },
+        {
+          "id": "a2",
+          "text": "比對 v6 的 ID 和內容，用 CopyObject 在同一個物件索引鍵下建立新的目前版本。"
+        },
+        {
+          "id": "a3",
+          "text": "指定版本 ID，永久刪除 v7 和 v8。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "選擇含有所需內容的 v6，可以還原同一個物件索引鍵所指向的內容，同時保留 v7 和 v8 供稽核。"
+        },
+        {
+          "id": "r2",
+          "text": "最新的舊版本總是包含已核准的內容。"
+        },
+        {
+          "id": "r3",
+          "text": "要還原同一個物件索引鍵所指向的內容，必須刪除比 v6 更新的所有版本。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "確認 v6 中的內容已核准。複製到同一個物件索引鍵後，確認應用程式透過一般的讀取操作能傳回正確內容，且 v7 和 v8 仍在清單中。"
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
+      "scenario": "物流系統的還原人員確認，維護人員曾對已啟用版本控制的儲存貯體中的 invoice.csv 執行 DeleteObject，並指定了需要還原的物件版本 v2 的 ID。操作已成功，清單中也沒有 v2。要還原所需內容，應採取什麼做法？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "清除所有刪除標記，因為移除任一標記總能還原 v2。"
+        },
+        {
+          "id": "a2",
+          "text": "查找包含 v2 內容的備份或其他副本。在還原前確認它確實包含所需資料。"
+        },
+        {
+          "id": "a3",
+          "text": "暫停再啟用儲存貯體版本控制，以重新建立 v2。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "被刪除的資料版本總是保留在同一個索引鍵的刪除標記後面。"
+        },
+        {
+          "id": "r2",
+          "text": "按資料版本 ID 刪除會永久移除這個版本，因此無法依靠版本控制還原。"
+        },
+        {
+          "id": "r3",
+          "text": "修改版本控制設定可以重新建立已刪除的物件版本。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "找出獨立的資料副本，並核對要還原的內容。找到後，還原前確認內容與目標物件索引鍵。還原後透過應用程式測試普通讀取，並記錄處理結果。"
+    },
+    {
+      "id": "adjust-version-expiration",
+      "skillId": "retention-protection",
+      "scenario": "報價服務要求物件被誤覆寫後，仍可在 30 天內還原舊版本。目前 S3 生命週期規則會在版本變為非目前版本 7 天後永久刪除它。沒有防止變更的要求。維運人員應該先檢查哪項設定？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "檢查非目前版本的過期條件及適用範圍。修改規則，使所需版本在整個還原期內均可讀取。"
+        },
+        {
+          "id": "a2",
+          "text": "啟用封鎖公開存取，以防止非目前版本被永久刪除。"
+        },
+        {
+          "id": "a3",
+          "text": "為所有物件設定法務保存，以重新建立已經刪除的版本。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "非目前版本過期並被永久刪除後，無法再從該儲存貯體還原它。"
+        },
+        {
+          "id": "r2",
+          "text": "啟用版本控制後，生命週期規則不會永久刪除舊版本。"
+        },
+        {
+          "id": "r3",
+          "text": "設定法務保存會重建已被永久刪除的物件版本。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "核對適用於目標物件索引鍵的過期規則，設定兼顧還原期限和儲存成本的過期條件，再用測試物件驗證預期的過期時間和還原步驟。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "設計安全的架構",
+      "skillId": "1.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "對應靜態資料的加密、金鑰存取權限及 S3 資料保留和還原的設計。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性與業務持續性",
+      "skillId": "2.3.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "對應使用 S3 版本控制處理誤刪和覆寫。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "安全性與合規性",
+      "skillId": "4.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "對應在 S3 中設定靜態加密並疑難排解各項操作所需的 KMS 權限。"
+    }
+  ]
+}

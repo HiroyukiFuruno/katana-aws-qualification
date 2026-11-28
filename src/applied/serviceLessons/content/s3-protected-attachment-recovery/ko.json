@@ -1,0 +1,827 @@
+{
+  "id": "s3-protected-attachment-recovery",
+  "serviceId": "s3",
+  "title": "Amazon S3에서 비공개 업무 파일을 보호하고 복구하기",
+  "objective": "업무 파일을 비공개로 저장하고 가져오는 구성을 선택하며, 암호화 키로 인한 액세스 거부와 삭제 또는 덮어쓰기로부터의 복구에 필요한 설정을 설명할 수 있다.",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "인증 및 권한 부여"
+    },
+    {
+      "slug": "data-protection",
+      "title": "데이터 보호"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "라우팅 및 연결"
+    }
+  ],
+  "skills": [
+    {
+      "id": "private-access",
+      "outcome": "사용자, 애플리케이션 및 S3의 권한 경계를 제시하고 대상 업무 파일만 저장하고 가져올 수 있다."
+    },
+    {
+      "id": "encryption-access",
+      "outcome": "저장 시 암호화 요구 사항에 맞는 방식을 선택하고 KMS 키에서 확인할 권한을 작업별로 설명할 수 있다."
+    },
+    {
+      "id": "object-recovery",
+      "outcome": "삭제 마커 때문에 가져올 수 없게 된 파일을 구분하고 대상 버전을 확인하여 복구할 수 있다."
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "실수로 덮어쓴 파일을 저장된 이전 버전에서 복구할 수 있다."
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "필요한 버전이 영구 삭제되었음을 구분하고 다른 저장 위치에서 복구할 수 있는지 판단할 수 있다."
+    },
+    {
+      "id": "retention-protection",
+      "outcome": "복구 가능 기간과 삭제 금지 요구 사항에 맞춰 버전 관리, 수명 주기, Object Lock의 역할을 구분할 수 있다."
+    }
+  ],
+  "glossaryTerms": [
+    "S3",
+    "Bucket",
+    "Object key",
+    "S3 key prefix",
+    "S3 Block Public Access",
+    "IAM role",
+    "Temporary security credentials",
+    "Bucket policy",
+    "GetObject",
+    "PutObject",
+    "CopyObject",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "VPC",
+    "Private subnet",
+    "EC2",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "VPC endpoint policy",
+    "SSE-S3",
+    "SSE-KMS",
+    "AWS KMS key",
+    "Key policy",
+    "KMS GenerateDataKey",
+    "KMS Decrypt",
+    "HTTP status code",
+    "Explicit deny",
+    "CloudTrail",
+    "CloudTrail data event",
+    "S3 Versioning",
+    "Object version ID",
+    "Delete marker",
+    "DeleteObject",
+    "DeleteObjectVersion",
+    "ListBucketVersions",
+    "S3 Lifecycle",
+    "Noncurrent version",
+    "S3 Object Lock",
+    "Legal hold",
+    "ARN",
+    "HTTPS",
+    "Backup",
+    "KMS customer managed key",
+    "S3 Object Lock compliance mode"
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "보안 아키텍처 설계",
+      "skillId": "1.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "저장 시 암호화, 키 액세스 권한, S3 데이터 보존 및 복구 설계에 해당한다."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "신뢰성 및 비즈니스 연속성",
+      "skillId": "2.3.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "S3 버전 관리를 사용하여 실수로 인한 삭제 및 덮어쓰기에 대응한다."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "보안 및 규정 준수",
+      "skillId": "4.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "S3 저장 시 암호화를 설정하고 요청에 필요한 KMS 키 권한을 조사한다."
+    }
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "담당 고객의 첨부 파일만 처리하기",
+      "paragraphs": [
+        "배송 회사의 애플리케이션은 동부 지점 고객의 배송 전표를 저장하고, 본인 확인과 배송 기록 대조를 마친 후 반환합니다. 동부 지점의 첨부 파일은 S3의 shipment-files-prod에서 branches/east/attachments/ 아래에 둡니다.",
+        "동부 지점용 애플리케이션은 프라이빗 서브넷에서 실행됩니다. 다른 지점의 파일과 감사용 audit/ 아래에는 액세스하지 못하게 합니다."
+      ],
+      "sources": [
+        {
+          "label": "S3 퍼블릭 액세스 차단",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API 작업에 필요한 권한",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "private-architecture",
+      "title": "공개 범위와 애플리케이션 권한 정하기",
+      "paragraphs": [
+        "사용자에 대한 권한 부여는 애플리케이션이 수행합니다. 애플리케이션이 같은 리전의 S3에 보내는 요청에는 인스턴스 IAM 역할의 임시 보안 자격 증명을 사용합니다. 다이어그램에서 사용자에서 애플리케이션으로 오는 통신과 애플리케이션에서 S3으로 가는 통신을 확인합니다.",
+        "S3 퍼블릭 액세스 차단을 활성화한 상태로 유지하고, 역할의 s3:GetObject와 s3:PutObject를 동부 지점 첨부 파일의 ARN으로 한정합니다. 지점 내에서 어떤 배송 기록을 열람할 수 있는지는 애플리케이션이 사용자별로 확인합니다."
+      ],
+      "sources": [
+        {
+          "label": "S3 퍼블릭 액세스 차단",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API 작업에 필요한 권한",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 게이트웨이 엔드포인트",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "암호화 요구 사항에 맞춰 키 선택하기",
+      "paragraphs": [
+        "새 업로드는 기본적으로 S3가 SSE-S3로 암호화합니다. 키 관리 및 사용 감사를 자체적으로 수행해야 하는 요구 사항이 있다면 버킷과 같은 리전에 있는 대칭 고객 관리형 KMS 키를 사용하는 SSE-KMS를 선택합니다.",
+        "SSE-KMS로 단일 요청에 저장하려면 대상 키의 kms:GenerateDataKey가 필요하고, 읽으려면 kms:Decrypt가 필요합니다. 기본 암호화를 변경한 경우에는 변경 전 객체와 새 객체의 설정을 각각 확인합니다."
+      ],
+      "sources": [
+        {
+          "label": "S3 버킷의 기본 암호화",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/bucket-encryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "SSE-KMS 및 필요한 권한",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "denied-request",
+      "title": "액세스 거부가 발생한 위치 확인하기",
+      "paragraphs": [
+        "S3가 응답하지 않을 때는 연결 경로를 조사합니다. S3가 액세스를 거부했을 때는 실패한 작업, 호출한 역할, 대상 키, 통과한 엔드포인트를 식별하고 역할, 버킷, 엔드포인트 정책과 대조합니다.",
+        "SSE-KMS 객체라면 KMS 키 권한과 키 정책도 확인합니다. CloudTrail을 사용하는 경우 대상 버킷의 객체 작업이 데이터 이벤트 기록 대상인지 확인합니다."
+      ],
+      "sources": [
+        {
+          "label": "S3 액세스 거부 조사",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/troubleshoot-403-errors.html",
+          "language": "ja"
+        },
+        {
+          "label": "SSE-KMS 및 필요한 권한",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudTrail로 S3 작업 기록",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/enable-cloudtrail-logging-for-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "versioned-recovery",
+      "title": "실수로 삭제한 객체를 되돌리기 위해 버전 확인하기",
+      "paragraphs": [
+        "버전 관리가 활성화된 버킷에서 버전 ID 없이 DeleteObject를 실행하면 S3는 삭제 마커를 현재 버전으로 만듭니다. 일반 GetObject로는 읽을 수 없지만 삭제 전 객체 버전은 남아 있습니다.",
+        "복구 담당자는 버전을 나열하고 대상 키에 붙은 마커 ID와 직전에 저장된 객체 버전이 남아 있는지 확인합니다. 그 마커 ID를 지정해 삭제하면 직전 데이터를 일반 GetObject로 가져올 수 있습니다.",
+        "삭제 마커가 여러 개 연속될 때는 맨 위 마커를 제거해도 다음 마커가 현재 버전이 될 수 있습니다. 대상 키의 버전을 최신순으로 확인합니다."
+      ],
+      "sources": [
+        {
+          "label": "버전 관리를 통한 여러 버전 보존",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "삭제 마커 관리",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/ManagingDelMarkers.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API 작업에 필요한 권한",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "버전 관리가 활성화된 버킷에서 삭제",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "overwrite-recovery",
+      "title": "덮어쓰기와 특정 버전 삭제 구분하기",
+      "paragraphs": [
+        "실수로 덮어쓴 경우 필요한 이전 버전의 내용과 ID를 확인합니다. CopyObject로 해당 버전을 같은 키에 복사하면 새로운 현재 버전을 만들 수 있습니다. 필요한 버전이 영구 삭제되었다면 백업 등 다른 저장 위치를 확인합니다.",
+        "복구 담당자의 역할에는 버전 목록을 위한 s3:ListBucketVersions와 삭제 마커를 삭제하기 위한 대상 키의 s3:DeleteObjectVersion을 사용합니다. 작업 후에는 애플리케이션의 일반 읽기로 내용을 확인하고, 작업한 버전 ID와 결과를 기록합니다."
+      ],
+      "sources": [
+        {
+          "label": "이전 버전 복원",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/RestoringPreviousVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "버전 관리가 활성화된 버킷에서 삭제",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API 작업에 필요한 권한",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "title": "복구 가능 기간과 버전 삭제 방지 조건 정하기",
+      "paragraphs": [
+        "수명 주기로 비현재 버전의 만료를 설정하면 기한이 지난 버전은 영구 삭제됩니다. 실수로 인한 삭제를 알아차리기까지의 시간, 요구되는 복구 가능 기간, 각 버전의 저장 비용을 고려해 기간을 정합니다.",
+        "삭제나 변경으로부터 특정 버전을 보호해야 한다면 Object Lock의 보존 기간이나 법적 보류를 검토합니다. 보호 대상은 지정한 버전입니다. 새 버전이나 삭제 마커가 추가될 수 있으므로 복구할 때는 버전 목록도 확인합니다.",
+        "관리자도 보존 기간을 단축하거나 기간이 끝나기 전에 보호된 버전을 삭제할 수 없어야 한다면 규정 준수 모드를 선택합니다."
+      ],
+      "sources": [
+        {
+          "label": "버전 관리를 통한 여러 버전 보존",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 수명 주기 만료",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 Object Lock",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/object-lock.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "public-read-practice",
+      "skillId": "private-access",
+      "scenario": "배송 회사 담당자가 동부 지점의 애플리케이션에서 S3 버킷 shipment-files-prod의 branches/east/attachments/ 아래 첨부 파일을 반환합니다. 사용자 본인에 대한 권한 부여는 애플리케이션에서 수행하고 S3 퍼블릭 액세스 차단은 유지합니다. 애플리케이션의 읽기를 어떻게 허용해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "애플리케이션 IAM 역할에 동부 지점 첨부 객체만 대상으로 하는 s3:GetObject를 허용한다."
+        },
+        {
+          "id": "a2",
+          "text": "버킷 이름을 사용자에게 전달하고 익명으로 해당 범위의 파일을 읽게 한다."
+        },
+        {
+          "id": "a3",
+          "text": "동부 지점의 요청을 처리하기 위해 S3 버킷의 모든 객체 읽기를 허용한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "서명된 요청이라도 S3를 공개하지 않으면 S3는 액세스를 평가할 수 없다."
+        },
+        {
+          "id": "r2",
+          "text": "권한은 첨부 파일 키에 대응하는 ARN으로 범위를 제한할 수 있으며, S3에서는 애플리케이션의 역할이 평가된다."
+        },
+        {
+          "id": "r3",
+          "text": "애플리케이션에서 사용자를 인증한 경우에는 반드시 버킷 전체에 권한을 부여해야 한다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "지점용 역할에는 필요한 키와 일치하는 ARN만 지정합니다. 애플리케이션에서는 사용자가 해당 배송 기록을 읽을 수 있는지 확인하고, S3에서는 다른 지점의 첨부 파일이 거부되는지 확인합니다."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-import-and-read",
+      "skillId": "private-access",
+      "scenario": "급여 명세서 애플리케이션 담당자는 동부 영업부 전용 EC2 인스턴스에서 비공개 S3 버킷 payroll-docs의 offices/east/ 아래에 명세서를 저장하고 가져옵니다. 사용자 권한 부여는 애플리케이션에서 수행하며 서부 영업부의 offices/west/ 및 전용 감사 파일에는 액세스할 필요가 없습니다. 어떤 구성이 적절합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "EC2 역할에 버킷 전체의 s3:*를 부여하고 애플리케이션에서만 액세스 대상을 제한한다."
+        },
+        {
+          "id": "a2",
+          "text": "퍼블릭 액세스 차단을 유지하고 EC2 역할에 offices/east/ 객체를 대상으로 하는 s3:PutObject와 s3:GetObject를 허용한다."
+        },
+        {
+          "id": "a3",
+          "text": "버킷의 퍼블릭 액세스 차단을 해제하고 명세서만 익명으로 가져올 수 있게 한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3는 요청에 서명한 역할의 액세스를 평가하므로 작업과 대상 객체의 ARN을 제한할 수 있다."
+        },
+        {
+          "id": "r2",
+          "text": "부서별 제어는 S3의 공개 범위를 설정하면 애플리케이션 측 권한 부여도 자동으로 수행된다."
+        },
+        {
+          "id": "r3",
+          "text": "EC2 역할은 저장과 가져오기를 별도 작업으로 제한할 수 없다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "허용 대상을 동부 영업부의 객체로 제한하고 애플리케이션이 대상에 저장 및 가져오기에 성공하는지, 다른 영업부 액세스와 익명 액세스가 거부되는지 확인합니다."
+    },
+    {
+      "id": "kms-single-request-upload",
+      "skillId": "encryption-access",
+      "scenario": "보험 서류를 저장하는 애플리케이션 담당자는 자체 관리 KMS 키를 사용하는 SSE-KMS로 전환했습니다. 작은 파일을 한 번의 PutObject로 저장하면 S3 쓰기 범위에 변경이 없는데도 액세스가 거부됩니다. 애플리케이션에 허용할 KMS 작업을 확인하려면 무엇을 조사해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "KMS 키의 리전과 애플리케이션 역할이 대상 키에서 kms:GenerateDataKey를 사용할 수 있는지 확인한다."
+        },
+        {
+          "id": "a2",
+          "text": "저장은 가져오기와 같으므로 대상 키의 kms:Decrypt만 부여한다."
+        },
+        {
+          "id": "a3",
+          "text": "버킷의 모든 객체에 암호화 없이 저장하는 것을 허용한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3에 기본 암호화를 설정하면 역할의 KMS 권한도 자동으로 부여된다."
+        },
+        {
+          "id": "r2",
+          "text": "SSE-KMS에서는 S3 쓰기 권한 외에 저장 시 암호화용 데이터 키를 생성할 권한이 필요하다."
+        },
+        {
+          "id": "r3",
+          "text": "S3 버킷과 KMS 키가 다른 리전에 있으면 KMS 작업 권한은 필요하지 않다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "버킷과 같은 리전의 대상 키를 확인하고 역할 권한과 키 정책을 대조합니다. 필요한 데이터 키 생성을 대상 키로 한정하고 저장한 객체의 암호화를 확인합니다."
+    },
+    {
+      "id": "recover-specific-delete-marker",
+      "skillId": "object-recovery",
+      "scenario": "비용 정산 서비스의 복구 담당자는 버전 관리가 활성화된 S3 버킷에서 receipt.pdf가 표시되지 않는 원인을 조사하고 있습니다. 전날 버전 ID 없는 삭제가 한 번 수행되었고, 버전 목록에는 최신 삭제 마커 m1과 그 직전의 올바른 객체 버전 v3가 보입니다. 일반 가져오기로 v3를 읽을 수 있는 상태로 되돌리려면 어떻게 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "버전 ID를 생략하고 DeleteObject를 한 번 더 실행한다."
+        },
+        {
+          "id": "a2",
+          "text": "v3의 버전 ID를 지정해 DeleteObject를 실행한다."
+        },
+        {
+          "id": "a3",
+          "text": "대상 키의 삭제 마커 m1을 버전 ID로 지정해 삭제한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "삭제 마커를 제거하면 그 직전 객체 버전이 일반 가져오기로 읽을 수 있는 현재 버전이 된다."
+        },
+        {
+          "id": "r2",
+          "text": "버전 ID를 생략하면 현재 삭제 마커가 제거된다."
+        },
+        {
+          "id": "r3",
+          "text": "객체 버전 v3를 삭제하면 삭제된 v3가 자동으로 복원된다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "대상 키와 m1이 삭제 마커인지 확인한 다음 복구 권한으로 삭제합니다. 애플리케이션의 일반 가져오기로 내용과 버전 ID가 v3와 일치하는지 확인합니다."
+    },
+    {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "재고 관리 서비스 담당자는 버전 관리가 활성화된 S3 버킷에서 같은 키 stock.csv에 잘못된 내용을 쓴 것을 발견했습니다. 현재 v4에는 잘못된 내용이 있고, 바로 이전 v3에는 확인된 올바른 내용이 있습니다. 조사용으로 v4도 남겨 둔 채 애플리케이션의 일반 읽기에서 올바른 내용을 반환하려면 어떻게 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "v3를 원본으로 CopyObject를 사용해 같은 키에 복사하고 새 현재 버전을 만든다."
+        },
+        {
+          "id": "a2",
+          "text": "v3의 버전 ID를 지정하여 DeleteObject를 실행한다."
+        },
+        {
+          "id": "a3",
+          "text": "버전 ID 없이 DeleteObject를 실행하고 v3가 현재 버전이 되기를 기다린다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "버전 ID를 지정하지 않은 삭제는 바로 이전 파일을 즉시 현재 버전으로 만든다."
+        },
+        {
+          "id": "r2",
+          "text": "이전 버전의 내용으로 새 현재 버전을 만들면 현재 v4도 이력에 남길 수 있다."
+        },
+        {
+          "id": "r3",
+          "text": "이전 버전을 영구 삭제하면 그 내용이 현재 버전에 다시 기록된다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "v3의 내용과 ID를 확인하고 복사합니다. 일반 GetObject로 올바른 내용을 가져올 수 있는지와 v4가 조사용으로 남아 있는지 확인합니다."
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "청구서 서비스의 복구 담당자는 버전 관리가 활성화된 S3 버킷에서 청구서 invoice.pdf의 v9를 되돌려야 합니다. 작업 기록에는 유지 관리 담당자가 v9를 지정한 DeleteObject에 성공했고 버전 목록에도 v9가 없다고 되어 있습니다. 다른 백업에는 v9와 대조가 끝난 복사본이 남아 있습니다. 무엇을 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "같은 키에 삭제 마커가 있는지 찾아 발견한 마커를 모두 제거한다."
+        },
+        {
+          "id": "a2",
+          "text": "버전 관리를 한 번 중지했다가 다시 활성화한다."
+        },
+        {
+          "id": "a3",
+          "text": "백업 복사본을 복구 위치로 되돌리고 애플리케이션의 일반 가져오기로 내용을 확인한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "버전 ID를 지정하여 영구 삭제한 데이터는 같은 버킷의 버전 목록에서 되찾을 수 없다."
+        },
+        {
+          "id": "r2",
+          "text": "지정한 버전을 영구 삭제해도 그 실체는 삭제 마커 아래에 남아 있다."
+        },
+        {
+          "id": "r3",
+          "text": "버전 관리를 다시 활성화하면 삭제된 버전이 다시 만들어진다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "대조가 끝난 복사본을 사용하고 복구 위치의 키와 데이터 내용을 확인합니다. 복구 후에는 애플리케이션에서 읽고 작업 기록을 남깁니다."
+    },
+    {
+      "id": "delete-protection-period",
+      "skillId": "retention-protection",
+      "scenario": "계약서 애플리케이션 운영 담당자는 버전 관리가 활성화된 S3 버킷에 서명된 계약서를 저장합니다. 승인된 요구 사항에서는 계약서의 특정 버전을 1년 동안 보호하고 관리자가 기간 중 그 버전을 삭제하거나 보존 기간을 단축하지 못하게 해야 합니다. 같은 키로의 업데이트는 허용됩니다. 어떤 설정을 선택해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "버전 관리만 활성화하고 객체 버전을 지정해 삭제할 권한은 그대로 둔다."
+        },
+        {
+          "id": "a2",
+          "text": "S3 Object Lock의 규정 준수 모드에서 대상 버전을 1년 동안 보존한다."
+        },
+        {
+          "id": "a3",
+          "text": "비현재 버전을 1일 후 영구 삭제하는 수명 주기 규칙을 설정한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "버전 관리로 이전 버전이 만들어지면 특정 버전을 지정하는 삭제도 모두 거부된다."
+        },
+        {
+          "id": "r2",
+          "text": "수명 주기 만료는 기한까지 객체 버전을 삭제할 수 없도록 잠근다."
+        },
+        {
+          "id": "r3",
+          "text": "Object Lock은 지정한 버전을 보존 기간 중 삭제로부터 보호할 수 있으며 새 버전 생성과 별도로 설정한다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "보호 대상 버전과 만료 일시를 확인합니다. 사전에 테스트 객체로 설정한 기간 동안 보호한 버전의 삭제나 기간 단축이 거부되는지 확인합니다."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "partner-request-role",
+      "skillId": "private-access",
+      "scenario": "배송 연계 서비스 담당자는 B사 전용 애플리케이션에서 동일 계정의 비공개 S3 버킷 partner-docs의 partners/b/만 읽게 합니다. 애플리케이션이 H사 파일을 요청하면 거부해야 합니다. B사 직원은 애플리케이션에 로그인했고 S3에 직접 연결할 요구 사항은 없습니다. 어떤 설정이 적절합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "B사 애플리케이션 역할에 partners/b/ 아래의 s3:GetObject를 허용하고 퍼블릭 액세스 차단을 유지한다."
+        },
+        {
+          "id": "a2",
+          "text": "버킷에 익명 GetObject를 허용하여 링크를 아는 사용자가 직접 열 수 있게 한다."
+        },
+        {
+          "id": "a3",
+          "text": "애플리케이션을 실행하는 역할에 모든 파트너 객체 읽기를 허용한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "애플리케이션에서 본인 확인을 하면 S3 권한이 자동으로 사용자별로 바뀐다."
+        },
+        {
+          "id": "r2",
+          "text": "S3에 도달하는 것은 애플리케이션 역할로 서명한 요청이므로 그 역할의 읽기 대상을 B사 객체만으로 제한할 수 있다."
+        },
+        {
+          "id": "r3",
+          "text": "다른 기업의 객체를 거부하려면 반드시 S3를 퍼블릭으로 만들어야 한다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "애플리케이션으로 B사 가져오기를 성공시키고 권한 밖 객체와 익명 액세스가 거부되는지 확인합니다."
+    },
+    {
+      "id": "find-read-key-permission",
+      "skillId": "encryption-access",
+      "scenario": "명세서 서비스 담당자는 S3 읽기 권한과 같은 연결 경로로 이전 SSE-S3 명세서를 읽을 수 있습니다. 새 명세서는 같은 리전의 고객 관리형 KMS 키로 SSE-KMS 암호화되어 있고 가져오기가 거부되었습니다. 먼저 무엇을 확인합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "대상 키에 대한 kms:GenerateDataKey 권한만 조사한다."
+        },
+        {
+          "id": "a2",
+          "text": "S3 버킷의 퍼블릭 설정을 변경할 수 있는지 조사한다."
+        },
+        {
+          "id": "a3",
+          "text": "명세서를 가져오는 역할이 대상 키에서 kms:Decrypt를 수행할 수 있는지 조사한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "SSE-KMS 읽기에는 암호화에 사용한 키로 데이터를 복호화할 권한이 필요하다."
+        },
+        {
+          "id": "r2",
+          "text": "S3는 읽을 때 복호화가 아니라 데이터 키 생성 권한만 확인한다."
+        },
+        {
+          "id": "r3",
+          "text": "객체의 저장 시 암호화는 S3 익명 읽기를 허용하면 복호화할 수 있다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "실제 키와 호출자를 대조하고 역할 권한과 키 정책을 확인합니다. 수정한 역할로 필요한 명세서를 읽고 권한 밖 키로 암호화된 파일이 거부되는지 확인합니다."
+    },
+    {
+      "id": "stacked-delete-markers",
+      "skillId": "object-recovery",
+      "scenario": "배송 서비스의 복구 담당자는 버전 관리가 활성화된 S3 버킷에서 delivery.csv를 조사하고 있습니다. 삭제는 버전 ID를 지정하지 않고 두 번 수행되었습니다. 목록의 최신순으로 현재 삭제 마커 m2, 삭제 마커 m1, 올바른 데이터 버전 v5가 나열되어 있습니다. m2와 m1의 삭제는 승인되었습니다. 일반적인 방식으로 v5를 가져올 수 있는 상태로 되돌리려면 어떻게 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "m2와 m1이 대상 키의 삭제 마커인지 확인하고 각각의 ID를 지정하여 삭제한다."
+        },
+        {
+          "id": "a2",
+          "text": "현재 m2만 ID를 지정하여 삭제한다."
+        },
+        {
+          "id": "a3",
+          "text": "버전 ID를 지정하지 않고 DeleteObject를 한 번 더 실행한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "버전 ID 없는 삭제는 남은 삭제 마커를 제거한다."
+        },
+        {
+          "id": "r2",
+          "text": "맨 위 삭제 마커를 제거하면 그 아래 삭제 마커도 자동으로 삭제된다."
+        },
+        {
+          "id": "r3",
+          "text": "m2만 제거해도 m1이 현재 버전이 되어 일반 GetObject로는 데이터를 가져올 수 없다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "대상 키와 마커 ID를 대조하고 승인된 마커만 삭제합니다. 데이터 버전 v5는 삭제하지 않으며, 작업 후 일반 GetObject로 가져올 수 있는지 확인합니다."
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "계약서 서비스 담당자는 버전 관리가 활성화된 S3 버킷에서 잘못 교체한 contract.pdf를 복구합니다. 현재는 잘못된 v8입니다. 바로 이전 v7도 승인 전 초안이고 복구해야 할 승인된 파일은 v6입니다. 감사를 위해 v7과 v8을 남기고 같은 키에서 승인된 내용을 반환하려면 어떻게 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "가장 최신 이전 버전 v7을 선택해 같은 키에 복사한다."
+        },
+        {
+          "id": "a2",
+          "text": "v6의 ID와 내용을 확인하고 CopyObject로 같은 키에 새 현재 버전을 만든다."
+        },
+        {
+          "id": "a3",
+          "text": "v7과 v8을 버전 ID 지정으로 영구 삭제한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "필요한 내용을 가진 v6을 선택하면 감사용 v7과 v8을 삭제하지 않고 같은 키를 복구할 수 있다."
+        },
+        {
+          "id": "r2",
+          "text": "가장 최신 이전 버전에는 항상 승인된 내용이 있다."
+        },
+        {
+          "id": "r3",
+          "text": "같은 키의 내용을 되돌리려면 v6보다 새 버전을 모두 삭제해야 한다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "v6이 승인된 내용인지 대조합니다. 같은 키에 복사한 뒤 애플리케이션의 일반 가져오기에서 해당 내용이 반환되고 v7과 v8도 목록에 남아 있는지 확인합니다."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
+      "scenario": "물류 데이터 복구 담당자는 유지 관리 담당자가 버전 관리가 활성화된 S3 버킷의 invoice.csv를 정리할 때 필요한 객체 버전 v2를 지정하여 DeleteObject에 성공한 것을 확인했습니다. 버전 목록에는 v2가 없습니다. 필요한 내용을 되찾기 위한 다음 조치는 무엇입니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "다른 삭제 마커를 삭제하면 v2가 반드시 돌아오므로 모든 마커를 삭제한다."
+        },
+        {
+          "id": "a2",
+          "text": "백업 등 다른 저장 위치에 v2에 해당하는 데이터가 남아 있는지 확인하고 내용을 대조한 후 복원한다."
+        },
+        {
+          "id": "a3",
+          "text": "버킷 버전 관리를 한 번 중지했다가 다시 활성화하면 v2가 돌아온다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "삭제된 객체 버전은 항상 같은 키의 삭제 마커 뒤에 남아 있다."
+        },
+        {
+          "id": "r2",
+          "text": "특정 객체 버전 ID를 지정한 삭제는 그 버전을 영구 삭제하므로 버전 관리만으로 그 버전을 되돌릴 수 없다."
+        },
+        {
+          "id": "r3",
+          "text": "버전 관리 설정을 변경할 때마다 과거에 삭제한 객체 버전이 다시 만들어진다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "다른 저장 위치와 복원 대상 버전을 식별합니다. 복사본이 있으면 내용과 대상 키를 확인한 후 복원하고 애플리케이션에서 읽을 수 있는지와 결과를 기록합니다."
+    },
+    {
+      "id": "adjust-version-expiration",
+      "skillId": "retention-protection",
+      "scenario": "견적서 서비스 운영 담당자는 실수로 덮어쓰기가 발생한 후 30일 이내라면 이전 버전으로 되돌릴 수 있게 하려 합니다. 현재 S3 비현재 버전을 7일 후 영구 삭제하는 수명 주기 규칙이 있습니다. 변경할 수 없는 보관 요구 사항은 없습니다. 먼저 검토할 설정은 무엇입니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "비현재 버전의 만료 및 적용 범위를 확인하고 필요한 이전 버전이 복구 가능 기간 중 삭제되지 않도록 수명 주기 규칙을 변경한다."
+        },
+        {
+          "id": "a2",
+          "text": "퍼블릭 액세스 차단을 활성화하여 비현재 버전의 영구 삭제도 중지한다."
+        },
+        {
+          "id": "a3",
+          "text": "삭제된 버전을 다시 만들기 위해 모든 객체에 법적 보류를 설정한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "비현재 버전 만료로 객체 버전이 영구 삭제되면 그 버전은 복구 후보에서 제외된다."
+        },
+        {
+          "id": "r2",
+          "text": "버전 관리가 활성화되어 있으면 수명 주기는 이전 버전을 영구 삭제하지 않는다."
+        },
+        {
+          "id": "r3",
+          "text": "법적 보류를 설정하면 이미 영구 삭제된 버전이 돌아온다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "복구 대상 키에 적용되는 만료를 검토하고 요구되는 기간과 저장 비용에 맞게 설정합니다. 테스트용 이전 버전으로 만료와 복구 절차를 확인합니다."
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "프라이빗 환경에서 S3에 연결하기"
+    }
+  ]
+}

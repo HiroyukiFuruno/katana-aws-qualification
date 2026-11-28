@@ -1,0 +1,827 @@
+{
+  "id": "s3-protected-attachment-recovery",
+  "serviceId": "s3",
+  "title": "Proteger y recuperar archivos empresariales privados con Amazon S3",
+  "objective": "Elegir una arquitectura que guarde y recupere archivos empresariales sin hacerlos públicos, y explicar qué configuración comprobar ante una denegación por clave de cifrado o una recuperación tras eliminación o sobrescritura.",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "Autenticación y autorización"
+    },
+    {
+      "slug": "data-protection",
+      "title": "Protección de datos"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Enrutamiento y conectividad"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Conectar a S3 desde un entorno privado"
+    }
+  ],
+  "glossaryTerms": [
+    "S3",
+    "Bucket",
+    "Object key",
+    "S3 key prefix",
+    "S3 Block Public Access",
+    "IAM role",
+    "Temporary security credentials",
+    "Bucket policy",
+    "GetObject",
+    "PutObject",
+    "CopyObject",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "VPC",
+    "Private subnet",
+    "EC2",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "VPC endpoint policy",
+    "SSE-S3",
+    "SSE-KMS",
+    "AWS KMS key",
+    "Key policy",
+    "KMS GenerateDataKey",
+    "KMS Decrypt",
+    "HTTP status code",
+    "Explicit deny",
+    "CloudTrail",
+    "CloudTrail data event",
+    "S3 Versioning",
+    "Object version ID",
+    "Delete marker",
+    "DeleteObject",
+    "DeleteObjectVersion",
+    "ListBucketVersions",
+    "S3 Lifecycle",
+    "Noncurrent version",
+    "S3 Object Lock",
+    "Legal hold",
+    "ARN",
+    "HTTPS",
+    "Backup",
+    "KMS customer managed key",
+    "S3 Object Lock compliance mode"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "Gestionar solo los adjuntos de los clientes a cargo",
+      "paragraphs": [
+        "La aplicación de una empresa de reparto guarda los comprobantes de envío de los clientes de la sucursal este y los devuelve después de verificar la identidad y cotejar el registro de entrega. Los adjuntos de la sucursal este se guardan bajo branches/east/attachments/ en shipment-files-prod de S3.",
+        "La aplicación de la sucursal este se ejecuta en una subred privada. No debe acceder a los archivos de otras sucursales ni a audit/, destinado a auditoría."
+      ],
+      "sources": [
+        {
+          "label": "Bloqueo de acceso público de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permisos necesarios para operaciones de API de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "private-architecture",
+      "title": "Definir el alcance público y los permisos de la aplicación",
+      "paragraphs": [
+        "La aplicación autoriza al usuario. Para las solicitudes que envía a S3 en la misma región, usa las credenciales temporales del IAM rol de la instancia. En el diagrama, compruebe la comunicación del usuario a la aplicación y la de la aplicación a S3.",
+        "Mantenga habilitado el bloqueo de acceso público de S3 y limite s3:GetObject y s3:PutObject del rol al ARN de los adjuntos de la sucursal este. La aplicación comprueba, para cada usuario, qué registro de envío puede consultar dentro de la sucursal."
+      ],
+      "sources": [
+        {
+          "label": "Bloqueo de acceso público de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permisos necesarios para operaciones de API de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Endpoint de gateway de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "Elegir una clave según los requisitos de cifrado",
+      "paragraphs": [
+        "S3 cifra por defecto las cargas nuevas con SSE-S3. Cuando se requiera que la empresa administre la clave y audite su uso, elija SSE-KMS con una clave KMS simétrica administrada por el cliente en la misma región que el bucket.",
+        "Para guardar mediante una única solicitud con SSE-KMS se necesita kms:GenerateDataKey en la clave objetivo; para leer se necesita kms:Decrypt. Si cambia el cifrado predeterminado, compruebe por separado la configuración de objetos anteriores y nuevos."
+      ],
+      "sources": [
+        {
+          "label": "Cifrado predeterminado de buckets de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/bucket-encryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "SSE-KMS y permisos necesarios",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "denied-request",
+      "title": "Comprobar dónde se produjo la denegación de acceso",
+      "paragraphs": [
+        "Si S3 no responde, investigue la ruta de conexión. Si S3 deniega el acceso, identifique la operación fallida, el rol que llamó, la clave objetivo y el endpoint atravesado, y compárelos con las políticas del rol, bucket y endpoint.",
+        "Para un objeto SSE-KMS, compruebe también los permisos de la clave KMS y su key policy. Si usa CloudTrail, confirme que las operaciones de objetos del bucket objetivo se registran como data events."
+      ],
+      "sources": [
+        {
+          "label": "Investigar acceso denegado de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/troubleshoot-403-errors.html",
+          "language": "ja"
+        },
+        {
+          "label": "SSE-KMS y permisos necesarios",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "Registrar operaciones de S3 con CloudTrail",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/enable-cloudtrail-logging-for-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "versioned-recovery",
+      "title": "Comprobar versiones para recuperarse de una eliminación accidental",
+      "paragraphs": [
+        "En un bucket con versionado habilitado, ejecutar DeleteObject sin ID de versión hace que S3 convierta un marcador de eliminación en la versión actual. GetObject normal deja de leerlo, pero permanece la versión del objeto anterior a la eliminación.",
+        "El responsable de recuperación lista las versiones y confirma el ID del marcador asociado a la clave objetivo y que sigue existiendo la versión del objeto guardada justo antes. Al eliminar especificando el ID de ese marcador, puede recuperar los datos anteriores con GetObject normal.",
+        "Si hay varios marcadores de eliminación consecutivos, al retirar el más reciente el siguiente puede pasar a ser la versión actual. Revise las versiones de la clave afectada de la más reciente a la más antigua."
+      ],
+      "sources": [
+        {
+          "label": "Retener varias versiones mediante versionado",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "Administrar delete markers",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/ManagingDelMarkers.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permisos necesarios para operaciones de API de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Eliminar de un bucket con versionado habilitado",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "overwrite-recovery",
+      "title": "Distinguir sobrescritura y eliminación de una versión específica",
+      "paragraphs": [
+        "Después de una sobrescritura accidental, compruebe el contenido y el ID de la versión que necesita. Use CopyObject para copiar esa versión a la misma clave y crear una nueva versión actual. Si la versión necesaria se eliminó definitivamente, busque una copia de seguridad u otra copia.",
+        "Con el rol de recuperación, use s3:ListBucketVersions para listar versiones y s3:DeleteObjectVersion en la clave objetivo para eliminar el marcador de eliminación. Tras trabajar, compruebe el contenido mediante lectura normal de la aplicación y registre el ID de versión operado y el resultado."
+      ],
+      "sources": [
+        {
+          "label": "Restaurar versiones anteriores",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/RestoringPreviousVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Eliminar de un bucket con versionado habilitado",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permisos necesarios para operaciones de API de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "title": "Determinar el periodo recuperable y las condiciones que impiden borrar versiones",
+      "paragraphs": [
+        "Si configura el vencimiento de versiones no actuales con Lifecycle, las versiones que superen el plazo se eliminan permanentemente. Defina el plazo considerando el tiempo hasta detectar la eliminación accidental, el periodo de recuperación requerido y el coste de guardar cada versión.",
+        "Si existe un requisito para proteger una versión específica de eliminación o modificación, considere la retención o el legal hold de Object Lock. La protección se aplica a la versión indicada; pueden añadirse una nueva versión o un marcador de eliminación, por lo que también debe comprobar la lista de versiones durante la recuperación.",
+        "Elija el modo de conformidad cuando ni siquiera los administradores puedan acortar el plazo de retención o eliminar la versión protegida antes de que finalice."
+      ],
+      "sources": [
+        {
+          "label": "Retener varias versiones mediante versionado",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "Vencimiento de Lifecycle de S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 Object Lock",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/object-lock.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "private-access",
+      "outcome": "Mostrar los límites de permisos entre usuario, aplicación y S3, y guardar y recuperar solo los archivos empresariales objetivo."
+    },
+    {
+      "id": "encryption-access",
+      "outcome": "Elegir el método según el requisito de cifrado en reposo y explicar, por operación, los permisos que se comprueban en la clave KMS."
+    },
+    {
+      "id": "object-recovery",
+      "outcome": "Identificar un archivo que no se puede leer debido a un marcador de eliminación, comprobar su versión y recuperar la lectura habitual."
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "Recuperar un archivo sobrescrito por error a partir de una versión anterior conservada."
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "Identificar una versión eliminada de forma definitiva y decidir si se puede recuperar desde otra copia."
+    },
+    {
+      "id": "retention-protection",
+      "outcome": "Distinguir las funciones de versionado, Lifecycle y Object Lock según el periodo recuperable y el requisito de prohibir eliminaciones."
+    }
+  ],
+  "practice": [
+    {
+      "id": "public-read-practice",
+      "skillId": "private-access",
+      "scenario": "Una persona responsable de una empresa de reparto devuelve adjuntos bajo branches/east/attachments/ del bucket S3 shipment-files-prod desde la aplicación de la sucursal este. La aplicación autoriza al usuario y mantiene el bloqueo de acceso público de S3. ¿Cómo permite la lectura de la aplicación?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir s3:GetObject en el IAM rol de la aplicación solo para los objetos adjuntos de la sucursal este."
+        },
+        {
+          "id": "a2",
+          "text": "Dar el nombre del bucket al usuario y permitir que lea anónimamente los archivos de ese ámbito."
+        },
+        {
+          "id": "a3",
+          "text": "Para atender solicitudes de la sucursal este, permitir leer todos los objetos del bucket S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Incluso una solicitud firmada requiere que S3 sea público para que S3 pueda evaluarla."
+        },
+        {
+          "id": "r2",
+          "text": "El permiso puede limitarse con el ARN correspondiente a la clave del adjunto, y S3 evalúa el rol de la aplicación."
+        },
+        {
+          "id": "r3",
+          "text": "Al autorizar al usuario en la aplicación, siempre se debe conceder permiso para todo el bucket."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Especifique en el rol de la sucursal solo los ARN que coincidan con las claves necesarias. Compruebe en la aplicación que el usuario puede leer el registro de envío y que S3 deniega adjuntos de otras sucursales."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-import-and-read",
+      "skillId": "private-access",
+      "scenario": "La persona responsable de una aplicación de nóminas guarda y obtiene comprobantes bajo offices/east/ del bucket S3 privado payroll-docs desde una instancia EC2 exclusiva de la división comercial este. La aplicación autoriza al usuario y no necesita acceder a offices/west/ de la división oeste ni a archivos de auditoría. ¿Qué configuración es adecuada?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Conceder s3:* para todo el bucket al rol de EC2 y limitar el destino solo en la aplicación."
+        },
+        {
+          "id": "a2",
+          "text": "Mantener el bloqueo de acceso público y permitir s3:PutObject y s3:GetObject al rol de EC2 para objetos de offices/east/."
+        },
+        {
+          "id": "a3",
+          "text": "Desactivar el bloqueo de acceso público del bucket y permitir obtener anónimamente solo los comprobantes."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 evalúa el acceso del rol que firma la solicitud, por lo que pueden limitarse la operación y el ARN del objeto objetivo."
+        },
+        {
+          "id": "r2",
+          "text": "Al establecer el alcance público de S3, el control por división y la autorización de la aplicación se realizan automáticamente."
+        },
+        {
+          "id": "r3",
+          "text": "El rol de EC2 no puede limitar por separado el almacenamiento y la obtención."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Limite el permiso a los objetos de la división este y compruebe que la aplicación puede guardar y recuperar el destino, y que se deniegan el acceso a otra división y el acceso anónimo."
+    },
+    {
+      "id": "kms-single-request-upload",
+      "skillId": "encryption-access",
+      "scenario": "La persona responsable de una aplicación que guarda documentos de seguros cambió a SSE-KMS con una clave KMS administrada por la empresa. Al guardar un archivo pequeño con una única llamada PutObject, el acceso se deniega aunque el alcance de escritura de S3 no cambió. ¿Qué debe investigar para comprobar las operaciones KMS permitidas a la aplicación?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Comprobar la región de la clave KMS y si el rol de la aplicación puede usar kms:GenerateDataKey en la clave objetivo."
+        },
+        {
+          "id": "a2",
+          "text": "Como guardar es igual que obtener, conceder solo kms:Decrypt en la clave objetivo."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir guardar sin cifrado en todos los objetos del bucket."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Al configurar cifrado predeterminado en S3, el permiso KMS se concede automáticamente al rol."
+        },
+        {
+          "id": "r2",
+          "text": "Con SSE-KMS, además del permiso de escritura en S3, se necesita permiso para generar la clave de datos al guardar."
+        },
+        {
+          "id": "r3",
+          "text": "Si el bucket S3 y la clave KMS están en regiones distintas, no se necesita permiso KMS."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Compruebe la clave objetivo de la misma región que el bucket y coteje los permisos del rol y la key policy. Limite la generación de clave de datos necesaria a la clave objetivo y compruebe el cifrado del objeto guardado."
+    },
+    {
+      "id": "recover-specific-delete-marker",
+      "skillId": "object-recovery",
+      "scenario": "La persona responsable de recuperación de un servicio de gastos investiga por qué receipt.pdf no se muestra en un bucket S3 con versionado habilitado. El día anterior se eliminó una vez sin ID de versión; la lista muestra el marcador de eliminación más reciente m1 y la versión correcta v3 inmediatamente anterior. ¿Qué hace para que v3 pueda leerse con una obtención normal?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ejecutar DeleteObject otra vez sin indicar el ID de versión."
+        },
+        {
+          "id": "a2",
+          "text": "Ejecutar DeleteObject indicando el ID de versión v3."
+        },
+        {
+          "id": "a3",
+          "text": "Eliminar el marcador de eliminación m1 de la clave objetivo especificándolo como ID de versión."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Al retirar el marcador de eliminación, la versión de objeto inmediatamente anterior pasa a ser la versión actual legible mediante una obtención normal."
+        },
+        {
+          "id": "r2",
+          "text": "Omitir el ID de versión retira el marcador de eliminación actual."
+        },
+        {
+          "id": "r3",
+          "text": "Eliminar la versión de objeto v3 restaura automáticamente la v3 eliminada."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Confirme que la clave objetivo y m1 son un marcador de eliminación y elimínelo con los permisos de recuperación. Compruebe que la obtención normal de la aplicación coincide con el contenido y el ID de versión v3."
+    },
+    {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "La responsable de un servicio de inventario ha guardado datos incorrectos en stock.csv, en un bucket de S3 con el control de versiones habilitado. La versión actual v4 contiene los datos incorrectos y la versión anterior v3 contiene los datos correctos, ya verificados. ¿Cómo puede hacer que la aplicación vuelva a leer los datos correctos y conservar v4 para la investigación?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Usar CopyObject para copiar v3 a la misma clave y crear una nueva versión actual."
+        },
+        {
+          "id": "a2",
+          "text": "Ejecutar DeleteObject con el ID de versión de v3."
+        },
+        {
+          "id": "a3",
+          "text": "Ejecutar DeleteObject sin indicar un ID de versión y esperar a que v3 se convierta en la versión actual."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Al eliminar sin indicar un ID de versión, el archivo anterior se convierte de inmediato en la versión actual."
+        },
+        {
+          "id": "r2",
+          "text": "Crear una nueva versión actual con los datos de la versión anterior conserva v4 en el historial."
+        },
+        {
+          "id": "r3",
+          "text": "Si se elimina de forma definitiva la versión anterior, su contenido se copia a la versión actual."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Compruebe los datos y el ID de v3 antes de copiarla. Verifique que GetObject devuelve los datos correctos y que v4 sigue disponible para la investigación."
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "El responsable de recuperación de un servicio de facturación necesita restaurar v9 de invoice.pdf desde un bucket de S3 con el control de versiones habilitado. En el registro de auditoría consta que se ejecutó correctamente DeleteObject con el ID de v9, que ya no aparece en la lista. Una copia de seguridad independiente contiene una copia cotejada con v9. ¿Qué debe hacer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Buscar marcadores de eliminación de la misma clave y retirar todos los que encuentre."
+        },
+        {
+          "id": "a2",
+          "text": "Suspender y volver a habilitar el control de versiones."
+        },
+        {
+          "id": "a3",
+          "text": "Restaurar la copia de seguridad en la clave de destino y verificar el contenido con una lectura habitual desde la aplicación."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Los datos eliminados definitivamente mediante el ID de versión no se pueden recuperar desde la lista de versiones del mismo bucket."
+        },
+        {
+          "id": "r2",
+          "text": "Tras la eliminación definitiva, los datos siguen bajo un marcador de eliminación."
+        },
+        {
+          "id": "r3",
+          "text": "Al volver a habilitar el control de versiones se recrean las versiones eliminadas."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Use la copia de seguridad verificada. Compruebe la clave de destino y los datos, lea la factura restaurada desde la aplicación y deje constancia de la operación."
+    },
+    {
+      "id": "delete-protection-period",
+      "skillId": "retention-protection",
+      "scenario": "La persona responsable de una aplicación de contratos guarda contratos firmados en un bucket S3 con versionado habilitado. Un requisito aprobado exige proteger una versión específica durante un año y que ni siquiera un administrador pueda borrarla ni reducir el periodo de retención durante ese tiempo. Se permiten actualizaciones bajo la misma clave. ¿Qué configuración debe elegir?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Habilitar solo versionado y mantener permisos para borrar versiones especificadas."
+        },
+        {
+          "id": "a2",
+          "text": "Mantener la versión objetivo un año con S3 Object Lock en modo Compliance."
+        },
+        {
+          "id": "a3",
+          "text": "Configurar una regla Lifecycle que elimine permanentemente versiones no actuales en un día."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Cuando el versionado crea versiones anteriores, se deniega toda eliminación que especifique una versión."
+        },
+        {
+          "id": "r2",
+          "text": "El vencimiento de Lifecycle bloquea una versión para que no se pueda borrar hasta su vencimiento."
+        },
+        {
+          "id": "r3",
+          "text": "Object Lock puede proteger una versión indicada de la eliminación durante su periodo de retención y se configura independientemente de crear versiones nuevas."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Compruebe la versión protegida y la fecha de vencimiento. Con un objeto de prueba, compruebe antes que la eliminación de la versión protegida y la reducción del periodo se rechazan durante el plazo configurado."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "partner-request-role",
+      "skillId": "private-access",
+      "scenario": "La persona responsable de un servicio de integración de reparto permite que una aplicación exclusiva de la empresa B lea solo partners/b/ en el bucket S3 privado partner-docs de la misma cuenta. Si la aplicación solicita archivos de la empresa H, debe rechazarlos. El personal de B inicia sesión en la aplicación y no se requiere conexión directa a S3. ¿Qué configuración es adecuada?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir s3:GetObject bajo partners/b/ al rol de la aplicación de B y mantener el bloqueo de acceso público."
+        },
+        {
+          "id": "a2",
+          "text": "Permitir GetObject anónimo en el bucket para que quien conozca el enlace pueda abrirlo directamente."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir al rol que ejecuta la aplicación leer objetos de todos los socios."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La autenticación del usuario en la aplicación cambia automáticamente los permisos S3 por usuario."
+        },
+        {
+          "id": "r2",
+          "text": "A S3 llega una solicitud firmada por el rol de la aplicación, por lo que su ámbito de lectura puede limitarse a objetos de B."
+        },
+        {
+          "id": "r3",
+          "text": "Para denegar objetos de otra empresa, necesariamente se debe hacer público S3."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Compruebe que la obtención de B por la aplicación tiene éxito y que se deniegan los objetos fuera de permiso y el acceso anónimo."
+    },
+    {
+      "id": "find-read-key-permission",
+      "skillId": "encryption-access",
+      "scenario": "La persona responsable de un servicio de informes puede leer informes SSE-S3 antiguos por la misma ruta de conexión y con el mismo permiso de lectura de S3. Un informe nuevo está cifrado mediante SSE-KMS con una clave KMS administrada por el cliente en la misma región y se rechazó su obtención. ¿Qué comprueba primero?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Investigar solo el permiso kms:GenerateDataKey en la clave objetivo."
+        },
+        {
+          "id": "a2",
+          "text": "Investigar si se puede modificar la configuración pública del bucket S3."
+        },
+        {
+          "id": "a3",
+          "text": "Investigar si el rol que obtiene el informe puede ejecutar kms:Decrypt en la clave objetivo."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Leer SSE-KMS requiere permiso para descifrar datos con la clave usada para cifrar."
+        },
+        {
+          "id": "r2",
+          "text": "S3 solo comprueba permiso para generar la clave de datos, no para descifrar, durante una lectura."
+        },
+        {
+          "id": "r3",
+          "text": "El cifrado en reposo del objeto se descifra permitiendo lectura anónima de S3."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Coteje la clave real y el llamador, y compruebe los permisos del rol y la key policy. Con el rol corregido, lea el informe necesario y compruebe que se deniega un archivo cifrado con una clave fuera de permiso."
+    },
+    {
+      "id": "stacked-delete-markers",
+      "skillId": "object-recovery",
+      "scenario": "La responsable de recuperación de un servicio de reparto examina delivery.csv en un bucket de S3 con el control de versiones habilitado. Se hicieron dos eliminaciones sin especificar un ID de versión. De más reciente a más antigua, la lista muestra el marcador actual m2, el anterior m1 y la versión de datos correcta v5. Se ha autorizado la eliminación de ambos marcadores. ¿Cómo puede volver a leer v5 mediante una solicitud habitual?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verificar que m2 y m1 son marcadores de eliminación de la clave afectada y retirar cada uno por su ID."
+        },
+        {
+          "id": "a2",
+          "text": "Retirar solo el marcador actual m2 usando su ID."
+        },
+        {
+          "id": "a3",
+          "text": "Volver a ejecutar DeleteObject sin especificar un ID de versión."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Al eliminar sin indicar un ID de versión se retiran los marcadores restantes."
+        },
+        {
+          "id": "r2",
+          "text": "Quitar el marcador más reciente elimina automáticamente los anteriores."
+        },
+        {
+          "id": "r3",
+          "text": "Si solo se quita m2, m1 pasa a ser el marcador actual y un GetObject habitual aún no puede leer el archivo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Compruebe la clave y los ID y retire únicamente los marcadores autorizados. Conserve v5 y confirme que GetObject puede leerla con normalidad tras la recuperación."
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "La responsable de un servicio de contratos tiene que restaurar contract.pdf tras una sobrescritura accidental en un bucket de S3 con el control de versiones habilitado. La versión actual v8 es incorrecta. La versión anterior v7 es un borrador, y la versión aprobada que se debe restaurar es v6. ¿Cómo puede devolver el contenido aprobado bajo la misma clave y conservar v7 y v8 para la auditoría?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Copiar a la misma clave v7, la versión anterior más reciente."
+        },
+        {
+          "id": "a2",
+          "text": "Comprobar el ID y los datos de v6 y usar CopyObject para crear una nueva versión actual con la misma clave."
+        },
+        {
+          "id": "a3",
+          "text": "Eliminar definitivamente v7 y v8 indicando sus ID de versión."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Elegir v6 restaura el contenido requerido en la misma clave y conserva v7 y v8 para la auditoría."
+        },
+        {
+          "id": "r2",
+          "text": "La versión anterior más reciente siempre contiene los datos aprobados."
+        },
+        {
+          "id": "r3",
+          "text": "Para recuperar el contenido con la misma clave es necesario eliminar todas las versiones posteriores a v6."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Compruebe que v6 contiene los datos aprobados. Tras copiarla a la misma clave, verifique que la lectura habitual desde la aplicación devuelve ese contenido y que v7 y v8 siguen en la lista."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
+      "scenario": "La persona responsable de recuperación de datos logísticos confirmó que, al ordenar invoice.csv en un bucket S3 con versionado, un responsable de mantenimiento ejecutó correctamente DeleteObject indicando la versión requerida v2. La lista no contiene v2. ¿Cuál es la siguiente acción para recuperar el contenido necesario?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Eliminar todos los delete markers, porque al eliminar otro marcador v2 siempre vuelve."
+        },
+        {
+          "id": "a2",
+          "text": "Comprobar si queda en una copia de seguridad u otra ubicación el dato equivalente a v2 y restaurarlo después de cotejar el contenido."
+        },
+        {
+          "id": "a3",
+          "text": "Suspender el versionado del bucket y habilitarlo de nuevo para recuperar v2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Una versión de objeto eliminada siempre permanece detrás de un marcador de eliminación de la misma clave."
+        },
+        {
+          "id": "r2",
+          "text": "Eliminar indicando el ID de una versión de objeto la borra permanentemente, por lo que el versionado no puede recuperar esa versión."
+        },
+        {
+          "id": "r3",
+          "text": "Cada cambio de configuración de versionado recrea versiones eliminadas en el pasado."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Identifique la otra ubicación de almacenamiento y la versión por restaurar. Si existe una copia, compruebe el contenido y la clave objetivo antes de restaurar, y registre que la aplicación puede leerla y el resultado."
+    },
+    {
+      "id": "adjust-version-expiration",
+      "skillId": "retention-protection",
+      "scenario": "La persona responsable de un servicio de presupuestos quiere poder volver a una versión anterior dentro de 30 días después de una sobrescritura accidental. Actualmente una regla Lifecycle elimina permanentemente versiones no actuales de S3 a los 7 días. No existe un requisito de almacenamiento inmutable. ¿Qué configuración debe revisar primero?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Comprobar el vencimiento de versiones no actuales y su ámbito, y cambiar la regla Lifecycle para que las versiones necesarias no se eliminen durante el periodo recuperable."
+        },
+        {
+          "id": "a2",
+          "text": "Habilitar el bloqueo de acceso público para detener también la eliminación permanente de versiones no actuales."
+        },
+        {
+          "id": "a3",
+          "text": "Aplicar legal hold a todos los objetos para recrear versiones ya eliminadas permanentemente."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Si el vencimiento de una versión no actual la elimina permanentemente, esa versión deja de ser candidata para recuperación."
+        },
+        {
+          "id": "r2",
+          "text": "Si está habilitado el versionado, Lifecycle nunca elimina permanentemente versiones antiguas."
+        },
+        {
+          "id": "r3",
+          "text": "Un legal hold devuelve versiones ya eliminadas permanentemente."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Revise el vencimiento que se aplica a las claves recuperables y defina una configuración acorde al periodo requerido y al coste de almacenamiento. Use una versión anterior de prueba para comprobar el vencimiento y el procedimiento de recuperación."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "Diseñar arquitecturas seguras",
+      "skillId": "1.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Corresponde al diseño de cifrado en reposo, permisos de claves y retención y recuperación de datos en S3."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilidad y continuidad del negocio",
+      "skillId": "2.3.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Usar versionado de S3 para responder a eliminaciones accidentales y sobrescrituras."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "Seguridad y cumplimiento",
+      "skillId": "4.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Configurar cifrado en reposo de S3 e investigar los permisos de clave KMS necesarios para una solicitud."
+    }
+  ]
+}

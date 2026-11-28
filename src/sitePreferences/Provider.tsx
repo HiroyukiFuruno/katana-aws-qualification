@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useAccount } from '../auth/AuthContext';
 import { authConfiguration } from '../auth/config';
 import { createProgressApi, ProgressApiError } from '../progress/api';
+import { cacheMemberTheme, readMemberTheme } from './browserStorage';
 import { SitePreferenceContext, type SitePreferenceNotice } from './context';
 import {
   createSitePreferencesRepository,
@@ -48,13 +49,14 @@ export function SitePreferencesProvider({ children }: { children: ReactNode }) {
     ) => {
       if (current()) setModel({ owner, values, loading, saving, notice });
     };
-    publish(defaultSitePreferences, true, false, 'idle');
+    const cached = { ...defaultSitePreferences, theme: readMemberTheme(owner) };
+    publish(cached, true, false, 'idle');
     const configuration = authConfiguration({
       url: import.meta.env.VITE_SUPABASE_URL,
       key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     });
     if (!configuration) {
-      publish(defaultSitePreferences, false, false, 'load-error');
+      publish(cached, false, false, 'load-error');
       return () => {
         active = false;
       };
@@ -66,9 +68,10 @@ export function SitePreferencesProvider({ children }: { children: ReactNode }) {
       (saved) => {
         if (!current()) return;
         previous = saved;
+        cacheMemberTheme(owner, saved.theme);
         publish(saved, false, false, 'idle');
       },
-      () => publish(defaultSitePreferences, false, false, 'load-error'),
+      () => publish(cached, false, false, 'load-error'),
     );
     const handler = {
       owner,
@@ -81,6 +84,7 @@ export function SitePreferencesProvider({ children }: { children: ReactNode }) {
             if (!current()) return;
             previous = saved;
             busy = false;
+            cacheMemberTheme(owner, saved.theme);
             publish(saved, false, false, 'saved');
           },
           (error: unknown) => {
@@ -111,7 +115,9 @@ export function SitePreferencesProvider({ children }: { children: ReactNode }) {
     <SitePreferenceContext.Provider
       value={{
         kind,
-        values: kind === 'member' ? (visible?.values ?? defaultSitePreferences) : defaultSitePreferences,
+        values: owner
+          ? (visible?.values ?? { ...defaultSitePreferences, theme: readMemberTheme(owner) })
+          : defaultSitePreferences,
         disabled:
           loading ||
           (kind === 'member' &&
@@ -123,7 +129,7 @@ export function SitePreferencesProvider({ children }: { children: ReactNode }) {
           if (owner) {
             setModel({
               owner,
-              values: defaultSitePreferences,
+              values: { ...defaultSitePreferences, theme: readMemberTheme(owner) },
               loading: true,
               saving: false,
               notice: 'idle',

@@ -28,7 +28,15 @@
     },
     {
       "id": "object-recovery",
-      "outcome": "Distinguir marcador de exclusão, sobrescrita e exclusão permanente de uma versão especificada e explicar o procedimento de recuperação correspondente."
+      "outcome": "Distinguir um arquivo que não pode ser recuperado por causa de um marcador de exclusão, confirmar a versão-alvo e recuperá-lo."
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "Recuperar um arquivo sobrescrito por engano a partir de uma versão anterior armazenada."
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "Distinguir quando a versão necessária foi excluída permanentemente e avaliar se ela pode ser recuperada de outro local de armazenamento."
     },
     {
       "id": "retention-protection",
@@ -206,7 +214,8 @@
       "title": "Verificar versões para recuperar de uma exclusão acidental",
       "paragraphs": [
         "Em um bucket com versionamento ativado, ao executar DeleteObject sem um ID de versão, o S3 torna um marcador de exclusão a versão atual. O objeto deixa de ser legível por GetObject normal, mas a versão anterior permanece.",
-        "A pessoa responsável pela recuperação lista as versões e confirma que restam o ID do marcador aplicado à chave-alvo e a versão do objeto salva imediatamente antes. Ao excluir especificando o ID desse marcador, ela pode obter os dados anteriores com GetObject normal."
+        "A pessoa responsável pela recuperação lista as versões e confirma que restam o ID do marcador aplicado à chave-alvo e a versão do objeto salva imediatamente antes. Ao excluir especificando o ID desse marcador, ela pode obter os dados anteriores com GetObject normal.",
+        "Quando vários marcadores de exclusão estão em sequência, remover o marcador do topo pode fazer com que o próximo marcador se torne a versão atual. Verifique as versões da chave-alvo da mais recente para a mais antiga."
       ],
       "sources": [
         {
@@ -447,6 +456,86 @@
       "explanation": "Depois de confirmar que a chave-alvo e m1 são um marcador de exclusão, exclua-o com a permissão de recuperação. Confirme que o conteúdo e o ID da versão na recuperação normal da aplicação correspondem a v3."
     },
     {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "O responsável por um serviço de controle de estoque percebeu que gravou conteúdo incorreto na mesma chave stock.csv em um bucket S3 com versionamento ativado. A v4 atual contém conteúdo incorreto e a v3 imediatamente anterior contém conteúdo correto já confirmado. Como retornar o conteúdo correto na leitura normal da aplicação, mantendo também a v4 para investigação?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Copiar v3 para a mesma chave com CopyObject e criar uma nova versão atual."
+        },
+        {
+          "id": "a2",
+          "text": "Executar DeleteObject especificando o ID de versão de v3."
+        },
+        {
+          "id": "a3",
+          "text": "Executar DeleteObject sem ID de versão e esperar que v3 se torne a versão atual."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma exclusão sem especificar o ID de versão torna imediatamente atual o arquivo anterior."
+        },
+        {
+          "id": "r2",
+          "text": "Ao criar uma nova versão atual com o conteúdo da versão anterior, a v4 atual também pode permanecer no histórico."
+        },
+        {
+          "id": "r3",
+          "text": "Excluir permanentemente a versão anterior grava seu conteúdo de volta como versão atual."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Confirme o conteúdo e o ID de v3 e copie-a. Confirme que o conteúdo correto pode ser recuperado por GetObject normal e que v4 permanece para investigação."
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "A pessoa responsável pela recuperação de um serviço de faturas precisa restaurar v9 da fatura invoice.pdf de um bucket S3 com versionamento ativado. O registro de trabalho informa que o responsável pela manutenção concluiu DeleteObject especificando v9, e v9 não aparece na lista de versões. Outro backup contém uma cópia já comparada com v9. O que deve fazer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Procurar marcadores de exclusão na mesma chave e remover todos os marcadores encontrados."
+        },
+        {
+          "id": "a2",
+          "text": "Desativar o versionamento uma vez e ativá-lo novamente."
+        },
+        {
+          "id": "a3",
+          "text": "Restaurar a cópia do backup no destino de recuperação e confirmar o conteúdo pela recuperação normal da aplicação."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Dados excluídos permanentemente ao especificar o ID da versão não podem ser recuperados pela lista de versões do mesmo bucket."
+        },
+        {
+          "id": "r2",
+          "text": "Mesmo que uma versão especificada seja excluída permanentemente, sua entidade permanece abaixo de um marcador de exclusão."
+        },
+        {
+          "id": "r3",
+          "text": "Ao ativar novamente o versionamento, a versão excluída é recriada."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Use a cópia já comparada e confirme a chave e o conteúdo dos dados no destino de recuperação. Depois da recuperação, leia pela aplicação e registre o trabalho."
+    },
+    {
       "id": "delete-protection-period",
       "skillId": "retention-protection",
       "scenario": "O operador da aplicação de contratos armazena contratos assinados em um bucket S3 com versionamento ativado. O requisito aprovado é proteger uma versão específica do contrato por um ano e impedir que até administradores excluam essa versão ou reduzam o período de retenção durante esse tempo. Atualizações para a mesma chave são permitidas. Qual configuração deve escolher?",
@@ -569,8 +658,88 @@
       "explanation": "Compare a chave real e o chamador, e confirme as permissões da função e a política de chave. Com a função corrigida, leia os demonstrativos necessários e confirme que arquivos criptografados com uma chave fora da permissão são recusados."
     },
     {
-      "id": "restore-from-other-copy",
+      "id": "stacked-delete-markers",
       "skillId": "object-recovery",
+      "scenario": "A pessoa responsável pela recuperação de um serviço de entregas investiga delivery.csv em um bucket S3 com versionamento ativado. A exclusão foi executada duas vezes sem especificar ID de versão. Na ordem da mais recente, a lista contém o marcador de exclusão atual m2, o marcador de exclusão m1 e a versão v5 com os dados corretos. A exclusão de m2 e m1 está aprovada. Como voltar ao estado em que v5 pode ser recuperada normalmente?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Confirmar que m2 e m1 são marcadores de exclusão da chave-alvo e excluí-los especificando cada ID."
+        },
+        {
+          "id": "a2",
+          "text": "Excluir somente o m2 atual especificando seu ID."
+        },
+        {
+          "id": "a3",
+          "text": "Executar DeleteObject mais uma vez sem especificar o ID de versão."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma exclusão sem ID de versão remove os marcadores de exclusão restantes."
+        },
+        {
+          "id": "r2",
+          "text": "Ao remover o marcador de exclusão do topo, o marcador abaixo dele também é removido automaticamente."
+        },
+        {
+          "id": "r3",
+          "text": "Mesmo removendo somente m2, m1 se torna a versão atual e os dados não podem ser recuperados por GetObject normal."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Compare a chave-alvo e os IDs dos marcadores e exclua somente os marcadores aprovados. Não exclua a versão de dados v5 e confirme que ela pode ser recuperada por GetObject normal após o trabalho."
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "O responsável por um serviço de contratos recupera contract.pdf que foi substituído por engano em um bucket S3 com versionamento ativado. A atual é a v8 incorreta. A v7 imediatamente anterior também é um rascunho ainda não aprovado; o arquivo aprovado que deve ser recuperado é v6. Como retornar o conteúdo aprovado pela mesma chave, mantendo v7 e v8 para auditoria?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Selecionar a versão anterior mais recente, v7, e copiá-la para a mesma chave."
+        },
+        {
+          "id": "a2",
+          "text": "Confirmar o ID e o conteúdo de v6 e criar uma nova versão atual na mesma chave com CopyObject."
+        },
+        {
+          "id": "a3",
+          "text": "Excluir permanentemente v7 e v8 especificando seus IDs de versão."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ao escolher v6, que contém o conteúdo necessário, é possível recuperar a mesma chave sem excluir v7 e v8 para auditoria."
+        },
+        {
+          "id": "r2",
+          "text": "A versão anterior mais recente sempre contém conteúdo aprovado."
+        },
+        {
+          "id": "r3",
+          "text": "Para restaurar o conteúdo da mesma chave, é necessário excluir todas as versões posteriores a v6."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Compare se v6 é o conteúdo aprovado. Depois de copiá-la para a mesma chave, confirme que a recuperação normal da aplicação retorna esse conteúdo e que v7 e v8 também permanecem na lista."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
       "scenario": "A pessoa responsável pela recuperação de dados de logística confirmou que, ao organizar invoice.csv em um bucket S3 com versionamento ativado, o responsável pela manutenção especificou a versão necessária v2 do objeto e concluiu DeleteObject. Não há v2 na lista de versões. Qual deve ser a próxima ação para recuperar o conteúdo necessário?",
       "actions": [
         {

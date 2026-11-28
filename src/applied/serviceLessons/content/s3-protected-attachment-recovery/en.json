@@ -165,7 +165,8 @@
       "title": "Inspect the versions before recovering an accidentally deleted object",
       "paragraphs": [
         "In a versioning-enabled bucket, DeleteObject without a version ID creates a delete marker and makes it current. A regular GetObject request can no longer read the file. The object version that existed before the deletion is retained.",
-        "List the versions, find the marker ID for the affected key and verify that the preceding object version is still present. Deleting that marker by its ID makes the preceding version available to a regular GetObject request."
+        "List the versions, find the marker ID for the affected key and verify that the preceding object version is still present. Deleting that marker by its ID makes the preceding version available to a regular GetObject request.",
+        "When several delete markers are consecutive, removing the newest one can make the next marker current. Check versions of the target key in newest-first order."
       ],
       "sources": [
         {
@@ -253,7 +254,15 @@
     },
     {
       "id": "object-recovery",
-      "outcome": "Distinguish a delete marker, an overwrite and a permanently deleted object version, and explain the matching recovery steps."
+      "outcome": "Recognize a file hidden by a delete marker, identify the correct version, and restore normal reads."
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "Recover an accidentally overwritten file from a retained older version."
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "Identify a permanently deleted version and determine whether it can be recovered from another copy."
     },
     {
       "id": "retention-protection",
@@ -424,6 +433,86 @@
       "explanation": "Before removing m1 with the recovery role, verify the key and confirm that m1 is a delete marker. Perform a regular read from the application and confirm that the contents and version ID match v3."
     },
     {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "An inventory service operator accidentally wrote incorrect data to stock.csv in a versioning-enabled S3 bucket. The current version v4 contains the incorrect data, and the preceding version v3 has been verified as correct. How should the operator restore the correct data for ordinary application reads while retaining v4 for investigation?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Use CopyObject to copy v3 to the same key and create a new current version."
+        },
+        {
+          "id": "a2",
+          "text": "Use DeleteObject with the version ID of v3."
+        },
+        {
+          "id": "a3",
+          "text": "Run DeleteObject without a version ID and wait for v3 to become current."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Deleting without a version ID immediately makes the preceding file current."
+        },
+        {
+          "id": "r2",
+          "text": "Creating a new current version from the older data preserves v4 in the version history."
+        },
+        {
+          "id": "r3",
+          "text": "Permanently deleting the older version copies its content back into the current version."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verify the content and ID of v3 and copy it. Confirm that a normal GetObject returns the correct data and that v4 remains available for investigation."
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "An invoice service recovery operator needs to restore v9 of invoice.pdf from a versioning-enabled S3 bucket. The audit record shows that a maintenance operator successfully ran DeleteObject targeting v9, and v9 is absent from the list of versions. A separate backup contains a copy verified against v9. What should the recovery operator do?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Look for delete markers under the same key and remove every marker found."
+        },
+        {
+          "id": "a2",
+          "text": "Suspend versioning and re-enable it."
+        },
+        {
+          "id": "a3",
+          "text": "Restore the backup copy to the target key and verify its content with a normal read from the application."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Data permanently removed by version ID cannot be recovered from the version list of the same bucket."
+        },
+        {
+          "id": "r2",
+          "text": "Even after permanent deletion, the data remains under a delete marker."
+        },
+        {
+          "id": "r3",
+          "text": "Re-enabling versioning recreates previously deleted versions."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Use the verified backup copy and check the destination key and content. Read the restored invoice through the application and record the work."
+    },
+    {
       "id": "delete-protection-period",
       "skillId": "retention-protection",
       "scenario": "A contract service stores signed documents in a versioning-enabled S3 bucket. The approved requirement is to protect a specified contract version for one year. During that period even administrators must be unable to delete that version or shorten its retention. Updating the same key is permitted. Which setting meets the requirement?",
@@ -546,8 +635,88 @@
       "explanation": "Identify the key and the caller. Check the role’s permissions and the key policy. Verify that the corrected role can read the new report and that it is denied access to files encrypted with keys outside its scope."
     },
     {
-      "id": "restore-from-other-copy",
+      "id": "stacked-delete-markers",
       "skillId": "object-recovery",
+      "scenario": "A delivery service recovery operator investigates delivery.csv in a versioning-enabled S3 bucket. Two deletes were performed without specifying a version ID. The list, newest first, shows current delete marker m2, earlier delete marker m1, and correct data version v5. Removing both markers is approved. How should the operator make v5 readable by an ordinary request?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verify that m2 and m1 are delete markers for the target key and remove each by its ID."
+        },
+        {
+          "id": "a2",
+          "text": "Remove only current marker m2 using its ID."
+        },
+        {
+          "id": "a3",
+          "text": "Run DeleteObject again without specifying a version ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A delete without a version ID removes the remaining delete markers."
+        },
+        {
+          "id": "r2",
+          "text": "Removing the newest marker automatically removes older markers."
+        },
+        {
+          "id": "r3",
+          "text": "Removing only m2 makes m1 current, so a normal GetObject still cannot read the file."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Check the target key and marker IDs and remove only the approved markers. Leave v5 intact and confirm that a normal GetObject can read it after recovery."
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "A contract service operator must restore contract.pdf after an accidental overwrite in a versioning-enabled S3 bucket. The current version v8 is incorrect. Its predecessor v7 is also only a draft, and the approved file to recover is v6. What should the operator do to return the approved content under the same key while keeping v7 and v8 for audit?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Copy v7, the most recent earlier version, to the same key."
+        },
+        {
+          "id": "a2",
+          "text": "Check the ID and content of v6, then use CopyObject to create a new current version under the same key."
+        },
+        {
+          "id": "a3",
+          "text": "Permanently delete v7 and v8 by version ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Selecting v6 restores the required content under the same key while keeping v7 and v8 for audit."
+        },
+        {
+          "id": "r2",
+          "text": "The most recent earlier version always contains the approved data."
+        },
+        {
+          "id": "r3",
+          "text": "Restoring content to the same key requires deleting all versions newer than v6."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verify that v6 contains the approved data. After copying it to the same key, confirm that normal application reads return the approved content and that v7 and v8 are still listed."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
       "scenario": "A logistics recovery operator confirms that a maintenance user successfully called DeleteObject with the ID of the required object version v2 of invoice.csv in a versioning-enabled bucket. The version list no longer includes v2. What should the operator do to recover that content?",
       "actions": [
         {

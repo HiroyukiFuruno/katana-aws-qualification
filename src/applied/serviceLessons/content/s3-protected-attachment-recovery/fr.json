@@ -165,7 +165,8 @@
       "title": "Examiner les versions avant de récupérer un fichier supprimé par erreur",
       "paragraphs": [
         "Dans un compartiment où la gestion des versions est activée, DeleteObject sans ID de version crée un marqueur de suppression et le rend courant. Une requête GetObject ordinaire ne peut plus lire le fichier, mais la version antérieure à la suppression est conservée.",
-        "La personne chargée de la restauration liste les versions, identifie le marqueur de la clé concernée et vérifie que la version précédente de l’objet est encore présente. Supprimer le marqueur en indiquant son ID rend cette version lisible par une requête GetObject ordinaire."
+        "La personne chargée de la restauration liste les versions, identifie le marqueur de la clé concernée et vérifie que la version précédente de l’objet est encore présente. Supprimer le marqueur en indiquant son ID rend cette version lisible par une requête GetObject ordinaire.",
+        "Lorsque plusieurs marqueurs de suppression se suivent, retirer le plus récent peut rendre le suivant courant. Examinez les versions de la clé concernée de la plus récente à la plus ancienne."
       ],
       "sources": [
         {
@@ -253,7 +254,15 @@
     },
     {
       "id": "object-recovery",
-      "outcome": "Distinguer un marqueur de suppression, un écrasement et la suppression définitive d’une version pour choisir la méthode de restauration."
+      "outcome": "Reconnaître un fichier masqué par un marqueur de suppression, identifier la bonne version et rétablir les lectures ordinaires."
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "Restaurer un fichier écrasé par erreur à partir d’une version antérieure conservée."
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "Identifier une version définitivement supprimée et déterminer si elle peut être restaurée depuis une autre copie."
     },
     {
       "id": "retention-protection",
@@ -424,6 +433,86 @@
       "explanation": "Confirmez la clé et la nature du marqueur m1 avant de le retirer avec le rôle de restauration. Effectuez une lecture ordinaire depuis l’application et vérifiez que le contenu et l’ID correspondent à v3."
     },
     {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "Une personne chargée d’un service d’inventaire a enregistré des données incorrectes dans stock.csv, dans un compartiment S3 où la gestion des versions est activée. La version actuelle v4 contient les données incorrectes. La version précédente v3 a été vérifiée. Comment rétablir la lecture des bonnes données par l’application tout en conservant v4 pour l’enquête ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Utiliser CopyObject pour copier v3 sous la même clé et créer une nouvelle version courante."
+        },
+        {
+          "id": "a2",
+          "text": "Exécuter DeleteObject en indiquant l’ID de la version v3."
+        },
+        {
+          "id": "a3",
+          "text": "Exécuter DeleteObject sans ID de version et attendre que v3 devienne la version courante."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une suppression sans ID de version rend immédiatement le fichier précédent courant."
+        },
+        {
+          "id": "r2",
+          "text": "Créer une nouvelle version courante avec les données précédentes conserve v4 dans l’historique des versions."
+        },
+        {
+          "id": "r3",
+          "text": "Supprimer définitivement la version précédente recopie son contenu dans la version courante."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Contrôlez le contenu et l’ID de v3, puis copiez-la. Vérifiez qu’un GetObject ordinaire renvoie les bonnes données et que v4 reste disponible pour l’enquête."
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "Une équipe chargée de restaurer un service de facturation doit récupérer la version v9 de invoice.pdf dans un compartiment S3 où la gestion des versions est activée. Le journal d’audit confirme que DeleteObject a réussi avec l’ID de v9, qui n’apparaît plus dans la liste des versions. Une sauvegarde distincte contient une copie vérifiée de v9. Que doit faire l’équipe ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Chercher les marqueurs de suppression sous la même clé et tous les retirer."
+        },
+        {
+          "id": "a2",
+          "text": "Suspendre la gestion des versions, puis la réactiver."
+        },
+        {
+          "id": "a3",
+          "text": "Restaurer la copie de sauvegarde à la clé cible et vérifier son contenu avec une lecture normale dans l’application."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Des données définitivement supprimées par ID de version ne peuvent pas être récupérées dans la liste des versions du même compartiment."
+        },
+        {
+          "id": "r2",
+          "text": "Même après une suppression définitive, les données restent sous un marqueur de suppression."
+        },
+        {
+          "id": "r3",
+          "text": "Réactiver la gestion des versions recrée les versions déjà supprimées."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Utilisez la copie vérifiée et contrôlez la clé de destination et les données. Lisez la facture dans l’application et consignez cette intervention."
+    },
+    {
       "id": "delete-protection-period",
       "skillId": "retention-protection",
       "scenario": "Une équipe stocke des contrats signés dans un compartiment S3 avec gestion des versions. La règle exige de protéger une version donnée pendant un an. Même les administrateurs ne doivent ni la supprimer ni raccourcir sa rétention durant cette période. Les mises à jour sous la même clé sont autorisées. Quel paramètre répond à cette exigence ?",
@@ -546,8 +635,88 @@
       "explanation": "Identifiez la clé et le rôle appelant. Contrôlez les droits du rôle et la politique de clé. Après correction, vérifiez que le nouveau rapport peut être lu et que les fichiers chiffrés avec une clé hors périmètre restent inaccessibles."
     },
     {
-      "id": "restore-from-other-copy",
+      "id": "stacked-delete-markers",
       "skillId": "object-recovery",
+      "scenario": "La personne chargée de restaurer un service de livraison examine delivery.csv dans un compartiment S3 où la gestion des versions est activée. Deux suppressions ont été effectuées sans ID de version. Du plus récent au plus ancien, la liste contient le marqueur courant m2, le marqueur m1 et la bonne version de données v5. Le retrait des deux marqueurs est autorisé. Comment rendre v5 lisible par une requête ordinaire ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Vérifier que m2 et m1 sont des marqueurs de la clé visée, puis retirer chacun par son ID."
+        },
+        {
+          "id": "a2",
+          "text": "Retirer uniquement le marqueur courant m2 à l’aide de son ID."
+        },
+        {
+          "id": "a3",
+          "text": "Exécuter encore une fois DeleteObject sans indiquer d’ID de version."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une suppression sans ID de version retire les marqueurs restants."
+        },
+        {
+          "id": "r2",
+          "text": "Le retrait du marqueur le plus récent élimine automatiquement les marqueurs précédents."
+        },
+        {
+          "id": "r3",
+          "text": "Si seul m2 est retiré, m1 devient courant et un GetObject ordinaire ne peut toujours pas lire le fichier."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Contrôlez la clé et les ID des marqueurs, puis retirez seulement les marqueurs autorisés. Conservez v5 et vérifiez qu’un GetObject ordinaire peut lire le fichier après la restauration."
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "Une personne chargée d’un service de contrats doit restaurer contract.pdf après un écrasement accidentel dans un compartiment S3 où la gestion des versions est activée. La version courante v8 est incorrecte. La version précédente v7 est un brouillon et la version approuvée à restaurer est v6. Comment rétablir le contenu approuvé sous la même clé tout en conservant v7 et v8 pour l’audit ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Copier sous la même clé la version précédente la plus récente, v7."
+        },
+        {
+          "id": "a2",
+          "text": "Vérifier l’ID et le contenu de v6, puis créer une nouvelle version courante sous la même clé avec CopyObject."
+        },
+        {
+          "id": "a3",
+          "text": "Supprimer définitivement v7 et v8 en indiquant leurs ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Choisir v6 rétablit le bon contenu sous la même clé tout en conservant v7 et v8 pour l’audit."
+        },
+        {
+          "id": "r2",
+          "text": "La version précédente la plus récente contient toujours les données approuvées."
+        },
+        {
+          "id": "r3",
+          "text": "Pour restaurer le contenu sous la même clé, il faut supprimer toutes les versions plus récentes que v6."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Vérifiez que v6 contient les données approuvées. Après la copie, contrôlez qu’une lecture ordinaire dans l’application renvoie le bon contenu et que v7 et v8 figurent toujours dans la liste."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
       "scenario": "Le responsable de la restauration d’un service logistique constate qu’un opérateur de maintenance a réussi à supprimer invoice.csv en spécifiant l’ID de la version requise v2 via DeleteObject, dans un compartiment avec gestion des versions. La liste des versions ne contient plus v2. Comment récupérer le contenu ?",
       "actions": [
         {

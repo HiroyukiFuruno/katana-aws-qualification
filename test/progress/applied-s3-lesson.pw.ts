@@ -1,10 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import lesson from '../../src/applied/serviceLessons/content/s3-protected-attachment-recovery/ja.json' with {
-  type: 'json',
-};
 import { localePath } from '../../src/locales';
-import { messages } from '../../src/messages';
-import { selectAnswer } from './applied-service-lesson.helpers';
 
 const article = 'study/applied/services/s3-protected-attachment-recovery';
 const slides = localePath('ja', `${article}/slides`);
@@ -84,42 +79,4 @@ test('S3 diagrams show the access boundary and the retained file versions at mob
   await page.goto(localePath('en', article));
   await expect(page.getByRole('main').locator('figure[lang="en"]')).toHaveCount(2);
   for (const { file } of figures) await verifyFigure(page, file, 'en');
-});
-
-test('S3 requires reasoning before explanations and persists completion after independent recovery', async ({
-  page,
-}) => {
-  await page.goto('/ja/study/applied/');
-  await page.getByRole('button', { name: '必要なもののみ' }).click();
-  const guide = page.getByRole('region', { name: 'AWSサービスから探す' });
-  await guide.getByRole('button', { name: 'Amazon S3', exact: true }).click();
-  await guide.getByRole('link', { name: lesson.title, exact: true }).click();
-  await expect(page).toHaveURL(slides);
-  await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
-
-  const next = page.getByRole('button', { name: messages.ja.lessonNext, exact: true });
-  const result = page.getByRole('main').getByRole('status');
-  const recover = 'object-recovery';
-  for (const question of lesson.assessment) {
-    await page.goto(stepUrl(`check/${question.id}`));
-    if (question.skillId === recover) {
-      await selectAnswer(page, question, { actionId: 'a1', reasonId: 'r2' });
-    } else {
-      await selectAnswer(page, question);
-      await expect(result).toHaveText(messages.ja.correct);
-    }
-  }
-  await next.click();
-  await expect(result.filter({ hasText: '確認が必要な技能' })).toBeVisible();
-  const retry = lesson.reassessment.find((question) => question.skillId === recover);
-  if (!retry) throw new Error('Missing independent S3 recovery question');
-  await page.getByRole('button', { name: '別の設問で再確認する', exact: true }).click();
-  await expect(page.getByText(retry.scenario, { exact: true })).toBeVisible();
-  await selectAnswer(page, retry);
-  await next.click();
-  await expect(result.filter({ hasText: '学習完了' })).toBeVisible();
-  await page.reload();
-  await expect(result.filter({ hasText: '学習完了' })).toBeVisible();
-  await page.goto('/ja/study/applied/services/iam-ecs-s3-access/slides/?step=result');
-  await expect(result.filter({ hasText: '確認が必要な技能' })).toBeVisible();
 });

@@ -28,7 +28,15 @@
     },
     {
       "id": "object-recovery",
-      "outcome": "Distinguere il marcatore di eliminazione, la sovrascrittura e l'eliminazione permanente di una versione specificata e spiegare la procedura di recupero corrispondente."
+      "outcome": "Riconoscere un file non più recuperabile a causa di un contrassegno di eliminazione, individuare la versione corretta e ripristinarlo per le normali letture."
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "Ripristinare un file sovrascritto per errore da una versione precedente conservata."
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "Riconoscere che una versione necessaria è stata eliminata definitivamente e stabilire se può essere ripristinata da un'altra copia."
     },
     {
       "id": "retention-protection",
@@ -206,7 +214,8 @@
       "title": "Verificare le versioni per recuperare da un'eliminazione accidentale",
       "paragraphs": [
         "In un bucket con versioning attivato, se si esegue DeleteObject senza ID versione, S3 rende un marcatore di eliminazione la versione corrente. Non è più leggibile con GetObject normale, ma la versione dell'oggetto precedente rimane.",
-        "Il responsabile del recupero elenca le versioni e verifica che restino l'ID del marcatore applicato alla chiave di destinazione e la versione dell'oggetto salvata immediatamente prima. Eliminando quel marcatore con il suo ID, può ottenere i dati precedenti con GetObject normale."
+        "Il responsabile del recupero elenca le versioni e verifica che restino l'ID del marcatore applicato alla chiave di destinazione e la versione dell'oggetto salvata immediatamente prima. Eliminando quel marcatore con il suo ID, può ottenere i dati precedenti con GetObject normale.",
+        "Quando più contrassegni di eliminazione si susseguono, rimuovendo quello più recente il successivo può diventare la versione corrente. Controllare le versioni della chiave di destinazione dall'ordine più recente al meno recente."
       ],
       "sources": [
         {
@@ -447,6 +456,86 @@
       "explanation": "Dopo aver confermato che la chiave di destinazione e m1 sono un marcatore di eliminazione, eliminarlo con l'autorizzazione di recupero. Confermare che il contenuto e l'ID versione nel recupero normale dell'applicazione corrispondano a v3."
     },
     {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "Un addetto al servizio di gestione dell'inventario si accorge di aver scritto contenuto errato con la stessa chiave stock.csv in un bucket S3 con versioning abilitato. La versione corrente v4 contiene il contenuto errato e la v3 immediatamente precedente è stata verificata come corretta. Come può ripristinare il contenuto corretto per le normali letture dell'applicazione, mantenendo al tempo stesso v4 per l'indagine?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Copiare v3 nella stessa chiave con CopyObject e creare una nuova versione corrente."
+        },
+        {
+          "id": "a2",
+          "text": "Eseguire DeleteObject specificando l'ID versione di v3."
+        },
+        {
+          "id": "a3",
+          "text": "Eseguire DeleteObject senza ID versione e attendere che v3 diventi corrente."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un'eliminazione senza ID versione rende immediatamente corrente il file precedente."
+        },
+        {
+          "id": "r2",
+          "text": "Creare una nuova versione corrente dai dati precedenti conserva v4 nella cronologia delle versioni."
+        },
+        {
+          "id": "r3",
+          "text": "Eliminare definitivamente la versione precedente riscrive il suo contenuto nella versione corrente."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verificare il contenuto e l'ID di v3, quindi copiarla. Confermare che un normale GetObject restituisca il contenuto corretto e che v4 rimanga disponibile per l'indagine."
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "Il responsabile del ripristino del servizio di fatturazione deve recuperare v9 di invoice.pdf da un bucket S3 con versioning abilitato. Il registro di audit indica che un addetto alla manutenzione ha eseguito con successo DeleteObject specificando v9, e v9 non compare nemmeno nell'elenco delle versioni. In un backup separato è presente una copia verificata rispetto a v9. Che cosa deve fare?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cercare contrassegni di eliminazione con la stessa chiave e rimuovere ogni contrassegno trovato."
+        },
+        {
+          "id": "a2",
+          "text": "Sospendere il versioning e abilitarlo di nuovo."
+        },
+        {
+          "id": "a3",
+          "text": "Ripristinare la copia di backup nella chiave di destinazione e verificarne il contenuto con una normale lettura dall'applicazione."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "I dati eliminati definitivamente specificando l'ID versione non possono essere recuperati dall'elenco delle versioni dello stesso bucket."
+        },
+        {
+          "id": "r2",
+          "text": "Anche dopo l'eliminazione definitiva, i dati rimangono sotto un contrassegno di eliminazione."
+        },
+        {
+          "id": "r3",
+          "text": "Riabilitare il versioning ricrea le versioni eliminate in precedenza."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Usare la copia di backup verificata e controllare la chiave di destinazione e il contenuto. Leggere la fattura ripristinata tramite l'applicazione e registrare l'operazione."
+    },
+    {
       "id": "delete-protection-period",
       "skillId": "retention-protection",
       "scenario": "L'operatore dell'applicazione dei contratti archivia contratti firmati in un bucket S3 con versioning attivato. Il requisito approvato prevede di proteggere una versione specifica del contratto per un anno e di impedire anche agli amministratori di eliminarla o ridurne il periodo di conservazione durante tale periodo. Gli aggiornamenti alla stessa chiave sono consentiti. Quale impostazione deve scegliere?",
@@ -569,8 +658,88 @@
       "explanation": "Confrontare la chiave effettiva e il chiamante, quindi verificare le autorizzazioni del ruolo e la policy della chiave. Con il ruolo corretto leggere i prospetti necessari e confermare che i file cifrati con una chiave fuori autorizzazione siano rifiutati."
     },
     {
-      "id": "restore-from-other-copy",
+      "id": "stacked-delete-markers",
       "skillId": "object-recovery",
+      "scenario": "Il responsabile del ripristino del servizio di consegna sta esaminando delivery.csv in un bucket S3 con versioning abilitato. Sono state eseguite due eliminazioni senza specificare un ID versione. Nell'elenco, dal più recente, compaiono il contrassegno di eliminazione corrente m2, il contrassegno di eliminazione m1 e la versione di dati corretta v5. L'eliminazione di m2 e m1 è approvata. Come può rendere di nuovo v5 leggibile da una richiesta normale?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verificare che m2 e m1 siano contrassegni di eliminazione della chiave di destinazione e rimuoverli entrambi specificando il rispettivo ID."
+        },
+        {
+          "id": "a2",
+          "text": "Rimuovere solo il contrassegno corrente m2 specificando il suo ID."
+        },
+        {
+          "id": "a3",
+          "text": "Eseguire di nuovo DeleteObject senza specificare un ID versione."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un'eliminazione senza ID versione rimuove i contrassegni di eliminazione rimasti."
+        },
+        {
+          "id": "r2",
+          "text": "Rimuovere il contrassegno più recente elimina automaticamente anche quelli meno recenti."
+        },
+        {
+          "id": "r3",
+          "text": "Rimuovendo solo m2, m1 diventa corrente e un normale GetObject non può ancora leggere il file."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Controllare la chiave di destinazione e gli ID dei contrassegni e rimuovere solo quelli approvati. Non eliminare la versione di dati v5 e confermare dopo il ripristino che un normale GetObject possa leggerla."
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "Un addetto al servizio contratti deve ripristinare contract.pdf dopo una sostituzione accidentale in un bucket S3 con versioning abilitato. La v8 corrente è errata. Anche la v7 immediatamente precedente è una bozza non approvata; il file approvato da ripristinare è v6. Che cosa deve fare per restituire il contenuto approvato con la stessa chiave, mantenendo v7 e v8 per l'audit?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Copiare v7, la versione precedente più recente, nella stessa chiave."
+        },
+        {
+          "id": "a2",
+          "text": "Verificare ID e contenuto di v6, quindi usare CopyObject per creare una nuova versione corrente nella stessa chiave."
+        },
+        {
+          "id": "a3",
+          "text": "Eliminare definitivamente v7 e v8 specificandone gli ID versione."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Selezionando v6 si ripristina il contenuto necessario con la stessa chiave, mantenendo v7 e v8 per l'audit."
+        },
+        {
+          "id": "r2",
+          "text": "La versione precedente più recente contiene sempre dati approvati."
+        },
+        {
+          "id": "r3",
+          "text": "Per ripristinare contenuto con la stessa chiave occorre eliminare tutte le versioni più recenti di v6."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificare che v6 contenga il contenuto approvato. Dopo averla copiata nella stessa chiave, confermare che le normali letture dell'applicazione restituiscano quel contenuto e che v7 e v8 siano ancora elencate."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
       "scenario": "Il responsabile del recupero dei dati logistici ha confermato che il manutentore, riordinando invoice.csv in un bucket S3 con versioning attivato, ha specificato la versione necessaria v2 dell'oggetto e ha completato DeleteObject. Nell'elenco delle versioni non c'è v2. Qual è l'azione successiva per recuperare il contenuto necessario?",
       "actions": [
         {

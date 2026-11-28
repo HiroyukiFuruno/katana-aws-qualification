@@ -165,7 +165,8 @@
       "title": "Dateien nach versehentlichem Löschen wiederherstellen",
       "paragraphs": [
         "Ein DeleteObject-Aufruf ohne Versions-ID in einem Bucket mit aktivierter Versionierung macht eine Löschmarkierung zur aktuellen Version. Ein normaler GetObject-Aufruf kann das Objekt dann nicht lesen. Die vorherige Datenversion bleibt gespeichert.",
-        "Die für die Wiederherstellung zuständige Person listet die Versionen auf, prüft die ID der Löschmarkierung für den betreffenden Schlüssel und stellt fest, ob die unmittelbar vorher gespeicherte Datenversion noch vorhanden ist. Nach dem Löschen der Markierung anhand ihrer ID ist diese Datenversion wieder mit einem normalen GetObject abrufbar."
+        "Die für die Wiederherstellung zuständige Person listet die Versionen auf, prüft die ID der Löschmarkierung für den betreffenden Schlüssel und stellt fest, ob die unmittelbar vorher gespeicherte Datenversion noch vorhanden ist. Nach dem Löschen der Markierung anhand ihrer ID ist diese Datenversion wieder mit einem normalen GetObject abrufbar.",
+        "Wenn mehrere Löschmarker aufeinanderfolgen, kann nach dem Entfernen des neuesten Markers der nächste Marker zur aktuellen Version werden. Prüfen Sie die Versionen des Zielschlüssels in absteigender Reihenfolge."
       ],
       "sources": [
         {
@@ -253,7 +254,15 @@
     },
     {
       "id": "object-recovery",
-      "outcome": "Eine Löschmarkierung, ein Überschreiben und eine endgültig gelöschte Objektversion unterscheiden und die jeweils passenden Wiederherstellungsschritte erläutern."
+      "outcome": "Eine durch einen Löschmarker nicht mehr abrufbare Datei erkennen, die richtige Version bestimmen und sie für normale Lesezugriffe wiederherstellen."
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "Eine versehentlich überschriebene Datei aus einer aufbewahrten älteren Version wiederherstellen."
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "Erkennen, dass eine benötigte Version endgültig gelöscht wurde, und beurteilen, ob sie aus einer anderen Kopie wiederhergestellt werden kann."
     },
     {
       "id": "retention-protection",
@@ -424,6 +433,86 @@
       "explanation": "Prüfen Sie den Schlüssel und stellen Sie sicher, dass m1 eine Löschmarkierung ist. Entfernen Sie die Markierung mit der Wiederherstellungsrolle. Führen Sie einen normalen Abruf über die Anwendung aus und überprüfen Sie, ob Inhalt und Versions-ID mit v3 übereinstimmen."
     },
     {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "Ein Mitarbeiter des Bestandsdienstes stellt fest, dass er in einem S3-Bucket mit aktivierter Versionierung falsche Daten unter demselben Schlüssel stock.csv gespeichert hat. Die aktuelle Version v4 enthält die falschen Daten, die unmittelbar vorherige Version v3 ist nachweislich korrekt. Wie stellt der Mitarbeiter für normale Lesezugriffe der Anwendung die korrekten Daten wieder her und behält v4 zugleich zur Untersuchung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Kopieren Sie v3 mit CopyObject auf denselben Schlüssel und erstellen Sie eine neue aktuelle Version."
+        },
+        {
+          "id": "a2",
+          "text": "Führen Sie DeleteObject mit der Versions-ID von v3 aus."
+        },
+        {
+          "id": "a3",
+          "text": "Führen Sie DeleteObject ohne Versions-ID aus und warten Sie darauf, dass v3 aktuell wird."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein Löschen ohne Versions-ID macht die unmittelbar vorherige Datei sofort zur aktuellen Version."
+        },
+        {
+          "id": "r2",
+          "text": "Eine neue aktuelle Version aus den älteren Daten zu erstellen, erhält v4 im Versionsverlauf."
+        },
+        {
+          "id": "r3",
+          "text": "Das endgültige Löschen der älteren Version schreibt deren Inhalt in die aktuelle Version zurück."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Prüfen Sie Inhalt und ID von v3 und kopieren Sie die Version. Vergewissern Sie sich, dass ein normales GetObject die korrekten Daten liefert und v4 für die Untersuchung erhalten bleibt."
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "Ein Wiederherstellungsverantwortlicher des Rechnungsdienstes muss v9 von invoice.pdf aus einem S3-Bucket mit aktivierter Versionierung wiederherstellen. Das Prüfprotokoll zeigt, dass ein Wartungsverantwortlicher DeleteObject gezielt für v9 erfolgreich ausgeführt hat; auch in der Versionsliste ist v9 nicht vorhanden. In einem separaten Backup liegt eine mit v9 abgeglichene Kopie vor. Was ist zu tun?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Suchen Sie unter demselben Schlüssel nach Löschmarkern und entfernen Sie jeden gefundenen Marker."
+        },
+        {
+          "id": "a2",
+          "text": "Setzen Sie die Versionierung einmal aus und aktivieren Sie sie erneut."
+        },
+        {
+          "id": "a3",
+          "text": "Stellen Sie die Backup-Kopie unter dem Zielschlüssel wieder her und prüfen Sie ihren Inhalt durch einen normalen Lesezugriff der Anwendung."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Daten, die mit einer Versions-ID endgültig gelöscht wurden, können nicht aus der Versionsliste desselben Buckets wiederhergestellt werden."
+        },
+        {
+          "id": "r2",
+          "text": "Auch nach einer endgültigen Löschung bleibt der Inhalt unter einem Löschmarker erhalten."
+        },
+        {
+          "id": "r3",
+          "text": "Durch erneutes Aktivieren der Versionierung werden zuvor gelöschte Versionen wieder erstellt."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verwenden Sie die abgeglichene Backup-Kopie und prüfen Sie Zielschlüssel und Inhalt. Lesen Sie die wiederhergestellte Rechnung über die Anwendung und dokumentieren Sie die Arbeit."
+    },
+    {
       "id": "delete-protection-period",
       "skillId": "retention-protection",
       "scenario": "Ein Vertragsdienst speichert unterschriebene Verträge in einem S3-Bucket mit aktivierter Versionierung. Eine festgelegte Vertragsversion muss ein Jahr lang geschützt bleiben. In dieser Zeit dürfen auch Administratoren weder die Version löschen noch ihre Aufbewahrungsfrist verkürzen. Unter demselben Schlüssel dürfen neue Versionen entstehen. Welche Einstellung erfüllt diese Vorgabe?",
@@ -546,8 +635,88 @@
       "explanation": "Ermitteln Sie den Schlüssel und die aufrufende Rolle. Prüfen Sie die Rollenberechtigungen und die Schlüsselrichtlinie. Stellen Sie anschließend sicher, dass die Rolle den neuen Bericht lesen kann und kein Zugriff auf Daten möglich ist, die mit Schlüsseln außerhalb ihrer Berechtigungen verschlüsselt wurden."
     },
     {
-      "id": "restore-from-other-copy",
+      "id": "stacked-delete-markers",
       "skillId": "object-recovery",
+      "scenario": "Ein Wiederherstellungsverantwortlicher des Zustelldienstes untersucht delivery.csv in einem S3-Bucket mit aktivierter Versionierung. Zwei Löschvorgänge wurden ohne Angabe einer Versions-ID ausgeführt. Die Liste enthält in absteigender Reihenfolge den aktuellen Löschmarker m2, den älteren Löschmarker m1 und die korrekte Datenversion v5. Das Entfernen von m2 und m1 ist genehmigt. Wie wird v5 wieder durch eine normale Anfrage lesbar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Prüfen Sie, dass m2 und m1 Löschmarker für den Zielschlüssel sind, und entfernen Sie beide jeweils mit ihrer ID."
+        },
+        {
+          "id": "a2",
+          "text": "Entfernen Sie nur den aktuellen Marker m2 unter Angabe seiner ID."
+        },
+        {
+          "id": "a3",
+          "text": "Führen Sie DeleteObject noch einmal ohne Angabe einer Versions-ID aus."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein Löschen ohne Versions-ID entfernt die verbliebenen Löschmarker."
+        },
+        {
+          "id": "r2",
+          "text": "Das Entfernen des neuesten Markers entfernt ältere Marker automatisch."
+        },
+        {
+          "id": "r3",
+          "text": "Wird nur m2 entfernt, wird m1 aktuell; deshalb kann ein normales GetObject die Datei weiterhin nicht lesen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Prüfen Sie Zielschlüssel und Marker-IDs und entfernen Sie nur die genehmigten Marker. Lassen Sie die Datenversion v5 unverändert und bestätigen Sie nach der Wiederherstellung, dass ein normales GetObject sie lesen kann."
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "Ein Mitarbeiter des Vertragsdienstes muss contract.pdf nach einem versehentlichen Überschreiben in einem S3-Bucket mit aktivierter Versionierung wiederherstellen. Die aktuelle Version v8 ist falsch. Auch die unmittelbar vorherige v7 ist nur ein noch nicht genehmigter Entwurf; die wiederherzustellende genehmigte Datei ist v6. Was ist zu tun, damit derselbe Schlüssel wieder den genehmigten Inhalt liefert, während v7 und v8 für die Prüfung erhalten bleiben?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Kopieren Sie v7, die neueste frühere Version, auf denselben Schlüssel."
+        },
+        {
+          "id": "a2",
+          "text": "Prüfen Sie ID und Inhalt von v6 und erstellen Sie dann mit CopyObject unter demselben Schlüssel eine neue aktuelle Version."
+        },
+        {
+          "id": "a3",
+          "text": "Löschen Sie v7 und v8 endgültig unter Angabe ihrer Versions-ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Die Auswahl von v6 stellt den benötigten Inhalt unter demselben Schlüssel wieder her und bewahrt v7 und v8 für die Prüfung auf."
+        },
+        {
+          "id": "r2",
+          "text": "Die neueste frühere Version enthält immer die genehmigten Daten."
+        },
+        {
+          "id": "r3",
+          "text": "Um Inhalt unter demselben Schlüssel wiederherzustellen, müssen alle Versionen gelöscht werden, die neuer als v6 sind."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Prüfen Sie, dass v6 den genehmigten Inhalt enthält. Bestätigen Sie nach dem Kopieren auf denselben Schlüssel, dass normale Lesezugriffe der Anwendung diesen Inhalt liefern und v7 sowie v8 weiterhin gelistet sind."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
       "scenario": "Die für die Wiederherstellung zuständige Person eines Logistikdienstes stellt fest, dass ein Wartungsmitarbeiter DeleteObject mit der ID der benötigten Objektversion v2 von invoice.csv erfolgreich ausgeführt hat. Die Versionierung ist aktiviert, und v2 fehlt in der Versionsliste. Was soll sie tun, um den Inhalt wiederherzustellen?",
       "actions": [
         {

@@ -1,0 +1,70 @@
+import { localePath } from '../../locales';
+import type { MilestonesModel } from '../../milestones/modelTypes';
+import { usePreferences } from '../../preferences';
+import { useDashboardDisplayLabels } from '../displayLabels';
+import { dashboardWeek } from '../recommendation';
+
+export function DashboardWeek({
+  milestones,
+  timezone,
+  onPlanning,
+}: {
+  milestones: MilestonesModel | null;
+  timezone: string;
+  onPlanning(): void;
+}) {
+  const { locale, t } = usePreferences();
+  const display = useDashboardDisplayLabels();
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format;
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: timezone }).format;
+  const upcoming =
+    milestones && !milestones.loading && milestones.notice !== 'load-error'
+      ? dashboardWeek(milestones.items, new Date().toISOString(), timezone)
+      : [];
+  return (
+    <section className="card dashboard-week" aria-labelledby="dashboard-week-title">
+      <h2 id="dashboard-week-title">{t('dashboardRecommendationWeek')}</h2>
+      {milestones === null ? (
+        <>
+          <p>{t('milestoneGuestPrompt')}</p>
+          <a href={localePath(locale, 'login')}>{t('accountCreateCta')}</a>
+        </>
+      ) : milestones.loading ? (
+        <p role="status">{t('milestoneLoading')}</p>
+      ) : milestones.notice === 'load-error' ? (
+        <>
+          <p role="alert">{t('milestoneLoadFailed')}</p>
+          <button type="button" onClick={milestones.reload}>
+            {t('milestoneReload')}
+          </button>
+        </>
+      ) : (
+        <>
+          {upcoming.length ? (
+            <ul>
+              {upcoming.slice(0, 3).map((row) => (
+                <li key={row.id}>
+                  <span>
+                    <time dateTime={row.plannedAt ?? row.date}>
+                      {date(new Date(`${row.date}T00:00:00Z`))}
+                      {row.plannedAt ? ` ${time(new Date(row.plannedAt))}` : ''}
+                    </time>
+                  </span>
+                  <strong>{row.title}</strong>
+                  <span className="dashboard-viz-note">
+                    {display.certification(row.certificationId)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{t('dashboardRecommendationNoWeek')}</p>
+          )}
+          <button type="button" onClick={onPlanning}>
+            {t('dashboardRecommendationManagePlans')}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

@@ -73,6 +73,8 @@ export function DashboardOwner({ store }: { store: ProgressStore }) {
           saveState="idle"
           pendingLearning={false}
           data={new Map()}
+          recommendation={{ status: 'loading' }}
+          recommendationSyncing={false}
           lessons={{ status: 'loading', items: [] }}
           onPreferences={() => {}}
           onApply={() => {}}

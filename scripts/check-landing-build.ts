@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { appliedDirectory, appliedIndexPage } from '../src/applied/routes.ts';
+import { studyCourses } from '../src/certifications.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
+import {
+  qualificationExamHref,
+  qualificationLearningPath,
+} from '../src/qualificationLearning/routes.ts';
 
 function escapeHtml(value: string) {
   return value
@@ -28,14 +34,35 @@ for (const locale of locales) {
   }
   const study = await readFile(join('dist', localePath(locale, 'study'), 'index.html'), 'utf8');
   const copy = messages[locale];
+  const applied = appliedDirectory(locale);
   for (const [page, title, description] of [
     ['study/fundamentals', copy.learnFundamentals, copy.fundamentalsEntry],
-    ['study/questions', copy.learnFromQuestions, copy.studyEntry],
+    [appliedIndexPage, applied.title, applied.description],
+    ['study/questions', copy.qualificationStudy, copy.qualificationStudyEntry],
+    ['study/exams', copy.exam, copy.mockStudyEntry],
   ]) {
-    assert(study.includes(`href="${localePath(locale, page)}"`), `${locale}: study entry to ${page}`);
-    for (const text of [title, description]) {
-      assert(study.includes(escapeHtml(text).replaceAll("'", '&#x27;')), `${locale}: describe ${page}`);
+    const href = localePath(locale, page);
+    for (const document of [html, study]) {
+      assert(document.includes(`href="${href}"`), `${locale}: study entry to ${page}`);
+      for (const text of [title, description])
+        assert(
+          document.includes(escapeHtml(text).replaceAll("'", '&#x27;')),
+          `${locale}: describe ${page}`,
+        );
     }
+  }
+  const [learningDirectory, examDirectory] = await Promise.all(
+    ['study/questions', 'study/exams'].map((page) =>
+      readFile(join('dist', localePath(locale, page), 'index.html'), 'utf8'),
+    ),
+  );
+  for (const { id } of studyCourses) {
+    const learning = qualificationLearningPath(locale, id);
+    assert(learning && learningDirectory.includes(`href="${learning}"`), `${locale}/${id}: learning`);
+    assert(
+      examDirectory.includes(`href="${qualificationExamHref(locale, id)}"`),
+      `${locale}/${id}: exam setup`,
+    );
   }
   assert(
     html.includes(`href="https://katana-series.katana-projects.org${localePath(locale)}"`),

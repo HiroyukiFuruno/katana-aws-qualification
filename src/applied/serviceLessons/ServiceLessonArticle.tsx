@@ -1,5 +1,6 @@
 import { GlossaryLinks } from '../../GlossaryLinks';
 import { type Locale, localePath } from '../../locales';
+import { messages } from '../../messages';
 import studyCopy from '../../qualificationLearning/copy.json' with { type: 'json' };
 import { AppliedArticleHeader } from '../AppliedCaseArticle';
 import { appliedIndexPage, appliedSlideHref } from '../routes';
@@ -65,12 +66,19 @@ export function ServiceLessonArticle({
               {title}
             </a>
           ))}
-          {lesson.relatedCases.map(({ id, title }) => (
-            <a key={id} href={localePath(locale, `${appliedIndexPage}/${id}`)}>
-              {title}
-            </a>
-          ))}
         </nav>
+        {lesson.relatedCases.length > 0 && (
+          <nav className="applied-case-section" aria-labelledby="related-practice-cases">
+            <h2 id="related-practice-cases">{messages[locale].appliedRelatedPractice}</h2>
+            <ul className="applied-case-sections">
+              {lesson.relatedCases.map(({ id, title }) => (
+                <li key={id}>
+                  <a href={localePath(locale, `${appliedIndexPage}/${id}`)}>{title}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         <GlossaryLinks locale={locale} terms={lesson.glossaryTerms} />
       </article>
     </main>

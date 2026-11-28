@@ -7,7 +7,12 @@ import {
   assertAppliedCatalogParity,
 } from '../src/applied/cases.ts';
 import { appliedCases, appliedIndexPage, appliedSlideHref } from '../src/applied/routes.ts';
-import { appliedSearchCopy, appliedServiceGroups } from '../src/applied/serviceCatalog.ts';
+import {
+  appliedSearchCopy,
+  appliedServiceGroups,
+  appliedServiceId,
+} from '../src/applied/serviceCatalog.ts';
+import { appliedServiceLessons } from '../src/applied/serviceLessons/routes.ts';
 import { appliedReflection } from '../src/applied/slideContent.ts';
 import { imageForSlot, imagePlacementsFor, imageSlot } from '../src/images/catalog.ts';
 import { localePath, locales } from '../src/locales.ts';
@@ -28,6 +33,9 @@ for (const locale of locales) {
   assert(study.includes(`href="${directory}"`) && base.includes(`href="${directory}"`), directory);
   assert(sitemap.includes(`<loc>${origin}${directory}</loc>`), directory);
   assert(course.includes(appliedSearchCopy(locale).heading), directory);
+  const serviceHeading = course.indexOf('id="applied-services"');
+  const practiceHeading = course.indexOf('id="applied-practice"');
+  assert(serviceHeading >= 0 && practiceHeading > serviceHeading, directory);
   assert.deepEqual(
     appliedServiceGroups.map(({ caseId }) => caseId).sort(),
     appliedCases(locale)
@@ -57,6 +65,12 @@ for (const locale of locales) {
     const resources = appliedResourcesFor(entry.id);
     const detail = localePath(locale, entry.page);
     const html = await htmlAt(detail);
+    const group = appliedServiceGroups.find(({ caseId }) => caseId === entry.id);
+    assert(group, entry.id);
+    const related = appliedServiceLessons(locale).filter(({ serviceId }) =>
+      group.products.some((product) => appliedServiceId(product) === serviceId),
+    );
+    for (const { href } of related) assert(html.includes(`href="${href}"`), `${detail}: ${href}`);
     const slides = appliedSlideHref(detail);
     const shell = await htmlAt(slides);
     assert(html.includes(`href="${slides}"`) && course.includes(`href="${slides}"`), slides);

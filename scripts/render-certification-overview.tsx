@@ -8,6 +8,7 @@ import {
 import type { SiteContent } from '../src/contentTypes.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
+import { StudyEntryCards } from '../src/StudyEntryCards.tsx';
 
 function withRootContent(html: string, content: string) {
   const root = '<div id="root"></div>';
@@ -33,7 +34,11 @@ async function renderLanding(locale: (typeof locales)[number]) {
         <h3>{copy.landingUsesTitle}</h3>
         <p>{copy.landingConceptUses}</p>
       </section>
-      <nav aria-label={copy.landingStartTitle}>
+      <section aria-labelledby="landing-study-paths">
+        <h2 id="landing-study-paths">{copy.landingStartTitle}</h2>
+        <StudyEntryCards locale={locale} headingLevel={3} />
+      </section>
+      <nav aria-label={copy.landingNextStepLabel}>
         <a href={localePath(locale, 'certifications/overview')}>{copy.certOverviewTitle}</a>
         <a href={localePath(locale, 'study')}>{copy.study}</a>
         <a href={localePath(locale, 'assessment')}>{copy.skillsAssessment}</a>

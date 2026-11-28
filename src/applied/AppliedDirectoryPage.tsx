@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { useAccount } from '../auth/AuthContext.tsx';
 import { type Locale, localePath } from '../locales';
+import { messages } from '../messages';
 import studyCopy from '../qualificationLearning/copy.json' with { type: 'json' };
 import { appliedContentFor } from './cases.ts';
 import { appliedCases, appliedDirectory, appliedSlideHref } from './routes.ts';
-import { appliedSearchCopy, appliedServiceCopy, appliedServiceGroups } from './serviceCatalog';
+import { appliedSearchCopy, appliedServiceGroups, appliedServiceId } from './serviceCatalog';
 import { appliedServiceLessons } from './serviceLessons/routes.ts';
 import { appliedReflection, appliedSlideCopy } from './slideContent.ts';
 import { appliedSlideKey, canStoreAppliedSlides, readAppliedSlide } from './slideRecord.ts';
 
-const services = [...new Set(appliedServiceGroups.flatMap(({ products }) => products))];
+const products = [...new Set(appliedServiceGroups.flatMap((group) => group.products))];
 
 export function AppliedDirectoryPage({ locale, interactive }: { locale: Locale; interactive: boolean }) {
   const directory = appliedDirectory(locale);
@@ -19,13 +20,14 @@ export function AppliedDirectoryPage({ locale, interactive }: { locale: Locale; 
     ? appliedServiceGroups.filter(({ products }) => products.includes(selected))
     : appliedServiceGroups;
   const cases = new Map(appliedCases(locale).map((entry) => [entry.id, entry]));
-  const selectedId = selected
-    ?.replace(/^(Amazon|AWS)\s+/, '')
-    .toLowerCase()
-    .replaceAll(' ', '-');
-  const lessons = appliedServiceLessons(locale).filter(
-    (lesson) => !selectedId || lesson.serviceId === selectedId,
+  const entries = appliedServiceLessons(locale);
+  const services = products.filter((product) =>
+    entries.some((lesson) => lesson.serviceId === appliedServiceId(product)),
   );
+  const lessons = selected
+    ? entries.filter((lesson) => lesson.serviceId === appliedServiceId(selected))
+    : entries;
+  const copy = messages[locale];
   return (
     <main id="main" className="shell applied-case">
       <h1>{directory.title}</h1>
@@ -62,38 +64,31 @@ export function AppliedDirectoryPage({ locale, interactive }: { locale: Locale; 
           </div>
         )}
       </section>
-      {groups.map((group) => {
-        const entry = cases.get(group.caseId);
-        if (!entry) throw new Error(`Missing applied practice example: ${group.caseId}`);
-        const copy = appliedServiceCopy(locale, group.id);
-        return (
-          <section className="applied-case-section" key={group.id} aria-labelledby={group.id}>
-            <h2 id={group.id}>{copy.label}</h2>
-            <p>{copy.purpose}</p>
-            <p>{group.products.join(' · ')}</p>
-            <div className="entry-grid study-paths">
-              <article className="entry-card">
-                <p className="eyebrow">{copy.examplesLabel}</p>
+      <section className="applied-case-section" aria-labelledby="applied-practice">
+        <h2 id="applied-practice">{copy.appliedPracticeTitle}</h2>
+        <p>{copy.appliedPracticeIntro}</p>
+        <div className="entry-grid study-paths">
+          {groups.map((group) => {
+            const entry = cases.get(group.caseId);
+            if (!entry) throw new Error(`Missing applied practice example: ${group.caseId}`);
+            const href = localePath(locale, entry.page);
+            return (
+              <article className="entry-card" key={entry.id}>
                 <h3>
-                  <a href={localePath(locale, entry.page)}>{entry.title}</a>
+                  <a href={href}>{entry.title}</a>
                 </h3>
                 <p>{entry.description}</p>
+                <p translate="no">{group.products.join(' · ')}</p>
                 {interactive ? (
-                  <ResumableSlideLink
-                    locale={locale}
-                    caseId={entry.id}
-                    href={appliedSlideHref(localePath(locale, entry.page))}
-                  />
+                  <ResumableSlideLink locale={locale} caseId={entry.id} href={appliedSlideHref(href)} />
                 ) : (
-                  <a href={appliedSlideHref(localePath(locale, entry.page))}>
-                    {appliedSlideCopy(locale).open}
-                  </a>
+                  <a href={appliedSlideHref(href)}>{appliedSlideCopy(locale).open}</a>
                 )}
               </article>
-            </div>
-          </section>
-        );
-      })}
+            );
+          })}
+        </div>
+      </section>
     </main>
   );
 }

@@ -9,6 +9,13 @@ export type AppliedServiceGroup = {
 
 export const appliedServiceGroups = catalog.groups as readonly AppliedServiceGroup[];
 
+export function appliedServiceId(product: string) {
+  return product
+    .replace(/^(Amazon|AWS)\s+/, '')
+    .toLowerCase()
+    .replaceAll(' ', '-');
+}
+
 export function appliedServiceCopy(locale: Locale, id: AppliedServiceGroup['id']) {
   return catalog.copy[locale].groups[id];
 }

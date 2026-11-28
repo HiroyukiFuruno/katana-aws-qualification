@@ -33,17 +33,17 @@ export function StudyPaths() {
   );
 }
 
-export function StudyDirectory() {
+export function StudyDirectory({ mode }: { mode: 'study' | 'exam' }) {
   const { t } = usePreferences();
   return (
     <main id="main" className="shell study-directory">
       <PageIntro>
         <div className="intro">
-          <h1>{t('learnFromQuestions')}</h1>
-          <p>{t('studyEntry')}</p>
+          <h1>{t(mode === 'exam' ? 'exam' : 'qualificationStudy')}</h1>
+          <p>{t(mode === 'exam' ? 'mockStudyEntry' : 'qualificationStudyEntry')}</p>
         </div>
       </PageIntro>
-      <CertificationDirectory mode="study" />
+      <CertificationDirectory mode={mode} />
     </main>
   );
 }

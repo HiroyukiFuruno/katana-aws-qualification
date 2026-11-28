@@ -1,12 +1,14 @@
 import { lazy } from 'react';
 import { termAnchor } from '../glossaryAnchor';
 import { type Locale, localePath } from '../locales.ts';
+import { messages } from '../messages';
 import { AppliedCaseArticle } from './AppliedCaseArticle';
 import { AppliedCaseSlides } from './AppliedCaseSlides';
 import { AppliedDirectoryPage } from './AppliedDirectoryPage';
 import { appliedContentFor, appliedResourcesFor } from './cases.ts';
 import { appliedCaseForPage, appliedDirectory, appliedIndexPage, appliedSlideHref } from './routes.ts';
-import { appliedServiceLesson } from './serviceLessons/routes.ts';
+import { appliedServiceGroups, appliedServiceId } from './serviceCatalog';
+import { appliedServiceLesson, appliedServiceLessons } from './serviceLessons/routes.ts';
 import { appliedSlideCopy } from './slideContent.ts';
 
 const ServiceLessonScreen = lazy(() => import('./serviceLessons/ServiceLessonScreen'));
@@ -52,12 +54,19 @@ export default function AppliedPages({
         requestedStep={requestedStep}
       />
     );
+  const products = appliedServiceGroups.find(({ caseId }) => caseId === entry.id)?.products ?? [];
+  const serviceIds = new Set(products.map(appliedServiceId));
+  const services = appliedServiceLessons(locale)
+    .filter(({ serviceId }) => serviceIds.has(serviceId))
+    .map(({ title, href }) => ({ href, label: title }));
   return (
     <AppliedCaseArticle
       lesson={lesson}
       locale={locale}
       back={{ href: localePath(locale, appliedIndexPage), label: directory.title }}
       slides={{ href: appliedSlideHref(articleHref), label: appliedSlideCopy(locale).open }}
+      services={services}
+      servicesLabel={messages[locale].appliedPrerequisiteServices}
       foundations={entry.prerequisites.map(({ slug, title }) => ({
         href: localePath(locale, `study/fundamentals/${slug}`),
         label: title,

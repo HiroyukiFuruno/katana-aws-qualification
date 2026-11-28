@@ -101,7 +101,8 @@ function App() {
     route.page === 'account/settings' ||
     section === 'certifications' ||
     route.page === 'study' ||
-    route.page === 'study/questions';
+    route.page === 'study/questions' ||
+    route.page === 'study/exams';
 
   return (
     <>
@@ -129,8 +130,8 @@ function App() {
           <Suspense fallback={<main id="main" className="shell" />}>
             <AppliedPages page={route.page} locale={locale} interactive />
           </Suspense>
-        ) : section === 'study' && courseId === 'questions' ? (
-          <StudyDirectory />
+        ) : section === 'study' && (courseId === 'questions' || courseId === 'exams') ? (
+          <StudyDirectory mode={courseId === 'exams' ? 'exam' : 'study'} />
         ) : section === 'study' ? (
           <StudyPaths />
         ) : route.page === 'certifications/overview' ? (

@@ -13,7 +13,7 @@ function StudyNavigation({ active, subpage }: { active: boolean; subpage?: strin
   const currentQuestions =
     subpage === 'questions'
       ? 'page'
-      : subpage && subpage !== 'fundamentals' && subpage !== 'applied'
+      : subpage && subpage !== 'fundamentals' && subpage !== 'applied' && subpage !== 'exams'
         ? 'location'
         : undefined;
 
@@ -64,7 +64,16 @@ function StudyNavigation({ active, subpage }: { active: boolean; subpage?: strin
             aria-current={currentQuestions}
             onClick={() => setOpen(false)}
           >
-            {t('learnFromQuestions')}
+            {t('qualificationStudy')}
+          </a>
+        </li>
+        <li>
+          <a
+            href={localePath(locale, 'study/exams')}
+            aria-current={subpage === 'exams' ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            {t('exam')}
           </a>
         </li>
       </ul>

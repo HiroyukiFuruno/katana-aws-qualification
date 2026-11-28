@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { withHistoryLock } from '../../historyLock';
+import { guestProgressConsentKey } from '../../progress/guest';
 import { canStoreAppliedSlides } from '../slideRecord';
 import type { DecisionAnswer, DecisionQuestion } from './assessment';
 import {
@@ -33,12 +34,22 @@ export function useServiceRetention(
   accountId?: string,
 ) {
   const key = `${lessonStorageKey}.retention`;
-  const allowed = questions.length > 0 && canStoreAppliedSlides(accountId);
+  const [storageAllowed, setStorageAllowed] = useState(() => canStoreAppliedSlides(accountId));
+  const allowed = questions.length > 0 && storageAllowed;
   const mounted = useRef(false);
   const [record, setRecord] = useState(() => (allowed ? read(key, questions) : undefined));
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const phase = serviceRetentionState(allowed ? record : undefined, now);
+  const visibleRecord = allowed ? record : undefined;
+  const phase = serviceRetentionState(visibleRecord, now);
+  const consentChanged = useCallback(() => {
+    const granted = canStoreAppliedSlides(accountId);
+    setStorageAllowed(granted);
+    if (!granted) {
+      setRecord(undefined);
+      setFailed(false);
+    }
+  }, [accountId]);
 
   useEffect(() => {
     mounted.current = true;
@@ -66,9 +77,11 @@ export function useServiceRetention(
   }, [accountId, allowed, initialComplete, key, questions]);
 
   useEffect(() => {
-    if (!allowed) return;
+    if (!questions.length) return;
     const synchronize = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) setRecord(read(key, questions));
+      if (!accountId && (event.key === guestProgressConsentKey || event.key === null)) consentChanged();
+      if ((event.key === key || event.key === null) && canStoreAppliedSlides(accountId))
+        setRecord(read(key, questions));
     };
     const refreshTime = () => setNow(Date.now());
     window.addEventListener('storage', synchronize);
@@ -77,7 +90,7 @@ export function useServiceRetention(
       window.removeEventListener('storage', synchronize);
       window.removeEventListener('focus', refreshTime);
     };
-  }, [allowed, key, questions]);
+  }, [accountId, consentChanged, key, questions]);
 
   useEffect(() => {
     if (!record || (phase !== 'waiting' && phase !== 'waiting-to-retry')) return;
@@ -107,5 +120,5 @@ export function useServiceRetention(
     }
   }
 
-  return { allowed, record, phase, failed, submit };
+  return { allowed, record: visibleRecord, phase, failed, consentChanged, submit };
 }

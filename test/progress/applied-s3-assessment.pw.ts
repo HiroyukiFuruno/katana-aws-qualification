@@ -84,5 +84,5 @@ test('passing delete-marker recovery does not pass overwrite or permanent-deleti
     await selectAnswer(page, question);
   }
   await page.goto(stepUrl('result'));
-  await expect(main.getByRole('status')).toHaveText('学習完了');
+  await expect(main.getByRole('status').filter({ hasText: /^学習完了$/u })).toBeVisible();
 });

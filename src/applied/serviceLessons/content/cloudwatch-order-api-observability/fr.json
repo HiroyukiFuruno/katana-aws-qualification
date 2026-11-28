@@ -28,7 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
-    "Heartbeat",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -947,33 +947,33 @@
     {
       "id": "retention-missing-data-policy",
       "skillId": "missing-policy",
-      "scenario": "Nous créons une alarme sur la métrique du nombre d'échecs d'un job de récupération d'inventaire qui ne s'exécute que la nuit. Nous voulons détecter un arrêt imprévu du job, mais ne pas avoir de notification d'incident pour une non-exécution pendant la journée. Comment concevoir cela ?",
+      "scenario": "L’équipe d’exploitation surveille un traitement d’importation des stocks exécuté une fois par nuit. Le traitement n’envoie un nombre d’échecs à CloudWatch que lorsqu’il a pu consigner un échec. Passé l’heure limite de 03:00, l’équipe veut aussi détecter les traitements qui n’ont pas démarré. Aucune exécution ni notification n’est prévue en journée. Comment organiser la surveillance ?",
       "actions": [
         {
           "id": "a2",
-          "text": "Considérer toute donnée manquante de la métrique du nombre d'échecs comme un échec immédiat pendant toute la journée."
+          "text": "Considérer toutes les valeurs manquantes de la métrique d'échec comme un échec immédiat toute la journée."
         },
         {
           "id": "a3",
-          "text": "Traiter toujours les données manquantes comme un succès, ce qui ne détecte pas l'arrêt du job."
+          "text": "Considérer les valeurs manquantes comme un succès constant et ne pas détecter l'arrêt du job."
         },
         {
           "id": "a1",
-          "text": "Émettre un signal de santé (heartbeat) de succès dans une fenêtre d'évaluation correspondant à l'heure de complétion maximale du job, et considérer uniquement les données manquantes dans cette fenêtre comme une anomalie."
+          "text": "Publier dans CloudWatch une métrique de réussite à la fin d’un traitement réussi. Les jours où un traitement est prévu, effectuer une vérification indépendante après l’échéance et envoyer une alerte si la réussite de cette exécution n’a pas été enregistrée."
         }
       ],
       "reasons": [
         {
           "id": "r2",
-          "text": "Les métriques personnalisées représentent toujours un nombre d'échecs, même lorsque l'envoi n'a pas lieu."
+          "text": "Les métriques personnalisées représentent toujours le compte d'échecs, même pendant les périodes où elles ne sont pas envoyées."
         },
         {
           "id": "r3",
-          "text": "En traitant les données manquantes comme un succès, on peut également détecter l'arrêt à l'heure de planification."
+          "text": "Considérer les valeurs manquantes comme des succès permettrait de détecter l'arrêt au moment prévu de l'exécution."
         },
         {
           "id": "r1",
-          "text": "En spécifiant une fenêtre d'attente de signal alignée sur l'heure de complétion, il est possible de distinguer un arrêt normal comme pendant la journée de l'absence d'achèvement ou de données manquantes après l'heure prévue."
+          "text": "L’absence d’un nombre d’échecs peut correspondre à une exécution réussie ou à un traitement qui n’a pas démarré. Vérifier la réussite de chaque exécution prévue permet de détecter celles dont la fin reste incertaine, sans alerte hors des horaires prévus."
         }
       ],
       "accepted": [
@@ -982,7 +982,7 @@
           "reasonId": "r1"
         }
       ],
-      "explanation": "Nous utilisons une fenêtre d'observation allant non seulement jusqu'à l'heure de début, mais aussi jusqu'à l'heure de complétion maximale. Nous vérifions que le système ne notifie pas l'inactivité pendant l'heure prévue, mais qu'il déclenche une alarme en cas de données manquantes après la date limite de complétion."
+      "explanation": "Par exemple, déclenchez la vérification avec EventBridge Scheduler. Laissez le temps à la métrique d’arriver, puis recherchez dans CloudWatch le résultat de l’exécution concernée. Testez une exécution réussie, une qui ne démarre pas et une journée sans exécution prévue."
     }
   ]
 }

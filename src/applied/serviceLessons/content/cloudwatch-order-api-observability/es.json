@@ -28,7 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
-    "Heartbeat",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -947,33 +947,33 @@
     {
       "id": "retention-missing-data-policy",
       "skillId": "missing-policy",
-      "scenario": "Estamos creando una alarma para la métrica de conteo de fallos de un trabajo de importación de inventario que solo se ejecuta por la noche. Queremos detectar paradas inesperadas del trabajo, pero no queremos que la no ejecución durante el día sea una notificación de fallo. ¿Cómo lo diseñamos?",
+      "scenario": "El equipo de operaciones supervisa un proceso que importa el inventario una vez por noche. El proceso solo envía un recuento de errores a CloudWatch cuando consigue registrar un fallo. El equipo también quiere detectar si el proceso no arrancó una vez superado el plazo de las 03:00. Durante el día no hay ejecuciones programadas ni se necesitan avisos. ¿Cómo debe diseñar la supervisión?",
       "actions": [
         {
           "id": "a2",
-          "text": "Tratar todas las faltas de la métrica de conteo de fallos como fallos inmediatos durante todo el día."
+          "text": "Tratar todos los datos faltantes de las métricas de conteo de fallas como un fallo inmediato durante todo el día."
         },
         {
           "id": "a3",
-          "text": "Tratar las faltas siempre como éxito y no detectar la parada del trabajo."
+          "text": "Tratar la falta de datos siempre como un éxito, lo que impedirá la detección de paradas del trabajo."
         },
         {
           "id": "a1",
-          "text": "Emitir un latido de éxito dentro de una ventana de evaluación ajustada al tiempo máximo de finalización del trabajo, y tratar solo las faltas dentro de esa ventana como anomalías."
+          "text": "Enviar una métrica de éxito a CloudWatch cuando el proceso termine correctamente. Los días con una ejecución prevista, usar una comprobación independiente después del plazo para buscar el registro de éxito de esa ejecución y avisar si falta."
         }
       ],
       "reasons": [
         {
           "id": "r2",
-          "text": "Las métricas personalizadas siempre representan un conteo de fallos, incluso en períodos en los que no se envían."
+          "text": "Las métricas personalizadas siempre representan un conteo de fallas en el tiempo en que no se envían."
         },
         {
           "id": "r3",
-          "text": "Al tratar las faltas como éxito, se puede detectar la parada en la hora programada de ejecución."
+          "text": "Si la falta de datos se considera éxito, también se puede detectar la parada en la hora programada."
         },
         {
           "id": "r1",
-          "text": "Si se especifica una ventana de expectativa de señal alineada con la hora de finalización, se pueden distinguir las paradas esperadas, como durante el día, de las faltas o incompletos que han excedido la hora programada."
+          "text": "La ausencia de un recuento de errores puede significar que el proceso terminó correctamente o que no llegó a arrancar. Comprobar el registro de éxito de cada ejecución prevista permite detectar las ejecuciones sin confirmación y evita avisos fuera del horario previsto."
         }
       ],
       "accepted": [
@@ -982,7 +982,7 @@
           "reasonId": "r1"
         }
       ],
-      "explanation": "Hacemos que la ventana de observación no solo llegue a la hora de inicio, sino hasta la hora máxima de finalización. Nos aseguramos de no notificar por inactividad dentro del horario programado, sino que se alarme por faltas que han excedido la fecha límite de finalización."
+      "explanation": "Por ejemplo, inicia la comprobación con EventBridge Scheduler. Deja tiempo para que llegue la métrica y busca en CloudWatch el registro de éxito de esa ejecución. Prueba una ejecución correcta, una que no llegue a arrancar y un día sin ejecución programada."
     }
   ]
 }

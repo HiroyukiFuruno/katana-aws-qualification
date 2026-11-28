@@ -116,7 +116,7 @@ test('EC2 and ALB decisions require evidence for each failure condition and resu
   await expect(main.getByText(retry.scenario, { exact: true })).toBeVisible();
   await selectAnswer(page, retry);
   await page.getByRole('button', { name: messages.ja.lessonNext, exact: true }).click();
-  await expect(main.getByRole('status')).toHaveText('学習完了');
+  await expect(main.getByRole('status').filter({ hasText: /^学習完了$/u })).toBeVisible();
   await page.reload();
-  await expect(main.getByRole('status')).toHaveText('学習完了');
+  await expect(main.getByRole('status').filter({ hasText: /^学習完了$/u })).toBeVisible();
 });

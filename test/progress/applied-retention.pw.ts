@@ -116,3 +116,26 @@ test('signed-in accounts do not share the same browser retention record', async 
   const secondKey = keyFor({ kind: 'member', userId: second.userId });
   expect(await page.evaluate((key) => localStorage.getItem(key), secondKey)).toBeNull();
 });
+
+test('revoking storage hides an open retention question immediately', async ({ page }) => {
+  const observed = Date.now();
+  await page.clock.setFixedTime(new Date(observed));
+  await page.goto(slides);
+  await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
+  const consent = page.getByRole('checkbox', { name: t.progressStorageAllow });
+  await consent.check();
+  await complete(page);
+  await page.clock.setFixedTime(new Date(observed + retentionDelay));
+  await page.reload();
+  await start(page).click();
+  const scenario = section(page).getByText(questions[0].scenario, { exact: true });
+  await expect(scenario).toBeVisible();
+
+  await consent.uncheck();
+  await expect(scenario).toHaveCount(0);
+  await expect(section(page).getByText(t.appliedRetentionAllowStorage, { exact: true })).toBeVisible();
+
+  await consent.check();
+  await expect(scenario).toBeVisible();
+  await expect(section(page).getByText(t.appliedRetentionAllowStorage, { exact: true })).toHaveCount(0);
+});

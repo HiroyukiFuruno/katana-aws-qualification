@@ -134,7 +134,13 @@ export function ServiceLessonSession({
               <p className="muted">{labels.scope}</p>
             )
           ) : (
-            <ProgressConsent compact onChange={consentChanged} />
+            <ProgressConsent
+              compact
+              onChange={() => {
+                consentChanged();
+                review.consentChanged();
+              }}
+            />
           ))}
       </div>
     </LessonSlideShell>

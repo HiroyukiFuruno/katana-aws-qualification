@@ -28,7 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
-    "Heartbeat",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -947,33 +947,33 @@
     {
       "id": "retention-missing-data-policy",
       "skillId": "missing-policy",
-      "scenario": "Stiamo creando un allarme sulla metrica del numero di fallimenti di un job di importazione delle scorte che funziona solo di notte. Vogliamo rilevare fermi inattesi del job, ma non vogliamo che un'esecuzione mancata durante il giorno venga notificata come guasto. Come lo progettiamo?",
+      "scenario": "Il team operativo monitora un processo che importa i dati di inventario una volta a notte. Il processo invia a CloudWatch un conteggio degli errori solo quando riesce a registrare un errore. Dopo la scadenza delle 03:00, il team vuole accorgersi anche se il processo non è mai partito. Durante il giorno non sono previste esecuzioni né notifiche. Come va progettato il monitoraggio?",
       "actions": [
         {
           "id": "a2",
-          "text": "Trattare tutti i dati mancanti nella metrica del numero di fallimenti come fallimento immediato per tutto il giorno."
+          "text": "Considerare qualsiasi dati mancanti come un fallimento immediato per tutto il giorno."
         },
         {
           "id": "a3",
-          "text": "Trattare sempre i dati mancanti come successo e non rilevare il blocco del job."
+          "text": "Trattare la mancanza di dati come successo e non rilevare le arrestazioni."
         },
         {
           "id": "a1",
-          "text": "Emettere un heartbeat di successo all'interno di una finestra di valutazione adattata all'ora di completamento massima del job, e trattare come anomalia solo i dati mancanti all'interno di tale finestra."
+          "text": "Pubblicare in CloudWatch una metrica di esito positivo quando il processo termina correttamente. Nei giorni in cui è prevista un’esecuzione, verificare separatamente dopo la scadenza se il relativo esito positivo è stato registrato e inviare una notifica se manca."
         }
       ],
       "reasons": [
         {
           "id": "r2",
-          "text": "Le metriche personalizzate rappresentano sempre il numero di fallimenti, anche nei momenti in cui non vengono inviate."
+          "text": "Le metriche custom registrano sempre i fallimenti; anche gli intervalli non trasmesse sono trattati come fallimenti."
         },
         {
           "id": "r3",
-          "text": "Trattare i dati mancanti come successo permette anche di rilevare l'arresto all'orario previsto di esecuzione."
+          "text": "Trattare la mancanza di dati come successo permette di rilevare l'arresto previsto."
         },
         {
           "id": "r1",
-          "text": "Specificando una finestra di aspettativa del segnale allineata all'ora di completamento, è possibile distinguere tra arresti previsti, come di giorno, e incompletezze/dati mancanti che superano l'orario previsto."
+          "text": "Un conteggio degli errori assente può indicare sia un processo terminato correttamente sia un processo mai avviato. Controllando l’esito positivo di ogni esecuzione prevista, si rilevano i completamenti non confermati senza inviare notifiche fuori dagli orari previsti."
         }
       ],
       "accepted": [
@@ -982,7 +982,7 @@
           "reasonId": "r1"
         }
       ],
-      "explanation": "Utilizziamo una finestra di osservazione che va non solo dall'orario di inizio, ma anche fino all'orario di completamento massimo. Ci assicuriamo di non notificare l'inattività entro l'orario previsto, ma di attivare un allarme per i dati mancanti che superano la scadenza."
+      "explanation": "Per esempio, avvia il controllo con EventBridge Scheduler. Tieni conto del tempo necessario alla consegna della metrica e cerca in CloudWatch l’esito positivo di quella specifica esecuzione. Verifica un’esecuzione riuscita, una mai avviata e un giorno senza esecuzioni previste."
     }
   ]
 }

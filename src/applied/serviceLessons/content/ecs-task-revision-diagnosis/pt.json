@@ -1,0 +1,894 @@
+{
+  "id": "ecs-task-revision-diagnosis",
+  "serviceId": "ecs",
+  "title": "Amazon ECS: rastreie respostas lentas até uma tarefa ou dependência compartilhada",
+  "objective": "Distinguir um serviço ECS, uma definição de tarefa e uma tarefa em execução. Relacionar uma operação lenta a uma tarefa e revisão, e justificar se é preciso adicionar tarefas, reverter uma implantação ou investigar uma dependência compartilhada.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Serviços essenciais da AWS"
+    },
+    {
+      "slug": "observability",
+      "title": "Monitoramento e melhoria"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Implantação e recuperação"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Investigar a latência da API de pedidos"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ecs-service-role",
+      "title": "Como um serviço ECS usa uma definição de tarefa",
+      "paragraphs": [
+        "O Amazon ECS gerencia contêineres executados em um cluster. Uma definição de tarefa especifica a imagem do contêiner, CPU, memória e portas. O ECS inicia tarefas a partir dessa configuração. Para uma carga que precisa permanecer em execução, como uma API de pedidos, um serviço ECS mantém a contagem desejada e substitui as tarefas que param.",
+        "Uma empresa de entregas usa o AWS Fargate para executar sua API de pedidos sem gerenciar servidores. Considere o EC2 se precisar controlar a configuração do host. A equipe continua responsável pela aplicação, pela configuração da tarefa e pela decisão de capacidade."
+      ],
+      "sources": [
+        {
+          "label": "Serviços do Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        },
+        {
+          "label": "Usar o AWS Fargate com o Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/AWS_Fargate.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "ecs-runtime-boundaries",
+      "title": "Para onde vão as solicitações e o que posiciona as tarefas",
+      "paragraphs": [
+        "Os clientes se conectam por HTTPS a um Application Load Balancer (ALB) em sub-redes públicas. Com o modo de rede awsvpc, cada tarefa do Fargate tem uma ENI com um endereço IP privado. Use o tipo de destino ip no ALB para que o balanceador encaminhe para o endereço e a porta de cada tarefa.",
+        "Durante uma implantação contínua, tarefas que usam orders:41 e orders:42 podem executar ao mesmo tempo. O serviço ECS inicia e substitui tarefas. As solicitações vão do ALB para uma tarefa, e cada tarefa se conecta a um banco RDS privado para PostgreSQL por meio de seu próprio pool de conexões."
+      ],
+      "sources": [
+        {
+          "label": "Rede de tarefas do Fargate",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/fargate-task-networking.html",
+          "language": "ja"
+        },
+        {
+          "label": "Implantações contínuas do ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "compare-task-revisions",
+      "title": "Relacionar pedidos lentos a uma tarefa e revisão",
+      "paragraphs": [
+        "Para o mesmo período, compare POST /orders por revisão da definição de tarefa e por tarefa individual. Observe o volume de solicitações, o tempo de resposta p95 e a taxa HTTP 5xx. Uma média de todo o serviço pode esconder um atraso em uma única tarefa.",
+        "Registre Task ARN, Family e Revision nos logs da aplicação. Um destino do ALB é identificado por seu endereço IP e porta. Use o mapeamento entre o Task ARN e sua ENI no momento do evento. Se o Container Insights com observabilidade aprimorada estiver configurado, use-o para examinar o uso de CPU e memória no nível da tarefa."
+      ],
+      "sources": [
+        {
+          "label": "Resposta do endpoint de metadados da tarefa ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights para ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de destino do ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "revision-diagnosis",
+      "title": "Quando somente a nova revisão é afetada",
+      "paragraphs": [
+        "Somente as tarefas de orders:42 estão lentas. Em orders:41 e no RDS, as medições da mesma operação não mudaram. Compare primeiro as definições de tarefa, incluindo mudanças na imagem, na alocação de CPU e memória e nas configurações da aplicação. Considere reverter se a implantação anterior estiver confirmada como saudável e compatível com os dados atuais.",
+        "O disjuntor de implantação do ECS detecta falhas ao iniciar ou passar nas verificações de integridade. Com a reversão automática ativada, o destino da reversão é a implantação bem-sucedida mais recente no estado COMPLETED. Quando as verificações passam e somente o processamento de pedidos está lento, use as métricas dos pedidos e os critérios de interrupção da implantação para decidir."
+      ],
+      "sources": [
+        {
+          "label": "Implantações contínuas do ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        },
+        {
+          "label": "Disjuntor de implantação do ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-circuit-breaker.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "shared-database-dependency",
+      "title": "Quando ambas as revisões ficam lentas, inspecione o banco compartilhado",
+      "paragraphs": [
+        "As tarefas que usam orders:41 e orders:42 ficam lentas ao mesmo tempo. A CPU da tarefa tem margem, mas aumentam tanto a espera para obter uma conexão de banco quanto o número de conexões do RDS. Verifique quantas conexões o pool de cada tarefa usa, por quanto tempo elas ficam retidas e quantas conexões adicionais o banco pode aceitar.",
+        "Adicionar tarefas também adiciona pools de conexões. Use a contagem de tarefas e o limite do pool para estimar quantas conexões o serviço poderia abrir. Confirme que o banco pode aceitar essa carga antes de aumentar a contagem de tarefas ou o limite do pool."
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon RDS Proxy",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/rds-proxy.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scale-task-capacity",
+      "title": "Adicione tarefas quando a capacidade de processamento for o gargalo",
+      "paragraphs": [
+        "O volume de pedidos aumenta, o uso de CPU e a fila das tarefas aumentam, e os tempos de obtenção de conexão e processamento do banco permanecem estáveis. O banco tem capacidade sobrando. Aumente a contagem de tarefas do serviço ECS e verifique se caem os pedidos por tarefa e melhoram os tempos de resposta.",
+        "O Service Auto Scaling altera a contagem desejada quando as condições configuradas são atendidas. A expansão também pode ocorrer durante uma implantação. Registre a revisão, a quantidade de solicitações processadas e a contagem de tarefas nos dois lados da comparação."
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights para ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify-orders-after-change",
+      "title": "Verifique o processamento de pedidos antes de reabrir",
+      "paragraphs": [
+        "Depois de escalar ou reverter, inspecione os eventos do serviço ECS, as revisões realmente em uso e a integridade dos destinos do ALB. Uma tarefa em RUNNING e uma verificação de integridade aprovada não comprovam que os pedidos são processados de forma rápida e correta.",
+        "Compare os tempos de resposta e a taxa HTTP 5xx da mesma operação em condições comparáveis. Verifique se um pedido de teste foi salvo exatamente uma vez. Confirme que a contagem de conexões e o tempo de espera do banco não pioraram antes de retornar à entrada normal de pedidos ou continuar a implantação."
+      ],
+      "sources": [
+        {
+          "label": "Mensagens de eventos do serviço ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-event-messages-list.html",
+          "language": "ja"
+        },
+        {
+          "label": "Serviços do Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "ECS",
+    "Fargate",
+    "EC2",
+    "ECS cluster",
+    "ECS service",
+    "ECS task",
+    "ECS task definition",
+    "Task definition revision",
+    "Task ARN",
+    "ECS task metadata endpoint",
+    "Container image",
+    "Container Insights",
+    "Desired task count",
+    "ECS service event",
+    "ECS Service Auto Scaling",
+    "Deployment circuit breaker",
+    "Rolling deployment",
+    "RUNNING",
+    "COMPLETED",
+    "ALB",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Target type ip",
+    "Health check",
+    "Private IPv4 address",
+    "ENI",
+    "awsvpc",
+    "VPC",
+    "AZ",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "HTTPS",
+    "RDS",
+    "PostgreSQL",
+    "Connection pool",
+    "DatabaseConnections",
+    "CloudWatch",
+    "Application log",
+    "Trace",
+    "p95",
+    "Error rate",
+    "HTTP 5xx",
+    "Rollback"
+  ],
+  "skills": [
+    {
+      "id": "service-task-definition",
+      "outcome": "Distinguir as funções de um serviço ECS, de uma definição de tarefa e de uma tarefa em execução."
+    },
+    {
+      "id": "fargate-target-network",
+      "outcome": "Escolher como um ALB direciona tráfego para tarefas do Fargate."
+    },
+    {
+      "id": "attribute-symptoms",
+      "outcome": "Relacionar respostas lentas a uma tarefa e revisão, comparando condições equivalentes."
+    },
+    {
+      "id": "choose-revision-rollback",
+      "outcome": "Decidir se um problema é específico da nova revisão e verificar as condições para uma reversão."
+    },
+    {
+      "id": "diagnose-shared-dependency",
+      "outcome": "Investigar o banco de dados compartilhado e os pools de conexões quando ambas as revisões estão lentas."
+    },
+    {
+      "id": "choose-service-scaling",
+      "outcome": "Comparar a capacidade das tarefas com a capacidade das dependências ao decidir se é preciso escalar."
+    },
+    {
+      "id": "verify-business-result",
+      "outcome": "Verificar tarefas, respostas visíveis ao usuário e pedidos persistidos para decidir se a operação normal pode ser retomada."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Monitoramento, registro de logs, análise, remediação e otimização de desempenho",
+      "skillId": "1.3.1",
+      "reason": "Abrange o diagnóstico de capacidade de processamento insuficiente usando utilização de recursos por tarefa e tempos de resposta.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Confiabilidade e continuidade dos negócios",
+      "skillId": "2.1.1",
+      "reason": "Abrange a decisão de como escalar o número de tarefas em um serviço ECS.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Implantação, provisionamento e automação",
+      "skillId": "3.1.3",
+      "reason": "Abrange o rastreamento das tarefas afetadas até uma nova definição de tarefa e a investigação do que mudou.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Implantação, provisionamento e automação",
+      "skillId": "3.1.5",
+      "reason": "Abrange a decisão de quando reverter uma implantação contínua do ECS.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    }
+  ],
+  "practice": [
+    {
+      "id": "replace-one-stopped-order-task",
+      "skillId": "service-task-definition",
+      "scenario": "O operador de uma API de pedidos de uma empresa de entregas definiu a contagem desejada do serviço ECS como 4. Uma tarefa da aplicação para. As outras 3 ainda aceitam pedidos, e a definição de tarefa não mudou. O que o operador deve verificar primeiro?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verifique os eventos do serviço ECS para saber se uma substituição está sendo iniciada a partir da mesma definição de tarefa."
+        },
+        {
+          "id": "a2",
+          "text": "Aguarde a própria tarefa parada reiniciar sem verificar a atividade do serviço."
+        },
+        {
+          "id": "a3",
+          "text": "Registre outra definição de tarefa para a tarefa ausente e aguarde a contagem em execução aumentar."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma tarefa parada sempre reinicia com o mesmo Task ARN, independentemente do serviço."
+        },
+        {
+          "id": "r2",
+          "text": "O serviço ECS inicia uma substituição para manter a contagem desejada de tarefas."
+        },
+        {
+          "id": "r3",
+          "text": "Registrar uma nova definição de tarefa aumenta diretamente a contagem de tarefas do serviço."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifique nos eventos do serviço a substituição e investigue por que a tarefa original parou. Confirme que o ALB pode enviar tráfego para a substituição e que ela processa pedidos."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "update-invoice-task-config",
+      "skillId": "service-task-definition",
+      "scenario": "A API de faturamento é executada como um serviço ECS com quatro tarefas. O operador precisa alterar a alocação de memória e a imagem do contêiner de faturamento. Que mudança substituirá as tarefas em execução do serviço por tarefas com a nova configuração?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Altere somente o grupo de logs de cada tarefa e dependa disso para atualizar a configuração antiga."
+        },
+        {
+          "id": "a2",
+          "text": "Registre uma nova revisão da definição de tarefa e atualize o serviço ECS para usá-la."
+        },
+        {
+          "id": "a3",
+          "text": "Apenas dobre a contagem desejada do serviço ECS."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma tarefa em execução altera sua memória e imagem ao detectar um grupo de logs diferente."
+        },
+        {
+          "id": "r2",
+          "text": "O serviço escolhe uma nova imagem de contêiner com base na contagem desejada."
+        },
+        {
+          "id": "r3",
+          "text": "A definição de tarefa armazena as configurações do contêiner, e o serviço usa essa definição para iniciar e substituir tarefas."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Coloque a nova alocação de memória e a imagem em uma nova revisão da definição de tarefa. Verifique a implantação do serviço para confirmar que as tarefas em execução usam a nova revisão."
+    },
+    {
+      "id": "fargate-tasks-registered-by-ip",
+      "skillId": "fargate-target-network",
+      "scenario": "Uma API de rastreamento de remessas é executada em tarefas Fargate em sub-redes privadas e escuta na porta HTTP 8080. Os clientes usam um ALB público. Que destino e regra de entrada permitem que o ALB envie solicitações às tarefas?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Use o tipo de destino ip e permita conexões do security group do ALB para a porta 8080 nas tarefas."
+        },
+        {
+          "id": "a2",
+          "text": "Use o tipo de destino instance e registre os IDs das instâncias EC2 que executam o Fargate."
+        },
+        {
+          "id": "a3",
+          "text": "Dê a cada tarefa um IP público e aceite conexões da internet na porta 8080."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Um ALB público exige que seus destinos sejam diretamente acessíveis pela internet."
+        },
+        {
+          "id": "r2",
+          "text": "O Fargate com awsvpc anexa uma ENI a cada tarefa, e o ALB pode encaminhar para seu endereço IP e porta."
+        },
+        {
+          "id": "r3",
+          "text": "O plano de controle do ECS aceita todos os pedidos em nome das tarefas."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Registre os destinos Fargate por IP e permita conexões do ALB. Verifique o endereço da ENI e a porta da aplicação usada pela tarefa."
+    },
+    {
+      "id": "attribute-only-one-slow-task",
+      "skillId": "attribute-symptoms",
+      "scenario": "Entre 10:00 e 10:10 UTC, um operador de API de pedidos descobre que somente algumas solicitações POST /orders estavam lentas. Os logs do ALB registram o IP e a porta do destino. Os logs da aplicação registram o Task ARN e a revisão da definição de tarefa. Que comparação ajuda a isolar a causa?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Suponha que nenhuma tarefa esteja lenta se a média de CPU de todo o serviço for baixa."
+        },
+        {
+          "id": "a2",
+          "text": "Identifique a tarefa histórica usando o IP exibido atualmente, sem verificar substituições."
+        },
+        {
+          "id": "a3",
+          "text": "Mapeie cada destino ao Task ARN daquele momento e compare os tempos de resposta por tarefa e revisão para a mesma operação e período."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma média do serviço pode esconder um outlier, e o mapeamento de IP pode mudar quando uma tarefa é substituída."
+        },
+        {
+          "id": "r2",
+          "text": "Todo registro de integridade de destino do ALB contém o Task ARN e a revisão que executa a aplicação."
+        },
+        {
+          "id": "r3",
+          "text": "A média de CPU identifica a tarefa que retornou a resposta lenta."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Associe o IP e a porta do destino à tarefa no momento da medição. Compare volume de solicitações, p95 e taxa 5xx por tarefa e revisão para a mesma operação, para ver se o problema está limitado a uma tarefa."
+    },
+    {
+      "id": "new-revision-latency-after-health-success",
+      "skillId": "choose-revision-rollback",
+      "scenario": "Durante uma implantação contínua de uma API de pedidos, o operador confirma que somente orders:42 excede o limite de interrupção para a latência p95 de POST /orders. As métricas de orders:41 e RDS não mudaram. Ambas as revisões passam nas verificações de integridade do ALB. A revisão antiga consegue lidar com os dados atuais. O que o operador deve fazer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Dobre a contagem de tarefas novas e pare todas as tarefas antigas de uma vez."
+        },
+        {
+          "id": "a2",
+          "text": "Pause a implantação, compare as definições de tarefa e use o procedimento aprovado para retornar à revisão saudável."
+        },
+        {
+          "id": "a3",
+          "text": "Continue a implantação até o disjuntor detectar a latência, pois as verificações de integridade estão passando."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "As verificações de integridade sozinhas não medem a latência dos pedidos, e somente as tarefas com a nova configuração são afetadas."
+        },
+        {
+          "id": "r2",
+          "text": "Um destino do ALB marcado como saudável garante que o p95 de todos os pedidos atende ao limite de interrupção."
+        },
+        {
+          "id": "r3",
+          "text": "Adicionar tarefas sempre corrige problemas causados por mudanças de configuração."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verifique as configurações da aplicação e dos recursos alteradas em orders:42. Siga os critérios de interrupção acordados, confirme a compatibilidade e a configuração saudável mais recente e faça a reversão. Depois, verifique se o processamento de pedidos se recuperou."
+    },
+    {
+      "id": "both-revisions-db-wait-rises",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "Uma equipe de consultas de inventário observa respostas mais lentas nas tarefas de ambas as revisões durante uma implantação contínua. Há margem de CPU nas duas. Ao mesmo tempo, aumentam a espera para obter uma conexão e a contagem de conexões do RDS. O que a equipe deve investigar primeiro?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Suponha que a nova revisão seja a única causa e reverta sem usar as outras observações."
+        },
+        {
+          "id": "a2",
+          "text": "Aumente a contagem de tarefas e o limite de conexões em cada pool."
+        },
+        {
+          "id": "a3",
+          "text": "Verifique a capacidade de conexão restante na instância RDS compartilhada, o uso do pool por tarefa e por quanto tempo as tarefas retêm conexões."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ambas as revisões compartilham o banco, e ambas passam mais tempo esperando para obter conexões."
+        },
+        {
+          "id": "r2",
+          "text": "Aumentar a contagem de tarefas sempre reduz o número máximo de conexões com o RDS."
+        },
+        {
+          "id": "r3",
+          "text": "Quando ambas as revisões ficam lentas juntas, o banco não pode ser um fator."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Compare o uso dos pools com a capacidade de conexão no RDS. Mais tarefas também significam mais pools, então verifique a capacidade restante antes de escolher uma mudança."
+    },
+    {
+      "id": "scale-when-ecs-cpu-saturated",
+      "skillId": "choose-service-scaling",
+      "scenario": "Durante o pico de pedidos de fim de ano, as quatro tarefas ECS que tratam a mesma operação mostram maior uso de CPU e mais enfileiramento. A definição de tarefa não mudou. O RDS tem capacidade sobrando de conexão e processamento, e a espera por conexão está normal. O que o operador deve tentar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Adicione tarefas ao serviço ECS dentro da capacidade da dependência e meça a vazão por tarefa e os tempos de resposta."
+        },
+        {
+          "id": "a2",
+          "text": "Aumente somente o limite do pool de conexões do banco em cada tarefa porque o RDS tem capacidade sobrando."
+        },
+        {
+          "id": "a3",
+          "text": "Atribua o aumento de carga a uma definição de tarefa recente e reverta uma implantação saudável."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Alterar os tamanhos dos pools do banco basta para remover um gargalo de CPU durante o pico de pedidos."
+        },
+        {
+          "id": "r2",
+          "text": "As tarefas precisam de mais capacidade de processamento, e o banco compartilhado pode suportar a distribuição do trabalho entre mais tarefas."
+        },
+        {
+          "id": "r3",
+          "text": "Aumentar a contagem desejada do serviço restaura automaticamente uma definição de tarefa anterior."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Monitore as conexões e esperas do banco depois de adicionar tarefas. Verifique os resultados dos pedidos e a carga de cada tarefa para determinar se o aumento reduziu a espera."
+    },
+    {
+      "id": "confirm-order-saved-after-rollback",
+      "skillId": "verify-business-result",
+      "scenario": "O operador da API de pedidos reverteu para uma definição de tarefa anteriormente saudável. Todas as tarefas ECS estão em RUNNING e todos os destinos do ALB informam estado saudável. O que o operador deve verificar antes de retornar à entrada normal de pedidos?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Suponha que os pedidos sejam salvos assim que todas as tarefas exibirem RUNNING."
+        },
+        {
+          "id": "a2",
+          "text": "Compare o p95 e a taxa 5xx da operação. Confirme que um pedido de teste foi salvo exatamente uma vez e que a espera do banco está normal."
+        },
+        {
+          "id": "a3",
+          "text": "Mude para outra operação e compare somente o número de destinos saudáveis do ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "As verificações de conexão e o estado das tarefas precisam ser complementados por métricas visíveis ao usuário e resultados dos dados de negócio."
+        },
+        {
+          "id": "r2",
+          "text": "Uma verificação de integridade do ALB detecta automaticamente pedidos duplicados ou ausentes."
+        },
+        {
+          "id": "r3",
+          "text": "Os tempos de resposta são comparáveis entre operações diferentes sempre que as contagens de solicitações são iguais."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Meça os sinais visíveis ao usuário para a mesma operação sob carga comparável. Verifique o pedido de teste e a carga do banco, e retorne à entrada normal quando os requisitos forem atendidos."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "distinguish-replacement-from-new-configuration",
+      "skillId": "service-task-definition",
+      "scenario": "Uma equipe de API de notificações executa três tarefas em um serviço ECS. Uma tarefa para, um Task ARN diferente aparece e a contagem saudável volta a três. Todas as três tarefas executam notifications:17. O que isso informa à equipe?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Suponha que a substituição não recebeu as configurações anteriores e registre novamente uma definição de tarefa idêntica."
+        },
+        {
+          "id": "a2",
+          "text": "O serviço ECS iniciou uma substituição a partir da mesma definição de tarefa. Verifique a revisão para saber se a configuração mudou."
+        },
+        {
+          "id": "a3",
+          "text": "A configuração do serviço necessariamente mudou porque apareceu um Task ARN diferente."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Um serviço ECS pode iniciar uma tarefa diferente a partir da mesma definição de tarefa, portanto o Task ARN muda independentemente da revisão."
+        },
+        {
+          "id": "r2",
+          "text": "Uma substituição de tarefa sempre incrementa a revisão da definição de tarefa."
+        },
+        {
+          "id": "r3",
+          "text": "Tarefas substitutas reutilizam o mesmo ARN, portanto um ARN novo significa que a configuração mudou."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Os eventos do serviço mostram a parada e a substituição. O Task ARN identifica uma tarefa individual, e a revisão da definição de tarefa identifica a configuração usada."
+    },
+    {
+      "id": "replace-instance-targets-during-fargate-migration",
+      "skillId": "fargate-target-network",
+      "scenario": "Uma equipe de API de inventário está migrando de destinos por ID de instância EC2 para Fargate. Os clientes continuarão usando o ALB público. As novas tarefas escutam na porta HTTP 9000 em sub-redes privadas. O que a equipe deve alterar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Registre cada Task ARN do Fargate como um ID de instância no grupo de destinos instance existente."
+        },
+        {
+          "id": "a2",
+          "text": "Mantenha o grupo de destinos instance e deixe os endereços privados do Fargate sem registro."
+        },
+        {
+          "id": "a3",
+          "text": "Encaminhe do ALB para um grupo de destinos ip que use os endereços privados das tarefas na porta 9000. Permita conexões do ALB para essa porta."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O ECS encaminha solicitações para o Fargate em nome dos destinos EC2 antigos."
+        },
+        {
+          "id": "r2",
+          "text": "Com awsvpc no Fargate, o destino é a ENI da tarefa, portanto o destino usa o endereço IP da tarefa em vez de um ID de instância."
+        },
+        {
+          "id": "r3",
+          "text": "O tipo de destino instance aceita Task ARNs do ECS como IDs de instância EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "As tarefas Fargate podem permanecer em endereços privados. Aponte o ALB para um grupo de destinos ip e verifique o registro, as verificações de integridade, a porta e os security groups."
+    },
+    {
+      "id": "attribute-old-request-after-task-address-reuse",
+      "skillId": "attribute-symptoms",
+      "scenario": "Um operador de API de reembolsos encontra uma solicitação lenta no log do ALB às 06:05 UTC. Às 06:30 UTC, uma tarefa diferente usa o IP de destino registrado. Os Task ARNs, as revisões e os registros de ENI de 06:00–06:10 UTC ainda estão disponíveis. Como o operador deve investigar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Mapeie o IP e a porta às 06:05 UTC para a tarefa em execução naquele momento e compare os tempos de resposta das tarefas para a mesma operação e período."
+        },
+        {
+          "id": "a2",
+          "text": "Culpe a tarefa que mantém o IP às 06:30 UTC e inspecione somente sua definição."
+        },
+        {
+          "id": "a3",
+          "text": "Suponha que tarefas da mesma revisão se comportem de modo idêntico e compare agregados diários sem verificar logs individuais."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O mesmo IP sempre identifica o mesmo Task ARN depois que as tarefas são substituídas."
+        },
+        {
+          "id": "r2",
+          "text": "Agregados diários identificam a tarefa individual que retornou a resposta lenta."
+        },
+        {
+          "id": "r3",
+          "text": "A atribuição de IP pode mudar, portanto o operador precisa dos registros do momento da solicitação."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Usar a atribuição atual do IP pode levar à tarefa errada. Verifique qual tarefa era o destino no momento da solicitação."
+    },
+    {
+      "id": "first-rolling-deployment-has-no-rollback-target",
+      "skillId": "choose-revision-rollback",
+      "scenario": "A equipe da API de faturamento realiza a primeira implantação contínua de um novo serviço ECS. As tarefas falham repetidamente ao obter a imagem, e a implantação falha. A reversão automática está ativada no disjuntor, mas o serviço não tem nenhuma implantação concluída. O que a equipe deve fazer em seguida?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aguarde o disjuntor selecionar uma definição de tarefa anterior e se recuperar automaticamente."
+        },
+        {
+          "id": "a2",
+          "text": "Aumente a contagem desejada sem alterar a revisão com falha e aguarde mais tarefas terem sucesso."
+        },
+        {
+          "id": "a3",
+          "text": "Use os eventos do serviço e os motivos das tarefas paradas para investigar a falha ao obter a imagem e implante novamente com a configuração corrigida."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Não há uma implantação concluída para reverter, e a equipe precisa de uma configuração que possa ser implantada."
+        },
+        {
+          "id": "r2",
+          "text": "Com uma contagem desejada alta, o disjuntor corrige falhas ao obter imagens."
+        },
+        {
+          "id": "r3",
+          "text": "A reversão automática escolhe definições de tarefa antigas mesmo que o serviço nunca as tenha usado."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "A reversão automática exige uma implantação anterior bem-sucedida. Leia o motivo da parada da tarefa e verifique o local da imagem, as permissões e a conectividade. Faça nova implantação após corrigir a causa."
+    },
+    {
+      "id": "scale-proposal-exceeds-shared-db-connections",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "Em um teste de carga de uma API de reservas, as tarefas de ambas as revisões esperam para obter conexões do banco. O pool de cada tarefa pode abrir até 20 conexões, e o RDS pode alocar 120 para este serviço. O operador considera aumentar a contagem de quatro para oito tarefas. Como deve decidir?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aumente para oito sem alterar o limite do pool, desde que a contagem atual de conexões esteja abaixo de 120."
+        },
+        {
+          "id": "a2",
+          "text": "Oito tarefas poderiam abrir até 160 conexões. Examine primeiro o banco compartilhado e o dimensionamento dos pools para determinar quantas tarefas adicionar."
+        },
+        {
+          "id": "a3",
+          "text": "Reverta a nova revisão para que as oito tarefas compartilhem um único pool de conexões."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Se o RDS aloca 120 conexões para o serviço, cada tarefa pode abrir até 120."
+        },
+        {
+          "id": "r2",
+          "text": "Cada tarefa tem seu próprio pool, portanto adicionar tarefas aumenta o limite superior de conexões que chegam ao banco."
+        },
+        {
+          "id": "r3",
+          "text": "Adicionar tarefas é a maneira certa de reduzir a espera por conexão, independentemente da alocação existente."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Se cada pool atingir o limite, 8 × 20 são 160 conexões, acima da alocação de 120. Verifique o uso máximo de conexões e os atrasos para liberá-las; depois ajuste os limites dos pools ou a contagem de tarefas e valide novamente."
+    },
+    {
+      "id": "scale-with-confirmed-db-budget",
+      "skillId": "choose-service-scaling",
+      "scenario": "Para uma API de venda de ingressos, todas as tarefas Fargate estão limitadas pela CPU e o trabalho aceito fica enfileirado. O operador não vê mudança em torno de uma versão, e o tempo de processamento do banco está normal. Escalar de cinco para sete tarefas permitiria até 70 conexões, dentro das 100 alocadas para este serviço. O que o operador deve tentar em seguida?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Escale para sete tarefas e verifique a espera na fila, os tempos de resposta da mesma operação de venda de ingressos e se as conexões do banco permanecem dentro do limite."
+        },
+        {
+          "id": "a2",
+          "text": "Mantenha cinco tarefas e aumente somente o limite de conexões do banco na definição de tarefa."
+        },
+        {
+          "id": "a3",
+          "text": "Reverta para a definição de tarefa anterior e aguarde sem examinar a contagem de tarefas ou as conexões do banco."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "CPU alta indica falta de conexões do banco mesmo quando as conexões estão normais."
+        },
+        {
+          "id": "r2",
+          "text": "Adicionar tarefas aumenta o trabalho por tarefa para a mesma carga e reduz a espera de CPU."
+        },
+        {
+          "id": "r3",
+          "text": "A capacidade de processamento está apertada em todas as tarefas, e as conexões possíveis de sete tarefas cabem na alocação do banco."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Escale dentro da capacidade confirmada do banco. Mantenha a operação de venda de ingressos consistente ao medir o resultado das tarefas e da dependência compartilhada."
+    },
+    {
+      "id": "hold-order-opening-after-duplicate-write",
+      "skillId": "verify-business-result",
+      "scenario": "O operador da API de pedidos adiciona tarefas. As verificações de integridade do ALB passam e o p95 da latência dos pedidos volta ao objetivo. No teste final antes de reabrir, um pedido de teste aceito é salvo duas vezes no banco. O que o operador deve fazer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Retorne à entrada normal porque o p95 e a integridade se recuperaram e investigue as duplicatas depois."
+        },
+        {
+          "id": "a2",
+          "text": "Adicione mais tarefas e use somente a contagem de destinos saudáveis para decidir se as duplicatas pararam."
+        },
+        {
+          "id": "a3",
+          "text": "Mantenha a entrada normal suspensa. Compare o ID do pedido, os logs da aplicação, os traces e os registros do banco para descobrir a causa da duplicação."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O pedido não foi salvo exatamente uma vez, e verificações de integridade e tempos de resposta não conseguem verificar sua correção."
+        },
+        {
+          "id": "r2",
+          "text": "Destinos saudáveis do ALB bastam para declarar a API de pedidos saudável mesmo que o banco contenha duplicatas."
+        },
+        {
+          "id": "r3",
+          "text": "Adicionar tarefas reverte automaticamente gravações duplicadas anteriores."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Preserve as evidências do teste e identifique qual etapa foi executada duas vezes. Verifique a resposta e o registro de pedido resultante contra os critérios antes de restaurar a entrada normal."
+    }
+  ]
+}

@@ -1,0 +1,894 @@
+{
+  "id": "ecs-task-revision-diagnosis",
+  "serviceId": "ecs",
+  "title": "Amazon ECS で遅いタスクと共通の依存先を切り分ける",
+  "objective": "ECS サービス、タスク定義、実行中のタスクを区別します。影響が出た処理をタスクとリビジョンに結び付け、タスクを増やすか、デプロイを戻すか、依存先を調べるかを理由付きで選びます。",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "主要 AWS サービス"
+    },
+    {
+      "slug": "observability",
+      "title": "監視と改善"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "デプロイと復旧"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "注文 API の遅延を切り分ける"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ecs-service-role",
+      "title": "ECS サービスとタスク定義の役割を知る",
+      "paragraphs": [
+        "Amazon ECS はクラスターに配置したコンテナの実行を管理します。タスク定義にコンテナイメージ、CPU とメモリ、ポートなどを指定し、その設定から実行中のタスクが作られます。ECS サービスは注文 API のように稼働を続ける処理で、指定した数のタスクを維持し、停止したタスクを置き換えます。",
+        "配送会社では、サーバーを管理せずに注文 API を実行するため AWS Fargate を使います。ホストの構成を自分で管理する必要があれば、EC2 を使う構成も検討します。アプリやタスクの設定、必要な処理能力の判断は担当者が行います。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon ECS サービス",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS で AWS Fargate を使う",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/AWS_Fargate.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "ecs-runtime-boundaries",
+      "title": "リクエストの経路とタスクを配置する役割を見る",
+      "paragraphs": [
+        "利用者はパブリックサブネットの ALB に HTTPS で接続します。Fargate は awsvpc を使い、各タスクにプライベート IP アドレスを持つ ENI が付きます。ALB のターゲットタイプは ip にし、タスクの IP アドレスとポートに送ります。",
+        "ローリング更新中の一時点では、タスク定義 orders:41 と orders:42 のタスクが混在します。ECS サービスはタスクの起動と置き換えを管理します。注文のリクエストは ALB からタスクへ届き、各タスクは自分の接続プールでプライベートな RDS for PostgreSQL に接続します。"
+      ],
+      "sources": [
+        {
+          "label": "Fargate タスクのネットワーク",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/fargate-task-networking.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS のローリング更新",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "compare-task-revisions",
+      "title": "遅い注文をタスクとリビジョンへ結び付ける",
+      "paragraphs": [
+        "同じ期間の POST /orders を、タスク定義のリビジョンごと、タスクごとに比べます。リクエスト数、応答時間 p95、5xx 率を見ます。サービス全体の平均だけでは、あるタスクで起きた遅延が小さく見える場合があります。",
+        "タスク ARN、Family、Revision をアプリログに記録します。ALB で見るターゲットは IP アドレスとポートなので、比較した時点のタスク ARN と ENI の対応を確認します。強化された Container Insights を設定すれば、タスク単位の CPU やメモリの使用状況も調べられます。"
+      ],
+      "sources": [
+        {
+          "label": "ECS タスクメタデータの応答",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS の Container Insights",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のターゲットグループ",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "revision-diagnosis",
+      "title": "新しいリビジョンだけに異常がある場合",
+      "paragraphs": [
+        "orders:42 のタスクだけが遅く、同じ操作を処理した orders:41 と RDS の値には変化がありません。新旧のタスク定義を見比べ、イメージや CPU・メモリの割当、アプリの設定で変えた箇所を先に調べます。データと互換性があり、直前の正常な構成を確認できれば、切り戻しを検討します。",
+        "ECS のデプロイサーキットブレーカーは起動やヘルスチェックの失敗を検出します。自動切り戻しを有効にしている場合、戻れる先は正常に完了したデプロイ（COMPLETED）です。ヘルスチェックに合格したまま注文処理だけが遅い場合は、注文の指標とリリースの中止条件で判断します。"
+      ],
+      "sources": [
+        {
+          "label": "ECS のローリング更新",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS デプロイサーキットブレーカー",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-circuit-breaker.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "shared-database-dependency",
+      "title": "新旧ともに遅い場合は、共通の依存先を調べる",
+      "paragraphs": [
+        "orders:41 と orders:42 が同じ時刻から遅れ、CPU に余裕がある一方で、DB 接続を借りる待ち時間と RDS の接続数が増えています。タスクごとの接続プールの使用数、接続を返すまでの時間、RDS の接続余力を調べます。",
+        "タスクを増やすと接続プールも増えます。タスク数と各プールの上限から、DB に開く可能性がある接続数を見積もります。タスクの増設やプール上限の変更は、DB が受け入れられることを確認してから判断します。"
+      ],
+      "sources": [
+        {
+          "label": "ECS サービスのオートスケーリング",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon RDS Proxy",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/rds-proxy.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scale-task-capacity",
+      "title": "タスクの処理能力が足りない場合に数を増やす",
+      "paragraphs": [
+        "注文が増え、個々のタスクの CPU と処理待ちが増えた一方で、DB の接続取得や処理時間に変化がなく、DB に余裕が確認できました。この場合は ECS サービスのタスク数を増やし、一つのタスクが処理する注文数と応答時間が改善するか確かめます。",
+        "サービスのオートスケーリングは、設定した条件でタスクの希望数を増減します。デプロイ中にも条件によってタスクが増えます。前後を比較するときは、リビジョン、処理した件数、タスク数を記録します。"
+      ],
+      "sources": [
+        {
+          "label": "ECS サービスのオートスケーリング",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS の Container Insights",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify-orders-after-change",
+      "title": "復旧後の判断を、注文の結果まで確かめる",
+      "paragraphs": [
+        "スケールや切り戻しの後は、ECS のサービスイベント、タスクが使うリビジョン、ALB のターゲット状態を確認します。RUNNING やヘルスチェックの成功は、注文が速く正しく処理できたことまでは示しません。",
+        "変更前と同じ条件で応答時間と 5xx 率を比べ、テスト注文が一度だけ保存されたことを確認します。DB 接続数と待ち時間に悪化がないことも確かめて、注文の受付やリリースを続けるか判断します。"
+      ],
+      "sources": [
+        {
+          "label": "ECS サービスのイベント",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-event-messages-list.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon ECS サービス",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "ECS",
+    "Fargate",
+    "EC2",
+    "ECS cluster",
+    "ECS service",
+    "ECS task",
+    "ECS task definition",
+    "Task definition revision",
+    "Task ARN",
+    "ECS task metadata endpoint",
+    "Container image",
+    "Container Insights",
+    "Desired task count",
+    "ECS service event",
+    "ECS Service Auto Scaling",
+    "Deployment circuit breaker",
+    "Rolling deployment",
+    "RUNNING",
+    "COMPLETED",
+    "ALB",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Target type ip",
+    "Health check",
+    "Private IPv4 address",
+    "ENI",
+    "awsvpc",
+    "VPC",
+    "AZ",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "HTTPS",
+    "RDS",
+    "PostgreSQL",
+    "Connection pool",
+    "DatabaseConnections",
+    "CloudWatch",
+    "Application log",
+    "Trace",
+    "p95",
+    "Error rate",
+    "HTTP 5xx",
+    "Rollback"
+  ],
+  "skills": [
+    {
+      "id": "service-task-definition",
+      "outcome": "ECS サービス、タスク定義、実行中のタスクの役割を区別する。"
+    },
+    {
+      "id": "fargate-target-network",
+      "outcome": "ALB が Fargate タスクへリクエストを送る接続先を選ぶ。"
+    },
+    {
+      "id": "attribute-symptoms",
+      "outcome": "遅い応答をタスクとリビジョンに結び付け、比較条件をそろえる。"
+    },
+    {
+      "id": "choose-revision-rollback",
+      "outcome": "新しいリビジョンの異常かどうかを判定し、切り戻しを選べる条件を確認する。"
+    },
+    {
+      "id": "diagnose-shared-dependency",
+      "outcome": "新旧のタスクが遅いとき、共通の DB と接続プールを調べる。"
+    },
+    {
+      "id": "choose-service-scaling",
+      "outcome": "タスクの処理能力と依存先の余力を比較し、タスクを増やすか判断する。"
+    },
+    {
+      "id": "verify-business-result",
+      "outcome": "変更後のタスク、利用者の応答、注文の保存を確認し、再開の条件を判断する。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "モニタリング、ログ記録、分析、修復、パフォーマンスの最適化",
+      "skillId": "1.3.1",
+      "reason": "タスクごとのリソース使用率と処理時間から、処理能力の不足を調べる部分に対応します。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "信頼性と事業の継続性",
+      "skillId": "2.1.1",
+      "reason": "ECS サービスで実行するタスク数を増減する判断に対応します。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "デプロイ、プロビジョニング、オートメーション",
+      "skillId": "3.1.3",
+      "reason": "異常の出たタスクを新しいタスク定義に結び付け、変更内容を調べる部分に対応します。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "デプロイ、プロビジョニング、オートメーション",
+      "skillId": "3.1.5",
+      "reason": "ローリング更新と切り戻しの条件を判断する部分に対応します。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    }
+  ],
+  "practice": [
+    {
+      "id": "replace-one-stopped-order-task",
+      "skillId": "service-task-definition",
+      "scenario": "配送会社の注文 API を運用する担当者は、ECS サービスの希望タスク数を4に設定しています。アプリのタスクが1個停止し、残りの3個は注文を受け付けています。タスク定義は変更していません。最初に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ECS サービスのイベントを見て、同じタスク定義による置き換えが進んでいるか確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "停止したタスク自身が再び起動するまで、ECS サービスの状態を確認せず待つ。"
+        },
+        {
+          "id": "a3",
+          "text": "不足した数だけタスク定義を登録し直し、実行中のタスクが増えるのを待つ。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "停止したタスクは、ECS サービスと関係なく必ず同じタスク ARN で起動し直すから。"
+        },
+        {
+          "id": "r2",
+          "text": "ECS サービスは指定数を維持するため、新しいタスクを起動して置き換えるから。"
+        },
+        {
+          "id": "r3",
+          "text": "タスク定義の新規登録が、サービスで動くタスク数を直接増やすから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "サービスイベントで新しいタスクの起動を確かめます。停止したタスクの理由も調べ、新しいタスクが ALB の配信先になり、注文を処理できることを確認します。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "update-invoice-task-config",
+      "skillId": "service-task-definition",
+      "scenario": "請求 API は ECS サービスで4個のタスクを維持しています。運用担当者が請求コンテナのメモリ割当とイメージを変更します。サービスが新しい設定のタスクへ置き換わるには、何を変更しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "各タスクのロググループだけを変更し、古い設定を自動で更新させる。"
+        },
+        {
+          "id": "a2",
+          "text": "新しいタスク定義のリビジョンを登録し、その設定を使うよう ECS サービスを更新する。"
+        },
+        {
+          "id": "a3",
+          "text": "ECS サービスの希望タスク数だけを2倍にする。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "実行中のタスクは、ロググループの変更を検出するとメモリとコンテナイメージを置き換えるから。"
+        },
+        {
+          "id": "r2",
+          "text": "希望タスク数で指定した値に応じて、ECS が新しいイメージを選ぶから。"
+        },
+        {
+          "id": "r3",
+          "text": "タスク定義がコンテナの設定を持ち、サービスがその設定でタスクを起動・置換するから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "メモリとイメージをタスク定義の新しいリビジョンに記録します。サービスのデプロイで、実行中のタスクが新リビジョンに置き換わったことを確かめます。"
+    },
+    {
+      "id": "fargate-tasks-registered-by-ip",
+      "skillId": "fargate-target-network",
+      "scenario": "配送追跡 API の担当者が、プライベートサブネットの Fargate タスクで HTTP の 8080 番ポートを使います。利用者は公開 ALB に接続します。ALB がタスクへ転送できるようにするターゲットと受信ルールはどれですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ターゲットタイプを ip とし、ALB のセキュリティグループからタスクの 8080 番ポートへの接続を許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "ターゲットタイプを instance とし、Fargate を実行する EC2 のインスタンス ID を登録する。"
+        },
+        {
+          "id": "a3",
+          "text": "各タスクにパブリック IP アドレスを付け、インターネットから 8080 番ポートへ接続させる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "公開の ALB を使うには、転送先のタスクも直接インターネットへ公開する必要があるから。"
+        },
+        {
+          "id": "r2",
+          "text": "Fargate の awsvpc では各タスクに ENI が付き、ALB がその IP アドレスとポートへ転送できるから。"
+        },
+        {
+          "id": "r3",
+          "text": "ECS の管理機能がネットワーク上のタスクの代わりに、すべての注文リクエストを受けるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Fargate タスクを IP で登録し、タスクが ALB からの接続を受けられるようにします。ENI の IP とタスクの対象ポートを確認します。"
+    },
+    {
+      "id": "attribute-only-one-slow-task",
+      "skillId": "attribute-symptoms",
+      "scenario": "注文 API の運用担当者が、10:00〜10:10 UTCに一部の POST /orders だけが遅いことを確認しました。ALB のログにはターゲット IP とポート、アプリログにはタスク ARN とタスク定義のリビジョンがあります。原因を絞るための比較はどれですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "サービス全体の CPU 平均が低ければ、遅いタスクはないとみなす。"
+        },
+        {
+          "id": "a2",
+          "text": "今表示される IP アドレスだけで当時のタスクを特定し、タスクが置き換わったかは確認しない。"
+        },
+        {
+          "id": "a3",
+          "text": "当時のターゲットとタスク ARN の対応を確認し、同じ操作と期間の応答時間をタスクとリビジョンごとに比較する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "タスク単位の異常はサービス平均に埋もれることがあり、タスクが置換されると IP の対応も変わるから。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB の各ターゲットの状態に、タスク ARN とアプリが使うリビジョンが必ず含まれるから。"
+        },
+        {
+          "id": "r3",
+          "text": "CPU 平均だけで、遅い応答を返したタスクを特定できるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "比較した時刻の IP とポートをタスクの情報に照合します。同じ操作の件数、p95、5xx 率をタスクとリビジョンごとに見ると、異常が一つのタスクに限られるか判断できます。"
+    },
+    {
+      "id": "new-revision-latency-after-health-success",
+      "skillId": "choose-revision-rollback",
+      "scenario": "注文 API をローリング更新している担当者が、orders:42 だけで POST /orders の p95 が中止基準を超えたと確認しました。orders:41 と RDS の指標は変わらず、ALB のヘルスチェックは新旧とも正常です。旧リビジョンは現在のデータを扱えます。次の対応はどれですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "新しいタスクを倍にして、古いタスクを一度に止める。"
+        },
+        {
+          "id": "a2",
+          "text": "展開をいったん止め、タスク定義の差分を確認し、承認済みの手順で正常なリビジョンへ戻す。"
+        },
+        {
+          "id": "a3",
+          "text": "ヘルスチェックが正常なので、サーキットブレーカーが自動で遅延を検出するまで展開する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "注文処理の遅延はヘルスチェックだけでは判断できず、共通の依存先より新しい設定に差が現れているから。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB の正常判定には、すべての注文の p95 が中止基準を下回ったことが含まれるから。"
+        },
+        {
+          "id": "r3",
+          "text": "タスクを増やせば、設定の変更による問題は必ず解消するから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "orders:42 で変更したアプリやリソースの設定を調べます。事前の中止条件に沿って展開を止め、互換性と直前の正常な構成を確認して切り戻します。必要な注文処理が正常に戻ったことも確認します。"
+    },
+    {
+      "id": "both-revisions-db-wait-rises",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "在庫照会を運用する担当者は、ローリング更新中の新旧両方のタスクで応答が遅くなったと確認しました。両方の CPU に余裕があり、DB 接続を借りる待ち時間と RDS の接続数は同じ時刻から増えました。先に何を調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "新しいリビジョンだけを原因と見なし、ほかの観測値は使わず切り戻す。"
+        },
+        {
+          "id": "a2",
+          "text": "接続を早く得るため、各タスクと接続プールの上限を同時に増やす。"
+        },
+        {
+          "id": "a3",
+          "text": "共通の RDS の接続余力、タスクごとのプールの使用数、接続が返されるまでの時間を確認する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "両方のリビジョンが同じ DB を使っており、DB に接続する前の待ちが共通して増えているから。"
+        },
+        {
+          "id": "r2",
+          "text": "タスク数を増やすと、RDS に対する最大接続数は必ず減るから。"
+        },
+        {
+          "id": "r3",
+          "text": "新旧のタスクが同時に遅くても、DB は関係しないから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "プールの使用状況と RDS の許容接続数を照合します。タスクを増やすとプールも増えるため、接続余力を確認してから変更を選びます。"
+    },
+    {
+      "id": "scale-when-ecs-cpu-saturated",
+      "skillId": "choose-service-scaling",
+      "scenario": "年末の注文増加で、同じ操作を処理する4個すべての ECS タスクの CPU 使用率と処理待ちが増えました。タスク定義は変更していません。RDS の接続枠と処理能力には余裕があり、接続待ちも平常です。担当者は何を試しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "依存先の余力の範囲で ECS サービスのタスクを増やし、タスクあたりの処理件数と応答を確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "RDS に余裕があるため、すべてのタスクの DB 接続プール上限だけを増やす。"
+        },
+        {
+          "id": "a3",
+          "text": "負荷の増加を最近のタスク定義の不具合とみなし、正常なデプロイを切り戻す。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "注文が増えたときは、DB の接続プールの大きさだけでタスクの CPU 待ちが解消するから。"
+        },
+        {
+          "id": "r2",
+          "text": "各タスクの処理能力が不足し、共通の DB に余力があるため、複数タスクに分散して処理できるから。"
+        },
+        {
+          "id": "r3",
+          "text": "ECS サービスが希望数を増やすと、タスク定義の中身も自動で以前に戻るから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "タスク数を増やした後も DB の接続数と待ち時間を確認します。各タスクの負荷と注文結果を測り、待ち時間が改善したか確かめます。"
+    },
+    {
+      "id": "confirm-order-saved-after-rollback",
+      "skillId": "verify-business-result",
+      "scenario": "注文 API の運用担当者が正常だったタスク定義へ切り戻しました。ECS のタスクはすべて RUNNING で、ALB も正常と報告しています。注文の受付を通常に戻す判断には何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "RUNNING が表示された時点で、注文の保存も完了したと判断する。"
+        },
+        {
+          "id": "a2",
+          "text": "対象の処理の p95 と 5xx 率を比べ、テスト注文が一度だけ保存され、DB の待ち時間も平常であることを確認する。"
+        },
+        {
+          "id": "a3",
+          "text": "前と異なる操作を使い、ALB の正常判定数だけを比較する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "接続確認やタスクの起動状態に加えて、利用者の処理と業務データの結果を確認する必要があるから。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB の正常判定が、注文の重複や未保存を自動で検出できるから。"
+        },
+        {
+          "id": "r3",
+          "text": "異なる操作でも、件数が同じなら応答時間を同じ条件で比べられるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "同じ操作と比較可能な負荷で利用者の指標を確認します。テスト注文の結果と DB の負荷も検証し、事前の基準を満たしてから通常の受付に戻します。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "distinguish-replacement-from-new-configuration",
+      "skillId": "service-task-definition",
+      "scenario": "通知 API を担当するチームは ECS サービスでタスクを3個動かしています。1個が停止した後に別のタスク ARN が表示され、正常なタスクは再び3個になりました。タスク定義のリビジョンは3個とも notifications:17 です。この変化は何を示していますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "停止したタスクの設定を引き継げなかったと考え、同じ内容のタスク定義を登録し直す。"
+        },
+        {
+          "id": "a2",
+          "text": "ECS サービスが停止したタスクの代わりを同じタスク定義で起動した。設定が変わったかはリビジョンを確認する。"
+        },
+        {
+          "id": "a3",
+          "text": "停止したタスクの ARN が変わったので、サービスで使う設定も更新された。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "タスク ARN が変わっても、サービスは同じタスク定義から別のタスクを起動できるから。"
+        },
+        {
+          "id": "r2",
+          "text": "タスクを置き換えた時点で、タスク定義のリビジョンは必ず自動で増えるから。"
+        },
+        {
+          "id": "r3",
+          "text": "タスクを入れ替えるときは同じ ARN を使うため、ARN が違えば設定が変更されたことになるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "停止理由と置き換えはサービスイベントで確認できます。タスク ARN は個々のタスクを識別し、タスク定義のリビジョンはそのタスクが使う設定を表します。"
+    },
+    {
+      "id": "replace-instance-targets-during-fargate-migration",
+      "skillId": "fargate-target-network",
+      "scenario": "在庫 API の担当者は、EC2 のインスタンス ID をターゲットとして登録している構成から Fargate に移行します。利用者の公開 ALB は引き続き使います。新しいタスクはプライベートサブネットで HTTP の 9000 番ポートを開きます。移行時に何を変更しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "既存の instance ターゲットグループに、Fargate タスクの ARN をインスタンス ID として登録する。"
+        },
+        {
+          "id": "a2",
+          "text": "既存の instance ターゲットグループを使い続け、タスクのプライベート IP を ALB に知らせない。"
+        },
+        {
+          "id": "a3",
+          "text": "ターゲットタイプが ip のグループに ALB から転送し、タスクのプライベート IP と 9000 番ポートを使う。タスクは ALB からの接続を許可する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB の接続先は既存の EC2 インスタンス ID のままで、ECS が Fargate に中継してくれるから。"
+        },
+        {
+          "id": "r2",
+          "text": "Fargate の awsvpc ではタスクの ENI が接続先であり、登録するのはインスタンス ID ではなく IP アドレスだから。"
+        },
+        {
+          "id": "r3",
+          "text": "ターゲットタイプ instance は、ECS タスクの ARN を EC2 のインスタンス ID と同様に扱うから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Fargate 専用の公開 IP は不要です。ALB の転送先を ip ターゲットグループに替え、ターゲット登録とヘルスチェック、ポートやセキュリティグループを確認します。"
+    },
+    {
+      "id": "attribute-old-request-after-task-address-reuse",
+      "skillId": "attribute-symptoms",
+      "scenario": "返金 API を監視する担当者が、06:05 UTCの ALB ログに遅い返金リクエストを見つけました。ログにあるターゲット IP は 06:30 UTC時点で別のタスクが使っています。06:00〜06:10 UTCのタスク ARN、リビジョンと ENI の記録が残っています。どの方法で原因を調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "06:05 UTCの IP とポートを当時のタスクに結び付け、同じ期間と操作でタスク別の応答時間を比べる。"
+        },
+        {
+          "id": "a2",
+          "text": "06:30 UTC時点で同じ IP を持つタスクを原因と判断し、そのタスク定義だけを調べる。"
+        },
+        {
+          "id": "a3",
+          "text": "同じリビジョンのタスクなら状態も同じと見なし、個別のログを見ずに日次集計を比べる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "タスクの入れ替え後も IP は必ず同じタスク ARN を識別するから。"
+        },
+        {
+          "id": "r2",
+          "text": "日次集計があれば、どのタスクで遅いリクエストが発生したか分かるから。"
+        },
+        {
+          "id": "r3",
+          "text": "IP の割り当ては時刻によって変わり得るため、リクエストの発生時点の記録が必要だから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "現在の IP 割り当てから過去のリクエストを推測すると、別のタスクを調べるおそれがあります。観測した時刻にどのタスクがターゲットだったかを確かめます。"
+    },
+    {
+      "id": "first-rolling-deployment-has-no-rollback-target",
+      "skillId": "choose-revision-rollback",
+      "scenario": "請求 API の担当者が新しい ECS サービスを初めてローリングデプロイしました。タスクがイメージの取得に失敗し続け、デプロイは失敗しました。サーキットブレーカーの自動切り戻しは有効ですが、このサービスで完了したデプロイはありません。次に何をしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "サーキットブレーカーが一つ前のタスク定義を選ぶまで待ち、自動で復旧させる。"
+        },
+        {
+          "id": "a2",
+          "text": "失敗したリビジョンのままタスクの希望数を増やし、成功するタスクが増えるまで待つ。"
+        },
+        {
+          "id": "a3",
+          "text": "サービスイベントと停止理由からイメージ取得の失敗を調べ、原因を直した設定で改めてデプロイする。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "切り戻し先に使える正常に完了したデプロイがなく、デプロイできる設定を準備する必要があるから。"
+        },
+        {
+          "id": "r2",
+          "text": "サーキットブレーカーはタスクの希望数が大きいと、イメージを取得できない原因を修正するから。"
+        },
+        {
+          "id": "r3",
+          "text": "自動切り戻しは、このサービスで使われていないタスク定義でも古いものから選んで復旧するから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "自動切り戻しが有効でも、正常に完了したデプロイがなければ戻せません。タスクの停止理由を見て取得先、権限、接続を確認し、原因を解消してから再度デプロイします。"
+    },
+    {
+      "id": "scale-proposal-exceeds-shared-db-connections",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "予約 API の負荷試験で、新旧リビジョンのタスクがともに DB 接続の取得を待っています。1タスクの接続プール上限は20本で、RDS がこのサービス向けに確保できる接続は120本です。担当者は4タスクから8タスクに増やす案を検討しています。どう判断しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "現在の接続が120本未満なら、上限を変えず8タスクに増やす。"
+        },
+        {
+          "id": "a2",
+          "text": "8タスクでは最大160本の接続が開かれる可能性があるため、先に共通の DB とプールの割り当てを調べ、増やせる数を決める。"
+        },
+        {
+          "id": "a3",
+          "text": "新しいリビジョンを切り戻せば、タスク数を8にしても各タスクの接続プールは1つにまとまる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "RDS がこのサービスに120本を割り当てているなら、各タスクもそれぞれ120本まで開けるから。"
+        },
+        {
+          "id": "r2",
+          "text": "各タスクが別々に接続プールを持ち、タスクを増やすと DB が受ける接続の上限も増えるから。"
+        },
+        {
+          "id": "r3",
+          "text": "DB 接続の待ちを減らすには、既存の DB 接続枠に関係なくタスク数を増やすのが最も確実だから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "接続を全部使う場合は8×20で160本になり、120本の枠を超えます。ピーク時の接続数と返却の遅れを調べ、プール上限やタスク数を調整してから再検証します。"
+    },
+    {
+      "id": "scale-with-confirmed-db-budget",
+      "skillId": "choose-service-scaling",
+      "scenario": "イベント発券 API の運用担当者は、すべての Fargate タスクで CPU が逼迫し、受け付けた処理が順番待ちになったことを確認しました。リリース直後の変化はなく、DB の処理時間も平常です。タスクを5個から7個に増やしたときの最大接続数は70本で、このサービスに割り当てられる上限は100本です。次に何を試しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "タスクを7個に増やし、処理待ち、同じ発券操作の応答、DB 接続数が許容範囲に収まるかを確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "タスク数を5のままにして、タスク定義にある DB の接続上限だけを増やす。"
+        },
+        {
+          "id": "a3",
+          "text": "直近のタスク定義へ切り戻し、タスク数と DB 接続数を調べずに待つ。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "CPU の負荷が高ければ、DB 接続数が正常でも DB の接続不足が原因だから。"
+        },
+        {
+          "id": "r2",
+          "text": "タスクを増やすと同じ負荷でもタスクあたりの処理が増え、CPU の待ちが短くなるから。"
+        },
+        {
+          "id": "r3",
+          "text": "すべてのタスクで処理能力が足りず、7タスクが開き得る接続も DB の枠内に収まるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "DB の余力を確認した範囲でサービスをスケールします。新旧のリビジョンが原因と決めつけず、対象の発券処理をそろえてタスク増設の効果と依存先への影響を測ります。"
+    },
+    {
+      "id": "hold-order-opening-after-duplicate-write",
+      "skillId": "verify-business-result",
+      "scenario": "注文 API の運用担当者がタスクを増やした後、ALB のヘルスチェックは正常で、注文の p95 も目標内に戻りました。受付を通常に戻す直前の試験で、一度受け付けたテスト注文が DB に2件保存されました。次にどうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "すでに p95 とヘルスチェックは回復したため、通常の受付を再開して重複の調査は後日行う。"
+        },
+        {
+          "id": "a2",
+          "text": "タスクをさらに増やし、重複が消えたかを ALB の正常数だけで判定する。"
+        },
+        {
+          "id": "a3",
+          "text": "通常の受付は再開せず、注文 ID、処理ログとトレース、DB の記録を照合して重複の原因を調べる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "一件の注文が一度だけ保存される条件を満たしておらず、ヘルスチェックと応答時間ではその正しさを判定できないから。"
+        },
+        {
+          "id": "r2",
+          "text": "ターゲットがすべて正常なら、DB に重複があっても注文 API は正常と判断できるから。"
+        },
+        {
+          "id": "r3",
+          "text": "タスクを追加すると以前の重複データが自動で取り消されるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "テストの記録を保全し、どの処理が二重に実行されたかを調べます。応答だけでなく、注文の保存結果が基準を満たすことを確認してから通常の受付に戻します。"
+    }
+  ]
+}

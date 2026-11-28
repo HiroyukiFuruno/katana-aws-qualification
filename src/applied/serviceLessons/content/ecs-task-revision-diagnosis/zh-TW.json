@@ -1,0 +1,894 @@
+{
+  "id": "ecs-task-revision-diagnosis",
+  "serviceId": "ecs",
+  "title": "Amazon ECS：追蹤緩慢回應是來自任務還是共用相依項目",
+  "objective": "區分 ECS 服務、任務定義與執行中的任務。將緩慢操作連結到任務與修訂版本，再說明應增加任務、回滾部署，或調查共用相依項目的理由。",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "核心 AWS 服務"
+    },
+    {
+      "slug": "observability",
+      "title": "監控與改善"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "部署與復原"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "針對訂單 API 延遲進行疑難排解"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ecs-service-role",
+      "title": "ECS 服務如何使用任務定義",
+      "paragraphs": [
+        "Amazon ECS 管理在叢集中執行的容器。任務定義指定容器映像、CPU、記憶體與連接埠。ECS 會依這些設定啟動任務。對於必須持續執行的工作負載（例如訂單 API），ECS 服務會維持所需數量，並取代停止的任務。",
+        "一家配送公司使用 AWS Fargate 執行訂單 API，不必管理伺服器。如果需要控制主機組態，請考慮 EC2。應用程式與任務組態，以及容量決策，仍由團隊負責。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon ECS 服務",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        },
+        {
+          "label": "搭配 Amazon ECS 使用 AWS Fargate",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/AWS_Fargate.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "ecs-runtime-boundaries",
+      "title": "請求的去向與放置任務的位置",
+      "paragraphs": [
+        "客戶透過 HTTPS 連線到公有子網路中的 Application Load Balancer（ALB）。使用 awsvpc 網路模式時，每個 Fargate 任務都有一個含私有 IP 位址的 ENI。請將 ALB 目標類型設為 ip，讓負載平衡器能轉送到每個任務的位址與連接埠。",
+        "在滾動部署期間，使用 orders:41 與 orders:42 的任務可能同時執行。ECS 服務會啟動並取代任務。請求會從 ALB 前往任務，而每個任務都透過自己的連線集區連接到私有的 RDS for PostgreSQL 資料庫。"
+      ],
+      "sources": [
+        {
+          "label": "Fargate 任務網路",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/fargate-task-networking.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS 滾動部署",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "compare-task-revisions",
+      "title": "將緩慢訂單連結到任務與修訂版本",
+      "paragraphs": [
+        "針對相同期間，依任務定義修訂版本及個別任務比較 POST /orders。查看請求量、p95 回應時間與 HTTP 5xx 率。整個服務的平均值可能掩蓋單一任務的延遲。",
+        "在應用程式日誌中記錄 Task ARN、Family 與 Revision。ALB 目標是由 IP 位址與連接埠識別。請使用事件發生時任務 ARN 與其 ENI 的對應關係。如果已設定具增強可觀測性的 Container Insights，請用它檢查任務層級的 CPU 與記憶體使用量。"
+      ],
+      "sources": [
+        {
+          "label": "ECS 任務中繼資料端點回應",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS 的 Container Insights",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目標群組",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "revision-diagnosis",
+      "title": "只有新修訂版本受影響時",
+      "paragraphs": [
+        "只有 orders:42 上的任務變慢。orders:41 與 RDS 對相同操作的測量值沒有變化。先比較任務定義，包括映像、CPU 與記憶體配置，以及應用程式設定的變更。如果已確認先前部署健康且與目前資料相容，請考慮回滾。",
+        "ECS 部署斷路器會偵測啟動失敗或未通過運作狀態檢查的情況。啟用自動回滾時，回滾目標是處於 COMPLETED 狀態的最新成功部署。運作狀態檢查通過但只有訂單處理緩慢時，請使用訂單指標與部署的停止條件來決定。"
+      ],
+      "sources": [
+        {
+          "label": "ECS 滾動部署",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS 部署斷路器",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-circuit-breaker.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "shared-database-dependency",
+      "title": "兩個修訂版本都變慢時，檢查共用資料庫",
+      "paragraphs": [
+        "使用 orders:41 與 orders:42 的任務同時變慢。任務 CPU 尚有餘裕，但等待借用資料庫連線的時間與 RDS 連線數都增加。檢查每個任務的集區使用多少連線、連線被持有多久，以及資料庫還能接受多少連線。",
+        "增加任務也會增加連線集區。使用任務數與集區上限估算服務可能開啟的連線數。在增加任務數或集區上限前，先確認資料庫能接受該負載。"
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon RDS Proxy",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/rds-proxy.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scale-task-capacity",
+      "title": "任務處理能力是瓶頸時增加任務",
+      "paragraphs": [
+        "訂單量上升，任務 CPU 與排隊增加，而資料庫連線取得時間與處理時間維持穩定。資料庫尚有容量。增加 ECS 服務的任務數，並檢查每個任務的訂單數是否下降及回應時間是否改善。",
+        "當符合已設定的條件時，Service Auto Scaling 會變更所需數量。部署期間也可能發生擴展。比較前後時，記錄修訂版本、已處理請求數與任務數。"
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS 的 Container Insights",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify-orders-after-change",
+      "title": "重新開放前驗證訂單處理",
+      "paragraphs": [
+        "擴展或回滾後，檢查 ECS 服務事件、實際使用中的修訂版本與 ALB 目標健康狀態。任務處於 RUNNING 且運作狀態檢查通過，並不能證明訂單處理快速且正確。",
+        "在可比較的條件下，針對相同操作比較回應時間與 HTTP 5xx 率。確認測試訂單恰好儲存一次。在恢復正常接收訂單或繼續推出前，檢查資料庫連線數與等待時間沒有惡化。"
+      ],
+      "sources": [
+        {
+          "label": "ECS 服務事件訊息",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-event-messages-list.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon ECS 服務",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "ECS",
+    "Fargate",
+    "EC2",
+    "ECS cluster",
+    "ECS service",
+    "ECS task",
+    "ECS task definition",
+    "Task definition revision",
+    "Task ARN",
+    "ECS task metadata endpoint",
+    "Container image",
+    "Container Insights",
+    "Desired task count",
+    "ECS service event",
+    "ECS Service Auto Scaling",
+    "Deployment circuit breaker",
+    "Rolling deployment",
+    "RUNNING",
+    "COMPLETED",
+    "ALB",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Target type ip",
+    "Health check",
+    "Private IPv4 address",
+    "ENI",
+    "awsvpc",
+    "VPC",
+    "AZ",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "HTTPS",
+    "RDS",
+    "PostgreSQL",
+    "Connection pool",
+    "DatabaseConnections",
+    "CloudWatch",
+    "Application log",
+    "Trace",
+    "p95",
+    "Error rate",
+    "HTTP 5xx",
+    "Rollback"
+  ],
+  "skills": [
+    {
+      "id": "service-task-definition",
+      "outcome": "區分 ECS 服務、任務定義與執行中任務的角色。"
+    },
+    {
+      "id": "fargate-target-network",
+      "outcome": "選擇 ALB 對 Fargate 任務設定目標的方式。"
+    },
+    {
+      "id": "attribute-symptoms",
+      "outcome": "將緩慢回應連結到任務與修訂版本，並以相同條件比較。"
+    },
+    {
+      "id": "choose-revision-rollback",
+      "outcome": "判斷問題是否只屬於新修訂版本，並確認回滾的條件。"
+    },
+    {
+      "id": "diagnose-shared-dependency",
+      "outcome": "兩個修訂版本都變慢時，調查共用資料庫與連線集區。"
+    },
+    {
+      "id": "choose-service-scaling",
+      "outcome": "決定是否擴展時，權衡任務容量與相依項目的容量。"
+    },
+    {
+      "id": "verify-business-result",
+      "outcome": "驗證任務、面向使用者的回應與已儲存訂單，以決定是否恢復正常作業。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "監控、日誌記錄、分析、修復與效能最佳化",
+      "skillId": "1.3.1",
+      "reason": "涵蓋使用任務層級的資源使用率與回應時間診斷處理容量不足。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性與業務持續性",
+      "skillId": "2.1.1",
+      "reason": "涵蓋決定如何擴展 ECS 服務中的任務數量。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "部署、佈建與自動化",
+      "skillId": "3.1.3",
+      "reason": "涵蓋追蹤受影響任務到新的任務定義並調查變更內容。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "部署、佈建與自動化",
+      "skillId": "3.1.5",
+      "reason": "涵蓋決定何時回滾 ECS 滾動部署。",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    }
+  ],
+  "practice": [
+    {
+      "id": "replace-one-stopped-order-task",
+      "skillId": "service-task-definition",
+      "scenario": "配送公司的訂單 API 操作人員將 ECS 服務所需數量設為 4。一個應用程式任務停止，其他 3 個仍接受訂單，且任務定義未變更。操作人員應先檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "檢查 ECS 服務事件，確認是否正從相同任務定義啟動替代任務。"
+        },
+        {
+          "id": "a2",
+          "text": "不檢查服務活動，等待停止的任務自行重新啟動。"
+        },
+        {
+          "id": "a3",
+          "text": "為遺失的任務註冊另一個任務定義，等待執行中的數量增加。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "停止的任務一定會獨立於服務，以相同的任務 ARN 重新啟動。"
+        },
+        {
+          "id": "r2",
+          "text": "ECS 服務會啟動替代任務以維持所需的任務數量。"
+        },
+        {
+          "id": "r3",
+          "text": "註冊新的任務定義會直接增加服務任務數量。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "檢查服務事件中的替代任務，並調查原任務停止的原因。確認 ALB 能將流量傳送給替代任務，且該任務能處理訂單。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "update-invoice-task-config",
+      "skillId": "service-task-definition",
+      "scenario": "發票 API 以 ECS 服務執行四個任務。操作人員需要變更發票容器的記憶體配置與映像。要讓服務以新設定的任務取代執行中的任務，應變更什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "只變更每個任務的日誌群組，依靠它更新舊設定。"
+        },
+        {
+          "id": "a2",
+          "text": "註冊新的任務定義修訂版本，並更新 ECS 服務以使用它。"
+        },
+        {
+          "id": "a3",
+          "text": "只將 ECS 服務所需數量加倍。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "執行中的任務偵測到不同的日誌群組後，就會變更記憶體與容器映像。"
+        },
+        {
+          "id": "r2",
+          "text": "服務會根據所需數量選擇新的容器映像。"
+        },
+        {
+          "id": "r3",
+          "text": "任務定義儲存容器設定，而服務使用該定義啟動並取代任務。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "將新的記憶體配置與映像放入新的任務定義修訂版本。檢查服務部署，確認執行中的任務現在使用新修訂版本。"
+    },
+    {
+      "id": "fargate-tasks-registered-by-ip",
+      "skillId": "fargate-target-network",
+      "scenario": "貨運追蹤 API 在私有子網路的 Fargate 任務上執行，並監聽 HTTP 連接埠 8080。客戶端使用公有 ALB。哪一種目標與入站規則能讓 ALB 將請求傳送給任務？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "使用目標類型 ip，允許從 ALB 安全群組連線到任務的連接埠 8080。"
+        },
+        {
+          "id": "a2",
+          "text": "使用目標類型 instance，並註冊執行 Fargate 的 EC2 執行個體 ID。"
+        },
+        {
+          "id": "a3",
+          "text": "為每個任務提供公有 IP 位址，接受來自網際網路對連接埠 8080 的連線。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "公有 ALB 要求其目標可直接從網際網路存取。"
+        },
+        {
+          "id": "r2",
+          "text": "Fargate 搭配 awsvpc 會為每個任務附加 ENI，ALB 可轉送到其 IP 位址與連接埠。"
+        },
+        {
+          "id": "r3",
+          "text": "ECS 控制平面會代表任務接受所有訂單。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "以 IP 註冊 Fargate 目標，並允許來自 ALB 的連線。驗證 ENI 位址與任務使用的應用程式連接埠。"
+    },
+    {
+      "id": "attribute-only-one-slow-task",
+      "skillId": "attribute-symptoms",
+      "scenario": "在 10:00 到 10:10 UTC 之間，訂單 API 操作人員發現只有部分 POST /orders 請求緩慢。ALB 日誌記錄目標 IP 與連接埠，應用程式日誌記錄任務 ARN 與任務定義修訂版本。哪一種比較有助於隔離原因？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "如果整個服務的 CPU 平均值偏低，就假設沒有任務緩慢。"
+        },
+        {
+          "id": "a2",
+          "text": "只用目前顯示的 IP 位址辨識歷史任務，不檢查是否發生替代。"
+        },
+        {
+          "id": "a3",
+          "text": "將每個目標對應到當時的任務 ARN，並針對相同操作與期間依任務和修訂版本比較回應時間。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "服務平均值可能掩蓋離群值，且任務替代時 IP 對應可能改變。"
+        },
+        {
+          "id": "r2",
+          "text": "每筆 ALB 目標健康記錄都包含任務 ARN 與執行應用程式的修訂版本。"
+        },
+        {
+          "id": "r3",
+          "text": "CPU 平均值能辨識回傳緩慢回應的任務。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "將目標 IP 與連接埠對應到測量當時的任務。針對相同操作，依任務與修訂版本比較請求量、p95 與 5xx 率，以判斷問題是否只限於一個任務。"
+    },
+    {
+      "id": "new-revision-latency-after-health-success",
+      "skillId": "choose-revision-rollback",
+      "scenario": "在訂單 API 的滾動部署期間，操作人員確認只有 orders:42 超過 POST /orders p95 延遲的停止閾值。orders:41 與 RDS 的指標未變更，兩個修訂版本都通過 ALB 運作狀態檢查。舊修訂版本能處理目前資料。操作人員應怎麼做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "將新任務數量加倍，並一次停止所有舊任務。"
+        },
+        {
+          "id": "a2",
+          "text": "暫停推出、比較任務定義，並使用核准的程序回到健康的修訂版本。"
+        },
+        {
+          "id": "a3",
+          "text": "由於運作狀態檢查通過，繼續推出直到斷路器偵測到延遲。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "僅靠運作狀態檢查無法測量訂單延遲，且只有使用新設定的任務受到影響。"
+        },
+        {
+          "id": "r2",
+          "text": "標記為健康的 ALB 目標保證所有訂單的 p95 都符合停止閾值。"
+        },
+        {
+          "id": "r3",
+          "text": "增加任務一定能修正設定變更造成的問題。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "檢查 orders:42 中變更的應用程式與資源設定。遵循約定的停止條件，確認相容性與最近的健康設定後回滾。接著確認訂單處理已復原。"
+    },
+    {
+      "id": "both-revisions-db-wait-rises",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "庫存查詢團隊發現滾動部署期間執行兩個修訂版本的任務回應都變慢。兩者 CPU 都有餘裕。同時，取得連線的等待時間與 RDS 連線數上升。團隊應先調查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "假設新修訂版本是唯一原因，不使用其他觀察結果就回滾。"
+        },
+        {
+          "id": "a2",
+          "text": "增加任務數量與每個集區的連線上限。"
+        },
+        {
+          "id": "a3",
+          "text": "檢查共用 RDS 執行個體剩餘的連線容量、每個任務的集區使用情況，以及任務持有連線的時間。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "兩個修訂版本共用資料庫，且兩者取得連線的等待時間都變長。"
+        },
+        {
+          "id": "r2",
+          "text": "增加任務數量一定會降低 RDS 的最大連線數。"
+        },
+        {
+          "id": "r3",
+          "text": "兩個修訂版本同時變慢時，資料庫不可能是因素。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "將集區使用情況與 RDS 的連線容量比較。更多任務也代表更多集區，因此在選擇變更前先檢查剩餘連線容量。"
+    },
+    {
+      "id": "scale-when-ecs-cpu-saturated",
+      "skillId": "choose-service-scaling",
+      "scenario": "年末訂單高峰期間，處理相同操作的四個 ECS 任務都顯示 CPU 使用量較高且排隊增加。任務定義未變更。RDS 有多餘的連線與處理容量，連線等待正常。操作人員應嘗試什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在相依項目容量允許的範圍內增加 ECS 服務任務，並測量每個任務的輸送量與回應時間。"
+        },
+        {
+          "id": "a2",
+          "text": "因為 RDS 有多餘容量，只提高每個任務的資料庫連線集區上限。"
+        },
+        {
+          "id": "a3",
+          "text": "將負載增加歸因於最近的任務定義，並回滾健康的部署。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "在訂單高峰期間，變更資料庫集區大小就足以消除 CPU 瓶頸。"
+        },
+        {
+          "id": "r2",
+          "text": "任務需要更多處理容量，而共用資料庫能支援將工作分散到更多任務。"
+        },
+        {
+          "id": "r3",
+          "text": "增加服務所需數量會自動還原先前的任務定義。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "增加任務後監控資料庫連線與等待時間。檢查訂單結果與每個任務的負載，判斷增加是否降低等待。"
+    },
+    {
+      "id": "confirm-order-saved-after-rollback",
+      "skillId": "verify-business-result",
+      "scenario": "訂單 API 操作人員已回滾到先前健康的任務定義。所有 ECS 任務都處於 RUNNING，且所有 ALB 目標都回報健康。恢復正常接收訂單前，操作人員應驗證什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "假設所有任務顯示 RUNNING 後訂單就已儲存。"
+        },
+        {
+          "id": "a2",
+          "text": "比較該操作的 p95 與 5xx 率。確認測試訂單恰好儲存一次，且資料庫等待正常。"
+        },
+        {
+          "id": "a3",
+          "text": "切換到不同操作，只比較健康 ALB 目標的數量。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "連線檢查與任務狀態必須搭配面向使用者的量測與業務資料結果。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 運作狀態檢查會自動偵測重複或遺失訂單。"
+        },
+        {
+          "id": "r3",
+          "text": "只要請求數相同，不同操作的回應時間就可比較。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "在可比較的負載下，針對相同操作量測面向使用者的訊號。驗證測試訂單與資料庫負載，符合要求後再恢復正常接收。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "distinguish-replacement-from-new-configuration",
+      "skillId": "service-task-definition",
+      "scenario": "通知 API 團隊在 ECS 服務中執行三個任務。一個任務停止，出現不同的任務 ARN，健康數量回到三個。三個任務都執行 notifications:17。這告訴團隊什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "假設替代任務沒有取得先前任務的設定，再註冊相同的任務定義。"
+        },
+        {
+          "id": "a2",
+          "text": "ECS 服務以相同任務定義啟動替代任務。檢查修訂版本以判斷設定是否變更。"
+        },
+        {
+          "id": "a3",
+          "text": "由於出現不同的任務 ARN，服務設定一定已變更。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ECS 服務可從相同任務定義啟動不同任務，因此任務 ARN 可獨立於修訂版本變更。"
+        },
+        {
+          "id": "r2",
+          "text": "任務替代一定會增加任務定義修訂版本。"
+        },
+        {
+          "id": "r3",
+          "text": "替代任務會重用相同 ARN，因此 ARN 不同表示設定已變更。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "服務事件會顯示停止與替代。任務 ARN 識別個別任務，而任務定義修訂版本識別其使用的設定。"
+    },
+    {
+      "id": "replace-instance-targets-during-fargate-migration",
+      "skillId": "fargate-target-network",
+      "scenario": "庫存 API 團隊正從 EC2 執行個體 ID 目標移轉到 Fargate。客戶端仍會使用公有 ALB。新任務在私有子網路的 HTTP 連接埠 9000 上監聽。團隊應變更什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在現有的 instance 目標群組中，將每個 Fargate 任務 ARN 註冊為執行個體 ID。"
+        },
+        {
+          "id": "a2",
+          "text": "保留 instance 目標群組，不註冊 Fargate 的私有位址。"
+        },
+        {
+          "id": "a3",
+          "text": "將 ALB 轉送到使用任務私有位址與連接埠 9000 的 ip 目標群組。允許 ALB 連線到該連接埠。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ECS 會代表舊 EC2 目標將請求轉送到 Fargate。"
+        },
+        {
+          "id": "r2",
+          "text": "Fargate 使用 awsvpc 時，目的地是任務的 ENI，因此目標使用任務 IP 位址而非執行個體 ID。"
+        },
+        {
+          "id": "r3",
+          "text": "instance 目標類型接受任務 ARN 作為 EC2 執行個體 ID。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Fargate 任務可保留在私有位址。讓 ALB 指向 ip 目標群組，並驗證註冊、運作狀態檢查、連接埠與安全群組。"
+    },
+    {
+      "id": "attribute-old-request-after-task-address-reuse",
+      "skillId": "attribute-symptoms",
+      "scenario": "退款 API 操作人員在 06:05 UTC 的 ALB 日誌中發現緩慢請求。06:30 UTC 時，記錄中的目標 IP 正由不同任務使用。06:00–06:10 UTC 的任務 ARN、修訂版本與 ENI 記錄仍可取得。操作人員應如何調查？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "將 06:05 UTC 的 IP 與連接埠對應到當時執行的任務，然後針對相同操作與期間比較任務回應時間。"
+        },
+        {
+          "id": "a2",
+          "text": "責怪 06:30 UTC 持有該 IP 的任務，只檢查其定義。"
+        },
+        {
+          "id": "a3",
+          "text": "假設相同修訂版本的任務行為相同，不檢查個別日誌就比較每日彙總。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "任務替代後，相同 IP 一定會識別相同的任務 ARN。"
+        },
+        {
+          "id": "r2",
+          "text": "每日彙總能識別回傳緩慢回應的個別任務。"
+        },
+        {
+          "id": "r3",
+          "text": "IP 指派可能改變，因此操作人員需要請求發生時的記錄。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "使用目前的 IP 指派可能導向錯誤任務。驗證請求發生時哪個任務是目標。"
+    },
+    {
+      "id": "first-rolling-deployment-has-no-rollback-target",
+      "skillId": "choose-revision-rollback",
+      "scenario": "發票 API 團隊對新的 ECS 服務執行第一次滾動部署。任務反覆無法提取映像，部署失敗。斷路器已啟用自動回滾，但服務沒有已完成的部署。團隊下一步應做什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "等待斷路器選取較早的任務定義並自動復原。"
+        },
+        {
+          "id": "a2",
+          "text": "不變更失敗的修訂版本，只增加所需數量，等待更多任務成功。"
+        },
+        {
+          "id": "a3",
+          "text": "使用服務事件與停止任務原因調查映像提取失敗，並以修正後的設定重新部署。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "沒有已完成的部署可供回滾，團隊需要可部署的設定。"
+        },
+        {
+          "id": "r2",
+          "text": "所需數量很高時，斷路器會修復提取映像的失敗。"
+        },
+        {
+          "id": "r3",
+          "text": "即使服務從未使用過，自動回滾也會選擇較舊的任務定義。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "自動回滾需要先前成功的部署。讀取任務停止原因，接著檢查映像位置、權限與連線。修正原因後重新部署。"
+    },
+    {
+      "id": "scale-proposal-exceeds-shared-db-connections",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "在預約 API 負載測試中，兩個修訂版本的任務都等待取得資料庫連線。每個任務集區最多可開啟 20 個連線，RDS 可為此服務配置 120 個連線。操作人員考慮將任務數從四個增加到八個。應如何決定？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "只要目前連線數低於 120，就在不變更集區上限的情況下增加到八個。"
+        },
+        {
+          "id": "a2",
+          "text": "八個任務最多可能開啟 160 個連線。先檢查共用資料庫與集區大小，決定要增加多少任務。"
+        },
+        {
+          "id": "a3",
+          "text": "回滾新修訂版本，讓八個任務共用一個連線集區。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "如果 RDS 為服務配置 120 個連線，每個任務就能開啟最多 120 個。"
+        },
+        {
+          "id": "r2",
+          "text": "每個任務都有自己的集區，因此增加任務會提高連到資料庫的連線上限。"
+        },
+        {
+          "id": "r3",
+          "text": "不論現有連線配置為何，增加任務都是降低連線等待的最可靠方式。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "如果每個集區都達到上限，8 × 20 是 160 個連線，高於 120 的配額。檢查尖峰連線使用量與釋放連線的延遲，再調整集區上限或任務數並重新驗證。"
+    },
+    {
+      "id": "scale-with-confirmed-db-budget",
+      "skillId": "choose-service-scaling",
+      "scenario": "對事件售票 API 而言，所有 Fargate 任務都受 CPU 限制，已接受的工作正在排隊。操作人員看不到發行前後的變化，資料庫處理時間正常。從五個任務擴展到七個最多會使用 70 個連線，低於此服務配置的 100 個。操作人員下一步應嘗試什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "擴展到七個任務，檢查佇列等待、相同售票操作的回應時間，以及資料庫連線是否維持在上限內。"
+        },
+        {
+          "id": "a2",
+          "text": "維持五個任務，只增加任務定義中的資料庫連線上限。"
+        },
+        {
+          "id": "a3",
+          "text": "回滾到先前的任務定義，不檢查任務數或資料庫連線就等待。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "即使資料庫連線正常，高 CPU 也表示資料庫連線不足。"
+        },
+        {
+          "id": "r2",
+          "text": "在相同負載下，增加任務會提高每個任務的工作量並降低 CPU 等待。"
+        },
+        {
+          "id": "r3",
+          "text": "每個任務的處理容量都很緊張，而七個任務可能使用的連線符合資料庫配置。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "在資料庫已確認的容量內擴展。量測任務與共用相依項目的結果時，維持售票操作一致。"
+    },
+    {
+      "id": "hold-order-opening-after-duplicate-write",
+      "skillId": "verify-business-result",
+      "scenario": "訂單 API 操作人員增加任務。ALB 運作狀態檢查通過，訂單延遲 p95 回到目標。在重新開放前的最後測試中，一筆已接受的測試訂單在資料庫儲存了兩次。操作人員應怎麼做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "因為 p95 與健康狀態已復原就恢復正常接收，之後再調查重複。"
+        },
+        {
+          "id": "a2",
+          "text": "增加更多任務，只用健康目標數量判斷重複是否停止。"
+        },
+        {
+          "id": "a3",
+          "text": "繼續暫停正常接收。比較訂單 ID、應用程式日誌、追蹤記錄與資料庫記錄，找出重複的原因。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "訂單沒有恰好儲存一次，而健康檢查與回應時間無法驗證其正確性。"
+        },
+        {
+          "id": "r2",
+          "text": "即使資料庫有重複資料，健康的 ALB 目標也足以宣告訂單 API 健康。"
+        },
+        {
+          "id": "r3",
+          "text": "增加任務會自動撤銷先前的重複寫入。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "保留測試證據，找出哪個步驟執行了兩次。在依準則恢復正常接收前，檢查回應與產生的訂單記錄。"
+    }
+  ]
+}

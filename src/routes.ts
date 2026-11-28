@@ -2,7 +2,7 @@ import { appliedSlidePages, appliedStudyPages } from './applied/routes.ts';
 import { certifications, studyCourses } from './certifications.ts';
 import { privateLessonPageNames, publicLessonPageNames } from './fundamentals/delivery/routePages.ts';
 import { type Locale, localePath, locales } from './locales.ts';
-import { qualificationLearningPages } from './qualificationLearning/routes.ts';
+import { qualificationLearningPages, qualificationSlidePages } from './qualificationLearning/routes.ts';
 
 export const publishedPages = [
   '',
@@ -22,7 +22,11 @@ export const publishedPages = [
 ];
 
 export const accountPages = ['login', 'auth/callback', 'dashboard', 'account/settings'];
-export const privateLessonPages = [...privateLessonPageNames, ...appliedSlidePages];
+export const privateLessonPages = [
+  ...privateLessonPageNames,
+  ...appliedSlidePages,
+  ...qualificationSlidePages,
+];
 
 export function publishedLocalesFor(_page: string): readonly Locale[] {
   return locales;

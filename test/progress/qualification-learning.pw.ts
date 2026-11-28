@@ -32,7 +32,10 @@ for (const {
     await page.goto(learningIndex);
     const necessaryCookies = page.getByRole('button', { name: '必要なもののみ' });
     await necessaryCookies.click();
-    await page.getByRole('link', { name: new RegExp(firstTitle) }).click();
+    await page.getByRole('link', { name: firstTitle, exact: true }).click();
+    await expect(page).toHaveURL(/\/slides\/$/);
+    await expect(page.locator('.lesson-slide-unit')).toHaveText(firstTitle);
+    await page.getByRole('link', { name: '教材をまとめて読む', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(firstTitle);
     const lessonFigure = page.locator(figure).first();
     if (!figureInNextUnit) await expectTeachingFigure(lessonFigure);

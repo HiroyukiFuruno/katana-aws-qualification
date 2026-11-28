@@ -3,12 +3,15 @@ import { type Locale, localePath } from '../locales';
 import { messages } from '../messages';
 import studyCopy from './copy.json' with { type: 'json' };
 import { LearningArticle, LearningDirectory, type LearningRoute } from './LearningViews';
+import { QualificationLessonSlides } from './QualificationLessonSlides';
 import type { StudyUnit } from './types';
+
+type ScreenProps = { route: LearningRoute; locale: Locale; requestedStep?: string };
 
 const units = import.meta.glob<StudyUnit>('./content/*/*/*.json', { import: 'default' });
 type View = { mode: 'loading' | 'failed' } | { mode: 'ready'; unit: StudyUnit };
 
-function UnitScreen({ route, locale }: { route: LearningRoute; locale: Locale }) {
+function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
   const [view, setView] = useState<View>({ mode: 'loading' });
   const copy = messages[locale];
   const path = `./content/${route.courseId}/${locale}/${route.unitId}.json`;
@@ -30,8 +33,18 @@ function UnitScreen({ route, locale }: { route: LearningRoute; locale: Locale })
     };
   }, [path]);
 
-  if (view.mode === 'ready')
-    return <LearningArticle route={route} unit={view.unit} locale={locale} interactive />;
+  if (view.mode === 'ready') {
+    return route.slides ? (
+      <QualificationLessonSlides
+        route={route}
+        unit={view.unit}
+        locale={locale}
+        requestedStep={requestedStep}
+      />
+    ) : (
+      <LearningArticle route={route} unit={view.unit} locale={locale} interactive />
+    );
+  }
   return (
     <main className="shell qualification-lesson" id="main">
       <h1>{route.title}</h1>
@@ -52,9 +65,14 @@ function UnitScreen({ route, locale }: { route: LearningRoute; locale: Locale })
   );
 }
 
-export default function LearningScreen({ route, locale }: { route: LearningRoute; locale: Locale }) {
+export default function LearningScreen({ route, locale, requestedStep }: ScreenProps) {
   if (!route.unitId) return <LearningDirectory route={route} locale={locale} />;
   return (
-    <UnitScreen key={`${locale}/${route.courseId}/${route.unitId}`} route={route} locale={locale} />
+    <UnitScreen
+      key={`${locale}/${route.courseId}/${route.unitId}`}
+      route={route}
+      locale={locale}
+      requestedStep={requestedStep}
+    />
   );
 }

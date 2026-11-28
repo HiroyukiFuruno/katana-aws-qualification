@@ -123,7 +123,9 @@ for (const locale of locales) {
   const content = await localizedBuildContent(locale);
   for (const entry of privateLessonPages) {
     const article = appliedArticleForSlides(entry);
-    const title = article ? appliedPageMetadata(locale, article)?.title : await content.titleFor(entry);
+    const title = article
+      ? appliedPageMetadata(locale, article)?.title
+      : (qualificationLearningRoute(locale, entry)?.title ?? (await content.titleFor(entry)));
     const path = localePath(locale, entry);
     const directory = join('dist', path);
     await mkdir(directory, { recursive: true });

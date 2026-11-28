@@ -4,27 +4,42 @@ import { isAnswerComplete, isCorrectAnswer } from '../questions';
 import { shuffle } from '../randomization';
 import type { StudyCheckpoint } from './types';
 
-export function StudyCheckpointForm({ question }: { question: StudyCheckpoint }) {
+export type StudyCheckpointResponse = { selected: string[]; submitted: boolean };
+
+const unanswered: StudyCheckpointResponse = { selected: [], submitted: false };
+
+export function StudyCheckpointForm({
+  question,
+  response,
+  onChange,
+}: {
+  question: StudyCheckpoint;
+  response?: StudyCheckpointResponse;
+  onChange?: (response: StudyCheckpointResponse) => void;
+}) {
   const { t } = usePreferences();
-  const [choices] = useState(() => shuffle(question.choices));
-  const [selected, setSelected] = useState<string[]>([]);
-  const [submitted, setSubmitted] = useState(false);
+  const [choices] = useState(() => (onChange ? question.choices : shuffle(question.choices)));
+  const [local, setLocal] = useState(unanswered);
+  const { selected, submitted } = response ?? local;
+  const update = onChange ?? setLocal;
   const single = question.correct.length === 1;
   const complete = isAnswerComplete(question, selected);
   const correct = submitted && isCorrectAnswer(question, selected);
   function choose(id: string) {
-    setSelected((current) => {
-      if (single) return [id];
-      if (current.includes(id)) return current.filter((choice) => choice !== id);
-      return [...current, id];
-    });
+    if (submitted) return;
+    const next = single
+      ? [id]
+      : selected.includes(id)
+        ? selected.filter((choice) => choice !== id)
+        : [...selected, id];
+    update({ selected: next, submitted: false });
   }
   return (
     <form
       className="card qualification-checkpoint"
       onSubmit={(event) => {
         event.preventDefault();
-        if (complete) setSubmitted(true);
+        if (complete && !submitted) update({ selected, submitted: true });
       }}
     >
       <fieldset disabled={submitted}>

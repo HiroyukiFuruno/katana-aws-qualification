@@ -1,9 +1,37 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { localePath } from '../../src/locales';
 
 const article = 'study/applied/services/vpc-private-egress';
 
 test.use({ viewport: { width: 320, height: 844 } });
+
+async function expectVpcBoundaries(figure: Page) {
+  const boundaries = await figure.locator('svg').evaluate((svg) => {
+    const box = (id: string) => {
+      const cell = svg.querySelector(`[data-cell-id="${id}"] rect`);
+      if (!cell) throw new Error(`Missing diagram cell ${id}`);
+      return cell.getBoundingClientRect();
+    };
+    const contains = (outer: DOMRect, inner: DOMRect) =>
+      outer.left < inner.left &&
+      outer.top < inner.top &&
+      outer.right > inner.right &&
+      outer.bottom > inner.bottom;
+    const vpc = box('vpc');
+    const endpoint = box('endpoint');
+    const bucket = box('s3');
+    const igw = box('igw');
+    return {
+      vpcInRegion: contains(box('region'), vpc),
+      endpointInVpc: contains(vpc, endpoint),
+      endpointOutsideAz: endpoint.left > Math.max(box('aza').right, box('azb').right),
+      s3OutsideVpcInRegion: bucket.left > vpc.right && contains(box('region'), bucket),
+      gatewayOnVpcBoundary: igw.left < vpc.right && igw.right > vpc.right,
+      externalApiOutsideRegion: box('api').left > box('region').right,
+    };
+  });
+  for (const [invariant, holds] of Object.entries(boundaries)) expect(holds, invariant).toBe(true);
+}
 
 test('the VPC diagram can be enlarged in either theme at mobile width', async ({ page }) => {
   await page.goto(localePath('ja', article));
@@ -23,6 +51,7 @@ test('the VPC diagram can be enlarged in either theme at mobile width', async ({
     await expect(figure).toHaveURL(/vpc-s3-nat-routing\.ja\.svg$/);
     await expect(figure.locator('svg text').first()).toBeVisible();
     await expect(figure.locator('svg foreignObject')).toHaveCount(0);
+    await expectVpcBoundaries(figure);
     await figure.evaluate(() => document.fonts.ready);
     const clipped = await figure.locator('svg text').evaluateAll((texts) => {
       const frame = document.documentElement.getBoundingClientRect();
@@ -49,4 +78,8 @@ test('the VPC diagram can be enlarged in either theme at mobile width', async ({
     'src',
     /vpc-s3-nat-routing\.svg$/,
   );
+  const englishLink = page.getByRole('link', { name: 'Open diagram in a new tab' });
+  const [englishFigure] = await Promise.all([page.waitForEvent('popup'), englishLink.click()]);
+  await expectVpcBoundaries(englishFigure);
+  await englishFigure.close();
 });

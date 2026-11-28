@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { usePreferences } from '../preferences';
 import { planExamWindow } from './examWindow';
 import type { PlanContent } from './planData';
@@ -5,10 +6,12 @@ import type { Schedule } from './planSchedule';
 import { StudyPlanSources } from './StudyPlanSources';
 
 export function StudyPlanResult({
+  actions,
   name,
   content,
   schedule,
 }: {
+  actions?: ReactNode;
   name: string;
   content: PlanContent;
   schedule: Schedule;
@@ -65,6 +68,7 @@ export function StudyPlanResult({
           )}
         </p>
       )}
+      {actions}
       <StudyPlanSources content={content} showDate={showDate} />
       {schedule.weeks.map(({ from, activities, minutes }) => (
         <section
@@ -78,7 +82,11 @@ export function StudyPlanResult({
             {activities.map((activity) => (
               <li key={activity.id}>
                 <time dateTime={activity.date}>{showDate(activity.date)}</time>
-                <a href={activity.href}>{activity.title}</a>
+                {activity.href ? (
+                  <a href={activity.href}>{activity.title}</a>
+                ) : (
+                  <span>{activity.title}</span>
+                )}
                 <span>{duration(activity.minutes)}</span>
               </li>
             ))}

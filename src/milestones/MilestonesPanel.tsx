@@ -82,6 +82,7 @@ export function MilestonesPanel({ model, timezone, certificationIds, chart, id }
         </button>
       </header>
       <MilestoneNotice model={model} reload={reload} />
+      {model.planLoadFailed && <p role="status">{t('learningPlanSavedLoadError')}</p>}
       {ready && (
         <MilestoneSummary
           items={items}
@@ -139,7 +140,7 @@ export function MilestonesPanel({ model, timezone, certificationIds, chart, id }
           disabled={model.disabled}
         />
       )}
-      {ready && items.length === 0 && <p>{t('milestoneNoPlans')}</p>}
+      {ready && !model.planLoadFailed && items.length === 0 && <p>{t('milestoneNoPlans')}</p>}
       {ready && <p>{labels.t('milestoneTargetDeleteHelp')}</p>}
       <a href={localePath(locale, 'assessment')}>{t('earned')}</a>
     </section>

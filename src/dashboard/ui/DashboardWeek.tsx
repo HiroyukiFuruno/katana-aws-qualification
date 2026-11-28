@@ -44,6 +44,7 @@ export function DashboardWeek({
         </>
       ) : (
         <>
+          {milestones.planLoadFailed && <p role="status">{t('learningPlanSavedLoadError')}</p>}
           {upcoming.length ? (
             <ul>
               {upcoming.slice(0, 3).map((row) => (
@@ -54,7 +55,15 @@ export function DashboardWeek({
                       {row.plannedAt ? ` ${time(new Date(row.plannedAt))}` : ''}
                     </time>
                   </span>
-                  <strong>{row.title}</strong>
+                  <strong>
+                    {row.planHref ? (
+                      <a className="dashboard-week-material" href={row.planHref}>
+                        {row.title}
+                      </a>
+                    ) : (
+                      row.title
+                    )}
+                  </strong>
                   <span className="dashboard-viz-note">
                     {display.certification(row.certificationId)}
                   </span>
@@ -62,7 +71,7 @@ export function DashboardWeek({
               ))}
             </ul>
           ) : (
-            <p>{t('dashboardRecommendationNoWeek')}</p>
+            !milestones.planLoadFailed && <p>{t('dashboardRecommendationNoWeek')}</p>
           )}
           <div className="dashboard-action-links">
             <a className="dashboard-secondary-action" href={localePath(locale, 'dashboard/plan')}>

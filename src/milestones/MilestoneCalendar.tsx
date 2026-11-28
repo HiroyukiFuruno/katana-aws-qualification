@@ -2,10 +2,10 @@ import { useMemo } from 'react';
 import { usePreferences } from '../preferences';
 import { useMilestoneLabels } from './labels';
 import { agendaDate } from './presentationTypes';
-import type { Milestone } from './types';
+import type { MilestoneRow } from './types';
 
 type Props = {
-  items: readonly Milestone[];
+  items: readonly MilestoneRow[];
   timeZone: string;
   month: Date;
   onMonth: (month: Date) => void;
@@ -18,7 +18,7 @@ export function MilestoneCalendar({ items, timeZone, month, onMonth }: Props) {
   const start = (first.getUTCDay() + 6) % 7;
   const days = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0)).getUTCDate();
   const cells = useMemo(() => Array.from({ length: 42 }, (_, index) => index - start + 1), [start]);
-  const byDate = new Map<string, Milestone[]>();
+  const byDate = new Map<string, MilestoneRow[]>();
   items.forEach((row) => {
     const date = agendaDate(row, timeZone);
     byDate.set(date, [...(byDate.get(date) ?? []), row]);
@@ -79,7 +79,9 @@ export function MilestoneCalendar({ items, timeZone, month, onMonth }: Props) {
                           <time dateTime={date}>{day}</time>
                           {(byDate.get(date) ?? []).map((row) => (
                             <span className={`milestone-dot milestone-kind-${row.kind}`} key={row.id}>
-                              {labels[row.kind]}
+                              {row.planHref === undefined
+                                ? labels[row.kind]
+                                : labels.t('learningPlanAgendaGenerated')}
                             </span>
                           ))}
                         </>

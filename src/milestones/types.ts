@@ -13,3 +13,4 @@ export type Milestone = {
 };
 
 export type MilestoneInput = Omit<Milestone, 'revision'>;
+export type MilestoneRow = Milestone & { planHref?: string };

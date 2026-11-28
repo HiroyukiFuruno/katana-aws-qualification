@@ -2,61 +2,91 @@ import { useState } from 'react';
 import { localePath } from '../locales';
 import { dateInTimezone } from '../milestones/dates';
 import { usePreferences } from '../preferences';
-import { studyUnitLoader } from '../qualificationLearning/loadStudyUnit';
 import { useContent } from '../useContent';
-import { buildPlanContents, type PlanContent, planCourses, planGuides } from './planData';
+import { loadPlanContent } from './loadPlanContent';
+import { PlanSaveActions } from './PlanSaveActions';
+import type { PlanContent } from './planData';
 import { planSchedule, type Schedule } from './planSchedule';
-import { defaultOptions, type PlanOptions, StudyPlanOptions } from './StudyPlanOptions';
+import { SavedPlansPanel } from './SavedPlansPanel';
+import { type StudyPlanDraft, StudyPlanForm } from './StudyPlanForm';
+import { defaultOptions } from './StudyPlanOptions';
 import { StudyPlanResult } from './StudyPlanResult';
+import type { PlanToSave, SavedPlan } from './savedPlanCodec';
+import { draftFromPlan } from './savedPlanDraft';
+import { presentSavedSchedule } from './savedPlanPresentation';
+import { useSavedLearningPlans } from './useSavedLearningPlans';
 import './study-plan.css';
+import './saved-plan.css';
 
 type View =
   | { status: 'initial' | 'loading' | 'failed' }
-  | { status: 'ready'; name: string; content: PlanContent; schedule: Schedule };
+  | {
+      status: 'ready';
+      name: string;
+      content: PlanContent;
+      schedule: Schedule;
+      revision: number | null;
+      saved?: SavedPlan;
+    };
 
-function today() {
-  return dateInTimezone(new Date().toISOString(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+function initialDraft(): StudyPlanDraft {
+  return {
+    certificationId: '',
+    startOn: dateInTimezone(new Date().toISOString(), Intl.DateTimeFormat().resolvedOptions().timeZone),
+    options: defaultOptions,
+  };
 }
 
-export default function StudyPlanPage() {
+function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearningPlans> }) {
   const { locale, t } = usePreferences();
   const { content } = useContent();
-  const [courseId, setCourseId] = useState('');
-  const [startOn, setStartOn] = useState(today);
-  const [options, setOptions] = useState<PlanOptions>(defaultOptions);
+  const [draft, setDraft] = useState(initialDraft);
   const [view, setView] = useState<View>({ status: 'initial' });
-  const busy = view.status === 'loading';
-  const clear = () => setView({ status: 'initial' });
+  const loading = view.status === 'loading';
+  const busy = loading || model.notice === 'saving';
+  const labels = {
+    review: t('learningPlanReviewActivity'),
+    mock: t('milestoneKindMockExam'),
+    unavailable: t('learningPlanActivityUnavailable'),
+  };
 
-  async function prepare() {
-    const guide = planGuides[courseId];
-    if (!guide || busy) return;
+  async function prepare(next: StudyPlanDraft, saved?: SavedPlan) {
+    if (!next.certificationId || busy) return;
+    const { startOn, certificationId, options } = next;
+    setDraft(next);
     setView({ status: 'loading' });
     try {
-      const unitIds = [...new Set(guide.domains.flatMap(({ unitIds }) => unitIds))];
-      const entries = await Promise.all(
-        unitIds.map(async (id) => {
-          const load = studyUnitLoader(courseId, 'ja', id);
-          return load ? ([id, await load()] as const) : undefined;
-        }),
-      );
-      const available = new Map(entries.filter((entry) => entry !== undefined));
-      const draft = buildPlanContents(courseId, locale, available, {
-        review: t('learningPlanReviewActivity'),
-        mock: t('milestoneKindMockExam'),
-      });
-      const schedule = planSchedule(draft.activities, {
-        startOn,
-        weeklyMinutes: Number(options.hours) * 60,
-        deadline: options.deadline || undefined,
-        freeWeekdays: options.freeWeekdays,
-        daysOff: options.daysOff,
-      });
-      const name = content.certifications[courseId]?.name ?? courseId.toUpperCase();
-      setView({ status: 'ready', name, content: draft, schedule });
+      const planContent = await loadPlanContent(certificationId, locale, labels);
+      const schedule = saved
+        ? presentSavedSchedule(saved, locale, labels)
+        : planSchedule(planContent.activities, {
+            startOn,
+            weeklyMinutes: Number(options.hours) * 60,
+            deadline: options.deadline || undefined,
+            freeWeekdays: options.freeWeekdays,
+            daysOff: options.daysOff,
+          });
+      const name = content.certifications[certificationId]?.name ?? certificationId.toUpperCase();
+      const revision =
+        saved?.revision ??
+        model.plans.find((plan) => plan.certificationId === certificationId)?.revision ??
+        null;
+      setView({ status: 'ready', name, content: planContent, schedule, revision, saved });
     } catch {
       setView({ status: 'failed' });
     }
+  }
+
+  async function persist(plan: PlanToSave) {
+    if (view.status !== 'ready') return;
+    const saved = await model.save(plan, view.revision);
+    if (!saved) return;
+    setView({
+      ...view,
+      saved,
+      revision: saved.revision,
+      schedule: presentSavedSchedule(saved, locale, labels),
+    });
   }
 
   return (
@@ -66,63 +96,61 @@ export default function StudyPlanPage() {
         <p>{t('learningPlanIntro')}</p>
         <a href={localePath(locale, 'dashboard')}>{t('accountDashboard')}</a>
       </header>
-      <form
-        className="card learning-plan-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void prepare();
+      <SavedPlansPanel
+        model={model}
+        disabled={busy}
+        onOpen={(plan) => void prepare(draftFromPlan(plan), plan)}
+        onReload={() => {
+          if (model.notice === 'conflict') {
+            setDraft(initialDraft());
+            setView({ status: 'initial' });
+          }
+          model.reload();
         }}
-      >
-        <fieldset disabled={busy}>
-          <div className="plan-inputs">
-            <label>
-              {t('learningPlanCertification')}
-              <select
-                required
-                value={courseId}
-                onChange={({ target }) => {
-                  setCourseId(target.value);
-                  clear();
-                }}
-              >
-                <option value="">{t('learningPlanChoose')}</option>
-                {planCourses.map(({ id, name }) => (
-                  <option value={id} key={id}>
-                    {content.certifications[id]?.name ?? name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('learningPlanStart')}
-              <input
-                type="date"
-                required
-                value={startOn}
-                onChange={({ target }) => {
-                  setStartOn(target.value);
-                  clear();
-                }}
-              />
-            </label>
-          </div>
-          <StudyPlanOptions
-            options={options}
-            onChange={(value) => {
-              setOptions(value);
-              clear();
-            }}
-          />
-          <button type="submit" className="primary">
-            {t('learningPlanCreate')}
-          </button>
-        </fieldset>
-      </form>
-      {busy && <p role="status">{t('accountLoading')}</p>}
+      />
+      <StudyPlanForm
+        draft={draft}
+        disabled={busy}
+        onChange={(value) => {
+          setDraft(value);
+          setView({ status: 'initial' });
+        }}
+        onSubmit={() => void prepare(draft)}
+      />
+      {loading && <p role="status">{t('accountLoading')}</p>}
       {view.status === 'failed' && <p role="alert">{t('learningPlanLoadError')}</p>}
       {view.status === 'ready' && (
-        <StudyPlanResult name={view.name} content={view.content} schedule={view.schedule} />
+        <StudyPlanResult
+          name={view.name}
+          content={view.content}
+          schedule={view.schedule}
+          actions={
+            view.schedule.status === 'scheduled' && (
+              <PlanSaveActions
+                draft={draft}
+                schedule={view.schedule}
+                saved={view.saved}
+                model={model}
+                onSave={(plan) => void persist(plan)}
+              />
+            )
+          }
+        />
       )}
     </main>
   );
+}
+
+export default function StudyPlanPage() {
+  const model = useSavedLearningPlans();
+  const { t } = usePreferences();
+  if (model.authLoading) {
+    return (
+      <main id="main" className="shell learning-plan">
+        <h1>{t('learningPlanTitle')}</h1>
+        <p role="status">{t('accountLoading')}</p>
+      </main>
+    );
+  }
+  return <StudyPlanWorkspace key={model.memberId ?? 'guest'} model={model} />;
 }

@@ -25,9 +25,14 @@ export function DashboardWeek({
     <section className="card dashboard-week" aria-labelledby="dashboard-week-title">
       <h2 id="dashboard-week-title">{t('dashboardRecommendationWeek')}</h2>
       {milestones === null ? (
-        <a className="dashboard-secondary-action" href={localePath(locale, 'login')}>
-          {t('dashboardRecommendationSignInForPlans')}
-        </a>
+        <div className="dashboard-action-links">
+          <a className="dashboard-secondary-action" href={localePath(locale, 'dashboard/plan')}>
+            {t('learningPlanTitle')}
+          </a>
+          <a className="dashboard-tertiary-action" href={localePath(locale, 'login')}>
+            {t('dashboardRecommendationSignInForPlans')}
+          </a>
+        </div>
       ) : milestones.loading ? (
         <p role="status">{t('milestoneLoading')}</p>
       ) : milestones.notice === 'load-error' ? (
@@ -59,9 +64,14 @@ export function DashboardWeek({
           ) : (
             <p>{t('dashboardRecommendationNoWeek')}</p>
           )}
-          <button type="button" onClick={onPlanning}>
-            {t('dashboardRecommendationManagePlans')}
-          </button>
+          <div className="dashboard-action-links">
+            <a className="dashboard-secondary-action" href={localePath(locale, 'dashboard/plan')}>
+              {t('learningPlanTitle')}
+            </a>
+            <button type="button" className="dashboard-tertiary-action" onClick={onPlanning}>
+              {t('dashboardRecommendationManagePlans')}
+            </button>
+          </div>
         </>
       )}
     </section>

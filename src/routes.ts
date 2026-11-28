@@ -3,6 +3,7 @@ import { serviceLessonPages, serviceLessonSlidePages } from './applied/serviceLe
 import { certifications, studyCourses } from './certifications.ts';
 import { privateLessonPageNames, publicLessonPageNames } from './fundamentals/delivery/routePages.ts';
 import { type Locale, localePath, locales } from './locales.ts';
+import type { Message } from './messages.ts';
 import { qualificationLearningPages, qualificationSlidePages } from './qualificationLearning/routes.ts';
 
 export const publishedPages = [
@@ -24,7 +25,14 @@ export const publishedPages = [
   ...publicLessonPageNames,
 ];
 
-export const accountPages = ['login', 'auth/callback', 'dashboard', 'account/settings'];
+export const accountTitle: Record<string, Message> = {
+  login: 'accountSignIn',
+  'auth/callback': 'accountLoading',
+  dashboard: 'accountDashboard',
+  'dashboard/plan': 'learningPlanTitle',
+  'account/settings': 'accountSettings',
+};
+export const accountPages = Object.keys(accountTitle);
 export const privateLessonPages = [
   ...privateLessonPageNames,
   ...appliedSlidePages,

@@ -7,6 +7,7 @@ import {
 } from '../src/applied/serviceCatalog.ts';
 import { assessServiceCompletion } from '../src/applied/serviceLessons/assessment.ts';
 import type { ServiceLesson } from '../src/applied/serviceLessons/types.ts';
+import { studyEstimateMinutes } from '../src/learningPlan/estimates';
 import { locales } from '../src/locales.ts';
 
 const path = 'src/applied/serviceLessons';
@@ -59,6 +60,15 @@ for (const id of lessonIds) {
   const canonical = JSON.parse(await readFile(`${base}/ja.json`, 'utf8')) as ServiceLesson;
   assert.equal(canonical.id, id, base);
   const identity = idsFor(canonical);
+  const examDomains: Record<string, string[]> = {};
+  for (const { certificationId, domainId } of canonical.examAlignment) {
+    examDomains[certificationId] ??= [];
+    const domains = examDomains[certificationId];
+    if (!domains.includes(domainId)) domains.push(domainId);
+  }
+  const studyMinutes =
+    canonical.sections.length * studyEstimateMinutes.appliedSection +
+    (canonical.practice.length + canonical.assessment.length) * studyEstimateMinutes.appliedQuestion;
   const lessonServices = [identity.serviceId, ...identity.relatedServiceIds];
   assert.equal(new Set(lessonServices).size, lessonServices.length, `${id}: duplicate AWS services`);
   for (const serviceId of lessonServices) assert(serviceIds.has(serviceId), `${id}: ${serviceId}`);
@@ -96,6 +106,8 @@ for (const id of lessonIds) {
         objective: lesson.objective,
         serviceId: lesson.serviceId,
         relatedServiceIds: lesson.relatedServiceIds,
+        examDomains,
+        studyMinutes,
       },
     });
   }

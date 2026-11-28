@@ -21,7 +21,7 @@ const guideLocales: Readonly<Record<string, readonly Locale[]>> = {
   'developer-associate-03': ['ja', 'zh-CN', 'ko', 'pt', 'es'],
   'data-engineer-associate-01': ['ja', 'zh-CN', 'ko'],
   'machine-learning-engineer-associate-01': ['ja', 'zh-CN', 'ko'],
-  'solutions-architect-professional-03': ['zh-CN'],
+  'solutions-architect-professional-03': ['ja', 'zh-CN'],
   'devops-engineer-professional-02': ['ja', 'zh-CN', 'ko'],
   'ai-professional-01': ['ja', 'zh-CN', 'ko'],
   'security-specialty-03': ['ja', 'zh-CN', 'ko', 'pt', 'es'],

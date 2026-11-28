@@ -59,7 +59,7 @@ export function DashboardRecommendation({
         return (
           <>
             <p role="status">{t('dashboardRecommendationUnavailable')}</p>
-            <div className="dashboard-next-action-links">
+            <div className="dashboard-action-links">
               <button type="button" className="primary" onClick={onRefresh}>
                 {t('progressRetry')}
               </button>

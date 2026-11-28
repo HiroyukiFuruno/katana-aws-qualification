@@ -5,7 +5,7 @@ import { imageSlotMarkup } from '../src/images/staticMarkup.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { type Message, messages } from '../src/messages.ts';
 import { qualificationLearningRoute } from '../src/qualificationLearning/routes.ts';
-import { accountPages, privateLessonPages, publishedLocalesFor, publishedPages } from '../src/routes.ts';
+import { accountTitle, privateLessonPages, publishedLocalesFor, publishedPages } from '../src/routes.ts';
 import { localizedBuildContent } from './localized-build-content.ts';
 
 const origin = 'https://kaq.katana-projects.org';
@@ -96,13 +96,13 @@ for (const locale of locales) {
 
 for (const locale of locales) {
   const dictionary = messages[locale];
-  for (const entry of accountPages) {
+  for (const [entry, title] of Object.entries(accountTitle)) {
     const path = localePath(locale, entry);
     const html = template
       .replace('lang="en"', `lang="${locale}"`)
       .replace(
         /<title>[^<]+<\/title>/,
-        `<title>${escapeHtml(dictionary[entry === 'dashboard' ? 'accountDashboard' : entry === 'login' ? 'accountSignIn' : 'accountLoading'])} | ${escapeHtml(dictionary.siteName)}</title>`,
+        `<title>${escapeHtml(dictionary[title])} | ${escapeHtml(dictionary.siteName)}</title>`,
       )
       .replace(
         /<meta name="description" content="[^"]*">/,

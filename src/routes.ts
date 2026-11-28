@@ -1,4 +1,5 @@
 import { appliedSlidePages, appliedStudyPages } from './applied/routes.ts';
+import { serviceLessonPages, serviceLessonSlidePages } from './applied/serviceLessons/routes.ts';
 import { certifications, studyCourses } from './certifications.ts';
 import { privateLessonPageNames, publicLessonPageNames } from './fundamentals/delivery/routePages.ts';
 import { type Locale, localePath, locales } from './locales.ts';
@@ -9,6 +10,7 @@ export const publishedPages = [
   'study',
   'study/fundamentals',
   ...appliedStudyPages,
+  ...serviceLessonPages,
   ...qualificationLearningPages,
   'study/questions',
   'assessment',
@@ -25,6 +27,7 @@ export const accountPages = ['login', 'auth/callback', 'dashboard', 'account/set
 export const privateLessonPages = [
   ...privateLessonPageNames,
   ...appliedSlidePages,
+  ...serviceLessonSlidePages,
   ...qualificationSlidePages,
 ];
 

@@ -1,0 +1,463 @@
+{
+  "id": "vpc-private-egress",
+  "serviceId": "vpc",
+  "title": "Projetar a conectividade do Amazon VPC com o S3 e APIs externas",
+  "objective": "Separar as rotas das instâncias EC2 em sub-redes privadas para o S3 e APIs externas e explicar quais configurações inspecionar e por quê quando ocorre uma falha.",
+  "prerequisites": [
+    {
+      "slug": "networking-basics",
+      "title": "Fundamentos de rede"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR e sub-redes"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Roteamento e conectividade"
+    },
+    {
+      "slug": "identity-access",
+      "title": "Autenticação e autorização"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Conectar-se ao S3 a partir de um ambiente privado"
+    }
+  ],
+  "glossaryTerms": [
+    "VPC",
+    "AWS Region",
+    "EC2",
+    "S3",
+    "IP address",
+    "IPv4",
+    "CIDR",
+    "Subnet",
+    "AZ",
+    "Private subnet",
+    "Public subnet",
+    "Route table",
+    "Prefix list",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "NAT gateway",
+    "IGW",
+    "Elastic IP address",
+    "Security group",
+    "NACL",
+    "DNS",
+    "Ephemeral port",
+    "IAM role",
+    "VPC endpoint policy",
+    "Bucket policy"
+  ],
+  "sections": [
+    {
+      "id": "two-destinations",
+      "title": "Separar os destinos dos anexos e das APIs externas",
+      "paragraphs": [
+        "A equipe do serviço de entrega implanta a aplicação em duas zonas de disponibilidade (AZs) na região de Tóquio. As instâncias EC2 em cada AZ são executadas em sub-redes privadas e não têm endereços IPv4 públicos.",
+        "A aplicação lê comprovantes de entrega de um bucket do S3 privado na mesma região e chama a API HTTPS de uma transportadora na internet. Ela seleciona uma rota para o S3 e outra rota para a API externa."
+      ],
+      "sources": [
+        {
+          "label": "O que é o Amazon VPC?",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/what-is-amazon-vpc.html",
+          "language": "ja"
+        },
+        {
+          "label": "Endpoints de gateway para o Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gateways NAT",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "routing-diagram",
+      "title": "Rastrear o tráfego das duas AZs no diagrama de arquitetura",
+      "paragraphs": [
+        "No diagrama, compare os caminhos para o S3 e para destinos IPv4 externos a partir de uma instância EC2 em uma sub-rede privada. Linhas pontilhadas mostram a tabela de rotas usada por cada sub-rede.",
+        "O endpoint de gateway do S3 pertence à VPC. O bucket do S3 está na mesma região da AWS, mas fora da VPC. Para conexões com APIs externas, esta lição usa um gateway NAT zonal na sub-rede pública de cada AZ."
+      ],
+      "sources": [
+        {
+          "label": "Endpoints de gateway para o Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gateways NAT",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "s3-route",
+      "title": "Usar um endpoint de gateway para o S3",
+      "paragraphs": [
+        "Associe as tabelas de rotas usadas pelas duas sub-redes privadas ao endpoint de gateway do S3. Cada tabela de rotas associada contém uma lista de prefixos para o S3 na região e o endpoint como destino.",
+        "Quando o destino é o S3 na mesma região, essa rota do S3 tem precedência sobre a rota IPv4 padrão. A aplicação pode alcançar o S3 sem atravessar um gateway NAT ou um gateway da internet."
+      ],
+      "sources": [
+        {
+          "label": "Endpoints de gateway para o Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Roteamento de endpoint de gateway",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/gateway-endpoints.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-egress",
+      "title": "Conectar-se a APIs IPv4 externas por meio do NAT",
+      "paragraphs": [
+        "Aponte a rota IPv4 padrão de cada sub-rede privada para o gateway NAT público na mesma AZ. A sub-rede pública que contém esse gateway NAT precisa de uma rota para o gateway da internet.",
+        "A API da transportadora vê o endereço Elastic IP do gateway NAT como a origem da solicitação. As respostas retornam pela conexão iniciada pela aplicação. Esse projeto não expõe um caminho para novas conexões de entrada do exterior para a EC2."
+      ],
+      "sources": [
+        {
+          "label": "Gateways NAT",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "connectivity-and-permissions",
+      "title": "Distinguir falhas de conexão da negação de acesso ao S3",
+      "paragraphs": [
+        "Leia o mesmo objeto das duas instâncias EC2 e registre sucesso, tempo limite e respostas HTTP do S3. No lado em que houve tempo limite, verifique o destino e o DNS, a tabela de rotas da sub-rede e as permissões de solicitação e resposta nos grupos de segurança e nas ACLs de rede.",
+        "Um HTTP 403 do S3 significa que pelo menos uma resposta do S3 foi recebida. Confirme que o endpoint esperado foi usado e, em seguida, compare a função de execução, a política do endpoint e a política do bucket para o mesmo recurso e ação. Apenas o HTTP 403 não identifica a política que negou a solicitação."
+      ],
+      "sources": [
+        {
+          "label": "Endpoints de gateway para o Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Políticas de endpoint da VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Controlar o acesso a partir de endpoints da VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "s3-routing",
+      "outcome": "Identificar a sub-rede e a tabela de rotas que se conectam ao S3 na mesma região."
+    },
+    {
+      "id": "external-egress",
+      "outcome": "Verificar o caminho pelo gateway NAT e pelo gateway da internet para destinos IPv4 externos."
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "Usar a resposta do S3 para separar a investigação de rota da investigação de permissões."
+    }
+  ],
+  "practice": [
+    {
+      "id": "private-storage-practice",
+      "skillId": "s3-routing",
+      "scenario": "Você está criando um novo serviço de entrega. As instâncias EC2 nas sub-redes privadas A e B de uma VPC se conectam apenas a um bucket do S3 na mesma região. Elas usam tabelas de rotas diferentes e não há gateway NAT. Escolha a configuração que permite que ambas se conectem ao S3.",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Crie um endpoint de gateway do S3 e associe as tabelas de rotas usadas por A e B."
+        },
+        {
+          "id": "a2",
+          "text": "Associe somente a tabela de rotas de A e conceda a B a mesma função do IAM de A."
+        },
+        {
+          "id": "a3",
+          "text": "Atribua endereços IPv4 públicos às duas instâncias EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Se as funções do IAM forem iguais, as duas sub-redes selecionarão a mesma rota."
+        },
+        {
+          "id": "r2",
+          "text": "Uma rota para o S3 é selecionada pela tabela de rotas associada ao endpoint."
+        },
+        {
+          "id": "r3",
+          "text": "Um endereço IPv4 público na EC2 adiciona uma rota para o S3 a uma sub-rede privada."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Associe a tabela de rotas usada por cada sub-rede. Uma função do IAM configura a autorização; ela não adiciona a rota de A à tabela de rotas de B. Tente ler o mesmo objeto das duas instâncias e verifique a resposta."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "one-az-storage-timeout",
+      "skillId": "s3-routing",
+      "scenario": "Um operador do serviço de entrega lê o mesmo objeto do S3 na mesma região a partir de instâncias EC2 nas AZs A e B de uma VPC. A função do IAM e o grupo de segurança são iguais. Ambas as instâncias alcançam a API externa da transportadora, e A consegue ler o S3. Apenas a conexão de B ao S3 atinge o tempo limite. Onde o operador deve primeiro comparar a diferença de configuração da rota para o S3?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Comparar as funções do IAM das duas instâncias EC2 e ampliar as permissões de B."
+        },
+        {
+          "id": "a2",
+          "text": "Comparar as tabelas de rotas usadas pelas duas sub-redes privadas e verificar se B tem uma rota para o S3."
+        },
+        {
+          "id": "a3",
+          "text": "Parar o gateway NAT de A e testar se B consegue alcançar a API externa."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma rota para o S3 é selecionada pela tabela de rotas usada pela sub-rede; alcançar uma API externa não comprova que essa rota exista."
+        },
+        {
+          "id": "r2",
+          "text": "Um tempo limite TCP, por si só, prova que a configuração de autorização do S3 está errada."
+        },
+        {
+          "id": "r3",
+          "text": "Se B alcança a API externa, também está comprovado que ele pode alcançar o endpoint do S3."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Compare as tabelas de rotas usadas por A e B, incluindo a linha cujo destino é a lista de prefixos do S3 e o destino dessa linha. O sucesso da API externa prova apenas que o caminho até aquela API funciona. Se não houver diferença de rota, compare também as permissões de saída e de retorno e a resolução de DNS."
+    },
+    {
+      "id": "external-ipv4-egress-change",
+      "skillId": "external-egress",
+      "scenario": "Depois de alterar as configurações de duas AZs, o operador constata que a EC2 em B consegue ler o S3 na mesma região, mas não alcança a API IPv4 externa da transportadora. Ambos os caminhos funcionam a partir de A. Em B, o caminho e as permissões da sub-rede da aplicação até o gateway NAT zonal já foram verificados. O que deve ser verificado primeiro na tabela de rotas da sub-rede do gateway NAT?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Rotear o destino da API para o endpoint de gateway do S3."
+        },
+        {
+          "id": "a2",
+          "text": "Atribuir um Elastic IP diretamente à instância EC2 da aplicação."
+        },
+        {
+          "id": "a3",
+          "text": "Verificar se a sub-rede com o NAT público tem uma rota para o gateway da internet aplicável ao endereço IPv4 de destino."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Um endpoint de gateway do S3 também pode encaminhar o tráfego IPv4 da API externa."
+        },
+        {
+          "id": "r2",
+          "text": "Os caminhos do S3 e da API externa são diferentes, e o NAT público também precisa de um caminho para a internet."
+        },
+        {
+          "id": "r3",
+          "text": "Se o S3 pode ser lido, também se sabe que a rota da sub-rede NAT para a internet funciona."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifique na tabela de rotas da sub-rede NAT de B a rota aplicável ao destino IPv4 da API externa. Um endpoint de gateway do S3 em funcionamento não verifica a rota além do NAT. Em seguida, compare a resposta HTTPS de B com o IP de origem registrado na lista de permissões."
+    },
+    {
+      "id": "storage-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Um operador do serviço de entrega alterou a política do endpoint de gateway do S3. Imediatamente depois, as instâncias EC2 nas duas AZs recebem um HTTP 403 do S3 ao ler o mesmo objeto. Ambas usam o endpoint esperado. Por onde a investigação deve começar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Começar pela política de endpoint alterada e verificar a ação, a função de execução e as condições do bucket e do objeto."
+        },
+        {
+          "id": "a2",
+          "text": "Excluir as rotas do S3 das sub-redes privadas e enviar todo o tráfego para o NAT."
+        },
+        {
+          "id": "a3",
+          "text": "Substituir o gateway NAT em uma AZ sem esperar uma resposta do S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O HTTP 403 indica uma falha do NAT dentro da VPC."
+        },
+        {
+          "id": "r2",
+          "text": "O HTTP 403 ocorre somente quando uma tabela de rotas não tem nenhum destino."
+        },
+        {
+          "id": "r3",
+          "text": "Uma resposta do S3 foi recebida e as condições de autorização mudaram imediatamente antes da falha. As políticas relacionadas à ação que falhou podem ser comparadas."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "O endpoint usado e a resposta do S3 são conhecidos. Compare a ação, o recurso e as condições do principal de execução da política de endpoint alterada com Allow e Deny nas políticas da função de execução e do bucket. Se as permissões mudarem, verifique separadamente que os objetos necessários podem ser lidos e que não é possível acessar objetos fora do escopo."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Redes e entrega de conteúdo",
+      "skillId": "5.1.1",
+      "reason": "Conectar sub-redes, tabelas de rotas, gateways NAT e gateways da internet.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Redes e entrega de conteúdo",
+      "skillId": "5.1.2",
+      "reason": "Associar um endpoint de gateway do S3 a tabelas de rotas.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Redes e entrega de conteúdo",
+      "skillId": "5.3.1",
+      "reason": "Comparar a configuração da VPC e as observações para uma falha limitada a uma única AZ.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "associate-new-worker-subnet",
+      "skillId": "s3-routing",
+      "scenario": "A pessoa responsável pelos relatórios adicionou a sub-rede privada C a uma VPC existente. As instâncias EC2 em C acessarão somente o S3 na mesma região. C usa sua própria tabela de rotas, e o endpoint de gateway do S3 existente está associado apenas às tabelas de rotas das outras sub-redes. Como deve fornecer uma rota de C para o S3 preservando as rotas existentes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Associar também a tabela de rotas de C ao endpoint de gateway do S3 existente."
+        },
+        {
+          "id": "a2",
+          "text": "Remover as associações das sub-redes existentes e associar somente a tabela de rotas de C."
+        },
+        {
+          "id": "a3",
+          "text": "Apontar a rota padrão IPv4 da tabela de rotas de C para o endpoint de gateway do S3."
+        }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "Um endpoint pode estar associado sempre a apenas uma tabela de rotas." },
+        {
+          "id": "r2",
+          "text": "Um endpoint de gateway do S3 pode encaminhar tráfego para todos os destinos IPv4."
+        },
+        {
+          "id": "r3",
+          "text": "Cada tabela de rotas associada recebe uma rota cujo destino é a lista de prefixos do S3."
+        }
+      ],
+      "accepted": [{ "actionId": "a1", "reasonId": "r3" }],
+      "explanation": "Ao adicionar a associação da tabela de rotas de C, as instâncias EC2 em C ganham uma rota para o S3 sem alterar as associações das outras sub-redes. Verifique a rota para o S3 na tabela de rotas de C e recupere um objeto para o qual a função tenha permissão de leitura para confirmar o resultado."
+    },
+    {
+      "id": "supplier-api-new-private-subnet",
+      "skillId": "external-egress",
+      "scenario": "Uma equipe de relatórios moveu sua instância EC2 para uma nova sub-rede privada. A nova sub-rede tem apenas uma rota para um endpoint de gateway do S3. A mesma VPC tem um gateway NAT público disponível, e a rota da sub-rede do NAT para um gateway da internet já foi verificada. Qual rota deve ser adicionada para que a instância EC2 alcance uma API IPv4 externa sem um endereço IPv4 público?",
+      "actions": [
+        { "id": "a1", "text": "Substituir o destino da rota do S3 pelo endereço IPv4 da API externa." },
+        {
+          "id": "a2",
+          "text": "Adicionar uma rota para a API externa à tabela de rotas da nova sub-rede privada e direcioná-la ao gateway NAT público."
+        },
+        {
+          "id": "a3",
+          "text": "Adicionar uma rota para a API externa à tabela de rotas da nova sub-rede privada e direcioná-la diretamente ao gateway da internet."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Um gateway NAT público permite que uma instância EC2 sem endereço IPv4 público inicie conexões com a internet."
+        },
+        {
+          "id": "r2",
+          "text": "Um endpoint de gateway do S3 retransmite tráfego para qualquer API externa."
+        },
+        {
+          "id": "r3",
+          "text": "Com uma rota para um gateway da internet, a EC2 não precisa de um endereço IPv4 público."
+        }
+      ],
+      "accepted": [{ "actionId": "a2", "reasonId": "r1" }],
+      "explanation": "Na tabela de rotas da sub-rede que contém a EC2, direcione o destino IPv4 da API externa ao gateway NAT público. A sub-rede do NAT usa o gateway da internet. Verifique a resposta da API a partir da EC2 e confirme que a rota existente para o S3 ainda recupera objetos."
+    },
+    {
+      "id": "report-bucket-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "A pessoa responsável por um aplicativo de relatórios mudou para um novo bucket do S3. A EC2 consegue recuperar objetos do bucket antigo pelo mesmo endpoint de gateway e alcança o novo bucket pelo endpoint esperado. Ao recuperar um objeto do novo bucket, o S3 retorna HTTP 403. O que deve ser verificado antes de alterar as rotas?",
+      "actions": [
+        { "id": "a1", "text": "Excluir a rota para o S3 da tabela de rotas da sub-rede da EC2." },
+        { "id": "a2", "text": "Direcionar também o acesso ao bucket antigo pelo gateway NAT." },
+        {
+          "id": "a3",
+          "text": "Comparar a operação de recuperação permitida para o novo bucket e objeto nas políticas da função de execução, do bucket e do endpoint."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Mudar o bucket de destino sempre exige uma tabela de rotas diferente, mesmo para o S3 na mesma região."
+        },
+        {
+          "id": "r2",
+          "text": "O S3 respondeu e o destino da recuperação mudou; portanto, é necessário verificar as permissões e negações aplicáveis ao novo recurso."
+        },
+        { "id": "r3", "text": "HTTP 403 indica que o gateway NAT não tem uma rota padrão IPv4." }
+      ],
+      "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
+      "explanation": "Use a operação de recuperação e o escopo do novo bucket e objeto para determinar quais políticas a permitem ou negam. Depois de corrigir a política, verifique que os objetos necessários podem ser recuperados e que não é possível acessar objetos não autorizados."
+    }
+  ]
+}

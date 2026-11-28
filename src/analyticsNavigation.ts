@@ -1,3 +1,4 @@
+import { serviceLessonSlidePages } from './applied/serviceLessons/routes';
 import { isPrivateLessonPage } from './fundamentals/delivery/routePages';
 import { qualificationSlidePages } from './qualificationLearning/routes';
 import { accountPages, routeAt } from './routes';
@@ -9,6 +10,7 @@ export function analyticsAllowedForPath(path: string, cookieGranted: boolean) {
       route &&
       !accountPages.includes(route.page) &&
       !isPrivateLessonPage(route.page) &&
-      !qualificationSlidePages.includes(route.page),
+      !qualificationSlidePages.includes(route.page) &&
+      !serviceLessonSlidePages.includes(route.page),
   );
 }

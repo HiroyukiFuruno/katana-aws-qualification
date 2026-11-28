@@ -1,0 +1,475 @@
+{
+  "id": "vpc-private-egress",
+  "serviceId": "vpc",
+  "title": "Concevoir la connectivité entre Amazon VPC, S3 et des API externes",
+  "objective": "Distinguer les routes entre les instances EC2 de sous-réseaux privés, S3 et des API externes, puis expliquer quels paramètres contrôler et pourquoi lorsqu'une défaillance survient.",
+  "prerequisites": [
+    {
+      "slug": "networking-basics",
+      "title": "Principes fondamentaux du réseau"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR et sous-réseaux"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Routage et connectivité"
+    },
+    {
+      "slug": "identity-access",
+      "title": "Authentification et autorisation"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Se connecter à S3 depuis un environnement privé"
+    }
+  ],
+  "glossaryTerms": [
+    "VPC",
+    "AWS Region",
+    "EC2",
+    "S3",
+    "IP address",
+    "IPv4",
+    "CIDR",
+    "Subnet",
+    "AZ",
+    "Private subnet",
+    "Public subnet",
+    "Route table",
+    "Prefix list",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "NAT gateway",
+    "IGW",
+    "Elastic IP address",
+    "Security group",
+    "NACL",
+    "DNS",
+    "Ephemeral port",
+    "IAM role",
+    "VPC endpoint policy",
+    "Bucket policy"
+  ],
+  "sections": [
+    {
+      "id": "two-destinations",
+      "title": "Distinguer les destinations des pièces jointes et des API externes",
+      "paragraphs": [
+        "L'équipe d'un service de livraison déploie l'application dans deux zones de disponibilité (AZ) de la région de Tokyo. Les instances EC2 de chaque AZ s'exécutent dans des sous-réseaux privés et n'ont pas d'adresse IPv4 publique.",
+        "L'application lit des bordereaux de livraison dans un compartiment S3 privé de la même région et appelle l'API HTTPS d'un transporteur sur Internet. Elle choisit une route pour S3 et une route distincte pour l'API externe."
+      ],
+      "sources": [
+        {
+          "label": "Qu'est-ce qu'Amazon VPC ?",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/what-is-amazon-vpc.html",
+          "language": "ja"
+        },
+        {
+          "label": "Points de terminaison de passerelle pour Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Passerelles NAT",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "routing-diagram",
+      "title": "Suivre le trafic des deux AZ dans le schéma d'architecture",
+      "paragraphs": [
+        "Dans le schéma, comparez les chemins depuis les instances EC2 d'un sous-réseau privé vers S3 et vers des destinations IPv4 externes. Les lignes en pointillés représentent la table de routage utilisée par chaque sous-réseau.",
+        "Le point de terminaison de passerelle S3 appartient au VPC. Le compartiment S3 se trouve dans la même région AWS, mais à l'extérieur du VPC. Pour les connexions aux API externes, cette leçon utilise une passerelle NAT zonale dans le sous-réseau public de chaque AZ."
+      ],
+      "sources": [
+        {
+          "label": "Points de terminaison de passerelle pour Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Passerelles NAT",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "s3-route",
+      "title": "Utiliser un point de terminaison de passerelle pour S3",
+      "paragraphs": [
+        "Associez les tables de routage utilisées par les deux sous-réseaux privés au point de terminaison de passerelle S3. Chaque table de routage associée contient une liste de préfixes pour S3 dans la région et le point de terminaison comme cible.",
+        "Lorsque S3 de la même région est la destination, cette route S3 est prioritaire sur la route IPv4 par défaut. L'application atteint S3 sans passerelle NAT ni passerelle Internet."
+      ],
+      "sources": [
+        {
+          "label": "Points de terminaison de passerelle pour Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Routage des points de terminaison de passerelle",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/gateway-endpoints.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-egress",
+      "title": "Atteindre des API IPv4 externes via NAT",
+      "paragraphs": [
+        "Dirigez la route IPv4 par défaut du sous-réseau privé vers la passerelle NAT publique de la même AZ. Le sous-réseau public qui contient cette passerelle NAT doit disposer d'une route vers la passerelle Internet.",
+        "Pour l'API du transporteur, l'adresse source de la requête est l'adresse Elastic IP de la passerelle NAT. Les réponses reviennent sur la connexion initiée par l'application. Cette conception n'expose aucune route permettant d'initier de nouvelles connexions vers EC2 depuis l'extérieur."
+      ],
+      "sources": [
+        {
+          "label": "Passerelles NAT",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "connectivity-and-permissions",
+      "title": "Distinguer les échecs de connectivité des refus d'accès S3",
+      "paragraphs": [
+        "Lisez le même objet depuis les deux instances EC2 et consignez les succès, les délais d'attente et les réponses HTTP de S3. En cas de délai d'attente, contrôlez la destination et le DNS, la table de routage utilisée par le sous-réseau ainsi que les autorisations de requête et de réponse des groupes de sécurité et des ACL réseau.",
+        "Une réponse HTTP 403 de S3 signifie qu'au moins une réponse de S3 a été reçue. Vérifiez le point de terminaison attendu et comparez le rôle d'exécution, la stratégie de point de terminaison et la stratégie de compartiment pour la même ressource et la même action. HTTP 403 seul n'identifie pas la stratégie qui a refusé l'accès."
+      ],
+      "sources": [
+        {
+          "label": "Points de terminaison de passerelle pour Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Stratégies de point de terminaison VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Contrôler l'accès depuis un point de terminaison VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "s3-routing",
+      "outcome": "Identifier le sous-réseau et la table de routage qui permettent de se connecter à S3 dans la même région."
+    },
+    {
+      "id": "external-egress",
+      "outcome": "Vérifier le chemin via la passerelle NAT et la passerelle Internet pour les destinations IPv4 externes."
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "Distinguer l'analyse de la route de celle des autorisations à partir de la réponse de S3."
+    }
+  ],
+  "practice": [
+    {
+      "id": "private-storage-practice",
+      "skillId": "s3-routing",
+      "scenario": "Vous mettez en place un nouveau service de livraison. Les instances EC2 des sous-réseaux privés A et B d'un VPC se connectent uniquement à un compartiment S3 de la même région. Elles utilisent des tables de routage distinctes et il n'y a pas de passerelle NAT. Choisissez la configuration qui permet aux deux de joindre S3.",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Créer un point de terminaison de passerelle S3 et associer les tables de routage utilisées par A et B."
+        },
+        {
+          "id": "a2",
+          "text": "Associer uniquement la table de routage de A et attribuer à B le même rôle IAM que A."
+        },
+        {
+          "id": "a3",
+          "text": "Attribuer des adresses IPv4 publiques aux deux instances EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Avec des rôles IAM identiques, les deux sous-réseaux choisissent la même route."
+        },
+        {
+          "id": "r2",
+          "text": "Une route vers S3 est choisie par la table de routage associée au point de terminaison."
+        },
+        {
+          "id": "r3",
+          "text": "Une adresse IPv4 publique sur EC2 ajoute une route vers S3 au sous-réseau privé."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Associez la table de routage utilisée par chaque sous-réseau. Un rôle IAM configure l'autorisation ; il n'ajoute pas la route de A à la table de routage de B. Lisez le même objet depuis les deux instances et vérifiez la réponse."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "one-az-storage-timeout",
+      "skillId": "s3-routing",
+      "scenario": "Un opérateur lit le même objet S3 de la même région depuis des instances EC2 situées dans les AZ A et B d'un VPC. Le rôle IAM et le groupe de sécurité sont identiques. Les deux atteignent l'API externe du transporteur et A lit S3 avec succès. Seule la connexion de B à S3 expire. Où compare-t-on d'abord la différence de configuration de la route vers S3 ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Comparer les rôles IAM des deux instances EC2 et élargir les autorisations de B."
+        },
+        {
+          "id": "a2",
+          "text": "Comparer les tables de routage utilisées par les deux sous-réseaux privés et vérifier que B possède une route vers S3."
+        },
+        {
+          "id": "a3",
+          "text": "Arrêter la passerelle NAT de A et vérifier si B atteint l'API externe."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une route vers S3 est choisie par la table de routage du sous-réseau ; atteindre l'API externe ne prouve pas que cette route existe."
+        },
+        {
+          "id": "r2",
+          "text": "Un délai d'attente TCP seul prouve une erreur dans l'autorisation S3."
+        },
+        {
+          "id": "r3",
+          "text": "Si B atteint l'API externe, sa connexion au point de terminaison S3 est également prouvée."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Comparez les tables de routage utilisées par A et B, y compris la ligne dont la destination est la liste de préfixes S3 et sa cible. Le succès de l'API externe prouve uniquement le fonctionnement de son chemin. Si aucune différence de route n'est trouvée, comparez aussi les autorisations de sortie et de retour ainsi que la résolution DNS."
+    },
+    {
+      "id": "external-ipv4-egress-change",
+      "skillId": "external-egress",
+      "scenario": "Après avoir modifié la configuration des deux AZ, un opérateur constate que l'instance EC2 de B peut lire S3 dans la même région, mais ne peut pas atteindre l'API IPv4 externe du transporteur. Les deux chemins fonctionnent dans A. Le chemin et les autorisations du sous-réseau d'application jusqu'à la passerelle NAT zonale de B sont confirmés. Que faut-il contrôler en premier dans la table de routage du sous-réseau de la passerelle NAT ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Diriger la destination de l'API vers le point de terminaison de passerelle S3."
+        },
+        {
+          "id": "a2",
+          "text": "Attribuer directement une Elastic IP à l'instance EC2 de l'application."
+        },
+        {
+          "id": "a3",
+          "text": "Vérifier que le sous-réseau qui contient la passerelle NAT publique possède une route vers la passerelle Internet applicable à l'adresse IPv4 de destination."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un point de terminaison de passerelle S3 peut aussi acheminer le trafic IPv4 d'API externes."
+        },
+        {
+          "id": "r2",
+          "text": "Les chemins vers S3 et vers l'API externe sont distincts ; la passerelle NAT publique a également besoin d'un chemin vers Internet."
+        },
+        {
+          "id": "r3",
+          "text": "Si S3 est lisible, la route Internet du sous-réseau de la passerelle NAT fonctionne aussi."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Dans la table de routage du sous-réseau qui contient la passerelle NAT de B, vérifiez la route applicable à l'adresse IPv4 de l'API externe. Le fonctionnement du point de terminaison de passerelle S3 ne confirme pas le chemin après la passerelle NAT. Comparez ensuite la réponse HTTPS depuis B avec l'adresse IP source enregistrée dans la liste d'autorisation."
+    },
+    {
+      "id": "storage-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Un opérateur a modifié la stratégie du point de terminaison de passerelle S3. Juste après, les instances EC2 des deux AZ reçoivent HTTP 403 de S3 en lisant le même objet. Toutes deux utilisent le point de terminaison attendu. Par où commencer l'analyse ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Partir de la stratégie de point de terminaison modifiée et vérifier l'action, le rôle d'exécution ainsi que les conditions portant sur le compartiment et l'objet."
+        },
+        {
+          "id": "a2",
+          "text": "Supprimer les routes vers S3 des sous-réseaux privés et envoyer tout le trafic vers NAT."
+        },
+        {
+          "id": "a3",
+          "text": "Remplacer la passerelle NAT d'une AZ sans attendre de réponse de S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "HTTP 403 indique une défaillance de la passerelle NAT dans le VPC."
+        },
+        {
+          "id": "r2",
+          "text": "HTTP 403 ne se produit que lorsqu'une table de routage ne possède aucune destination."
+        },
+        {
+          "id": "r3",
+          "text": "Une réponse de S3 a été reçue et les conditions d'autorisation ont changé juste avant l'échec. Les stratégies relatives à l'action ayant échoué peuvent être comparées."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Le point de terminaison utilisé et la réponse S3 sont connus. Comparez l'action, la ressource et le principal d'exécution de la stratégie de point de terminaison modifiée avec les autorisations et les refus des stratégies du rôle d'exécution et du compartiment. Lors d'une modification d'autorisation, vérifiez séparément que les objets nécessaires restent lisibles et que les objets hors périmètre restent inaccessibles."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "associate-new-worker-subnet",
+      "skillId": "s3-routing",
+      "scenario": "Une équipe chargée du traitement des rapports a ajouté le sous-réseau privé C à un VPC existant. Les instances EC2 de C ne doivent accéder qu'à S3 dans la même région. C utilise sa propre table de routage, tandis que seules les tables des autres sous-réseaux sont associées au point de terminaison de passerelle S3 existant. Comment préparer le chemin de C vers S3 sans modifier les chemins actuels ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Associer également la table de routage de C au point de terminaison de passerelle S3 existant."
+        },
+        {
+          "id": "a2",
+          "text": "Retirer les associations des sous-réseaux existants et n'associer que la table de routage de C."
+        },
+        {
+          "id": "a3",
+          "text": "Diriger la route IPv4 par défaut de la table de routage de C vers le point de terminaison de passerelle S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un point de terminaison ne peut toujours être associé qu'à une seule table de routage."
+        },
+        {
+          "id": "r2",
+          "text": "Un point de terminaison de passerelle S3 peut transférer le trafic vers toutes les destinations IPv4."
+        },
+        {
+          "id": "r3",
+          "text": "Une route dont la destination est la liste de préfixes S3 est ajoutée à chaque table de routage associée."
+        }
+      ],
+      "accepted": [{ "actionId": "a1", "reasonId": "r3" }],
+      "explanation": "En associant aussi la table de routage de C, les instances EC2 de C obtiennent une route vers S3. Les associations des autres sous-réseaux restent inchangées. Vérifiez la route vers S3 dans la table utilisée par C, puis récupérez un objet pour lequel la lecture est autorisée."
+    },
+    {
+      "id": "supplier-api-new-private-subnet",
+      "skillId": "external-egress",
+      "scenario": "Une équipe a déplacé ses instances EC2 d'agrégation vers un nouveau sous-réseau privé. Ce sous-réseau ne possède qu'une route vers le point de terminaison de passerelle S3. Le même VPC dispose d'une passerelle NAT publique utilisable, dont le sous-réseau possède bien une route vers la passerelle Internet. Quelle route faut-il ajouter pour que les instances EC2 atteignent une API IPv4 externe sans recevoir d'adresse IPv4 publique ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Remplacer la destination de la route S3 par l'adresse IPv4 de l'API externe."
+        },
+        {
+          "id": "a2",
+          "text": "Ajouter à la table de routage du nouveau sous-réseau privé une route vers l'API externe qui cible la passerelle NAT publique."
+        },
+        {
+          "id": "a3",
+          "text": "Ajouter à la table de routage du nouveau sous-réseau privé une route vers l'API externe qui cible directement la passerelle Internet."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Via une passerelle NAT publique, une instance EC2 sans adresse IPv4 publique peut initier des connexions vers Internet."
+        },
+        {
+          "id": "r2",
+          "text": "Un point de terminaison de passerelle S3 relaie le trafic vers n'importe quelle API externe."
+        },
+        {
+          "id": "r3",
+          "text": "Dès qu'une route vers la passerelle Internet existe, l'instance EC2 n'a pas besoin d'adresse IPv4 publique."
+        }
+      ],
+      "accepted": [{ "actionId": "a2", "reasonId": "r1" }],
+      "explanation": "Dans la table de routage du sous-réseau des instances EC2, dirigez la destination IPv4 de l'API externe vers la passerelle NAT publique. Le sous-réseau de la passerelle NAT utilise ensuite la passerelle Internet. Vérifiez une réponse de l'API depuis l'instance EC2 ainsi que le maintien de l'accès via la route S3 existante."
+    },
+    {
+      "id": "report-bucket-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "L'opérateur d'une application de rapports est passé à un nouveau compartiment S3. Son instance EC2 récupère des objets de l'ancien compartiment via le même point de terminaison de passerelle et atteint aussi le nouveau compartiment par le point de terminaison attendu. Lorsqu'elle récupère un objet du nouveau compartiment, S3 renvoie HTTP 403. Que faut-il examiner avant de modifier le routage ?",
+      "actions": [
+        { "id": "a1", "text": "Supprimer la route vers S3 du sous-réseau de l'instance EC2." },
+        {
+          "id": "a2",
+          "text": "Faire aussi passer l'accès à l'ancien compartiment par la passerelle NAT."
+        },
+        {
+          "id": "a3",
+          "text": "Comparer l'opération de récupération sur le nouveau compartiment et l'objet avec les stratégies du rôle d'exécution, du compartiment et du point de terminaison."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un changement de compartiment cible exige toujours une table de routage distincte, même pour S3 dans la même région."
+        },
+        {
+          "id": "r2",
+          "text": "S3 a répondu et la destination a changé ; il faut donc vérifier les autorisations et refus applicables à la nouvelle ressource."
+        },
+        {
+          "id": "r3",
+          "text": "HTTP 403 indique que la passerelle NAT ne possède pas de route IPv4 par défaut."
+        }
+      ],
+      "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
+      "explanation": "Utilisez l'opération de récupération ainsi que le nouveau compartiment et l'objet pour déterminer quelle stratégie autorise ou refuse. Après la correction, vérifiez que les objets requis restent lisibles et que les objets hors autorisation ne peuvent pas être récupérés."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Réseaux et diffusion de contenu",
+      "skillId": "5.1.1",
+      "reason": "Associer les sous-réseaux, les tables de routage, les passerelles NAT et les passerelles Internet.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Réseaux et diffusion de contenu",
+      "skillId": "5.1.2",
+      "reason": "Associer un point de terminaison de passerelle S3 aux tables de routage.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Réseaux et diffusion de contenu",
+      "skillId": "5.3.1",
+      "reason": "Comparer la configuration VPC et les observations lors d'une défaillance limitée à une AZ.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    }
+  ]
+}

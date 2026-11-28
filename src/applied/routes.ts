@@ -1,5 +1,6 @@
 import type { Locale } from '../locales.ts';
 import { type AppliedCaseCatalog, appliedCaseIds, appliedCatalog } from './cases.ts';
+import { appliedServiceLesson, serviceLessonSlidePages } from './serviceLessons/routes.ts';
 
 export const appliedIndexPage = 'study/applied';
 
@@ -11,7 +12,9 @@ export const appliedStudyPages = [
 export const appliedSlidePages = appliedCaseIds.map((id) => `${appliedIndexPage}/${id}/slides`);
 
 export function appliedArticleForSlides(page: string) {
-  return appliedSlidePages.includes(page) ? page.slice(0, -'/slides'.length) : undefined;
+  return appliedSlidePages.includes(page) || serviceLessonSlidePages.includes(page)
+    ? page.slice(0, -'/slides'.length)
+    : undefined;
 }
 
 export type AppliedCaseEntry = AppliedCaseCatalog & { id: string; page: string };
@@ -34,7 +37,10 @@ export function appliedCaseForPage(locale: Locale, page: string) {
 
 export function appliedPageMetadata(locale: Locale, page: string) {
   if (page === appliedIndexPage) return appliedDirectory(locale);
-  return appliedCaseForPage(locale, page);
+  const service = appliedServiceLesson(locale, page);
+  return service
+    ? { title: service.title, description: service.objective }
+    : appliedCaseForPage(locale, page);
 }
 
 export function appliedSlideHref(articleHref: string, sectionId?: string) {

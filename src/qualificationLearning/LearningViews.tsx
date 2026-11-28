@@ -1,4 +1,4 @@
-import { termAnchor } from '../glossaryAnchor';
+import { GlossaryLinks } from '../GlossaryLinks';
 import { type Locale, localePath } from '../locales.ts';
 import { messages } from '../messages.ts';
 import studyCopy from './copy.json' with { type: 'json' };
@@ -96,7 +96,7 @@ export function LearningArticle({
             </ol>
           )}
         </section>
-        <UnitGlossary locale={locale} unit={unit} />
+        <GlossaryLinks locale={locale} terms={unit.glossaryTerms} />
         <nav aria-label={unit.title} className="qualification-related">
           {unit.prerequisites.map((prerequisite) => {
             const href = qualificationPrerequisitePath(locale, prerequisite);
@@ -116,20 +116,5 @@ export function LearningArticle({
         </nav>
       </article>
     </main>
-  );
-}
-
-export function UnitGlossary({ locale, unit }: { locale: Locale; unit: StudyUnit }) {
-  return (
-    <details className="qualification-glossary">
-      <summary>{messages[locale].glossary}</summary>
-      <ul>
-        {unit.glossaryTerms.map((term) => (
-          <li key={term}>
-            <a href={`${localePath(locale, 'glossary')}#${termAnchor(term)}`}>{term}</a>
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }

@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { termAnchor } from '../glossaryAnchor';
 import { type Locale, localePath } from '../locales.ts';
 import { AppliedCaseArticle } from './AppliedCaseArticle';
@@ -5,7 +6,10 @@ import { AppliedCaseSlides } from './AppliedCaseSlides';
 import { AppliedDirectoryPage } from './AppliedDirectoryPage';
 import { appliedContentFor, appliedResourcesFor } from './cases.ts';
 import { appliedCaseForPage, appliedDirectory, appliedIndexPage, appliedSlideHref } from './routes.ts';
+import { appliedServiceLesson } from './serviceLessons/routes.ts';
 import { appliedSlideCopy } from './slideContent.ts';
+
+const ServiceLessonScreen = lazy(() => import('./serviceLessons/ServiceLessonScreen'));
 
 export default function AppliedPages({
   page,
@@ -23,6 +27,17 @@ export default function AppliedPages({
   const directory = appliedDirectory(locale);
   if (page === appliedIndexPage)
     return <AppliedDirectoryPage locale={locale} interactive={interactive} />;
+
+  const service = appliedServiceLesson(locale, page);
+  if (service)
+    return (
+      <ServiceLessonScreen
+        key={`${locale}/${service.id}`}
+        entry={{ ...service, slides }}
+        locale={locale}
+        requestedStep={requestedStep}
+      />
+    );
 
   const entry = appliedCaseForPage(locale, page);
   if (!entry) throw new Error(`Unknown applied page: ${page}`);

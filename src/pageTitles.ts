@@ -2,6 +2,7 @@ import { appliedPageMetadata } from './applied/routes.ts';
 import type { Locale } from './locales';
 import { type Message, messages } from './messages.ts';
 import { qualificationLearningRoute } from './qualificationLearning/routes.ts';
+import { accountTitle } from './routes.ts';
 
 const titles: Record<string, Message> = {
   '': 'landingTitle',
@@ -14,9 +15,7 @@ const titles: Record<string, Message> = {
   'certifications/overview': 'certOverviewSearchTitle',
   glossary: 'glossary',
   privacy: 'privacy',
-  login: 'accountSignIn',
-  dashboard: 'accountDashboard',
-  'auth/callback': 'accountLoading',
+  ...accountTitle,
 };
 
 export function pageTitle(page: string | undefined, locale: Locale, certificationName?: string) {

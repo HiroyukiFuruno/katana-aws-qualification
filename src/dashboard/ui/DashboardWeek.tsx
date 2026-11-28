@@ -25,10 +25,9 @@ export function DashboardWeek({
     <section className="card dashboard-week" aria-labelledby="dashboard-week-title">
       <h2 id="dashboard-week-title">{t('dashboardRecommendationWeek')}</h2>
       {milestones === null ? (
-        <>
-          <p>{t('milestoneGuestPrompt')}</p>
-          <a href={localePath(locale, 'login')}>{t('accountCreateCta')}</a>
-        </>
+        <a className="dashboard-secondary-action" href={localePath(locale, 'login')}>
+          {t('dashboardRecommendationSignInForPlans')}
+        </a>
       ) : milestones.loading ? (
         <p role="status">{t('milestoneLoading')}</p>
       ) : milestones.notice === 'load-error' ? (

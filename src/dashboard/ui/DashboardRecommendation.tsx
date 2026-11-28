@@ -63,7 +63,9 @@ export function DashboardRecommendation({
               <button type="button" className="primary" onClick={onRefresh}>
                 {t('progressRetry')}
               </button>
-              <a href={decision.href}>{t('learnFundamentals')}</a>
+              <a className="dashboard-secondary-action" href={decision.href}>
+                {t('learnFundamentals')}
+              </a>
             </div>
           </>
         );
@@ -105,7 +107,7 @@ export function DashboardRecommendation({
     <div className="dashboard-recommendations">
       <section className="card dashboard-next-action" aria-labelledby="dashboard-next-action-title">
         <h2 id="dashboard-next-action-title">{t('dashboardRecommendationTitle')}</h2>
-        {nextAction()}
+        <div className="dashboard-next-action-body">{nextAction()}</div>
         {recent && (
           <details>
             <summary>{t('dashboardRecommendationEvidence')}</summary>

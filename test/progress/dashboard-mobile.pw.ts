@@ -135,7 +135,12 @@ for (const locale of locales) {
       const start = next.getByRole('link', { name: text.dashboardRecommendationStart });
       await start.focus();
       await expect(start).toBeFocused();
-      expect((await start.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      const startBounds = await start.boundingBox();
+      const schedule = page.getByRole('link', { name: text.dashboardRecommendationSignInForPlans });
+      const scheduleBounds = await schedule.boundingBox();
+      expect(startBounds?.height).toBeGreaterThanOrEqual(44);
+      expect(scheduleBounds?.height).toBeGreaterThanOrEqual(44);
+      expect(scheduleBounds?.width).toBe(startBounds?.width);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     }
   });

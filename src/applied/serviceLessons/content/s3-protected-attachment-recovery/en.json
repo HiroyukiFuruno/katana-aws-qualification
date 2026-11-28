@@ -1,0 +1,658 @@
+{
+  "id": "s3-protected-attachment-recovery",
+  "serviceId": "s3",
+  "title": "Protect and recover private business files in Amazon S3",
+  "objective": "Design private access for storing and retrieving business files. Explain what to check when encryption keys cause access errors or when files need recovery after deletion or overwriting.",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "Authentication and authorization"
+    },
+    {
+      "slug": "data-protection",
+      "title": "Data protection"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Routing and connectivity"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Connect a private application to S3"
+    }
+  ],
+  "glossaryTerms": [
+    "S3",
+    "Bucket",
+    "Object key",
+    "S3 key prefix",
+    "S3 Block Public Access",
+    "IAM role",
+    "Temporary security credentials",
+    "Bucket policy",
+    "GetObject",
+    "PutObject",
+    "CopyObject",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "VPC",
+    "Private subnet",
+    "EC2",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "VPC endpoint policy",
+    "SSE-S3",
+    "SSE-KMS",
+    "AWS KMS key",
+    "Key policy",
+    "KMS GenerateDataKey",
+    "KMS Decrypt",
+    "HTTP status code",
+    "Explicit deny",
+    "CloudTrail",
+    "CloudTrail data event",
+    "S3 Versioning",
+    "Object version ID",
+    "Delete marker",
+    "DeleteObject",
+    "DeleteObjectVersion",
+    "ListBucketVersions",
+    "S3 Lifecycle",
+    "Noncurrent version",
+    "S3 Object Lock",
+    "Legal hold",
+    "ARN",
+    "HTTPS",
+    "Backup",
+    "KMS customer managed key",
+    "S3 Object Lock compliance mode"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "Handle attachments only for the customers you serve",
+      "paragraphs": [
+        "A delivery company application stores shipment paperwork for the East branch. It verifies the customer’s identity and checks the shipment record before returning the file. The East branch files are under branches/east/attachments/ in the shipment-files-prod bucket.",
+        "The East branch application runs in a private subnet. It must have no access to other branches’ files or those under audit/."
+      ],
+      "sources": [
+        {
+          "label": "Blocking public access to Amazon S3 storage",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permissions required for Amazon S3 API operations",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "private-architecture",
+      "title": "Set the public access boundary and the application’s permissions",
+      "paragraphs": [
+        "The application authorizes each customer. Requests from the application to S3 in the same Region use temporary credentials for the instance’s IAM role. Follow the paths to the application and from the application to S3 in the diagram.",
+        "Keep S3 Block Public Access enabled. Limit the role’s s3:GetObject and s3:PutObject permissions to object ARNs under the East branch attachment prefix. The application separately checks which shipments each customer can view."
+      ],
+      "sources": [
+        {
+          "label": "Blocking public access to Amazon S3 storage",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permissions required for Amazon S3 API operations",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gateway endpoints for Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "Choose the key that meets the encryption requirements",
+      "paragraphs": [
+        "Amazon S3 encrypts new uploads with SSE-S3 by default. If your company must control and audit use of the key, choose SSE-KMS with a symmetric customer managed KMS key in the same Region as the bucket.",
+        "With SSE-KMS, uploading in a single request requires kms:GenerateDataKey on the key. Reading requires kms:Decrypt. After changing default encryption, check the settings on both new and existing objects."
+      ],
+      "sources": [
+        {
+          "label": "Default bucket encryption in Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/bucket-encryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "Using SSE-KMS and the required permissions",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "denied-request",
+      "title": "Find where the access failure occurred",
+      "paragraphs": [
+        "If S3 does not respond, investigate the connection. When S3 denies an operation, identify the operation, the calling role, the object key and the endpoint used. Compare them with the role, bucket and endpoint policies.",
+        "For SSE-KMS objects, also check the permissions on the KMS key and its key policy. If you are using CloudTrail, make sure object operations for the bucket are covered by data event logging."
+      ],
+      "sources": [
+        {
+          "label": "Troubleshoot access denied errors in Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/troubleshoot-403-errors.html",
+          "language": "ja"
+        },
+        {
+          "label": "Using SSE-KMS and the required permissions",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "Log S3 API operations with CloudTrail",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/enable-cloudtrail-logging-for-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "versioned-recovery",
+      "title": "Inspect the versions before recovering an accidentally deleted object",
+      "paragraphs": [
+        "In a versioning-enabled bucket, DeleteObject without a version ID creates a delete marker and makes it current. A regular GetObject request can no longer read the file. The object version that existed before the deletion is retained.",
+        "List the versions, find the marker ID for the affected key and verify that the preceding object version is still present. Deleting that marker by its ID makes the preceding version available to a regular GetObject request."
+      ],
+      "sources": [
+        {
+          "label": "Retaining multiple object versions with S3 Versioning",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "Managing delete markers",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/ManagingDelMarkers.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permissions required for Amazon S3 API operations",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Deleting versions from a versioning-enabled bucket",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "overwrite-recovery",
+      "title": "Distinguish an overwritten object from a permanently deleted version",
+      "paragraphs": [
+        "After an accidental overwrite, verify the contents and ID of the version you need. Use CopyObject to copy that version to the same key and create a new current version. If the required version has been permanently deleted, check a backup or another copy.",
+        "Use a recovery operator role. It needs s3:ListBucketVersions to list versions and s3:DeleteObjectVersion on the relevant key to delete the marker. After recovery, confirm the content with a regular read from the application and record the version ID and result."
+      ],
+      "sources": [
+        {
+          "label": "Restoring previous versions",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/RestoringPreviousVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Deleting versions from a versioning-enabled bucket",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permissions required for Amazon S3 API operations",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "title": "Decide how long recovery must remain possible and which versions need protection",
+      "paragraphs": [
+        "A Lifecycle expiration for noncurrent versions permanently deletes versions when they expire. Decide when to delete them based on how long it takes to detect a bad deletion, the required recovery window and the cost of storing the versions.",
+        "If a particular version must be protected from deletion or modification, consider a retention period or legal hold in Object Lock. The protection applies to the specified version. Newly created versions and delete markers can still appear, so inspect the full version list during recovery.",
+        "Choose compliance mode when the requirement is that even administrators cannot shorten the retention period or delete the protected version before it ends."
+      ],
+      "sources": [
+        {
+          "label": "Retaining multiple object versions with S3 Versioning",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 Lifecycle expiration",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 Object Lock",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/object-lock.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "private-access",
+      "outcome": "Identify the boundaries between the customer, the application and S3, and restrict storage and reads to the required files."
+    },
+    {
+      "id": "encryption-access",
+      "outcome": "Choose an encryption option that meets the requirements and explain the relevant KMS permissions for each operation."
+    },
+    {
+      "id": "object-recovery",
+      "outcome": "Distinguish a delete marker, an overwrite and a permanently deleted object version, and explain the matching recovery steps."
+    },
+    {
+      "id": "retention-protection",
+      "outcome": "Choose how to use Versioning, Lifecycle and Object Lock based on recovery and deletion protection requirements."
+    }
+  ],
+  "practice": [
+    {
+      "id": "public-read-practice",
+      "skillId": "private-access",
+      "scenario": "A delivery company returns attachments under branches/east/attachments/ in the shipment-files-prod bucket through the East branch application. The application authorizes each customer, and S3 Block Public Access must stay enabled. What should the operator allow?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Allow s3:GetObject on only the East branch attachment objects for the application’s IAM role."
+        },
+        {
+          "id": "a2",
+          "text": "Give the bucket name to customers and allow them to read every object under the prefix anonymously."
+        },
+        {
+          "id": "a3",
+          "text": "Grant read permission on every object in the bucket so the application can handle East branch requests."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 cannot evaluate even signed requests unless the bucket is public."
+        },
+        {
+          "id": "r2",
+          "text": "Permissions can be scoped to object ARNs matching the attachment keys, and S3 evaluates the application’s role."
+        },
+        {
+          "id": "r3",
+          "text": "If the application authorizes a customer, S3 permissions must cover the whole bucket."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Use an ARN pattern that matches only the required objects in the branch role. Verify that the application authorizes the customer for the shipment and that S3 rejects reads of another branch’s objects."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-import-and-read",
+      "skillId": "private-access",
+      "scenario": "A payroll operator uses EC2 instances dedicated to the East office. The application stores and reads payroll statements under offices/east/ in the private payroll-docs bucket. The application authorizes each customer. It needs no access to offices/west/ or dedicated audit files. Which configuration fits?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Grant s3:* over the whole bucket to the EC2 role and let the application enforce all restrictions."
+        },
+        {
+          "id": "a2",
+          "text": "Keep Block Public Access enabled and grant the EC2 role s3:PutObject and s3:GetObject on objects under offices/east/."
+        },
+        {
+          "id": "a3",
+          "text": "Disable Block Public Access for the bucket and allow anonymous reads of statements only."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 evaluates access for the role that signed the request, allowing the operations and object ARNs to be scoped."
+        },
+        {
+          "id": "r2",
+          "text": "Setting public access by department in S3 automatically authorizes customers in the application."
+        },
+        {
+          "id": "r3",
+          "text": "An EC2 role cannot have its permissions restricted separately for writes and reads."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Grant the actions on only the East office objects. Verify that the application can write and read those objects and that requests for other branches and anonymous requests are denied."
+    },
+    {
+      "id": "kms-single-request-upload",
+      "skillId": "encryption-access",
+      "scenario": "An insurance document application switches to SSE-KMS using a key managed by the company. Uploading a small document in a single PutObject request is denied, even though the application’s S3 write scope is unchanged. What should the operator check to determine the KMS permissions required?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Check the Region of the key and whether the application role can use kms:GenerateDataKey on that key."
+        },
+        {
+          "id": "a2",
+          "text": "Grant only kms:Decrypt on the key because writing has the same requirement as reading."
+        },
+        {
+          "id": "a3",
+          "text": "Allow unencrypted writes on every object in the bucket."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Setting default encryption on S3 automatically grants the role the matching KMS permissions."
+        },
+        {
+          "id": "r2",
+          "text": "A single SSE-KMS upload needs permission to generate a data key as well as permission to write to S3."
+        },
+        {
+          "id": "r3",
+          "text": "The role does not need KMS permissions when the bucket and key are in different Regions."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Check that the KMS key and the bucket are in the same Region. Compare the role permissions with the key policy. Scope data key generation to the selected key and verify encryption on the uploaded object."
+    },
+    {
+      "id": "recover-specific-delete-marker",
+      "skillId": "object-recovery",
+      "scenario": "A recovery operator for an expense service investigates why receipt.pdf is no longer available in a versioning-enabled bucket. A deletion without a version ID happened once the previous day. The version list shows a current delete marker m1, followed by the correct object version v3. How should the operator make v3 available to a regular read?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Run DeleteObject again without a version ID."
+        },
+        {
+          "id": "a2",
+          "text": "Run DeleteObject with the version ID for v3."
+        },
+        {
+          "id": "a3",
+          "text": "Specify the ID of delete marker m1 when deleting it for the affected key."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Removing the current delete marker makes the preceding data version current and readable by GetObject."
+        },
+        {
+          "id": "r2",
+          "text": "Omitting the version ID removes the current delete marker."
+        },
+        {
+          "id": "r3",
+          "text": "Deleting the data version v3 automatically restores that version."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Before removing m1 with the recovery role, verify the key and confirm that m1 is a delete marker. Perform a regular read from the application and confirm that the contents and version ID match v3."
+    },
+    {
+      "id": "delete-protection-period",
+      "skillId": "retention-protection",
+      "scenario": "A contract service stores signed documents in a versioning-enabled S3 bucket. The approved requirement is to protect a specified contract version for one year. During that period even administrators must be unable to delete that version or shorten its retention. Updating the same key is permitted. Which setting meets the requirement?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Use Versioning alone and keep permissions to delete specified data versions."
+        },
+        {
+          "id": "a2",
+          "text": "Use S3 Object Lock in compliance mode to retain the specified version for one year."
+        },
+        {
+          "id": "a3",
+          "text": "Set a Lifecycle rule that permanently deletes noncurrent versions after one day."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Once Versioning retains older versions, all attempts to delete a specific version are denied."
+        },
+        {
+          "id": "r2",
+          "text": "Lifecycle expiration locks each object version so it cannot be deleted before the expiry date."
+        },
+        {
+          "id": "r3",
+          "text": "Object Lock can protect an identified version from deletion during its retention period while new versions can still be created."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Verify the target version and expiration timestamp. On a test object, confirm that deleting the protected version and shortening its retention are denied during the configured period."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "partner-request-role",
+      "skillId": "private-access",
+      "scenario": "A delivery integration team wants the application dedicated to partner B to read only partners/b/ in the private partner-docs bucket in the same account. Requests from that application for partner H’s files must be denied. Partner B staff sign in to the application and do not require direct access to S3. Which configuration fits?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Grant the partner B application role s3:GetObject on partners/b/ and leave Block Public Access enabled."
+        },
+        {
+          "id": "a2",
+          "text": "Allow anonymous GetObject on the bucket so any user with a link can open it directly."
+        },
+        {
+          "id": "a3",
+          "text": "Let the application role read every partner’s objects."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Signing in to the application automatically changes S3 permissions for that user."
+        },
+        {
+          "id": "r2",
+          "text": "Requests to S3 are signed with the application role, so that role’s reads can be scoped to partner B’s objects."
+        },
+        {
+          "id": "r3",
+          "text": "Blocking other partners’ objects requires making the bucket public."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verify that the application can read partner B’s files and that anonymous requests and reads outside the role’s scope are denied."
+    },
+    {
+      "id": "find-read-key-permission",
+      "skillId": "encryption-access",
+      "scenario": "A reporting service can still read older SSE-S3 reports. Using the same S3 read permissions and network path, retrieval of a new report is denied. The new report is encrypted with SSE-KMS using a customer managed KMS key in the same Region. What should the operator check first?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Check only the permission to call kms:GenerateDataKey on the KMS key."
+        },
+        {
+          "id": "a2",
+          "text": "Check whether the S3 bucket’s public access settings can be changed."
+        },
+        {
+          "id": "a3",
+          "text": "Check whether the reporting role can use kms:Decrypt on the KMS key for the new report."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Reading an SSE-KMS object requires permission to decrypt with the key used for encryption."
+        },
+        {
+          "id": "r2",
+          "text": "When reading, S3 checks only data key generation rather than decryption."
+        },
+        {
+          "id": "r3",
+          "text": "Allowing anonymous reads of the object allows the caller to decrypt it."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Identify the key and the caller. Check the role’s permissions and the key policy. Verify that the corrected role can read the new report and that it is denied access to files encrypted with keys outside its scope."
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "object-recovery",
+      "scenario": "A logistics recovery operator confirms that a maintenance user successfully called DeleteObject with the ID of the required object version v2 of invoice.csv in a versioning-enabled bucket. The version list no longer includes v2. What should the operator do to recover that content?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Remove all delete markers because removing a marker always restores v2."
+        },
+        {
+          "id": "a2",
+          "text": "Check for a backup or other copy of the v2 content. Confirm it is the required data before restoring it."
+        },
+        {
+          "id": "a3",
+          "text": "Suspend and re-enable bucket versioning to recreate v2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A deleted data version always remains behind a delete marker under the same key."
+        },
+        {
+          "id": "r2",
+          "text": "Deleting by a data version’s ID permanently removes that version, so Versioning cannot recover it."
+        },
+        {
+          "id": "r3",
+          "text": "Changing the Versioning configuration recreates deleted object versions."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Identify an independent copy and the content you need to recover. If it exists, verify the contents and target key before restoration, then test normal reads from the application and record the result."
+    },
+    {
+      "id": "adjust-version-expiration",
+      "skillId": "retention-protection",
+      "scenario": "An estimate service must be able to recover a previous version for 30 days after an accidental overwrite. The current S3 Lifecycle rule permanently deletes noncurrent versions after 7 days. There is no immutability requirement. Which setting should the operator review first?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Review the noncurrent version expiration and its scope. Update the rule so required versions remain available throughout the recovery period."
+        },
+        {
+          "id": "a2",
+          "text": "Turn on Block Public Access to stop permanent deletion of noncurrent versions."
+        },
+        {
+          "id": "a3",
+          "text": "Apply legal holds to all objects to recreate deleted versions."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A noncurrent version that expired and was permanently deleted is no longer available for recovery."
+        },
+        {
+          "id": "r2",
+          "text": "With Versioning enabled, Lifecycle cannot permanently delete older versions."
+        },
+        {
+          "id": "r3",
+          "text": "A legal hold reconstructs object versions after permanent deletion."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Review the expiration rules that apply to the target keys. Set an expiration that meets the recovery window and storage cost requirements. Check the expected expiration and recovery procedure with test objects."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "Design Secure Architectures",
+      "skillId": "1.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Design data-at-rest encryption, key access, S3 data retention and recovery."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Reliability and Business Continuity",
+      "skillId": "2.3.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Use S3 Versioning to handle accidental deletions and overwrites."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "Security and Compliance",
+      "skillId": "4.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Configure encryption at rest in S3 and diagnose the KMS permissions that an operation needs."
+    }
+  ]
+}

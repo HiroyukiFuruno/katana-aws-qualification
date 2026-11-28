@@ -67,13 +67,13 @@ test('a saved plan survives another device, date edits and cancellation without 
     const savedPanel = otherDevice.getByRole('region', { name: t.learningPlanSavedList });
     await savedPanel.getByRole('button').click();
     const savedResult = otherDevice.locator('.learning-plan-result');
-    await expect(savedResult.locator(`time[datetime="${start}"]`)).toBeVisible();
+    await expect(savedResult.locator(`.plan-week time[datetime="${start}"]`)).toBeVisible();
     await savedResult.getByText(t.learningPlanChangeDate, { exact: true }).click();
     const activity = savedResult.getByRole('combobox', { name: t.learningPlanActivity, exact: true });
     await activity.selectOption({ index: 1 });
     await savedResult.getByLabel(t.learningPlanNewDate).fill('2099-12-31');
     await savedResult.getByRole('button', { name: t.learningPlanSaveDate, exact: true }).click();
-    await expect(savedResult.locator('time[datetime="2099-12-31"]')).toBeVisible();
+    await expect(savedResult.locator('.plan-week time[datetime="2099-12-31"]')).toBeVisible();
     await savedResult.getByRole('button', { name: t.learningPlanCancelSaved, exact: true }).click();
     await expect(savedPanel.getByText(t.learningPlanCancelled, { exact: true })).toBeVisible();
     await savedResult.getByRole('button', { name: t.learningPlanResumeSaved, exact: true }).click();
@@ -114,7 +114,7 @@ test('reloading after another device edits a plan lets the user act on the lates
       .selectOption({ index: 1 });
     await peer.getByLabel(t.learningPlanNewDate).fill('2099-12-31');
     await peer.getByRole('button', { name: t.learningPlanSaveDate, exact: true }).click();
-    await expect(peer.locator('time[datetime="2099-12-31"]')).toBeVisible();
+    await expect(peer.locator('.plan-week time[datetime="2099-12-31"]')).toBeVisible();
 
     await page.getByRole('button', { name: t.learningPlanCancelSaved, exact: true }).click();
     await expect(page.getByRole('alert')).toContainText(t.learningPlanSaveConflict);
@@ -122,7 +122,7 @@ test('reloading after another device edits a plan lets the user act on the lates
     await expect(page.locator('.learning-plan-result')).toHaveCount(0);
     const latest = page.getByRole('region', { name: t.learningPlanSavedList });
     await latest.getByRole('button').click();
-    await expect(page.locator('time[datetime="2099-12-31"]')).toBeVisible();
+    await expect(page.locator('.plan-week time[datetime="2099-12-31"]')).toBeVisible();
     await page.getByRole('button', { name: t.learningPlanCancelSaved, exact: true }).click();
     await expect(latest.getByText(t.learningPlanCancelled, { exact: true })).toBeVisible();
   } finally {

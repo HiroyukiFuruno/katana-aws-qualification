@@ -1,6 +1,7 @@
 import { localePath } from '../locales';
 import { usePreferences } from '../preferences';
 import type { Schedule } from './planSchedule';
+import { SavedPlanCalendarExport } from './SavedPlanCalendarExport';
 import { SavedPlanDateForm } from './SavedPlanDateForm';
 import type { StudyPlanDraft } from './StudyPlanForm';
 import type { PlanToSave, SavedPlan } from './savedPlanCodec';
@@ -25,6 +26,7 @@ export function PlanSaveActions({
     return <a href={localePath(locale, 'login')}>{t('learningPlanSignInToSave')}</a>;
   }
   const busy = ['load-error', 'loading', 'saving', 'conflict'].includes(model.notice);
+  const items = schedule.weeks.flatMap(({ activities }) => activities);
   return (
     <div className="saved-plan-actions">
       {model.notice === 'save-error' && <p role="alert">{t('learningPlanSaveError')}</p>}
@@ -32,17 +34,26 @@ export function PlanSaveActions({
       {saved ? (
         <>
           {saved.status === 'active' && (
-            <SavedPlanDateForm
-              items={schedule.weeks.flatMap(({ activities }) => activities)}
-              startOn={saved.startOn}
-              disabled={busy}
-              onChange={(id, date) =>
-                onSave({
-                  ...saved,
-                  items: saved.items.map((item) => (item.id === id ? { ...item, date } : item)),
-                })
-              }
-            />
+            <>
+              <SavedPlanDateForm
+                items={items}
+                startOn={saved.startOn}
+                disabled={busy}
+                onChange={(id, date) =>
+                  onSave({
+                    ...saved,
+                    items: saved.items.map((item) => (item.id === id ? { ...item, date } : item)),
+                  })
+                }
+              />
+              <SavedPlanCalendarExport
+                key={`${saved.certificationId}:${saved.revision}`}
+                accountId={model.memberId}
+                certificationId={saved.certificationId}
+                items={items}
+                disabled={busy}
+              />
+            </>
           )}
           <button
             type="button"

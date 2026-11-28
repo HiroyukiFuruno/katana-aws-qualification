@@ -13,6 +13,7 @@ export const publishedPages = [
   ...serviceLessonPages,
   ...qualificationLearningPages,
   'study/questions',
+  'study/exams',
   'assessment',
   'certifications',
   'certifications/overview',

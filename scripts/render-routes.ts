@@ -14,7 +14,8 @@ const indexTitles = {
   '': 'landingSearchTitle',
   study: 'study',
   'study/fundamentals': 'learnFundamentals',
-  'study/questions': 'learnFromQuestions',
+  'study/questions': 'qualificationStudy',
+  'study/exams': 'exam',
   assessment: 'skillsAssessment',
   certifications: 'certGuides',
   'certifications/overview': 'certOverviewSearchTitle',
@@ -22,7 +23,6 @@ const indexTitles = {
   privacy: 'privacy',
 } satisfies Record<string, Message>;
 const published: string[] = [];
-
 function escapeHtml(value: string) {
   return value
     .replaceAll('&', '&amp;')

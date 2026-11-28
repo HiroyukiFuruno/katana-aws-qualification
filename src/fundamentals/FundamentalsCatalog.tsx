@@ -33,9 +33,8 @@ export function FundamentalsCatalog({
   return (
     <main id="main" className="shell fundamentals-page">
       <div className="intro">
-        <p className="eyebrow">{t('fundamentalsCatalogEyebrow')}</p>
         <h1>{t('fundamentalsCatalogTitle')}</h1>
-        <p>{t('fundamentalsCatalogIntro')}</p>
+        <p>{t('fundamentalsEntry')}</p>
         {historyUnavailable && (
           <p className="notice" role="alert">
             {t('fundamentalsHistoryUnavailable')}

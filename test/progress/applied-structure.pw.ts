@@ -36,7 +36,7 @@ test('320pxで学ぶメニューから応用学習を開き、AWSサービスを
     'aria-current',
     'page',
   );
-  await expect(menu.getByRole('link', { name: '資格別の問題と模試', exact: true })).not.toHaveAttribute(
+  await expect(menu.getByRole('link', { name: '資格別学習', exact: true })).not.toHaveAttribute(
     'aria-current',
   );
   await page.keyboard.press('Escape');

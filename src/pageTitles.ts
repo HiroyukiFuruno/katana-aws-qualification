@@ -1,13 +1,14 @@
-import { qualificationLearningRoute } from './qualificationLearning/routes.ts';
 import { appliedPageMetadata } from './applied/routes.ts';
 import type { Locale } from './locales';
 import { type Message, messages } from './messages.ts';
+import { qualificationLearningRoute } from './qualificationLearning/routes.ts';
 
 const titles: Record<string, Message> = {
   '': 'landingTitle',
   study: 'study',
   'study/fundamentals': 'learnFundamentals',
-  'study/questions': 'learnFromQuestions',
+  'study/questions': 'qualificationStudy',
+  'study/exams': 'exam',
   assessment: 'skillsAssessment',
   certifications: 'certGuides',
   'certifications/overview': 'certOverviewSearchTitle',

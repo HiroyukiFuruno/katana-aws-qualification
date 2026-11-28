@@ -11,7 +11,10 @@ import type { SiteContent } from '../src/contentTypes.ts';
 import type { DeliveryIndexAsset } from '../src/fundamentals/delivery/artifactTypes.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
-import { qualificationLearningPath } from '../src/qualificationLearning/routes.ts';
+import {
+  qualificationExamHref,
+  qualificationLearningPath,
+} from '../src/qualificationLearning/routes.ts';
 import { StudyEntryCards } from '../src/StudyEntryCards.tsx';
 import { renderQualificationDirectories } from './render-qualification-directories.tsx';
 
@@ -83,7 +86,8 @@ for (const locale of locales) {
   );
   for (const [page, entries, title] of [
     ['certifications', certifications, copy.certGuides],
-    ['study/questions', studyCourses, copy.learnFromQuestions],
+    ['study/questions', studyCourses, copy.qualificationStudy],
+    ['study/exams', studyCourses, copy.exam],
   ] as const) {
     await insert(
       locale,
@@ -91,19 +95,24 @@ for (const locale of locales) {
       renderToStaticMarkup(
         <main id="main" className="shell">
           <h1>{title}</h1>
+          {page !== 'certifications' && (
+            <p>{page === 'study/exams' ? copy.mockStudyEntry : copy.qualificationStudyEntry}</p>
+          )}
           <a href={localePath(locale, 'certifications/overview')}>{copy.certOverviewTitle}</a>
           <ul>
             {entries.map((cert) => (
               <li key={cert.id}>
                 <a
                   href={
-                    (page === 'study/questions'
-                      ? qualificationLearningPath(locale, cert.id)
-                      : undefined) ??
-                    localePath(
-                      locale,
-                      `${page === 'certifications' ? 'certifications' : 'study'}/${cert.id}`,
-                    )
+                    page === 'study/exams'
+                      ? qualificationExamHref(locale, cert.id)
+                      : ((page === 'study/questions'
+                          ? qualificationLearningPath(locale, cert.id)
+                          : undefined) ??
+                        localePath(
+                          locale,
+                          `${page === 'certifications' ? 'certifications' : 'study'}/${cert.id}`,
+                        ))
                   }
                 >
                   {site.certifications[cert.id]?.name ?? cert.name} ({cert.id.toUpperCase()})

@@ -4,6 +4,7 @@ import { LandingCatalogStats } from './LandingCatalogStats';
 import { LandingSectionTitle } from './LandingStory';
 import { localePath } from './locales';
 import { usePreferences } from './preferences';
+import { StudyEntryCards } from './StudyEntryCards';
 
 const values = [
   ['landingQuickTitle', 'commuteStudyAnswer'],
@@ -52,27 +53,19 @@ export function LandingPaths() {
           <LandingSectionTitle text={t('landingStartTitle')} />
         </h2>
       </div>
-      <div className="entry-grid">
-        <a className="entry-card" href={localePath(locale, 'study')}>
-          <h3>{t('study')}</h3>
-          <p>{t('studyPathsIntro')}</p>
-        </a>
-        <CertificationOverviewLink locale={locale} className="entry-card">
-          <h3>{t('certOverviewTitle')}</h3>
-          <p>{t('certOverviewDescription')}</p>
-          <span className="entry-action">
-            {t('certOverviewTitle')} <span aria-hidden="true">↗</span>
-          </span>
-        </CertificationOverviewLink>
-        <a className="entry-card" href={localePath(locale, 'assessment')}>
-          <h3>{t('skillsAssessment')}</h3>
-          <p>{t('assessmentEntry')}</p>
+      <StudyEntryCards locale={locale} headingLevel={3} />
+      <ul className="landing-support-links">
+        <li>
+          <a href={localePath(locale, 'study')}>{t('study')}</a>
+        </li>
+        <li>
+          <CertificationOverviewLink locale={locale}>{t('certOverviewTitle')}</CertificationOverviewLink>
+        </li>
+        <li>
+          <a href={localePath(locale, 'assessment')}>{t('skillsAssessment')}</a>
           {estimate.count > 0 && <small>{t('assessmentLength', estimate)}</small>}
-          <span className="entry-action">
-            {t('assessmentSetup')} <span aria-hidden="true">↗</span>
-          </span>
-        </a>
-      </div>
+        </li>
+      </ul>
     </section>
   );
 }

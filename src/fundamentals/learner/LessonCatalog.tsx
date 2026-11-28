@@ -66,9 +66,8 @@ export function LessonCatalog({
     <main id="main" className="shell fundamentals-page lesson-catalog-page">
       <PageIntro>
         <div className="intro">
-          <p className="eyebrow">{t('fundamentalsCatalogEyebrow')}</p>
           <h1>{t('fundamentalsCatalogTitle')}</h1>
-          <p>{t('fundamentalsCatalogIntro')}</p>
+          <p>{t('fundamentalsEntry')}</p>
           <p>
             <a href={localePath(locale, appliedIndexPage)}>{appliedDirectory(locale).title}</a>
           </p>

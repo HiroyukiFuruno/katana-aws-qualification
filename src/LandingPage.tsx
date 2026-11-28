@@ -17,9 +17,9 @@ export function LandingPage() {
       </PageIntro>
       <div className="shell layout-stack landing-content">
         <LandingConcept />
+        <LandingPaths />
         <LandingValues />
         <LandingAccount />
-        <LandingPaths />
         <SiteAd placement="inline" />
         <details className="landing-account disclosure">
           <summary>{t('accountPrivacyTitle')}</summary>

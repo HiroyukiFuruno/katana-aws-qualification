@@ -46,6 +46,11 @@ export async function checkAppliedServiceLessons(sitemap: string) {
         assert(article.includes(`href="${path}"`), path);
         await access(`dist${path}index.html`);
       }
+      for (const { id } of lesson.relatedCases) {
+        const path = localePath(locale, `${appliedIndexPage}/${id}`);
+        assert(article.includes(`href="${path}"`), path);
+        await access(`dist${path}index.html`);
+      }
       for (const term of lesson.glossaryTerms) assert(glossary.has(term), `${locale}/${term}`);
       for (const { id } of lesson.sections) {
         const slot = imageSlot('applied-service', lesson.id, id);

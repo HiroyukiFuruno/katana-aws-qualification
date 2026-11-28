@@ -9,6 +9,8 @@ export function AppliedCaseArticle({
   locale,
   back,
   slides,
+  services,
+  servicesLabel,
   foundations,
   glossary,
 }: {
@@ -16,6 +18,8 @@ export function AppliedCaseArticle({
   locale: Locale;
   back: Link;
   slides: Link;
+  services: Link[];
+  servicesLabel: string;
   foundations: Link[];
   glossary: Link[];
 }) {
@@ -29,6 +33,18 @@ export function AppliedCaseArticle({
           slides={slides}
           sections={lesson.sections}
         />
+        {services.length > 0 && (
+          <nav className="applied-case-section" aria-labelledby="related-service-lessons">
+            <h2 id="related-service-lessons">{servicesLabel}</h2>
+            <ul className="applied-case-sections">
+              {services.map(({ href, label }) => (
+                <li key={href}>
+                  <a href={href}>{label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         {lesson.sections.map((section) => (
           <section key={section.id} aria-labelledby={section.id} className="applied-case-section">
             <h2 id={section.id}>{section.title}</h2>

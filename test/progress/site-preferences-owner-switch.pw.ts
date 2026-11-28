@@ -26,7 +26,20 @@ test('an old locked save cannot overwrite the next authenticated owner', async (
   let holderFinished = false;
   try {
     const page = await context.newPage();
+    const keyWarnings: string[] = [];
+    page.on('console', (message) => {
+      if (/same key|each child in a list should have a unique/i.test(message.text())) {
+        keyWarnings.push(message.text());
+      }
+    });
     await openSitePreferences(page, firstSession);
+    const appearance = page.getByRole('heading', { name: '表示設定', exact: true });
+    const deletion = page.getByRole('region', { name: 'アカウントを削除', exact: true });
+    await expect(appearance).toHaveCount(1);
+    await expect(deletion).toHaveCount(1);
+    await deletion.getByRole('button', { name: 'アカウントを削除', exact: true }).click();
+    const confirmation = deletion.getByRole('button', { name: 'アカウントを完全に削除', exact: true });
+    await expect(confirmation).toBeVisible();
     await page.locator('#account-theme').selectOption('dark');
     await expectSaved(page);
 
@@ -46,6 +59,9 @@ test('an old locked save cannot overwrite the next authenticated owner', async (
     await expect.poll(() => blockingPid(holderPid)).toMatch(/^\d+$/);
 
     await setRealSession(page, secondSession);
+    await expect(appearance).toHaveCount(1);
+    await expect(deletion).toHaveCount(1);
+    await expect(confirmation).toHaveCount(0);
     await expect(page.locator('#account-default-locale')).toHaveValue('');
     await expect(page.locator('#account-theme')).toHaveValue('system');
     await expect(page.locator('#account-theme')).toBeEnabled();
@@ -59,6 +75,7 @@ test('an old locked save cannot overwrite the next authenticated owner', async (
     await expect(
       page.locator('[aria-labelledby="account-appearance-title"] [role="status"]'),
     ).toHaveCount(0);
+    expect(keyWarnings).toEqual([]);
     expect(storedPreferences(firstSession.userId)).toBe(':light');
     expect(
       sql(

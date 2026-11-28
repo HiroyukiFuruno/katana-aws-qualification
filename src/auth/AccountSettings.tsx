@@ -61,7 +61,7 @@ export function AccountSettings() {
       <a className="account-settings-back" href={dashboardPath(locale)}>
         {t('accountDashboard')}
       </a>
-      <AccountAppearance key={account.id} />
+      <AccountAppearance key={`appearance:${account.id}`} />
       <section className="card layout-stack">
         {account.email && <p>{account.email}</p>}
         <h2>{t('accountLinkedProviders')}</h2>
@@ -89,7 +89,7 @@ export function AccountSettings() {
         </button>
         {failed && <p role="alert">{t('accountActionFailed')}</p>}
       </section>
-      <DeleteAccount key={account.id} />
+      <DeleteAccount key={`deletion:${account.id}`} />
     </main>
   );
 }

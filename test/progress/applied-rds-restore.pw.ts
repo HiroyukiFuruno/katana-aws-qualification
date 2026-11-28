@@ -120,3 +120,25 @@ test('RDS requires a different recovery decision with no new writes before the l
   await page.reload();
   await expect(main.getByRole('status')).toHaveText('学習完了');
 });
+
+test('Spanish RDS assessment protects orders accepted after cutover', async ({ page }) => {
+  const step = 'check/protect-new-orders-on-failed-cutover';
+  const spanishSlides = localePath('es', `${article}/slides`);
+  await page.goto(`${spanishSlides}?${new URLSearchParams({ step })}`);
+  await page.getByRole('button', { name: messages.es.cookieNecessary }).click();
+  const main = page.getByRole('main');
+  await expect(
+    main.getByText(
+      /cinco minutos después.+contiene pedidos recibidos después.+base original aún conserva la actualización incorrecta/u,
+    ),
+  ).toBeVisible();
+  const explanation = main.getByText(/Conserva los pedidos nuevos, concilia los datos/u);
+  await expect(explanation).toHaveCount(0);
+  await main
+    .getByRole('radio', { name: /Detener las nuevas escrituras, preservar los pedidos/u })
+    .check();
+  await main.getByRole('radio', { name: /solo existen en la base restaurada ni corrige/u }).check();
+  await main.getByRole('button', { name: messages.es.lessonCheckpointSubmit }).click();
+  await expect(main.getByRole('status')).toHaveText(messages.es.correct);
+  await expect(explanation).toBeVisible();
+});

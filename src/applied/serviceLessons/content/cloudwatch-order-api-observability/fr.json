@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Vérifiez la continuité de l'envoi des données, les métriques visibles par les utilisateurs dans des conditions comparables et la mise à jour réelle de l'inventaire. Consignez que les critères de reprise sont remplis sans supposer que les performances étaient normales pendant la lacune."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "Les opérateurs de l'API de commande souhaitent suivre les commandes échouées individuellement en utilisant customerId et requestId. Les métriques CloudWatch d'utilisation du CPU ne permettent pas d'identifier ces commandes. Que doit envoyer l'application ?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Limiter la métrique d'utilisation du CPU d'EC2 à un intervalle d'une minute."
+        },
+        {
+          "id": "a1",
+          "text": "Émettre dans CloudWatch Logs un journal structuré contenant customerId, requestId, le résultat de la commande et le type d'erreur, masqué et tokenisé au strict minimum, lisible uniquement par les opérateurs autorisés."
+        },
+        {
+          "id": "a3",
+          "text": "Augmenter le HealthyHostCount de l'ALB par ID de commande."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "L'utilisation du CPU inclut automatiquement requestId et customerId."
+        },
+        {
+          "id": "r1",
+          "text": "En enregistrant le customerId et le requestId protégés pour les opérateurs autorisés dans le même événement de journal, il est possible de suivre les requêtes individuelles, car les métriques agrégées seules ne permettent pas d'identifier une commande spécifique."
+        },
+        {
+          "id": "r3",
+          "text": "Le nombre de cibles saines représente le résultat du traitement de chaque commande."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Les attributs nécessaires au suivi sont limités aux opérateurs autorisés et insérés dans le même événement en protégeant customerId au strict minimum. On vérifie que les journaux d'échec peuvent être recherchés par requestId et qu'aucune information personnelle inutile n'est enregistrée."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "L’équipe d’exploitation surveille un traitement d’importation des stocks exécuté une fois par nuit. Le traitement n’envoie un nombre d’échecs à CloudWatch que lorsqu’il a pu consigner un échec. Passé l’heure limite de 03:00, l’équipe veut aussi détecter les traitements qui n’ont pas démarré. Aucune exécution ni notification n’est prévue en journée. Comment organiser la surveillance ?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Considérer toutes les valeurs manquantes de la métrique d'échec comme un échec immédiat toute la journée."
+        },
+        {
+          "id": "a3",
+          "text": "Considérer les valeurs manquantes comme un succès constant et ne pas détecter l'arrêt du job."
+        },
+        {
+          "id": "a1",
+          "text": "Publier dans CloudWatch une métrique de réussite à la fin d’un traitement réussi. Les jours où un traitement est prévu, effectuer une vérification indépendante après l’échéance et envoyer une alerte si la réussite de cette exécution n’a pas été enregistrée."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Les métriques personnalisées représentent toujours le compte d'échecs, même pendant les périodes où elles ne sont pas envoyées."
+        },
+        {
+          "id": "r3",
+          "text": "Considérer les valeurs manquantes comme des succès permettrait de détecter l'arrêt au moment prévu de l'exécution."
+        },
+        {
+          "id": "r1",
+          "text": "L’absence d’un nombre d’échecs peut correspondre à une exécution réussie ou à un traitement qui n’a pas démarré. Vérifier la réussite de chaque exécution prévue permet de détecter celles dont la fin reste incertaine, sans alerte hors des horaires prévus."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Par exemple, déclenchez la vérification avec EventBridge Scheduler. Laissez le temps à la métrique d’arriver, puis recherchez dans CloudWatch le résultat de l’exécution concernée. Testez une exécution réussie, une qui ne démarre pas et une journée sans exécution prévue."
     }
   ]
 }

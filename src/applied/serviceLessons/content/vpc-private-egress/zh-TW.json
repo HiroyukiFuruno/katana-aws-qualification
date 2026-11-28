@@ -430,5 +430,87 @@
       "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
       "explanation": "根據讀取操作以及新儲存貯體和物件的範圍，確認是哪一項政策允許或拒絕請求。修正後，確認可讀取所需物件，且無法讀取權限範圍外的物件。"
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "物流公司的作業人員希望讓內部倉庫終端透過 Direct Connect 和 VPC 取得同一區域 S3 儲存貯體中的報表。VPC 中的 EC2 可以透過 S3 閘道端點取得，但只有倉庫終端無法到達。條件是不使用網際網路。首先應重新設計什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "不再假設倉庫終端的通訊也使用現有的 S3 閘道端點，而是考慮使用內部環境可到達的 S3 介面端點。"
+        },
+        {
+          "id": "a3",
+          "text": "將 EC2 面向 S3 的路由替換為 NAT 閘道。"
+        },
+        {
+          "id": "a2",
+          "text": "將倉庫終端的來源 CIDR 新增到供 VPC 內 EC2 使用的 S3 路由表。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 閘道端點無法將連線延伸到 VPC 外部，因此 Direct Connect 另一端的資源無法使用它。"
+        },
+        {
+          "id": "r3",
+          "text": "使用 NAT 後，可以自動補足內部終端的連線來源路徑。"
+        },
+        {
+          "id": "r2",
+          "text": "只要位於同一區域，閘道端點就會向任意連線來源公開。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "VPC 內 EC2 的成功只表示從該子網路到閘道端點的路徑有效。對於內部環境的需求，應選擇同時滿足可達路徑與存取控制的端點方式，並確認終端只能取得所需的物件。"
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "支付公司從 AZ A 和 AZ B 的私有子網路透過 IPv4 連線到外部稅務計算 API。目前兩者都經由 AZ A 的區域 NAT 閘道（公有連線）。網路負責人需要維持區域 NAT 架構，同時確保 AZ A 故障時 AZ B 仍能使用 API。哪項變更合適？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "只為 AZ B 的 EC2 指派公有 IPv4，不使用 NAT。"
+        },
+        {
+          "id": "a1",
+          "text": "在 AZ B 建立公有連線的區域 NAT 閘道，並將 AZ B 私有子網路面向外部 IPv4 的路由指向該閘道。"
+        },
+        {
+          "id": "a3",
+          "text": "將 S3 閘道端點新增到 B 的路由表。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "S3 端點可以中繼任意網際網路 IPv4 API。"
+        },
+        {
+          "id": "r2",
+          "text": "NAT 可以從其他可用區備援使用，因此不需要變更路由。"
+        },
+        {
+          "id": "r1",
+          "text": "將每個可用區的資源路由到同一可用區的 NAT 後，AZ A 的 NAT 無法使用時，B 仍不會失去外部連線。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "區域 NAT 閘道在單一可用區中運作。為每個可用區準備 NAT 閘道，並讓同一可用區的私有子網路使用它。在模擬 AZ A 故障的測試中，確認 AZ B 可以收到 API 回應。"
+    }
   ]
 }

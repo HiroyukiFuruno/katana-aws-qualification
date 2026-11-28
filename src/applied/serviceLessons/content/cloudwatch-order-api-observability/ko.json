@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "데이터가 계속 도착하는지, 같은 조건에서 사용자 지표가 정상인지, 재고 갱신이 올바른지 확인합니다. 누락된 기간의 성능이 정상이었다고 단정하지 않고 재개 기준을 충족했음을 기록합니다."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "주문 API 운영자는 customerId와 requestId로 개별 실패 주문을 추적하려 합니다. CPU 사용률 CloudWatch 지표만으로는 해당 주문을 식별할 수 없습니다. 애플리케이션은 무엇을 보내야 합니까?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "EC2 CPU 사용률 지표만 1분 간격으로 설정한다."
+        },
+        {
+          "id": "a1",
+          "text": "권한이 있는 운영자만 읽을 수 있고 customerId를 필요한 최소 범위로 마스킹·토큰화한 customerId, requestId, 주문 결과, 오류 유형을 포함하는 구조화 로그를 CloudWatch Logs에 출력한다."
+        },
+        {
+          "id": "a3",
+          "text": "주문 ID별로 ALB의 HealthyHostCount를 늘린다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "CPU 사용률에는 requestId와 customerId가 자동으로 포함된다."
+        },
+        {
+          "id": "r1",
+          "text": "보호된 customerId와 requestId를 같은 로그 이벤트에 기록하고 권한 있는 운영자만 읽게 하면 개별 요청을 추적할 수 있으며, 집계 지표만으로는 한 주문을 식별할 수 없다."
+        },
+        {
+          "id": "r3",
+          "text": "대상의 정상 수는 각 주문의 처리 결과를 나타낸다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "추적에 필요한 속성을 같은 이벤트에 넣고 권한 있는 운영자로 제한하며 customerId를 최소한으로 보호합니다. requestId로 실패 로그를 검색할 수 있고 불필요한 개인 정보가 기록되지 않았는지 확인합니다."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "재고 시스템 운영자는 매일 밤 한 번 실행되는 재고 가져오기 작업을 모니터링합니다. 현재는 작업이 실패를 기록한 경우에만 실패 수를 CloudWatch로 보냅니다. 작업이 시작되지 않아도 03:00 완료 기한이 지난 시점에 감지하고 싶습니다. 낮에는 실행 예정이 없으므로 알림도 필요하지 않습니다. 모니터링을 어떻게 설계합니까?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "실패 수 지표의 모든 누락을 하루 종일 즉시 실패로 처리한다."
+        },
+        {
+          "id": "a3",
+          "text": "누락을 항상 성공으로 처리해 작업 중지를 감지하지 않는다."
+        },
+        {
+          "id": "a1",
+          "text": "작업이 정상 종료되면 성공을 나타내는 지표를 CloudWatch로 보낸다. 별도의 정기 처리가 실행 예정일에 완료 기한이 지난 뒤 해당 실행의 성공 기록을 확인하고, 기록이 없으면 알림을 보낸다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "사용자 지정 지표는 전송되지 않은 시간에도 반드시 실패 수를 나타낸다."
+        },
+        {
+          "id": "r3",
+          "text": "누락을 성공으로 처리하면 예정 실행 시각의 중지도 감지할 수 있다."
+        },
+        {
+          "id": "r1",
+          "text": "실패 수가 기록되지 않았을 때는 정상 종료일 수도, 작업이 시작되지 않았을 수도 있다. 실행 예정마다 성공 기록을 확인하면 실행 예정이 없는 시간에는 알림을 보내지 않고 기한까지 완료를 확인하지 못한 실행을 감지할 수 있다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "예를 들어 EventBridge Scheduler로 확인 처리를 시작하고 지표가 도착하는 데 필요한 시간도 고려한 뒤 CloudWatch에서 해당 실행의 성공 기록을 확인합니다. 정상 종료, 시작 실패, 실행 예정 없음의 세 경우에 알림을 테스트합니다."
     }
   ]
 }

@@ -600,5 +600,87 @@
       "verifiedOn": "2026-11-28",
       "reason": "Coprire ruoli IAM, policy di risorsa e condizioni utili a un’applicazione che legge oggetti da S3."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "Il team di contabilità esegue un task di aggregazione che legge le fatture e un task che invia solo notifiche sullo stesso cluster Fargate. La restrizione è che solo il task di aggregazione debba avere accesso di lettura S3 a un prefisso specifico e non devono essere utilizzati chiavi a lungo termine. Come lo configuri?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Specificare nel task di aggregazione la task role con i permessi di lettura solo di quel prefisso."
+        },
+        {
+          "id": "a2",
+          "text": "Aggiungere l'accesso di lettura S3 alla task execution role utilizzata da entrambi i task."
+        },
+        {
+          "id": "a3",
+          "text": "Impostare le chiavi di accesso dell'utente IAM come variabili d'ambiente nel container di aggregazione."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "I container usano le credenziali temporanee del ruolo del task. In questo modo ogni task riceve solo le autorizzazioni alle API AWS di cui ha bisogno."
+        },
+        {
+          "id": "r2",
+          "text": "La task execution role concede i permessi API di AWS per il codice applicativo in modo uniforme."
+        },
+        {
+          "id": "r3",
+          "text": "I container Fargate richiedono chiavi di accesso a lungo termine."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "L'app utilizza la task role. Verificheremo che il task di aggregazione possa leggere il prefisso consentito e che il task di notifica non possa leggerlo."
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "Un ruolo di deployment CI di un account diverso assume un ruolo di deployment (che non è un ECS Task Role) per aggiornare la definizione del task ECS. Il ruolo di deployment CI ha già permesso sts:AssumeRole per il ruolo di deployment di destinazione. La restrizione è minimizzare la policy di fiducia del ruolo di destinazione e non permettere l'assunzione da altri ruoli all'interno dello stesso account. Cosa specifichi?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Aggiungere sts:AssumeRole alla policy di autorizzazione della ECS Task Role."
+        },
+        {
+          "id": "a1",
+          "text": "Nella policy di fiducia del ruolo di deployment, specificare l'ARN del ruolo di deployment CI dell'altro account e, se necessario, aggiungere una condizione per limitare solo quel ruolo."
+        },
+        {
+          "id": "a3",
+          "text": "Impostare il Principale della policy di fiducia su * e limitare l'accesso tramite i permessi S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Chi può assumere il ruolo di deployment in un contesto cross-account è determinato specificando il ruolo CI di deployment nella policy di fiducia basata sulle risorse di quel ruolo."
+        },
+        {
+          "id": "r2",
+          "text": "È possibile limitare l'attore che assume il ruolo di deployment di destinazione solo con la policy di autorizzazione della ECS Task Role."
+        },
+        {
+          "id": "r3",
+          "text": "Se specificata la risorsa S3, assumere il ruolo per tutti i principali rimane un minimo privilegio."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificheremo sia il permesso sts:AssumeRole lato CI che la policy di fiducia del ruolo di deployment di destinazione. Assicureremo che l'aggiornamento abbia successo con il ruolo di deployment CI e che l'assunzione venga rifiutata per i ruoli non autorizzati."
+    }
   ]
 }

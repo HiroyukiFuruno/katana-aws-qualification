@@ -600,5 +600,87 @@
       "verifiedOn": "2026-11-28",
       "reason": "Usar roles de IAM, políticas de recursos y condiciones relevantes para una aplicación que lee desde S3."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "Un equipo de contabilidad ejecuta una tarea de agregación que lee facturas y una tarea que solo envía notificaciones en el mismo clúster de Fargate. La restricción es que solo la tarea de agregación debe tener permiso de lectura de S3 para un prefijo específico y que no se deben usar claves de larga duración. ¿Cómo lo configurarías?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Especificar un rol de tarea en la definición de la tarea de agregación que tenga permisos solo para leer ese prefijo."
+        },
+        {
+          "id": "a2",
+          "text": "Añadir la lectura de S3 al rol de ejecución de tarea que usan ambas tareas."
+        },
+        {
+          "id": "a3",
+          "text": "Configurar la clave de acceso del usuario IAM en las variables de entorno del contenedor de agregación."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Los contenedores usan credenciales temporales de su rol de tarea. Así, cada tarea puede recibir solo los permisos de la API de AWS que necesita."
+        },
+        {
+          "id": "r2",
+          "text": "El rol de ejecución de tarea concede permisos de API de AWS al código de la aplicación de forma uniforme."
+        },
+        {
+          "id": "r3",
+          "text": "Los contenedores de Fargate requieren claves de acceso de larga duración."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "La aplicación utiliza el rol de tarea. Nos aseguramos de que la tarea de agregación pueda leer el prefijo permitido y de que la tarea de notificación no pueda leerlo."
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "Un rol de despliegue de CI en otra cuenta asume un rol de despliegue (que no es un rol de tarea de ECS) para actualizar la definición de tarea de ECS. El rol de despliegue de CI ya tiene permitido sts:AssumeRole hacia el rol de despliegue objetivo. La restricción es minimizar la política de confianza del rol objetivo y no permitir que otros roles dentro de la misma cuenta asuman este rol. ¿Qué especificarías?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Añadir sts:AssumeRole a la política de permisos del rol de tarea de ECS."
+        },
+        {
+          "id": "a1",
+          "text": "Especificar el ARN del rol de despliegue de CI de otra cuenta en el Principal de la política de confianza del rol de despliegue y, si es necesario, añadir una condición para restringirlo solo a ese rol."
+        },
+        {
+          "id": "a3",
+          "text": "Establecer el Principal de la política de confianza en * y restringirlo mediante permisos de S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "En un escenario de cuenta cruzada, se determina quién puede asumir el rol de despliegue especificando el rol de despliegue de CI en la política de confianza basada en recursos de ese rol."
+        },
+        {
+          "id": "r2",
+          "text": "Solo la política de permisos del rol de tarea de ECS puede limitar al sujeto que asume el rol de despliegue objetivo."
+        },
+        {
+          "id": "r3",
+          "text": "Si se especifica el recurso de S3, la suplantación de rol para todos los Principales sigue siendo de mínimo privilegio."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificamos tanto el permiso sts:AssumeRole del lado de CI como la política de confianza del rol de despliegue objetivo. Nos aseguramos de que la actualización sea exitosa con el rol de despliegue de CI y de que la asunción sea rechazada con roles no permitidos."
+    }
   ]
 }

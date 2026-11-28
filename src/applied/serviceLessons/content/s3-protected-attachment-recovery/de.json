@@ -824,5 +824,87 @@
       "verifiedOn": "2026-11-29",
       "reason": "Beinhaltet die Konfiguration der Verschlüsselung bei der Speicherung in S3 und die Überprüfung der erforderlichen KMS-Schlüsselberechtigungen."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-delete-marker-restore",
+      "skillId": "object-recovery",
+      "scenario": "Eine Mitarbeiterin der Öffentlichkeitsarbeit hat logo.png in einem S3-Bucket mit aktivierter Versionierung versehentlich zweimal gelöscht. Nach dem letzten Upload wurden zwei Löschmarkierungen erstellt. Eine GET-Anfrage ohne Versions-ID liefert HTTP 404. Wie macht das Team das zuletzt hochgeladene Bild wieder verfügbar und erhält dabei die Bilddaten und älteren Versionen?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Die Versionierung des Buckets deaktivieren und dann wiederherstellen."
+        },
+        {
+          "id": "a3",
+          "text": "Die vorhandenen älteren Versionen komplett löschen und unter demselben Namen neu hochladen."
+        },
+        {
+          "id": "a1",
+          "text": "Die Versionen des Schlüssels auflisten, die Versions-IDs der beiden Löschmarkierungen ermitteln und genau diese Markierungen anhand ihrer IDs löschen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Wenn die Versionierung wieder deaktiviert wird, wird nur der Delete Marker wiederhergestellt."
+        },
+        {
+          "id": "r3",
+          "text": "Selbst wenn ältere Versionen komplett gelöscht werden, wird der ursprüngliche Inhalt automatisch wiederhergestellt."
+        },
+        {
+          "id": "r1",
+          "text": "Solange eine Löschmarkierung die aktuelle Version ist, kann eine GET-Anfrage ohne Versions-ID das Bild nicht abrufen. Werden beide nach dem letzten Upload erstellten Löschmarkierungen entfernt, ist das Bild wieder die aktuelle Version."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Unterscheiden Sie in der Versionsliste zwischen dem zuletzt hochgeladenen Bild und den zwei danach erstellten Löschmarkierungen. Löschen Sie nur die Markierungen anhand ihrer Versions-IDs. Prüfen Sie mit einer GET-Anfrage ohne Versions-ID, ob sie das gewünschte Bild zurückgibt."
+    },
+    {
+      "id": "retention-lifecycle-versus-recovery",
+      "skillId": "deleted-content-recovery",
+      "scenario": "Das Backup-Team versuchte, einen 90 Tage alten Bericht wiederherzustellen, aber die nicht-aktuelle Version im Bucket mit Versionierung wurde nach 30 Tagen durch die Lifecycle-Richtlinie endgültig gelöscht. Zukünftig muss die Wiederherstellung 180 Tage möglich sein, und selbst wenn nach 90 Tagen in eine kostengünstigere Stufe migriert wird, muss die Abrufbarkeit und Wiederherstellung innerhalb von 24 Stunden erfolgen. Was müssen Sie korrigieren?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Die GetObject-Berechtigung für die aktuelle Version für alle erlauben."
+        },
+        {
+          "id": "a1",
+          "text": "Die Aufbewahrungsfrist für nicht-aktuelle Versionen auf 180 Tage oder mehr setzen und sicherstellen, dass die Ziel-Storage-Klasse nach 90 Tagen die Anforderung für Abruf/Wiederherstellung innerhalb von 24 Stunden erfüllt."
+        },
+        {
+          "id": "a3",
+          "text": "Die Lifecycle-Regel nicht ändern, da S3 gelöschte Versionen unbegrenzt speichert."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Die Gewährung der GetObject-Berechtigung stellt die vollständig gelöschte Version wieder her."
+        },
+        {
+          "id": "r1",
+          "text": "Die Versionierung unterstützt die Wiederherstellung, aber durch Lifecycle endgültig gelöschte Versionen können nicht abgerufen werden. Nicht nur die Aufbewahrungsfrist, sondern auch die Abruf-/Wiederherstellungszeit der Zielspeicherung muss die Anforderungen erfüllen."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn die Versionierung aktiviert ist, wird die Ablaufzeit durch Lifecycle nicht angewendet."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Wir überprüfen die Aufbewahrungsfrist und die Wiederherstellungszeit des Zielortes getrennt. Wir bestätigen mit einem Testobjekt, dass es auch nach 90 Tagen Migration innerhalb von 24 Stunden abgerufen werden kann und die Versionen 180 Tage lang erhalten bleiben."
+    }
   ]
 }

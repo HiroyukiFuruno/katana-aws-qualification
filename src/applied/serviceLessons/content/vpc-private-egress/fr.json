@@ -472,5 +472,87 @@
       "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
       "verifiedOn": "2026-11-28"
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "Un responsable d'exploitation d'une société de logistique tente d'accéder à un bucket S3 dans la même région depuis un terminal d'entrepôt sur site, en passant par Direct Connect et VPC. Les EC2 dans le VPC peuvent y accéder via le point de terminaison de passerelle S3, mais le terminal de l'entrepôt ne peut pas. L'accès via Internet n'est pas permis. Que redessinez-vous en premier ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Abandonner l'hypothèse d'utiliser le point de terminaison de passerelle S3 existant pour le trafic du terminal d'entrepôt, et envisager un point de terminaison d'interface S3 accessible depuis le site sur site."
+        },
+        {
+          "id": "a3",
+          "text": "Remplacer la route S3 des EC2 par une passerelle NAT."
+        },
+        {
+          "id": "a2",
+          "text": "Ajouter le CIDR source du terminal d'entrepôt à la table de routage S3 des EC2 dans le VPC."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Le point de terminaison de passerelle S3 ne peut pas étendre la connexion en dehors du VPC, et les ressources de l'autre côté de Direct Connect ne sont pas accessibles."
+        },
+        {
+          "id": "r3",
+          "text": "En utilisant un NAT, la voie de connexion du terminal sur site est automatiquement complétée."
+        },
+        {
+          "id": "r2",
+          "text": "Si la région est la même, le point de terminaison de passerelle est accessible par n'importe quelle source de connexion."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Le succès des EC2 dans le VPC ne montre que la route du point de terminaison de passerelle depuis ce sous-réseau. Pour les exigences sur site, nous devons choisir un type de point de terminaison qui satisfait séparément la voie d'accès et le contrôle d'accès, et confirmer que le terminal peut accéder uniquement aux objets nécessaires."
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "Une société de paiement accède à une API externe de calcul des taxes en IPv4 depuis des sous-réseaux privés dans les zones de disponibilité A et B. Les deux utilisent la passerelle NAT publique zonale de la zone A. L’équipe réseau doit conserver cette architecture et maintenir l’accès à l’API depuis la zone B si la zone A tombe en panne. Quel changement répond à ces exigences ?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Attribuer une IPv4 publique uniquement à l'EC2 d'AZ B et ne pas utiliser de NAT."
+        },
+        {
+          "id": "a1",
+          "text": "Créer une passerelle NAT publique zonale dans la zone B et y acheminer le trafic IPv4 externe du sous-réseau privé de cette zone."
+        },
+        {
+          "id": "a3",
+          "text": "Ajouter un endpoint de passerelle S3 à la table de routage B."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "L'endpoint S3 peut servir de relais pour toute API IPv4 Internet arbitraire."
+        },
+        {
+          "id": "r2",
+          "text": "Étant donné que le NAT peut être utilisé en redondance depuis un autre AZ, aucun changement de route n'est nécessaire."
+        },
+        {
+          "id": "r1",
+          "text": "Chaque zone utilise sa propre passerelle NAT. La perte de la passerelle de la zone A ne coupe donc pas l’accès externe de la zone B."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Une passerelle NAT zonale fonctionne dans une seule zone de disponibilité. Utilisez une passerelle par zone et acheminez-y le trafic de ses sous-réseaux privés. Simulez une panne de la zone A et vérifiez que l’API répond encore depuis la zone B."
+    }
   ]
 }

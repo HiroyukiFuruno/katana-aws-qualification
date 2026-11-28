@@ -600,5 +600,87 @@
       "verifiedOn": "2026-11-28",
       "reason": "Use IAM roles, resource policies and conditions relevant to an application reading from S3."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "A finance team runs two Fargate tasks in the same Amazon ECS cluster. One reads invoices to produce a report, and the other only sends notifications. Only the reporting task may read objects under a specific S3 prefix, and long-lived access keys are prohibited. How should the team configure access?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Assign the reporting task a task role with read access limited to that S3 prefix."
+        },
+        {
+          "id": "a2",
+          "text": "Add S3 read access to the task execution role shared by both tasks."
+        },
+        {
+          "id": "a3",
+          "text": "Put an IAM user's access keys in the reporting container's environment variables."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Application containers use temporary credentials for their task role, so each task can have only the AWS API permissions it needs."
+        },
+        {
+          "id": "r2",
+          "text": "A shared task execution role gives application code the same AWS API permissions in every task."
+        },
+        {
+          "id": "r3",
+          "text": "Containers on Fargate need long-lived access keys."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "The application uses the task role. Verify that the reporting task can read objects under the allowed prefix and that the notification task cannot."
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "A CI deployment role in another AWS account assumes a dedicated deployment role to update Amazon ECS task definitions. The CI role already has sts:AssumeRole permission for the target role. No other role in the CI account should be able to assume the target role. What should the team put in the target role's trust policy?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Add sts:AssumeRole to the permissions policy of the ECS task role."
+        },
+        {
+          "id": "a1",
+          "text": "Specify the ARN of the cross-account CI deployment role as the principal. Add a condition to further restrict that role if needed."
+        },
+        {
+          "id": "a3",
+          "text": "Set the principal to * and use S3 permissions to restrict access."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The target role's resource-based trust policy identifies which cross-account principal can assume it."
+        },
+        {
+          "id": "r2",
+          "text": "The ECS task role's permissions policy alone can restrict who assumes the target deployment role."
+        },
+        {
+          "id": "r3",
+          "text": "Restricting the S3 resources is enough for least privilege even if every principal can assume the role."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Check both the CI role's sts:AssumeRole permission and the target role's trust policy. Verify that the deployment succeeds with the intended CI role and that an unauthorized role is denied when it tries to assume the role."
+    }
   ]
 }

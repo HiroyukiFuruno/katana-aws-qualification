@@ -824,5 +824,87 @@
       "verifiedOn": "2026-11-29",
       "reason": "Configurer le chiffrement au repos dans S3 et identifier les autorisations KMS qu’une opération nécessite."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-delete-marker-restore",
+      "skillId": "object-recovery",
+      "scenario": "Un membre de l’équipe communication a supprimé deux fois par erreur logo.png dans un compartiment S3 où la gestion des versions est activée. Deux marqueurs de suppression ont été créés après le dernier chargement. Une requête GET sans ID de version renvoie HTTP 404. Comment remettre en ligne la dernière image chargée tout en conservant ses données et les versions précédentes ?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Désactiver le versioning du bucket avant de rétablir."
+        },
+        {
+          "id": "a3",
+          "text": "Supprimer complètement les versions antérieures et ré-uploader sous le même nom."
+        },
+        {
+          "id": "a1",
+          "text": "Lister les versions de la clé, relever les ID de version des deux marqueurs de suppression et supprimer uniquement ces deux marqueurs à l’aide de leurs ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Si l'on désactive le versioning, seul le marqueur de suppression est rétabli."
+        },
+        {
+          "id": "r3",
+          "text": "La suppression complète des versions antérieures rétablit automatiquement le contenu d'origine."
+        },
+        {
+          "id": "r1",
+          "text": "Tant qu’un marqueur de suppression est la version actuelle, une requête GET sans ID de version ne peut pas récupérer l’image. Si les deux marqueurs créés après le chargement sont supprimés, la dernière image chargée redevient la version actuelle."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Repérez dans la liste la dernière image chargée et les deux marqueurs créés après son chargement. Supprimez uniquement ces marqueurs en précisant leurs ID de version. Vérifiez ensuite qu’une requête GET sans ID de version renvoie l’image attendue."
+    },
+    {
+      "id": "retention-lifecycle-versus-recovery",
+      "skillId": "deleted-content-recovery",
+      "scenario": "Le responsable de la sauvegarde tentait de restaurer un formulaire datant d'il y a 90 jours, mais la version non actuelle dans un bucket avec versionnement activé avait été complètement supprimée par la politique de cycle de vie après 30 jours. Désormais, il faut pouvoir restaurer pendant 180 jours, et même si l'objet est transféré vers une classe de stockage de faible coût après 90 jours, il doit être récupéré dans les 24 heures. Que devez-vous corriger ?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Autoriser l'opération GetObject sur les versions actuelles à tous les utilisateurs."
+        },
+        {
+          "id": "a1",
+          "text": "Étendre la période de rétention des versions non actuelles à plus de 180 jours, et configurer le stockage de destination après 90 jours pour répondre aux exigences de récupération dans les 24 heures."
+        },
+        {
+          "id": "a3",
+          "text": "Les versions supprimées sont conservées indéfiniment par S3, donc le cycle de vie ne doit pas être modifié."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "L'autorisation GetObject est nécessaire pour restaurer une version qui a été complètement supprimée."
+        },
+        {
+          "id": "r1",
+          "text": "Le versionnement aide à la récupération, mais les versions complètement supprimées par le cycle de vie ne peuvent pas être récupérées. Il est nécessaire d'ajuster le temps de récupération et d'obtention de la destination pour qu'ils correspondent aux exigences, et pas seulement la période de conservation."
+        },
+        {
+          "id": "r3",
+          "text": "Lorsque le versionnement est activé, l'expiration par cycle de vie ne s'applique pas."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Nous vérifierons la durée de conservation et le temps de récupération du stockage de destination séparément. Nous vérifierons avec un objet de test que l'objet peut être récupéré dans les 24 heures après la transition à 90 jours, et que la version est conservée jusqu'à 180 jours."
+    }
   ]
 }

@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "核實資料持續送達、相近條件下的使用者指標，以及庫存更新結果。記錄恢復條件已滿足，避免假定資料缺失期間性能正常。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "訂單 API 的作業人員希望透過 customerId 和 requestId 追蹤每筆失敗訂單。僅靠 CPU 使用率的 CloudWatch 指標無法識別相關訂單。應用程式應傳送什麼？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "只將 EC2 的 CPU 使用率指標改為每 1 分鐘一次。"
+        },
+        {
+          "id": "a1",
+          "text": "將包含 customerId、requestId、訂單結果和錯誤類型的結構化日誌輸出到 CloudWatch Logs，並只允許經授權的作業人員讀取；其中 customerId 應以最小必要範圍進行遮罩或權杖化。"
+        },
+        {
+          "id": "a3",
+          "text": "依訂單 ID 增加 ALB 的 HealthyHostCount。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "CPU 使用率會自動包含 requestId 和 customerId。"
+        },
+        {
+          "id": "r1",
+          "text": "將受保護的 customerId 和 requestId 記錄在同一個日誌事件中，並限制由經授權的作業人員讀取，就可以追蹤單一要求；彙總指標無法識別單筆訂單。"
+        },
+        {
+          "id": "r3",
+          "text": "目標的運作狀態數量表示每筆訂單的處理結果。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "將追蹤所需的屬性放入同一個事件，並限制由經授權的作業人員使用，同時以最小必要程度保護 customerId。確認可以用 requestId 搜尋失敗日誌，而且沒有記錄不必要的個人資料。"
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "庫存系統作業人員監控每天夜間執行一次的庫存匯入工作。目前只有工作記錄失敗時才會將失敗數傳送到 CloudWatch。即使工作未啟動，也希望在凌晨 03:00的完成期限過後偵測到。白天沒有執行計畫，也不需要通知。應如何設計監控？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "將失敗數指標的所有缺測資料全天立即視為失敗。"
+        },
+        {
+          "id": "a3",
+          "text": "一律將缺測資料視為成功，不偵測工作停止。"
+        },
+        {
+          "id": "a1",
+          "text": "工作正常結束時向 CloudWatch 傳送表示成功的指標。另一個定期處理在排定執行日、超過完成期限後檢查該次執行的成功記錄；沒有記錄時傳送通知。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "自訂指標在未傳送的時間也必然表示失敗數。"
+        },
+        {
+          "id": "r3",
+          "text": "將缺測資料視為成功，就能偵測預定執行時刻的停止。"
+        },
+        {
+          "id": "r1",
+          "text": "沒有記錄失敗數時，可能是正常結束，也可能是工作未啟動。依每次排定執行檢查成功記錄，就不會在沒有執行計畫的時間通知，並能偵測截至期限仍無法確認完成的執行。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "例如使用 EventBridge Scheduler 啟動檢查處理，並預留指標到達所需的時間，然後在 CloudWatch 中確認目標執行的成功記錄。在正常結束、啟動失敗、沒有執行計畫三種情況下測試通知。"
     }
   ]
 }

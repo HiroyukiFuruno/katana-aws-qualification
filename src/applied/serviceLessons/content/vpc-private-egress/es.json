@@ -469,5 +469,87 @@
       "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
       "explanation": "Use la operación de recuperación y el alcance del bucket y del objeto nuevos para determinar qué políticas la permiten o deniegan. Tras corregir la política, compruebe que se pueden recuperar los objetos necesarios y que no se puede acceder a los objetos no autorizados."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "Un operador de una empresa de logística intenta recuperar documentos de un bucket S3 en la misma región desde un terminal de almacén local (on-premise) a través de Direct Connect y VPC. Las instancias EC2 dentro de la VPC pueden acceder a ellos usando un Endpoint de Gateway S3, pero el terminal de almacén no puede. El uso de Internet no está permitido. ¿Qué se debería rediseñar primero?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Dejar de asumir que se utilizará el Endpoint de Gateway S3 existente para la comunicación del terminal de almacén, y considerar un Endpoint de Interfaz S3 accesible desde local."
+        },
+        {
+          "id": "a3",
+          "text": "Reemplazar la ruta S3 de EC2 por un Gateway NAT."
+        },
+        {
+          "id": "a2",
+          "text": "Añadir el CIDR de origen del terminal de almacén a la tabla de rutas S3 para EC2 dentro de la VPC."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "El Endpoint de Gateway S3 no puede extender la conexión fuera de la VPC, por lo que los recursos al otro lado de Direct Connect no son accesibles."
+        },
+        {
+          "id": "r3",
+          "text": "Al usar NAT, la ruta de origen del terminal local también se cubre automáticamente."
+        },
+        {
+          "id": "r2",
+          "text": "Si están en la misma región, el Endpoint de Gateway está disponible para cualquier origen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "El éxito de EC2 dentro de la VPC solo indica la ruta del Endpoint de Gateway desde esa subred. Para los requisitos locales, se debe elegir un método de endpoint que satisfaga por separado la ruta de acceso y el control de acceso, y se debe confirmar que el terminal pueda obtener solo los objetos necesarios."
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "Una empresa de pagos accede a una API externa de cálculo de impuestos por IPv4 desde subredes privadas en las zonas de disponibilidad A y B. Ambas usan la puerta de enlace NAT pública zonal de la zona A. El equipo de redes debe conservar el diseño zonal y mantener el acceso a la API desde la zona B si falla la A. ¿Qué cambio cumple esos requisitos?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Asignar IPv4 público solo a las EC2 de AZ B y no usar NAT."
+        },
+        {
+          "id": "a1",
+          "text": "Crear una puerta de enlace NAT pública zonal en la zona B y dirigir hacia ella el tráfico IPv4 externo de la subred privada de esa zona."
+        },
+        {
+          "id": "a3",
+          "text": "Agregar un endpoint de gateway S3 a la tabla de rutas de B."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Los endpoints de S3 pueden usarse como intermediarios para cualquier API de IPv4 de Internet."
+        },
+        {
+          "id": "r2",
+          "text": "NAT puede utilizarse de forma redundante desde otro AZ, por lo que no se necesita un cambio de ruta."
+        },
+        {
+          "id": "r1",
+          "text": "Cada zona utiliza su propia puerta de enlace NAT. Si la de la zona A deja de estar disponible, la zona B conserva su acceso externo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Una puerta de enlace NAT zonal opera en una sola zona de disponibilidad. Usa una puerta de enlace por zona y enruta hacia ella el tráfico de las subredes privadas de esa misma zona. Simula una falla en la zona A y comprueba que la API siga respondiendo desde la zona B."
+    }
   ]
 }

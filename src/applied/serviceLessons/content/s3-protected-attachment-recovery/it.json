@@ -824,5 +824,87 @@
       "id": "private-app-s3",
       "title": "Connettersi a S3 da un ambiente privato"
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-delete-marker-restore",
+      "skillId": "object-recovery",
+      "scenario": "Una persona del team comunicazione ha eliminato per errore due volte logo.png da un bucket S3 con il controllo delle versioni attivo. Dopo l’ultimo caricamento sono stati creati due marcatori di eliminazione. Una richiesta GET senza ID versione restituisce HTTP 404. Come si può rendere di nuovo disponibile l’ultima immagine caricata conservando i dati e le versioni precedenti?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Disabilita la versioning del bucket e recupera il file."
+        },
+        {
+          "id": "a3",
+          "text": "Elimina completamente le versioni precedenti ricaricando il file con lo stesso nome."
+        },
+        {
+          "id": "a1",
+          "text": "Elencare le versioni della chiave, individuare gli ID versione dei due marcatori di eliminazione e usare gli ID per eliminare soltanto quei marcatori."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Disabilitare la versioning recupera solo i marker di cancellazione."
+        },
+        {
+          "id": "r3",
+          "text": "Eliminare manualmente le versioni precedenti non ripristina automaticamente il contenuto originale."
+        },
+        {
+          "id": "r1",
+          "text": "Se la versione corrente è un marcatore di eliminazione, una richiesta GET senza ID versione non può recuperare l’immagine. Eliminando entrambi i marcatori creati dopo l’ultimo caricamento, l’immagine torna a essere la versione corrente."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Nell’elenco delle versioni, individua l’ultima immagine caricata e i due marcatori creati dopo il caricamento. Elimina solo quei marcatori specificandone gli ID versione. Verifica poi che una richiesta GET senza ID versione restituisca l’immagine desiderata."
+    },
+    {
+      "id": "retention-lifecycle-versus-recovery",
+      "skillId": "deleted-content-recovery",
+      "scenario": "Il team di backup ha provato a ripristinare un rapporto di 90 giorni fa, ma la versione non corrente nel bucket con versionamento attivo era stata eliminata completamente dopo 30 giorni dalla politica di ciclo di vita. In futuro, è necessario che sia recuperabile per 180 giorni e che, anche se spostato in una classe a basso costo dopo 90 giorni, possa essere recuperato/acquisito entro 24 ore. Cosa deve essere corretto?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Consentire il permesso GetObject per la versione corrente a tutti."
+        },
+        {
+          "id": "a1",
+          "text": "Impostare la scadenza delle versioni non correnti a 180 giorni o più e assicurarsi che la classe di archiviazione di destinazione dopo 90 giorni soddisfi i requisiti di acquisizione/recupero entro 24 ore."
+        },
+        {
+          "id": "a3",
+          "text": "Non modificare la regola di ciclo di vita, poiché S3 conserva le versioni eliminate a tempo indeterminato."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "L'autorizzazione GetObject ripristina la versione eliminata completamente."
+        },
+        {
+          "id": "r1",
+          "text": "Il versionamento aiuta il recupero, ma le versioni eliminate completamente dal ciclo di vita non possono essere recuperate. È necessario soddisfare i requisiti non solo per il periodo di conservazione, ma anche per il tempo di acquisizione/recupero della destinazione."
+        },
+        {
+          "id": "r3",
+          "text": "Quando il versionamento è attivo, la scadenza del ciclo di vita non viene applicata."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verifichiamo separatamente il periodo di conservazione e il tempo di recupero della destinazione. Con un oggetto di test, verifichiamo che possa essere acquisito entro 24 ore anche dopo la migrazione a 90 giorni e che la versione rimanga per 180 giorni."
+    }
   ]
 }

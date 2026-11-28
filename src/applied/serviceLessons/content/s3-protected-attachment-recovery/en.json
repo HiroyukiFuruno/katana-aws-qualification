@@ -824,5 +824,87 @@
       "verifiedOn": "2026-11-29",
       "reason": "Configure encryption at rest in S3 and diagnose the KMS permissions that an operation needs."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-delete-marker-restore",
+      "skillId": "object-recovery",
+      "scenario": "A communications team member accidentally deleted logo.png twice from a versioning-enabled S3 bucket. Two delete markers are newer than the last uploaded version, and a GET request without a version ID returns HTTP 404. How should the team make the last uploaded image available again while preserving the image data and earlier versions?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Suspend bucket versioning before restoring the object."
+        },
+        {
+          "id": "a3",
+          "text": "Permanently delete the remaining older version and upload it again under the same key."
+        },
+        {
+          "id": "a1",
+          "text": "List the versions for this key, identify the version IDs of both delete markers, and delete both markers by specifying their IDs."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Suspending versioning restores only the delete markers."
+        },
+        {
+          "id": "r3",
+          "text": "Permanently deleting an older version automatically restores its contents."
+        },
+        {
+          "id": "r1",
+          "text": "While a delete marker is the current version, a GET request without a version ID cannot retrieve the image. Removing the two markers newer than the image makes the last uploaded version current again."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "In the version list, identify the last uploaded image and the two delete markers created after it. Delete only those markers by version ID. Then confirm a GET request without a version ID returns the intended image."
+    },
+    {
+      "id": "retention-lifecycle-versus-recovery",
+      "skillId": "deleted-content-recovery",
+      "scenario": "A backup operator tries to recover a 90-day-old report, but its noncurrent version in a versioning-enabled bucket was permanently deleted by a lifecycle rule after 30 days. Going forward, versions must be recoverable for 180 days, and after transitioning to a lower-cost tier at 90 days they must be retrievable and recoverable within 24 hours. What should be changed?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Allow everyone to use GetObject on the current version."
+        },
+        {
+          "id": "a1",
+          "text": "Keep noncurrent versions for at least 180 days, and transition them after 90 days only to a storage class that meets the 24-hour retrieval and recovery requirement."
+        },
+        {
+          "id": "a3",
+          "text": "Leave the lifecycle unchanged because S3 keeps deleted versions indefinitely."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "GetObject permission restores a version that was permanently deleted."
+        },
+        {
+          "id": "r1",
+          "text": "Versioning helps recovery, but a version permanently removed by lifecycle cannot be retrieved. Both the retention period and the retrieval and recovery time of the destination storage class must meet the requirement."
+        },
+        {
+          "id": "r3",
+          "text": "Enabling versioning prevents lifecycle expiration from applying."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Check the retention period and the recovery time of the transition destination independently. With a test object, verify that it remains retrievable within 24 hours after the 90-day transition and remains available through day 180."
+    }
   ]
 }

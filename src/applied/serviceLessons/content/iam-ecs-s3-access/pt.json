@@ -600,5 +600,87 @@
       "verifiedOn": "2026-11-28",
       "reason": "Usar funções do IAM, políticas de recursos e condições relevantes para uma aplicação que lê do S3."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "A equipe financeira executa no mesmo cluster Fargate uma tarefa de agregação que lê faturas e outra que apenas envia notificações. Somente a tarefa de agregação deve ler um prefixo específico do S3, sem chaves de longa duração. Como configurar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Especificar na definição da tarefa de agregação uma função de tarefa que leia somente esse prefixo."
+        },
+        {
+          "id": "a2",
+          "text": "Adicionar a permissão de leitura do S3 à função de execução compartilhada pelas duas tarefas."
+        },
+        {
+          "id": "a3",
+          "text": "Definir a chave de acesso de um usuário IAM em uma variável de ambiente do contêiner de agregação."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Os contêineres usam credenciais temporárias da função da tarefa. Assim, cada tarefa recebe apenas as permissões de API da AWS de que precisa."
+        },
+        {
+          "id": "r2",
+          "text": "A função de execução da tarefa concede uniformemente ao código da aplicação permissões para APIs da AWS."
+        },
+        {
+          "id": "r3",
+          "text": "Contêineres Fargate precisam de chaves de acesso de longa duração."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "A aplicação usa a função de tarefa. Confirme separadamente que a tarefa de agregação lê o prefixo permitido e que a tarefa de notificações não consegue lê-lo."
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "Uma função de implantação de CI de outra conta assume uma função de implantação, que não é uma função de tarefa do ECS, para atualizar uma definição de tarefa do ECS. A função de implantação de CI já pode executar sts:AssumeRole na função de implantação de destino. A política de confiança da função de destino deve ser mínima e não permitir que outras funções da mesma conta a assumam. O que especificar?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Adicionar sts:AssumeRole à política de permissões da função de tarefa do ECS."
+        },
+        {
+          "id": "a1",
+          "text": "Especificar no Principal da política de confiança da função de implantação o ARN da função de implantação de CI da outra conta e, se necessário, adicionar uma condição que limite somente essa função."
+        },
+        {
+          "id": "a3",
+          "text": "Definir o Principal da política de confiança como * e restringir por permissões do S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Em uma relação entre contas, a política de confiança baseada em recurso da função de implantação determina quem pode assumi-la ao especificar a função de implantação de CI."
+        },
+        {
+          "id": "r2",
+          "text": "Somente com a política de permissões da função de tarefa do ECS é possível limitar a entidade que assume a função de implantação de destino."
+        },
+        {
+          "id": "r3",
+          "text": "Se o recurso do S3 for especificado, permitir que todos os principais assumam a função ainda será privilégio mínimo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Confirme tanto a permissão sts:AssumeRole do lado do CI quanto a política de confiança do lado da função de implantação de destino. A função de CI deve atualizar com sucesso e uma função não autorizada deve ser recusada."
+    }
   ]
 }

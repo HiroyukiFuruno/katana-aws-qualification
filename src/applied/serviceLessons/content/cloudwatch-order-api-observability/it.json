@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Verifica la consegna continua dei dati, le metriche visibili agli utenti in condizioni confrontabili e l’aggiornamento effettivo dell’inventario. Registra che i criteri del rilascio sono soddisfatti senza presumere che le prestazioni fossero normali durante il vuoto."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "L'operatore dell'API di ordinazione desidera tracciare gli ordini falliti individuali utilizzando customerId e requestId. Le sole metriche di utilizzo della CPU di CloudWatch non permettono di identificare l'ordine specifico. Cosa invia l'applicazione?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Impostare le sole metriche di utilizzo della CPU di EC2 a intervalli di 1 minuto."
+        },
+        {
+          "id": "a1",
+          "text": "Inviare log strutturati a CloudWatch Logs contenenti customerId, requestId, risultato dell'ordine e tipo di errore, minimamente mascherati e tokenizzati, leggibili solo dagli operatori autorizzati."
+        },
+        {
+          "id": "a3",
+          "text": "Aumentare HealthyHostCount di ALB per ogni ID d'ordine."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Le metriche di utilizzo della CPU includono automaticamente requestId e customerId."
+        },
+        {
+          "id": "r1",
+          "text": "Se customerId e requestId protetti per gli operatori autorizzati vengono registrati nello stesso evento di log, è possibile tracciare richieste individuali; le sole metriche aggregate non permettono di identificare un singolo ordine."
+        },
+        {
+          "id": "r3",
+          "text": "Il conteggio degli host sani del target rappresenta il risultato del trattamento di ciascun ordine."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Gli attributi necessari per il tracciamento sono limitati agli operatori autorizzati e inseriti nello stesso evento in una forma minimamente protetta per customerId. È possibile cercare i log di fallimento tramite requestId e assicurarsi che non vengano registrate informazioni personali non necessarie."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "Il team operativo monitora un processo che importa i dati di inventario una volta a notte. Il processo invia a CloudWatch un conteggio degli errori solo quando riesce a registrare un errore. Dopo la scadenza delle 03:00, il team vuole accorgersi anche se il processo non è mai partito. Durante il giorno non sono previste esecuzioni né notifiche. Come va progettato il monitoraggio?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Considerare qualsiasi dati mancanti come un fallimento immediato per tutto il giorno."
+        },
+        {
+          "id": "a3",
+          "text": "Trattare la mancanza di dati come successo e non rilevare le arrestazioni."
+        },
+        {
+          "id": "a1",
+          "text": "Pubblicare in CloudWatch una metrica di esito positivo quando il processo termina correttamente. Nei giorni in cui è prevista un’esecuzione, verificare separatamente dopo la scadenza se il relativo esito positivo è stato registrato e inviare una notifica se manca."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Le metriche custom registrano sempre i fallimenti; anche gli intervalli non trasmesse sono trattati come fallimenti."
+        },
+        {
+          "id": "r3",
+          "text": "Trattare la mancanza di dati come successo permette di rilevare l'arresto previsto."
+        },
+        {
+          "id": "r1",
+          "text": "Un conteggio degli errori assente può indicare sia un processo terminato correttamente sia un processo mai avviato. Controllando l’esito positivo di ogni esecuzione prevista, si rilevano i completamenti non confermati senza inviare notifiche fuori dagli orari previsti."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Per esempio, avvia il controllo con EventBridge Scheduler. Tieni conto del tempo necessario alla consegna della metrica e cerca in CloudWatch l’esito positivo di quella specifica esecuzione. Verifica un’esecuzione riuscita, una mai avviata e un giorno senza esecuzioni previste."
     }
   ]
 }

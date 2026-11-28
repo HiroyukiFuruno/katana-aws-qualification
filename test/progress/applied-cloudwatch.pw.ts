@@ -110,7 +110,7 @@ test('a CloudWatch learner must choose a missing-data policy under a different r
   await expect(main.getByText(retry.scenario, { exact: true })).toBeVisible();
   await selectAnswer(page, retry);
   await page.getByRole('button', { name: messages.ja.lessonNext, exact: true }).click();
-  await expect(main.getByRole('status')).toHaveText('学習完了');
+  await expect(main.getByRole('status').filter({ hasText: /^学習完了$/u })).toBeVisible();
   await page.reload();
-  await expect(main.getByRole('status')).toHaveText('学習完了');
+  await expect(main.getByRole('status').filter({ hasText: /^学習完了$/u })).toBeVisible();
 });

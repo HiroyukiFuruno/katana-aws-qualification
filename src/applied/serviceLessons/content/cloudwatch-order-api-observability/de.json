@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Prüfen Sie die fortlaufende Datenzustellung, nutzersichtbare Metriken unter vergleichbaren Bedingungen und das tatsächliche Inventarupdate. Dokumentieren Sie, dass die Rollout-Kriterien erfüllt sind, ohne anzunehmen, dass die Performance während der Lücke normal war."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "Der Betreiber der Bestell-API möchte einzelne fehlgeschlagene Bestellungen mithilfe von customerId und requestId verfolgen. Die CloudWatch-Metrik zur CPU-Auslastung erlaubt es nicht, die betreffende Bestellung zu identifizieren. Was sendet die Anwendung?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Setze die EC2 CPU-Auslastungsmetrik nur auf ein Intervall von 1 Minute."
+        },
+        {
+          "id": "a1",
+          "text": "Gib strukturierte Logs an CloudWatch Logs aus, die customerId, requestId, Bestellergebnis und Fehlerart enthalten, wobei diese notwendigerweise maskiert und tokenisiert sind und nur für autorisierte Administratoren lesbar sind."
+        },
+        {
+          "id": "a3",
+          "text": "Erhöhe HealthyHostCount des ALB für jede Bestell-ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Die CPU-Auslastung enthält automatisch requestId und customerId."
+        },
+        {
+          "id": "r1",
+          "text": "Wenn du geschützte customerId und requestId für autorisierte Administratoren demselben Log-Ereignis speicherst, kannst du einzelne Anfragen verfolgen; mit aggregierten Metriken lässt sich eine einzelne Bestellung nicht identifizieren."
+        },
+        {
+          "id": "r3",
+          "text": "Die Anzahl der gesunden Ziele repräsentiert das Verarbeitungsergebnis jeder Bestellung."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Die erforderlichen Attribute werden auf autorisierte Administratoren beschränkt und in demselben Ereignis in einer minimal geschützten Form für customerId eingefügt. Wir können fehlgeschlagene Protokolle mit requestId suchen und sicherstellen, dass keine unnötigen persönlichen Daten aufgezeichnet werden."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "Das Betriebsteam überwacht einen nächtlichen Import von Lagerbeständen. Der Job meldet nur dann einen Fehlerzähler an CloudWatch, wenn er einen Fehler erfassen konnte. Nach der Abschlussfrist um 03:00 Uhr soll das Team auch erkennen können, wenn der Job gar nicht gestartet ist. Tagsüber sind keine Ausführungen und keine Benachrichtigungen vorgesehen. Wie sollte das Team die Überwachung gestalten?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Alle fehlenden Messwerte der Fehlerzählmetrik als sofortiger Fehlschlag den ganzen Tag über behandeln."
+        },
+        {
+          "id": "a3",
+          "text": "Fehlende Werte immer als Erfolg behandeln und einen Jobstopp nicht erkennen."
+        },
+        {
+          "id": "a1",
+          "text": "Bei erfolgreichem Abschluss eine Erfolgsmetrik an CloudWatch senden. An Tagen mit geplanter Ausführung nach der Frist separat prüfen, ob die Metrik für diese Ausführung vorliegt, und bei fehlendem Eintrag benachrichtigen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Benutzerdefinierte Metriken stellen immer die Fehleranzahl dar, auch in Zeiten, in denen sie nicht gesendet werden."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn fehlende Werte als Erfolg behandelt werden, kann auch ein Stopp des Jobs zur geplanten Zeit erkannt werden."
+        },
+        {
+          "id": "r1",
+          "text": "Ein fehlender Fehlerzähler kann sowohl bedeuten, dass der Job erfolgreich war, als auch, dass er gar nicht gestartet ist. Die Prüfung der Erfolgsmetrik pro geplanter Ausführung erkennt fehlende Abschlussnachweise, ohne außerhalb des Zeitplans eine Meldung auszulösen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Starten Sie die Prüfung zum Beispiel mit EventBridge Scheduler. Berücksichtigen Sie die Zeit für die Übermittlung der Metrik und suchen Sie in CloudWatch nach dem Erfolgseintrag für die betreffende Ausführung. Testen Sie eine erfolgreiche, eine nicht gestartete und eine nicht geplante Ausführung."
     }
   ]
 }

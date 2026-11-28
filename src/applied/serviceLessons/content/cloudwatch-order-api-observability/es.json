@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "EventBridge Scheduler",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Verifica la entrega continua de datos, las métricas visibles para el usuario en condiciones comparables y la actualización real del inventario. Registra que se cumplen los criterios sin suponer que el rendimiento fue normal durante el vacío."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "Operadores de la API de pedidos quieren rastrear pedidos fallidos individuales usando customerId y requestId. Las métricas de uso de CPU de CloudWatch no permiten identificar el pedido específico. ¿Qué enviaría la aplicación?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Hacer que la métrica de uso de CPU de EC2 se registre solo en intervalos de 1 minuto."
+        },
+        {
+          "id": "a1",
+          "text": "Emitir logs estructurados a CloudWatch Logs que incluyan customerId, requestId, resultado del pedido y tipo de error, mínimamente enmascarados y tokenizados, y que solo sean legibles para operadores autorizados."
+        },
+        {
+          "id": "a3",
+          "text": "Aumentar HealthyHostCount del ALB por cada ID de pedido."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "El uso de CPU incluye automáticamente requestId y customerId."
+        },
+        {
+          "id": "r1",
+          "text": "Si se registran customerId y requestId protegidos para operadores autorizados en el mismo evento de registro, se puede rastrear la solicitud individual; las métricas agregadas no pueden identificar un solo pedido."
+        },
+        {
+          "id": "r3",
+          "text": "El número de hosts saludables representa el resultado del procesamiento de cada pedido."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Los atributos necesarios para el seguimiento se limitan a operadores autorizados y se incluyen en el mismo evento en una forma mínimamente protegida para customerId. Se puede buscar registros de fallos usando requestId y se confirma que no se registran datos personales innecesarios."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "El equipo de operaciones supervisa un proceso que importa el inventario una vez por noche. El proceso solo envía un recuento de errores a CloudWatch cuando consigue registrar un fallo. El equipo también quiere detectar si el proceso no arrancó una vez superado el plazo de las 03:00. Durante el día no hay ejecuciones programadas ni se necesitan avisos. ¿Cómo debe diseñar la supervisión?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Tratar todos los datos faltantes de las métricas de conteo de fallas como un fallo inmediato durante todo el día."
+        },
+        {
+          "id": "a3",
+          "text": "Tratar la falta de datos siempre como un éxito, lo que impedirá la detección de paradas del trabajo."
+        },
+        {
+          "id": "a1",
+          "text": "Enviar una métrica de éxito a CloudWatch cuando el proceso termine correctamente. Los días con una ejecución prevista, usar una comprobación independiente después del plazo para buscar el registro de éxito de esa ejecución y avisar si falta."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Las métricas personalizadas siempre representan un conteo de fallas en el tiempo en que no se envían."
+        },
+        {
+          "id": "r3",
+          "text": "Si la falta de datos se considera éxito, también se puede detectar la parada en la hora programada."
+        },
+        {
+          "id": "r1",
+          "text": "La ausencia de un recuento de errores puede significar que el proceso terminó correctamente o que no llegó a arrancar. Comprobar el registro de éxito de cada ejecución prevista permite detectar las ejecuciones sin confirmación y evita avisos fuera del horario previsto."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Por ejemplo, inicia la comprobación con EventBridge Scheduler. Deja tiempo para que llegue la métrica y busca en CloudWatch el registro de éxito de esa ejecución. Prueba una ejecución correcta, una que no llegue a arrancar y un día sin ejecución programada."
     }
   ]
 }

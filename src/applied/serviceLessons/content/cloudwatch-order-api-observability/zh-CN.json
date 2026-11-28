@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "Heartbeat",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "核实数据持续送达、相近条件下的用户指标，以及库存更新结果。记录恢复条件已满足，避免假定数据缺失期间性能正常。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "订单 API 的运维人员希望通过 customerId 和 requestId 追踪每个失败订单。仅凭 CPU 使用率的 CloudWatch 指标无法识别相关订单。应用程序应发送什么？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "仅将 EC2 的 CPU 使用率指标改为每 1 分钟一次。"
+        },
+        {
+          "id": "a1",
+          "text": "将包含 customerId、requestId、订单结果和错误类型的结构化日志输出到 CloudWatch Logs，并仅允许经过授权的运维人员读取；其中 customerId 应按最小必要范围进行掩码或令牌化。"
+        },
+        {
+          "id": "a3",
+          "text": "按订单 ID 增加 ALB 的 HealthyHostCount。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "CPU 使用率会自动包含 requestId 和 customerId。"
+        },
+        {
+          "id": "r1",
+          "text": "将受保护的 customerId 和 requestId 记录在同一个日志事件中，并限制授权运维人员读取，就可以追踪单个请求；聚合指标无法识别单个订单。"
+        },
+        {
+          "id": "r3",
+          "text": "目标的运行状况数量表示每个订单的处理结果。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "将追踪所需的属性放入同一个事件，并限制为授权运维人员使用，同时以最小必要程度保护 customerId。确认可以用 requestId 搜索失败日志，并且没有记录不必要的个人信息。"
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "团队要为只在夜间运行的库存导入作业的失败数指标创建告警。需要检测作业意外停止，但不能把白天未运行通知为故障。应如何设计？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "将失败数指标的所有缺失数据全天立即视为失败。"
+        },
+        {
+          "id": "a3",
+          "text": "始终将缺失数据视为成功，因此不检测作业停止。"
+        },
+        {
+          "id": "a1",
+          "text": "在与作业最晚完成时间一致的评估窗口内发出成功心跳，并仅将该窗口内的缺失数据视为异常。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "自定义指标在未发送的时间段也必然表示失败数。"
+        },
+        {
+          "id": "r3",
+          "text": "将缺失数据视为成功，就能检测预定执行时刻的停止。"
+        },
+        {
+          "id": "r1",
+          "text": "明确与完成时间对齐的信号期望窗口后，可以区分白天等预期空闲与超过预定时间仍未完成或缺失数据的情况。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "观测窗口应覆盖从开始时间到最晚完成时间，而不只是开始时刻。确认预定时间内的空闲不会通知，超过完成期限的缺失数据会触发告警。"
     }
   ]
 }

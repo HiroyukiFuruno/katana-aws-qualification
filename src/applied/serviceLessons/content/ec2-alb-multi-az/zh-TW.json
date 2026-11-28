@@ -906,5 +906,87 @@
       ],
       "explanation": "保留舊執行個體，調查新執行個體的原因代碼和應用程式回應。新執行個體正常後再取消註冊舊執行個體，並確認處理中的請求已完成且取消註冊結束，然後停止舊執行個體。"
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "為因應需求成長，團隊已將 AZ C 的 EC2 註冊到現有 ALB 目標群組。現有接聽程式規則已轉送到該目標群組，但 ALB 只啟用了 AZ A 和 AZ B 的子網路。AZ C 的目標顯示為 unused，EC2 已啟動且回應運作狀態檢查。還應確認什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在 ALB 中啟用 AZ C 的子網路，讓該可用區能被負載平衡器使用。"
+        },
+        {
+          "id": "a2",
+          "text": "取消註冊 AZ A 的目標。"
+        },
+        {
+          "id": "a3",
+          "text": "為 AZ C 的 EC2 指派 Elastic IP。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "unused 一定表示應用程式傳回 HTTP 500。"
+        },
+        {
+          "id": "r1",
+          "text": "即使接聽程式規則使用了目標群組，目標要接收要求，該可用區也必須對負載平衡器啟用。"
+        },
+        {
+          "id": "r3",
+          "text": "要啟用 ALB 的可用區，必須為每個目標設定公有 IPv4。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "不只要確認目標的運作狀態，還要確認 ALB 已啟用該可用區。啟用 AZ C 後，確認目標變為 healthy 並包含在轉送目標中。"
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "團隊要淘汰處理圖像上傳 API 的舊目標。目前有最長 20 分鐘的上傳正在進行，新目標為 healthy。目前取消註冊延遲為 5 分鐘，限制是不能中斷進行中的使用者要求。應如何處理？",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "取消註冊新目標，將流量固定到舊目標。"
+        },
+        {
+          "id": "a2",
+          "text": "立即終止舊目標，並要求 ALB 保證使用者重試。"
+        },
+        {
+          "id": "a1",
+          "text": "先將取消註冊延遲設定為不短於最大上傳時間，再取消註冊舊目標；確認 draining 中的連線完成後再終止。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "移除 healthy 的新目標後，會開始現有連線的 draining。"
+        },
+        {
+          "id": "r1",
+          "text": "取消註冊中的目標會顯示為 draining，但期限到達後連線可能被關閉，因此延遲必須長於長時間要求。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 總會把已中斷的上傳內容轉交給新目標。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "先確認新目標為 healthy，再使用涵蓋最大上傳時間的取消註冊延遲讓舊目標進入 draining。完成後終止舊目標，並確認上傳失敗率。"
+    }
   ]
 }

@@ -906,5 +906,87 @@
       ],
       "explanation": "Während die alte EC2-Instance weiter verarbeitet, untersuchen Sie Ursachecode und Anwendungsantwort der neuen EC2-Instance. Nach ihrem gesunden Zustand deregistrieren Sie die alte EC2-Instance. Prüfen Sie laufende Verbindungen und den Deregistrierungsstatus; stoppen Sie sie erst danach."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "Vorzubereitung auf eine steigende Nachfrage hat das Team die EC2 in AZ C zu der bestehenden ALB Target Group hinzugefügt. Die bestehende Listener Rule leitet an diese Target Group weiter, aber im ALB sind nur die Subnetze von AZ A und AZ B aktiv. Das Target in AZ C ist \"unused\", aber die EC2 läuft und reagiert auf Health Checks. Was überprüfen Sie als Nächstes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Das Subnetz von AZ C im ALB aktivieren, damit diese AZ vom Load Balancer verwendet werden kann."
+        },
+        {
+          "id": "a2",
+          "text": "Das Target in AZ A de-registrieren."
+        },
+        {
+          "id": "a3",
+          "text": "Eine Elastic IP an die EC2 in AZ C zuweisen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "\"unused\" signalisiert immer HTTP 500 der Anwendung."
+        },
+        {
+          "id": "r1",
+          "text": "Selbst wenn eine Listener Rule eine Target Group verwendet, muss die AZ für das ALB aktiv sein, damit das Ziel die Anfrage empfängt."
+        },
+        {
+          "id": "r3",
+          "text": "Um die AZ des ALB zu aktivieren, sind öffentliche IPv4-Adressen für jedes Target erforderlich."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Prüfen Sie nicht nur den Status des Targets, sondern auch die Aktivierung der AZ im ALB. Nachdem AZ C aktiviert wurde, stellen Sie sicher, dass das Target gesund wird und zum Zielumfang gehört."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "Das alte Target, das die Bild-Upload-API verarbeitet, wird außer Betrieb genommen. Uploads laufen mit maximal 20 Minuten, und das neue Target ist gesund. Die aktuelle De-Registrierungsverzögerung beträgt 5 Minuten, und es besteht die Einschränkung, dass laufende Benutzeranfragen nicht unterbrochen werden dürfen. Was tun Sie?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Das neue Target de-registrieren und nur das alte Target fixieren."
+        },
+        {
+          "id": "a2",
+          "text": "Das alte Target sofort beenden, sodass das ALB die Benutzer-Wiederholungsversuche garantiert."
+        },
+        {
+          "id": "a1",
+          "text": "Die De-Registrierungsverzögerung auf mehr als die maximale Upload-Zeit einstellen, das alte Target de-registrieren und erst beenden, nachdem der Drain der Verbindung bestätigt wurde."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Wenn ein gesundes neues Target entfernt wird, beginnt der Drain-Prozess für bestehende Verbindungen."
+        },
+        {
+          "id": "r1",
+          "text": "Targets während der Deregistrierung werden als \"draining\" angezeigt, aber da die Verbindungen nach Ablauf des Deregistrierungs-Timeouts geschlossen werden könnten, muss eine Verzögerung eingestellt werden, die länger ist als die Anforderung."
+        },
+        {
+          "id": "r2",
+          "text": "Das ALB leitet abgebrochene Upload-Payloads immer an das neue Target weiter."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Nachdem das neue Target als gesund bestätigt wurde, wird das alte Target mit einer De-Registrierungsverzögerung in den Drain-Status gebracht, die die maximale Upload-Zeit übersteigt. Nach Abschluss wird es beendet und die Upload-Fehlerrate überprüft."
+    }
   ]
 }

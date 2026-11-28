@@ -600,5 +600,87 @@
       "verifiedOn": "2026-11-28",
       "reason": "Parmi les rôles IAM, les politiques de ressources et les conditions, nous traitons les paramètres liés à la lecture de S3 depuis l'application."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "L'équipe comptable exécute des tâches d'agrégation de lecture de factures et des tâches d'envoi de notifications sur le même cluster Fargate. La contrainte est de n'autoriser la lecture d'un préfixe spécifique dans S3 que pour la tâche d'agrégation, et d'éviter les clés à long terme. Comment configurer cela ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Spécifier une tâche de rôle qui ne lit que ce préfixe dans la définition de tâche d'agrégation."
+        },
+        {
+          "id": "a2",
+          "text": "Ajouter la lecture S3 au rôle d'exécution de tâche utilisé par les deux tâches."
+        },
+        {
+          "id": "a3",
+          "text": "Configurer les clés d'accès d'un utilisateur IAM dans les variables d'environnement du conteneur d'agrégation."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Les conteneurs utilisent les informations d’identification temporaires de leur rôle de tâche. Chaque tâche ne reçoit ainsi que les autorisations d’API AWS dont elle a besoin."
+        },
+        {
+          "id": "r2",
+          "text": "Le rôle d'exécution de tâche accorde les autorisations API AWS en vrac au code de l'application."
+        },
+        {
+          "id": "r3",
+          "text": "Les conteneurs Fargate nécessitent des clés d'accès à long terme."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "C'est le rôle de tâche que l'application utilise. Cela permet de vérifier que la tâche d'agrégation lit les préfixes autorisés, tandis que la tâche de notification ne peut pas les lire."
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "Un rôle de déploiement CI dans un compte différent utilise un rôle de déploiement (et non un rôle de tâche ECS) pour mettre à jour une définition de tâche ECS. Le rôle de déploiement CI possède déjà `sts:AssumeRole` autorisé vers le rôle de déploiement cible. La contrainte est de minimiser la politique de confiance du rôle cible et de ne pas autoriser l'assomption par d'autres rôles dans le même compte. Que spécifier ?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Ajouter `sts:AssumeRole` à la politique d'autorisation du rôle de tâche ECS."
+        },
+        {
+          "id": "a1",
+          "text": "Spécifier l'ARN du rôle de déploiement CI du compte différent dans le Principal de la politique de confiance du rôle de déploiement, et ajouter une condition pour restreindre ce rôle si nécessaire."
+        },
+        {
+          "id": "a3",
+          "text": "Définir le Principal de la politique de confiance sur * et restreindre avec une autorisation S3."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Dans le cadre d'un cross-account, l'entité qui peut assumer le rôle de déploiement est déterminée par le Principal spécifié dans la politique de confiance basée sur les ressources de ce rôle."
+        },
+        {
+          "id": "r2",
+          "text": "Seule la politique d'autorisation du rôle de tâche ECS peut limiter l'entité qui peut assumer le rôle de déploiement cible."
+        },
+        {
+          "id": "r3",
+          "text": "Si les ressources S3 sont spécifiées, autoriser l'assomption par tous les Principaux est déjà une politique minimale."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Il faut vérifier à la fois l'autorisation `sts:AssumeRole` côté CI et la politique de confiance du rôle de déploiement cible. Vérifiez que la mise à jour réussit avec le rôle de déploiement CI et qu'elle est refusée avec un rôle non autorisé."
+    }
   ]
 }

@@ -37,15 +37,16 @@ const idsFor = (lesson: ServiceLesson) => ({
   cases: lesson.relatedCases.map(({ id }) => id),
   glossaryTerms: lesson.glossaryTerms,
   skills: lesson.skills.map(({ id }) => id),
-  questions: [lesson.practice, lesson.assessment, lesson.reassessment].map((questions) =>
-    questions.map((question) => [
-      question.id,
-      question.skillId,
-      clockTimes(question.scenario),
-      question.actions.map(({ id }) => id),
-      question.reasons.map(({ id }) => id),
-      question.accepted,
-    ]),
+  questions: [lesson.practice, lesson.assessment, lesson.reassessment, lesson.retention ?? []].map(
+    (questions) =>
+      questions.map((question) => [
+        question.id,
+        question.skillId,
+        clockTimes(question.scenario),
+        question.actions.map(({ id }) => id),
+        question.reasons.map(({ id }) => id),
+        question.accepted,
+      ]),
   ),
   alignment: lesson.examAlignment.map(({ certificationId, domainId, skillId, guideUrl, verifiedOn }) => [
     certificationId,
@@ -79,7 +80,8 @@ for (const id of lessonIds) {
       lesson.title.trim() && lesson.objective.trim() && lesson.skills.length && lesson.sections.length,
       `${id}/${locale}`,
     );
-    const questions = [...lesson.practice, ...lesson.assessment, ...lesson.reassessment];
+    const retention = lesson.retention ?? [];
+    const questions = [...lesson.practice, ...lesson.assessment, ...lesson.reassessment, ...retention];
     assert.equal(
       new Set(questions.map(({ id }) => id)).size,
       questions.length,
@@ -91,6 +93,20 @@ for (const id of lessonIds) {
       `${id}/${locale}: each question must have a distinct scenario`,
     );
     const skills = lesson.skills.map(({ id: skill }) => skill);
+    if (retention.length) {
+      const selected = [...new Set(retention.map((question) => question.skillId))];
+      assert(
+        selected.every((skill) => skills.includes(skill)),
+        `${id}/${locale}: unknown retention skill`,
+      );
+      const examples = Object.fromEntries(
+        retention.map((question) => [question.id, question.accepted[0]]),
+      );
+      assert(
+        assessServiceCompletion(selected, retention, examples).complete,
+        `${id}/${locale}: invalid retention assessment`,
+      );
+    }
     for (const assessment of [lesson.assessment, lesson.reassessment]) {
       const examples = Object.fromEntries(
         assessment.map((question) => [question.id, question.accepted[0]]),

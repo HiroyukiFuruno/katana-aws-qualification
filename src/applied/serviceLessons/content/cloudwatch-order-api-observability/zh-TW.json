@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "Heartbeat",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "核實資料持續送達、相近條件下的使用者指標，以及庫存更新結果。記錄恢復條件已滿足，避免假定資料缺失期間性能正常。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "訂單 API 的作業人員希望透過 customerId 和 requestId 追蹤每筆失敗訂單。僅靠 CPU 使用率的 CloudWatch 指標無法識別相關訂單。應用程式應傳送什麼？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "只將 EC2 的 CPU 使用率指標改為每 1 分鐘一次。"
+        },
+        {
+          "id": "a1",
+          "text": "將包含 customerId、requestId、訂單結果和錯誤類型的結構化日誌輸出到 CloudWatch Logs，並只允許經授權的作業人員讀取；其中 customerId 應以最小必要範圍進行遮罩或權杖化。"
+        },
+        {
+          "id": "a3",
+          "text": "依訂單 ID 增加 ALB 的 HealthyHostCount。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "CPU 使用率會自動包含 requestId 和 customerId。"
+        },
+        {
+          "id": "r1",
+          "text": "將受保護的 customerId 和 requestId 記錄在同一個日誌事件中，並限制由經授權的作業人員讀取，就可以追蹤單一要求；彙總指標無法識別單筆訂單。"
+        },
+        {
+          "id": "r3",
+          "text": "目標的運作狀態數量表示每筆訂單的處理結果。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "將追蹤所需的屬性放入同一個事件，並限制由經授權的作業人員使用，同時以最小必要程度保護 customerId。確認可以用 requestId 搜尋失敗日誌，而且沒有記錄不必要的個人資料。"
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "團隊要為只在夜間執行的庫存匯入工作之失敗數指標建立警示。需要偵測工作意外停止，但不能把白天未執行通知為故障。應如何設計？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "將失敗數指標的所有缺測資料全天立即視為失敗。"
+        },
+        {
+          "id": "a3",
+          "text": "一律將缺測資料視為成功，因此不偵測工作停止。"
+        },
+        {
+          "id": "a1",
+          "text": "在與工作最晚完成時間相符的評估視窗內發出成功心跳，並只將該視窗內的缺測資料視為異常。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "自訂指標在未傳送的時間段也必然表示失敗數。"
+        },
+        {
+          "id": "r3",
+          "text": "將缺測資料視為成功，就能偵測預定執行時刻的停止。"
+        },
+        {
+          "id": "r1",
+          "text": "明確設定與完成時間對齊的訊號預期視窗後，可以區分白天等預期閒置與超過預定時間仍未完成或缺測資料的情況。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "觀測視窗應涵蓋從開始時間到最晚完成時間，而不只是開始時刻。確認預定時間內的閒置不會通知，超過完成期限的缺測資料會觸發警示。"
     }
   ]
 }

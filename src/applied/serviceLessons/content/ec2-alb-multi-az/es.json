@@ -906,5 +906,87 @@
       ],
       "explanation": "Mientras la antigua sigue atendiendo solicitudes, revisa los códigos de motivo y las respuestas de la nueva. Cuando funcione, retira la antigua, verifica las operaciones en curso y detén la instancia al terminar."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "Para prepararse para un aumento de la demanda, el equipo registró la EC2 en AZ C en el Grupo de Destino ALB existente. La regla de escucha existente ya redirige a ese grupo de destino, pero solo las subredes de AZ A y AZ B están activas en el ALB. El objetivo de AZ C está en estado 'unused', pero la EC2 está activa y responde a las comprobaciones de salud. ¿Qué más verificaría?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Habilitar la subred de AZ C en el ALB para que esa AZ pueda ser utilizada por el Balanceador de Carga."
+        },
+        {
+          "id": "a2",
+          "text": "Desregistrar el objetivo (target) de AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Asignar una IP Elástica a la EC2 de AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "'unused' siempre indica HTTP 500 de la aplicación."
+        },
+        {
+          "id": "r1",
+          "text": "Incluso si una regla de escucha utiliza un grupo de destino, la AZ debe estar activa para el balanceador de carga para que el objetivo reciba la solicitud."
+        },
+        {
+          "id": "r3",
+          "text": "Para activar la AZ del ALB, se requieren IPs públicas IPv4 para cada objetivo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "No solo verificamos la salud del objetivo, sino también la activación de la AZ en el ALB. Después de habilitar AZ C, verificamos que el objetivo esté saludable y que esté incluido en el destino de reenvío."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "Vamos a dar de baja el objetivo antiguo que procesa la API de carga de imágenes. Las cargas tienen hasta 20 minutos y el nuevo objetivo está saludable. El retardo de desregistro actual es de 5 minutos, y la restricción es no interrumpir las solicitudes de los usuarios en curso. ¿Qué hago?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Desregistrar el nuevo objetivo y fijar solo el objetivo antiguo."
+        },
+        {
+          "id": "a2",
+          "text": "Terminar inmediatamente el objetivo antiguo, garantizando que el ALB reintente las solicitudes de los usuarios."
+        },
+        {
+          "id": "a1",
+          "text": "Desregistrar el objetivo antiguo después de establecer un retardo de desregistro superior al tiempo máximo de carga, y finalizarlo tras confirmar que las conexiones en proceso de drenado han finalizado."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Cuando se retira un nuevo objetivo saludable, comienza el proceso de drenado de las conexiones existentes."
+        },
+        {
+          "id": "r1",
+          "text": "Los objetivos en desregistro aparecen como 'draining', pero dado que las conexiones pueden cerrarse después del vencimiento del retardo de desregistro, es necesario establecer un retardo más largo que la solicitud."
+        },
+        {
+          "id": "r2",
+          "text": "ALB siempre retransmite el cuerpo de la carga interrumpida al nuevo objetivo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificamos que el nuevo objetivo esté saludable y lo ponemos en estado de drenado con un retardo de desregistro que excede el tiempo máximo de carga. Después de completarlo, lo terminamos y verificamos la tasa de fallos de carga."
+    }
   ]
 }

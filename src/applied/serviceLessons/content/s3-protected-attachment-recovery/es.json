@@ -824,5 +824,87 @@
       "verifiedOn": "2026-11-29",
       "reason": "Configurar cifrado en reposo de S3 e investigar los permisos de clave KMS necesarios para una solicitud."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-delete-marker-restore",
+      "skillId": "object-recovery",
+      "scenario": "En un bucket con Versioning habilitado, el equipo de comunicaciones eliminó accidentalmente la imagen logo.png dos veces. Persiste una versión anterior de la imagen y dos marcadores de eliminación, y un GET a la clave actual devuelve 404. ¿Qué haría para restaurar una versión anterior específica a la versión actual sin cambiar el contenido?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Deshabilitar el Versioning del bucket y luego restaurar."
+        },
+        {
+          "id": "a3",
+          "text": "Eliminar completamente las versiones anteriores restantes y volver a subir con el mismo nombre."
+        },
+        {
+          "id": "a1",
+          "text": "Listar los IDs de versión de los marcadores de eliminación y eliminar en secuencia los marcadores de eliminación anteriores a la versión de imagen especificada, utilizando el ID de versión."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Al desactivar el Versioning, solo se restaurará el marcador de eliminación."
+        },
+        {
+          "id": "r3",
+          "text": "Incluso si se eliminan completamente las versiones anteriores, el contenido original se restaurará automáticamente."
+        },
+        {
+          "id": "r1",
+          "text": "En una eliminación con Versioning habilitado, el marcador de eliminación se convierte en la versión más reciente; al eliminar los marcadores creados después de la versión de imagen objetivo usando el ID de versión, esa versión puede ser referenciada como la actual."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Se eliminan solo los marcadores después de verificar los IDs de versión del marcador de eliminación y de la versión de la imagen. Después de la recuperación, se verifica que la versión de imagen especificada sea la actual y que otras versiones no hayan sido eliminadas."
+    },
+    {
+      "id": "retention-lifecycle-versus-recovery",
+      "skillId": "deleted-content-recovery",
+      "scenario": "Un encargado de copias de seguridad intentó restaurar un informe de hace 90 días, pero la versión no actual en el bucket con Versioning habilitado fue eliminada permanentemente después de 30 días por la política de Ciclo de Vida. En el futuro, debe ser recuperable durante 180 días, y debe poder ser obtenido y recuperado en un plazo de 24 horas incluso después de migrar a una capa de bajo costo después de 90 días. ¿Qué debe corregir?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Permitir el permiso GetObject para la versión actual a todos."
+        },
+        {
+          "id": "a1",
+          "text": "Establecer la caducidad de las versiones no actuales a 180 días o más, y asegurarse de que la clase de almacenamiento de destino después de 90 días cumpla con el requisito de obtención/recuperación en 24 horas."
+        },
+        {
+          "id": "a3",
+          "text": "No cambiar la política de ciclo de vida, ya que S3 retiene las versiones eliminadas de forma indefinida."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Otorgar permiso GetObject restaura la versión eliminada permanentemente."
+        },
+        {
+          "id": "r1",
+          "text": "El Versioning ayuda a la recuperación, pero las versiones eliminadas permanentemente por el Ciclo de Vida no se pueden recuperar. No solo el período de retención, sino también el tiempo de obtención/recuperación del destino deben cumplir con los requisitos."
+        },
+        {
+          "id": "r3",
+          "text": "Cuando Versioning está habilitado, la caducidad por Ciclo de Vida no se aplica."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificamos el período de retención y el tiempo de recuperación del destino por separado. Confirmamos con un objeto de prueba que puede ser recuperado en 24 horas incluso después de la migración a los 90 días, y que la versión permanece durante 180 días."
+    }
   ]
 }

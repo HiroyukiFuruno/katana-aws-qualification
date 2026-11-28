@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "Heartbeat",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Verifique a entrega contínua de dados, métricas voltadas ao usuário em condições comparáveis e a atualização real do inventário. Registre que os critérios de implantação foram atendidos sem presumir que o desempenho foi normal durante a lacuna."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "Os operadores da API de pedidos querem rastrear cada pedido com falha por customerId e requestId. Somente a métrica de CPU do CloudWatch não identifica o pedido correspondente. O que a aplicação deve enviar?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Definir somente a métrica de CPU da EC2 para intervalos de 1 minuto."
+        },
+        {
+          "id": "a1",
+          "text": "Enviar ao CloudWatch Logs um log estruturado com customerId, requestId, resultado do pedido e tipo de erro, legível apenas por operadores autorizados, mascarando ou tokenizando customerId no mínimo necessário."
+        },
+        {
+          "id": "a3",
+          "text": "Aumentar o HealthyHostCount do ALB por ID do pedido."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "A utilização de CPU inclui automaticamente requestId e customerId."
+        },
+        {
+          "id": "r1",
+          "text": "Registrar customerId e requestId protegidos no mesmo evento de log e restringir a leitura a operadores autorizados permite rastrear uma solicitação individual; métricas agregadas não identificam um pedido."
+        },
+        {
+          "id": "r3",
+          "text": "A contagem de destinos saudáveis representa o resultado de cada pedido."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Inclua os atributos necessários ao rastreamento no mesmo evento, restrinja-os a operadores autorizados e proteja customerId no mínimo necessário. Confirme que é possível pesquisar logs de falha por requestId e que nenhum dado pessoal desnecessário foi registrado."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "Será criado um alarme para a métrica de falhas de uma tarefa de importação de estoque executada somente à noite. É preciso detectar uma parada inesperada, mas não notificar como falha a ausência de execução durante o dia. Como projetar?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Tratar toda ausência da métrica de falhas como falha imediata durante todo o dia."
+        },
+        {
+          "id": "a3",
+          "text": "Tratar sempre a ausência como sucesso e não detectar a parada da tarefa."
+        },
+        {
+          "id": "a1",
+          "text": "Emitir um heartbeat de sucesso em uma janela de avaliação alinhada ao horário máximo de conclusão da tarefa e tratar como anomalia somente a ausência dentro dessa janela."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Uma métrica personalizada sempre representa a quantidade de falhas mesmo durante os períodos sem envio."
+        },
+        {
+          "id": "r3",
+          "text": "Tratar a ausência como sucesso permite detectar uma parada no horário previsto de execução."
+        },
+        {
+          "id": "r1",
+          "text": "Ao explicitar a janela esperada do sinal alinhada ao horário de conclusão, é possível distinguir a ociosidade esperada durante o dia de uma tarefa incompleta ou ausente após o horário previsto."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "A janela de observação deve cobrir o horário de início até o horário máximo de conclusão, não apenas o início. Confirme que a ociosidade dentro do horário previsto não notifica e que a ausência após o prazo dispara o alarme."
     }
   ]
 }

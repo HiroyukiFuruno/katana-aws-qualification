@@ -600,5 +600,87 @@
       "verifiedOn": "2026-11-28",
       "reason": "Behandelt Konfigurationen, die für den S3-Lesebedarf der Anwendung relevant sind, einschließlich IAM-Rollen, Ressourcenrichtlinien und Bedingungen."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "Ein Reamteam führt in einem einzigen Fargate-Cluster einen Aggregations-Task aus, der Rechnungen liest, und einen Task, der nur Benachrichtigungen sendet. Die Anforderung ist, dass nur der Aggregations-Task den S3-Lesebetrieb für ein bestimmtes Präfix erlaubt und keine Langzeit-Schlüssel verwendet werden dürfen. Wie konfigurieren Sie dies?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ein Task-Role mit Berechtigung zum Lesen nur dieses Präfixes in der Aggregations-Task-Definition angeben."
+        },
+        {
+          "id": "a2",
+          "text": "S3-Leseberechtigung zur Task-Ausführungsrolle hinzufügen, die beide Tasks verwenden."
+        },
+        {
+          "id": "a3",
+          "text": "Den IAM-Benutzer-Zugriffsschlüssel in den Umgebungsvariablen des Aggregations-Containers einstellen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Die Container verwenden temporäre Anmeldeinformationen für ihre Task-Rolle. So erhält jeder Task nur die AWS-API-Berechtigungen, die er benötigt."
+        },
+        {
+          "id": "r2",
+          "text": "Die Task-Ausführungsrolle gewährt die AWS API-Berechtigungen für den Anwendungscode pauschal."
+        },
+        {
+          "id": "r3",
+          "text": "Fargate-Container erfordern Langzeit-Zugriffsschlüssel."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Die Anwendung verwendet die Task-Rolle. Wir stellen sicher, dass der Aggregations-Task das erlaubte Präfix lesen kann und der Benachrichtigungs-Task dies nicht kann."
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "Eine CI-Deploy-Rolle in einem anderen Account übernimmt eine Bereitstellungsrolle (die keine ECS Task Role ist), um die ECS Task Definition zu aktualisieren. Die CI-Deploy-Rolle hat bereits die sts:AssumeRole für die Ziel-Bereitstellungsrolle erlaubt. Die Anforderung ist, die Vertrauensrichtlinie der Zielrolle zu minimieren und die Übernahme durch andere Rollen im selben Account zu verhindern. Was setzen Sie?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "sts:AssumeRole zur Berechtigungspolice der ECS Task Role hinzufügen."
+        },
+        {
+          "id": "a1",
+          "text": "In der Vertrauensrichtlinie des Bereitstellungs-Rollens den ARN der CI-Deploy-Rolle in einem anderen Account angeben und, falls nötig, eine Bedingung hinzufügen, die nur diese Rolle einschränkt."
+        },
+        {
+          "id": "a3",
+          "text": "Den Principal der Vertrauensrichtlinie auf * setzen und dies durch S3-Berechtigungen einschränken."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "In einem Cross-Account-Szenario wird festgelegt, wer die Bereitstellungsrolle übernehmen kann, durch die Angabe der CI-Deploy-Rolle in der ressourcenbasierten Vertrauensrichtlinie dieser Rolle."
+        },
+        {
+          "id": "r2",
+          "text": "Allein die Berechtigungspolice der ECS Task Role kann den Übernahmeakteur für die Ziel-Bereitstellungsrolle eingrenzen."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn die S3-Ressource angegeben ist, ist die Rolleübernahme für alle Principal minimal privilegiert."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Wir überprüfen sowohl die sts:AssumeRole-Erlaubnis auf CI-Seite als auch die Vertrauensrichtlinie der Ziel-Bereitstellungsrolle. Wir stellen sicher, dass die Aktualisierung mit der CI-Deploy-Rolle erfolgreich ist und bei nicht erlaubten Rollen die Übernahme abgelehnt wird."
+    }
   ]
 }

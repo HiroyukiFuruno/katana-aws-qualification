@@ -469,5 +469,87 @@
       "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
       "explanation": "Use la operación de recuperación y el alcance del bucket y del objeto nuevos para determinar qué políticas la permiten o deniegan. Tras corregir la política, compruebe que se pueden recuperar los objetos necesarios y que no se puede acceder a los objetos no autorizados."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "Un operador de una empresa de logística intenta recuperar documentos de un bucket S3 en la misma región desde un terminal de almacén local (on-premise) a través de Direct Connect y VPC. Las instancias EC2 dentro de la VPC pueden acceder a ellos usando un Endpoint de Gateway S3, pero el terminal de almacén no puede. El uso de Internet no está permitido. ¿Qué se debería rediseñar primero?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Dejar de asumir que se utilizará el Endpoint de Gateway S3 existente para la comunicación del terminal de almacén, y considerar un Endpoint de Interfaz S3 accesible desde local."
+        },
+        {
+          "id": "a3",
+          "text": "Reemplazar la ruta S3 de EC2 por un Gateway NAT."
+        },
+        {
+          "id": "a2",
+          "text": "Añadir el CIDR de origen del terminal de almacén a la tabla de rutas S3 para EC2 dentro de la VPC."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "El Endpoint de Gateway S3 no puede extender la conexión fuera de la VPC, por lo que los recursos al otro lado de Direct Connect no son accesibles."
+        },
+        {
+          "id": "r3",
+          "text": "Al usar NAT, la ruta de origen del terminal local también se cubre automáticamente."
+        },
+        {
+          "id": "r2",
+          "text": "Si están en la misma región, el Endpoint de Gateway está disponible para cualquier origen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "El éxito de EC2 dentro de la VPC solo indica la ruta del Endpoint de Gateway desde esa subred. Para los requisitos locales, se debe elegir un método de endpoint que satisfaga por separado la ruta de acceso y el control de acceso, y se debe confirmar que el terminal pueda obtener solo los objetos necesarios."
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "Un responsable de una empresa de pagos está enviando IPv4 a una API externa de cálculo de impuestos desde las subredes privadas de AZ A y AZ B. Ambos están utilizando el NAT Gateway Público en AZ A. La restricción es que el procesamiento en AZ B debe continuar incluso si AZ A falla. ¿Qué cambio es apropiado?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Asignar una IPv4 pública solo a EC2 en AZ B y no usar NAT."
+        },
+        {
+          "id": "a1",
+          "text": "Crear un NAT Gateway Público en AZ B y dirigir la ruta IPv4 externa de la subred privada B a ese NAT."
+        },
+        {
+          "id": "a3",
+          "text": "Agregar un Endpoint de Gateway S3 a la tabla de rutas de B."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "El Endpoint S3 puede usarse como intermediario para cualquier API IPv4 de Internet."
+        },
+        {
+          "id": "r2",
+          "text": "Dado que NAT puede usarse redundantemente desde otra AZ, no es necesaria la modificación de rutas."
+        },
+        {
+          "id": "r1",
+          "text": "Al dirigir los recursos de cada AZ al NAT de esa misma AZ, B no pierde su conexión externa en caso de fallo del NAT de AZ A."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Los NAT Gateways son recursos específicos de AZ. Se deben preparar un NAT y una ruta correspondientes para cada AZ que necesite la API externa, y se debe confirmar que se puede recibir la respuesta de la API desde AZ B, asumiendo un fallo."
+    }
   ]
 }

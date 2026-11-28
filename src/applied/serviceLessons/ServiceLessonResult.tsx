@@ -1,14 +1,17 @@
 import type { Locale } from '../../locales';
 import type { DecisionAnswer } from './assessment';
 import copy from './copy.json' with { type: 'json' };
+import { ServiceRetentionPanel } from './ServiceRetentionPanel';
 import type { serviceLessonResults } from './steps';
 import type { ServiceLesson } from './types';
+import type { useServiceRetention } from './useServiceRetention';
 
 export function ServiceLessonResult({
   lesson,
   locale,
   answers,
   result,
+  review,
   onReassess,
   onRestart,
 }: {
@@ -16,6 +19,7 @@ export function ServiceLessonResult({
   locale: Locale;
   answers: Readonly<Record<string, DecisionAnswer>>;
   result: ReturnType<typeof serviceLessonResults>;
+  review: ReturnType<typeof useServiceRetention>;
   onReassess(stepId: string): void;
   onRestart(): void;
 }) {
@@ -24,6 +28,14 @@ export function ServiceLessonResult({
   return (
     <section>
       <h2 role="status">{result.complete ? labels.completed : labels.needsReview}</h2>
+      {result.complete && lesson.retention && lesson.retention.length > 0 && (
+        <ServiceRetentionPanel
+          questions={lesson.retention}
+          glossaryTerms={lesson.glossaryTerms}
+          model={review}
+          locale={locale}
+        />
+      )}
       <ul>
         {lesson.skills
           .filter(({ id }) => result.complete || result.missingSkillIds.includes(id))

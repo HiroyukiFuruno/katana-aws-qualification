@@ -430,5 +430,87 @@
       "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
       "explanation": "根据读取操作以及新存储桶和对象的范围，确认是哪项策略允许或拒绝了请求。修正后，确认可以读取所需对象，且无法读取权限范围外的对象。"
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "物流公司的运维人员希望让本地仓库终端通过 Direct Connect 和 VPC 获取同一区域的 S3 存储桶中的报表。VPC 中的 EC2 可以通过 S3 网关终端节点获取，但只有仓库终端无法到达。条件是不使用互联网。首先应重新设计什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "不再假设仓库终端的通信也使用现有的 S3 网关终端节点，而是考虑使用本地环境可到达的 S3 接口终端节点。"
+        },
+        {
+          "id": "a3",
+          "text": "将 EC2 面向 S3 的路由替换为 NAT 网关。"
+        },
+        {
+          "id": "a2",
+          "text": "将仓库终端的源 CIDR 添加到供 VPC 内 EC2 使用的 S3 路由表中。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 网关终端节点无法将连接延伸到 VPC 外部，因此 Direct Connect 另一端的资源无法使用它。"
+        },
+        {
+          "id": "r3",
+          "text": "使用 NAT 后，可以自动补充本地终端的连接源路径。"
+        },
+        {
+          "id": "r2",
+          "text": "只要位于同一区域，网关终端节点就会向任意连接源公开。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "VPC 内 EC2 的成功只说明从该子网到网关终端节点的路径有效。对于本地环境的要求，应选择同时满足可达路径和访问控制的其他终端节点方式，并确认终端只能获取所需的对象。"
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "支付公司的负责人从 AZ A 和 AZ B 的私有子网通过 IPv4 向外部税务计算 API 发送请求。两者都使用 AZ A 的公有 NAT 网关。约束是即使 AZ A 发生故障，AZ B 的处理也必须继续。哪项变更合适？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "只为 AZ B 的 EC2 分配公有 IPv4，不再使用 NAT。"
+        },
+        {
+          "id": "a1",
+          "text": "在 AZ B 创建公有 NAT 网关，并将 B 的私有子网面向外部 IPv4 的路由指向该 NAT。"
+        },
+        {
+          "id": "a3",
+          "text": "将 S3 网关终端节点添加到 B 的路由表。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "S3 终端节点可以用作任意互联网 IPv4 API 的中继。"
+        },
+        {
+          "id": "r2",
+          "text": "NAT 可以从其他可用区冗余使用，因此无需修改路由。"
+        },
+        {
+          "id": "r1",
+          "text": "将每个可用区的资源路由到同一可用区的 NAT 后，即使 AZ A 的 NAT 无法使用，B 也不会失去外部连接。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "NAT 网关是按可用区提供的资源。为每个需要外部 API 的可用区准备对应的 NAT 和路由，并确认在故障场景下 AZ B 仍能获得 API 响应。"
+    }
   ]
 }

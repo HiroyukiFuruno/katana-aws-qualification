@@ -460,5 +460,87 @@
       "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
       "explanation": "Use a operação de recuperação e o escopo do novo bucket e objeto para determinar quais políticas a permitem ou negam. Depois de corrigir a política, verifique que os objetos necessários podem ser recuperados e que não é possível acessar objetos não autorizados."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "Os operadores de uma empresa de logística querem que os terminais do armazém local obtenham relatórios de um bucket do S3 na mesma região por meio do Direct Connect e da VPC. As instâncias EC2 na VPC conseguem obter os dados pelo endpoint de gateway do S3, mas somente os terminais do armazém não alcançam o bucket. Não é permitido usar a Internet. O que deve ser redesenhado primeiro?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Abandonar a premissa de que os terminais do armazém também usarão o endpoint de gateway existente do S3 e avaliar um endpoint de interface do S3 alcançável a partir do ambiente local."
+        },
+        {
+          "id": "a3",
+          "text": "Substituir a rota da EC2 para o S3 por um gateway NAT."
+        },
+        {
+          "id": "a2",
+          "text": "Adicionar o CIDR de origem dos terminais do armazém à tabela de rotas do S3 usada pelas EC2 na VPC."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Um endpoint de gateway do S3 não estende conexões para fora da VPC, portanto recursos do outro lado do Direct Connect não podem usá-lo."
+        },
+        {
+          "id": "r3",
+          "text": "Usar NAT complementa automaticamente a rota de origem da conexão dos terminais locais."
+        },
+        {
+          "id": "r2",
+          "text": "Se estiver na mesma região, o endpoint de gateway fica disponível para qualquer origem de conexão."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "O sucesso da EC2 dentro da VPC mostra apenas a rota do subnet até o endpoint de gateway. Para o requisito local, escolha uma modalidade de endpoint que satisfaça separadamente conectividade e controle de acesso e confirme que o terminal obtém somente os objetos necessários."
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "Um responsável de uma empresa de pagamentos envia tráfego IPv4 das sub-redes privadas de AZ A e AZ B para uma API externa de cálculo de impostos. Ambas usam o gateway NAT público de AZ A. A restrição é manter o processamento de AZ B durante uma falha de AZ A. Qual mudança é adequada?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Atribuir IPv4 público somente às EC2 de AZ B e não usar NAT."
+        },
+        {
+          "id": "a1",
+          "text": "Criar um gateway NAT público em AZ B e direcionar para ele a rota IPv4 externa da sub-rede privada de B."
+        },
+        {
+          "id": "a3",
+          "text": "Adicionar um endpoint de gateway do S3 à tabela de rotas de B."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Um endpoint do S3 pode retransmitir qualquer API IPv4 da Internet."
+        },
+        {
+          "id": "r2",
+          "text": "O NAT pode ser usado de forma redundante a partir de outra AZ, portanto não é necessário alterar as rotas."
+        },
+        {
+          "id": "r1",
+          "text": "Ao rotear os recursos de cada AZ para o NAT da mesma AZ, uma falha no NAT de AZ A não interrompe a conexão externa de B."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Um gateway NAT é um recurso por AZ. Prepare o NAT e a rota correspondentes em cada AZ que precisa da API externa e confirme que AZ B recebe respostas da API durante a falha."
+    }
   ]
 }

@@ -906,5 +906,87 @@
       "title": "Reverter com segurança uma implantação de checkout"
     }
   ],
-  "relatedServiceIds": ["ec2"]
+  "relatedServiceIds": ["ec2"],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "Para se preparar para o aumento da demanda, a equipe registrou a EC2 de AZ C no grupo de destino existente do ALB. A regra de listener existente já encaminha para esse grupo, mas somente as sub-redes de AZ A e AZ B estão habilitadas no ALB. O destino de AZ C está unused, e a EC2 está ligada e responde às verificações de integridade. O que verificar adicionalmente?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Habilitar a sub-rede de AZ C no ALB para que essa AZ possa ser usada pelo balanceador de carga."
+        },
+        {
+          "id": "a2",
+          "text": "Cancelar o registro do destino de AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Atribuir um Elastic IP à EC2 de AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "unused sempre indica um HTTP 500 da aplicação."
+        },
+        {
+          "id": "r1",
+          "text": "Mesmo que a regra do listener use o grupo de destino, a AZ precisa estar habilitada no balanceador para que o destino receba solicitações."
+        },
+        {
+          "id": "r3",
+          "text": "Para habilitar uma AZ do ALB, cada destino precisa de um IPv4 público."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verifique não apenas a integridade do destino, mas também se a AZ está habilitada no ALB. Depois de habilitar AZ C, confirme que o destino ficou healthy e foi incluído nos destinos de encaminhamento."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "Um destino antigo que processa a API de upload de imagens será desativado. Há uploads de até 20 minutos em andamento e o novo destino está healthy. O atraso atual de cancelamento de registro é de 5 minutos, e a restrição é não interromper solicitações de usuários em andamento. O que fazer?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Cancelar o registro do novo destino e fixar o tráfego somente no destino antigo."
+        },
+        {
+          "id": "a2",
+          "text": "Encerrar imediatamente o destino antigo e exigir que o ALB garanta a nova tentativa do usuário."
+        },
+        {
+          "id": "a1",
+          "text": "Configurar o atraso de cancelamento de registro para pelo menos o tempo máximo de upload, cancelar o registro do destino antigo e encerrá-lo somente após confirmar a conclusão das conexões em draining."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Remover o novo destino healthy inicia o draining das conexões existentes."
+        },
+        {
+          "id": "r1",
+          "text": "Um destino em cancelamento de registro aparece como draining, mas as conexões podem ser fechadas após o prazo; por isso o atraso deve ser maior que a solicitação longa."
+        },
+        {
+          "id": "r2",
+          "text": "O ALB sempre transfere o corpo de um upload desconectado para o novo destino."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Confirme que o novo destino está healthy e coloque o antigo em draining com um atraso que cubra o upload máximo. Encerre-o depois e verifique a taxa de falha dos uploads."
+    }
+  ]
 }

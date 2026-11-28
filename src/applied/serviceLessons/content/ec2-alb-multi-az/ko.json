@@ -906,5 +906,87 @@
       ],
       "explanation": "새 EC2 사유와 앱 응답을 조사하고 정상화 후 이전 EC2의 연결과 등록 해제를 확인해 중지합니다."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "수요 증가에 대비해 팀은 AZ C의 EC2를 기존 ALB 대상 그룹에 등록했습니다. 기존 리스너 규칙은 해당 대상 그룹으로 전달되지만 ALB에서는 AZ A와 AZ B의 서브넷만 활성화되어 있습니다. AZ C 대상은 unused이고 EC2는 실행 중이며 상태 확인에도 응답합니다. 무엇을 추가로 확인해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB에서 AZ C의 서브넷을 활성화해 해당 AZ를 로드 밸런서가 사용할 수 있게 한다."
+        },
+        {
+          "id": "a2",
+          "text": "AZ A의 대상을 등록 해제한다."
+        },
+        {
+          "id": "a3",
+          "text": "AZ C의 EC2에 Elastic IP를 할당한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "unused는 반드시 애플리케이션의 HTTP 500을 의미한다."
+        },
+        {
+          "id": "r1",
+          "text": "리스너 규칙이 대상 그룹을 사용하더라도 대상이 요청을 받으려면 해당 AZ가 로드 밸런서에서 활성화되어 있어야 한다."
+        },
+        {
+          "id": "r3",
+          "text": "ALB의 AZ를 활성화하려면 각 대상에 퍼블릭 IPv4가 필요하다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "대상 상태뿐 아니라 ALB의 AZ 활성화도 확인합니다. AZ C를 활성화한 뒤 대상이 healthy가 되고 전달 대상에 포함되는지 확인합니다."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "이미지 업로드 API를 처리하는 이전 대상을 폐기하려 합니다. 최대 20분의 업로드가 진행 중이고 새 대상은 healthy입니다. 현재 등록 해제 지연은 5분이며 진행 중인 사용자 요청을 끊지 않는 것이 제약입니다. 어떻게 합니까?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "새 대상을 등록 해제하고 이전 대상에만 고정한다."
+        },
+        {
+          "id": "a2",
+          "text": "이전 대상을 즉시 종료하고 ALB가 사용자의 재시도를 반드시 보장하게 한다."
+        },
+        {
+          "id": "a1",
+          "text": "최대 업로드 시간 이상으로 등록 해제 지연을 설정한 뒤 이전 대상을 등록 해제하고, draining 중인 연결 완료를 확인한 후 종료한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "healthy인 새 대상을 제거하면 기존 연결의 draining이 시작된다."
+        },
+        {
+          "id": "r1",
+          "text": "등록 해제 중인 대상은 draining으로 표시되지만 지연 기한 후 연결이 닫힐 수 있으므로 장시간 요청보다 긴 지연이 필요하다."
+        },
+        {
+          "id": "r2",
+          "text": "ALB는 끊긴 업로드 본문을 항상 새 대상에 인계한다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "새 대상이 healthy인지 확인한 뒤 최대 업로드 시간을 덮는 등록 해제 지연으로 이전 대상을 draining 상태로 만듭니다. 완료 후 종료하고 업로드 실패율을 확인합니다."
+    }
   ]
 }

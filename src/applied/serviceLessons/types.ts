@@ -1,3 +1,4 @@
+import type { Locale } from '../../locales';
 import type { AppliedSource } from '../types.ts';
 import type { DecisionQuestion } from './assessment.ts';
 
@@ -37,5 +38,13 @@ export type ServiceLesson = {
   practice: DecisionQuestion[];
   assessment: DecisionQuestion[];
   reassessment: DecisionQuestion[];
+  retention?: DecisionQuestion[];
   examAlignment: ServiceExamAlignment[];
+};
+
+export type ServiceLessonSlideProps = {
+  lesson: ServiceLesson;
+  locale: Locale;
+  articleHref: string;
+  requestedStep?: string;
 };

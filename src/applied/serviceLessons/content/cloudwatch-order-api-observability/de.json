@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "Heartbeat",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Prüfen Sie die fortlaufende Datenzustellung, nutzersichtbare Metriken unter vergleichbaren Bedingungen und das tatsächliche Inventarupdate. Dokumentieren Sie, dass die Rollout-Kriterien erfüllt sind, ohne anzunehmen, dass die Performance während der Lücke normal war."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "Der Betreiber der Bestell-API möchte einzelne fehlgeschlagene Bestellungen mithilfe von customerId und requestId verfolgen. Die CloudWatch-Metrik zur CPU-Auslastung erlaubt es nicht, die betreffende Bestellung zu identifizieren. Was sendet die Anwendung?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Setze die EC2 CPU-Auslastungsmetrik nur auf ein Intervall von 1 Minute."
+        },
+        {
+          "id": "a1",
+          "text": "Gib strukturierte Logs an CloudWatch Logs aus, die customerId, requestId, Bestellergebnis und Fehlerart enthalten, wobei diese notwendigerweise maskiert und tokenisiert sind und nur für autorisierte Administratoren lesbar sind."
+        },
+        {
+          "id": "a3",
+          "text": "Erhöhe HealthyHostCount des ALB für jede Bestell-ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Die CPU-Auslastung enthält automatisch requestId und customerId."
+        },
+        {
+          "id": "r1",
+          "text": "Wenn du geschützte customerId und requestId für autorisierte Administratoren demselben Log-Ereignis speicherst, kannst du einzelne Anfragen verfolgen; mit aggregierten Metriken lässt sich eine einzelne Bestellung nicht identifizieren."
+        },
+        {
+          "id": "r3",
+          "text": "Die Anzahl der gesunden Ziele repräsentiert das Verarbeitungsergebnis jeder Bestellung."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Die erforderlichen Attribute werden auf autorisierte Administratoren beschränkt und in demselben Ereignis in einer minimal geschützten Form für customerId eingefügt. Wir können fehlgeschlagene Protokolle mit requestId suchen und sicherstellen, dass keine unnötigen persönlichen Daten aufgezeichnet werden."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "Wir erstellen einen Alarm für die Metrik der Anzahl der fehlgeschlagenen Vorgänge eines Lager-Import-Jobs, der nur nachts läuft. Wir möchten unerwartete Job-Stillstände erkennen, aber wir wollen keine Fehlermeldung für eine Nichterfüllung während des Tages. Wie entwerfen wir dies?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Behandle alle fehlenden Werte der Metrik der Fehleranzahl den ganzen Tag als sofortiges Versagen."
+        },
+        {
+          "id": "a3",
+          "text": "Behandle fehlende Werte immer als Erfolg und erkenne den Job-Stillstand nicht."
+        },
+        {
+          "id": "a1",
+          "text": "Sende ein Erfolgs-Heartbeat innerhalb eines Bewertungsfensters, das an die maximale Abschlusszeit des Jobs angepasst ist, und behandle nur fehlende Daten innerhalb dieses Fensters als Anomalie."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Benutzerdefinierte Metriken stellen immer eine Fehleranzahl dar, auch in Zeiten, in denen sie nicht gesendet werden."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn fehlende Werte als Erfolg behandelt werden, kann dies den Stillstand zur geplanten Ausführungszeit erkennen."
+        },
+        {
+          "id": "r1",
+          "text": "Wenn du ein Signal-Erwartungsfenster festlegst, das an die Abschlusszeit angepasst ist, kannst du geplante Stopps wie tagsüber und unvollständige/fehlende Daten, die die geplante Zeit überschritten haben, getrennt bewerten."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Wir verwenden nicht nur den Startzeitpunkt, sondern auch die maximale Abschlusszeit als Beobachtungsfenster. Wir stellen sicher, dass wir nicht bei Inaktivität innerhalb des geplanten Zeitraums benachrichtigen, sondern nur bei fehlenden Daten, die das Fälligkeitsdatum überschritten haben."
     }
   ]
 }

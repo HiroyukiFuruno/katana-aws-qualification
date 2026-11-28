@@ -906,5 +906,87 @@
       ],
       "explanation": "Examinez les codes de raison et les réponses de la nouvelle instance pendant que l’ancienne continue à servir. Dès que la nouvelle est saine, annulez l’enregistrement de l’ancienne, contrôlez la fin des opérations et arrêtez-la."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "Pour anticiper l'augmentation de la demande, l'équipe a enregistré l'EC2 de la zone AZ C dans le groupe de cibles ALB existant. Bien que la règle de listener existante redirige vers ce groupe de cibles, l'ALB n'a que des sous-réseaux valides dans AZ A et AZ B. La cible AZ C est 'unused', et l'EC2 est démarré et répond à la vérification de santé. Que vérifiez-vous en plus ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Activer le sous-réseau AZ C sur l'ALB pour que cette zone puisse être utilisée par le load balancer."
+        },
+        {
+          "id": "a2",
+          "text": "Désenregistrer la cible de AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Attribuer une IP Élastique à l'EC2 de AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "unused indique toujours un HTTP 500 de l'application."
+        },
+        {
+          "id": "r1",
+          "text": "Même si une règle de listener utilise un groupe de cibles, pour qu'une cible reçoive une requête, sa zone doit être valide pour le load balancer."
+        },
+        {
+          "id": "r3",
+          "text": "Pour rendre une zone ALB valide, chaque cible doit avoir une adresse IPv4 publique."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Nous vérifions non seulement la santé de la cible, mais aussi la validation de la zone sur l'ALB. Après l'activation de AZ C, nous vérifions que la cible est saine et incluse dans les destinations de transfert."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "Nous décommissionnons une ancienne cible qui traite l'API de téléchargement d'images. Le téléchargement maximal dure 20 minutes, et la nouvelle cible est saine. Le délai de désenregistrement actuel est de 5 minutes, et nous devons garantir que les requêtes utilisateur en cours ne sont pas interrompues. Que faites-vous ?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Désenregistrer la nouvelle cible pour fixer uniquement l'ancienne cible."
+        },
+        {
+          "id": "a2",
+          "text": "Terminer immédiatement l'ancienne cible pour garantir que l'ALB garantit la nouvelle tentative de l'utilisateur."
+        },
+        {
+          "id": "a1",
+          "text": "Désenregistrer l'ancienne cible après l'avoir configuré avec un délai de désenregistrement supérieur au temps de téléchargement maximal, puis terminer après avoir confirmé la fin des connexions en cours de drainage."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Si vous retirez la nouvelle cible saine, le drainage de la connexion existante commence."
+        },
+        {
+          "id": "r1",
+          "text": "Bien que la cible en désenregistrement affiche 'draining', la connexion peut être fermée après l'expiration du délai de désenregistrement, il est donc nécessaire d'établir un délai supérieur au temps de la requête longue."
+        },
+        {
+          "id": "r2",
+          "text": "L'ALB transfère toujours les corps de téléchargement interrompus vers la nouvelle cible."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Nous configurons l'ancienne cible pour le drainage avec un délai de désenregistrement dépassant le temps de téléchargement maximal, en ayant vérifié que la nouvelle cible est saine. Après l'achèvement, nous la terminons et vérifions le taux d'échec des téléchargements."
+    }
   ]
 }

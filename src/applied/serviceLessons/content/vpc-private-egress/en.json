@@ -457,5 +457,87 @@
       "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
       "explanation": "Use the retrieval operation and the scope of the new bucket and object to determine which policies allow or deny it. After correcting the policy, verify that required objects can be retrieved and that unauthorized objects cannot."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "An operator at a logistics company wants warehouse terminals on premises to retrieve reports from an S3 bucket in the same Region through Direct Connect and a VPC. EC2 instances in the VPC can retrieve them through an S3 gateway endpoint, but the warehouse terminals cannot reach it. Internet access is not allowed. What should be redesigned first?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Stop assuming that the existing S3 gateway endpoint can serve warehouse-terminal traffic, and consider an S3 interface endpoint reachable from on premises."
+        },
+        {
+          "id": "a3",
+          "text": "Replace the EC2 route to S3 with a NAT gateway."
+        },
+        {
+          "id": "a2",
+          "text": "Add the warehouse terminal source CIDR to the S3 route table used by the VPC EC2 instances."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "An S3 gateway endpoint cannot extend connectivity outside the VPC, so resources on the Direct Connect far side cannot use it."
+        },
+        {
+          "id": "r3",
+          "text": "Using NAT automatically supplies the warehouse terminals' source route as well."
+        },
+        {
+          "id": "r2",
+          "text": "In the same Region, a gateway endpoint is exposed to any source of traffic."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Success from a VPC EC2 instance proves only the gateway-endpoint path from that subnet. For the on-premises requirement, choose an endpoint approach that separately satisfies reachability and access control, then verify that a terminal can retrieve only the required objects."
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "A payments company sends IPv4 traffic from private subnets in AZ A and AZ B to an external tax-calculation API. Both use a public NAT gateway in AZ A. Processing in AZ B must continue during an AZ A outage. Which change is appropriate?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Assign public IPv4 addresses only to the EC2 instances in AZ B and do not use NAT."
+        },
+        {
+          "id": "a1",
+          "text": "Create a public NAT gateway in AZ B and route external IPv4 traffic from the private subnets in B to that NAT gateway."
+        },
+        {
+          "id": "a3",
+          "text": "Add an S3 gateway endpoint to the route table in B."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "An S3 endpoint can relay any Internet IPv4 API."
+        },
+        {
+          "id": "r2",
+          "text": "A NAT gateway can be used redundantly from another AZ, so no route change is needed."
+        },
+        {
+          "id": "r1",
+          "text": "Routing resources in each AZ to a NAT gateway in the same AZ prevents an AZ A NAT outage from removing B's external connectivity."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "A NAT gateway is an AZ-scoped resource. Provide a corresponding NAT gateway and route for each AZ that needs the external API, then verify that AZ B can obtain an API response during an outage scenario."
+    }
   ]
 }

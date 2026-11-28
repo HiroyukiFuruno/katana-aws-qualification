@@ -600,5 +600,87 @@
       "verifiedOn": "2026-11-28",
       "reason": "涵蓋應用程式從 S3 讀取資料所需的 IAM 角色、資源政策和政策條件。"
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "財務團隊在同一個 Fargate 叢集中執行讀取發票的彙總工作，以及只傳送通知的工作。只有彙總工作可以讀取特定前綴的 S3 物件，且不能放置長期金鑰。應如何設定？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在彙總工作的定義中指定只能讀取該前綴的工作角色。"
+        },
+        {
+          "id": "a2",
+          "text": "在兩個工作共用的工作執行角色中新增 S3 讀取權限。"
+        },
+        {
+          "id": "a3",
+          "text": "在彙總容器的環境變數中設定 IAM 使用者的存取金鑰。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "容器使用任務角色的暫時憑證，因此可以只授予各任務所需的 AWS API 權限。"
+        },
+        {
+          "id": "r2",
+          "text": "工作執行角色會統一授予應用程式程式碼呼叫 AWS API 的權限。"
+        },
+        {
+          "id": "r3",
+          "text": "Fargate 容器需要長期存取金鑰。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "應用程式使用的是工作角色。分別確認彙總工作可以讀取獲准的前綴，而通知工作不能讀取它。"
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "另一個帳戶的 CI 部署角色需要承擔一個不是 ECS 工作角色的部署角色，以更新 ECS 工作定義。CI 部署角色已獲准對目標部署角色執行 sts:AssumeRole。限制是將目標角色的信任政策最小化，不允許同一帳戶中的其他角色承擔它。應指定什麼？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "將 sts:AssumeRole 新增到 ECS 工作角色的許可政策中。"
+        },
+        {
+          "id": "a1",
+          "text": "在部署角色的信任政策 Principal 中指定另一個帳戶的 CI 部署角色 ARN，並在需要時新增只限制該角色的條件。"
+        },
+        {
+          "id": "a3",
+          "text": "將信任政策的 Principal 設為 *，再用 S3 權限加以限制。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "跨帳戶時，誰可以承擔部署角色，要由該角色的資源型信任政策指定 CI 部署角色來決定。"
+        },
+        {
+          "id": "r2",
+          "text": "只透過 ECS 工作角色的許可政策，就能限制承擔目標部署角色的主體。"
+        },
+        {
+          "id": "r3",
+          "text": "只要指定了 S3 資源，即使允許所有主體承擔角色，也符合最小權限。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "同時確認 CI 端的 sts:AssumeRole 許可和目標部署角色端的信任政策。確認 CI 部署角色可以成功更新，而未獲准的角色會被拒絕承擔。"
+    }
   ]
 }

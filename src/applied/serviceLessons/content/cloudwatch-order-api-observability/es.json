@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "Heartbeat",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Verifica la entrega continua de datos, las métricas visibles para el usuario en condiciones comparables y la actualización real del inventario. Registra que se cumplen los criterios sin suponer que el rendimiento fue normal durante el vacío."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "Operadores de la API de pedidos quieren rastrear pedidos fallidos individuales usando customerId y requestId. Las métricas de uso de CPU de CloudWatch no permiten identificar el pedido específico. ¿Qué enviaría la aplicación?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Hacer que la métrica de uso de CPU de EC2 se registre solo en intervalos de 1 minuto."
+        },
+        {
+          "id": "a1",
+          "text": "Emitir logs estructurados a CloudWatch Logs que incluyan customerId, requestId, resultado del pedido y tipo de error, mínimamente enmascarados y tokenizados, y que solo sean legibles para operadores autorizados."
+        },
+        {
+          "id": "a3",
+          "text": "Aumentar HealthyHostCount del ALB por cada ID de pedido."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "El uso de CPU incluye automáticamente requestId y customerId."
+        },
+        {
+          "id": "r1",
+          "text": "Si se registran customerId y requestId protegidos para operadores autorizados en el mismo evento de registro, se puede rastrear la solicitud individual; las métricas agregadas no pueden identificar un solo pedido."
+        },
+        {
+          "id": "r3",
+          "text": "El número de hosts saludables representa el resultado del procesamiento de cada pedido."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Los atributos necesarios para el seguimiento se limitan a operadores autorizados y se incluyen en el mismo evento en una forma mínimamente protegida para customerId. Se puede buscar registros de fallos usando requestId y se confirma que no se registran datos personales innecesarios."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "Estamos creando una alarma para la métrica de conteo de fallos de un trabajo de importación de inventario que solo se ejecuta por la noche. Queremos detectar paradas inesperadas del trabajo, pero no queremos que la no ejecución durante el día sea una notificación de fallo. ¿Cómo lo diseñamos?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Tratar todas las faltas de la métrica de conteo de fallos como fallos inmediatos durante todo el día."
+        },
+        {
+          "id": "a3",
+          "text": "Tratar las faltas siempre como éxito y no detectar la parada del trabajo."
+        },
+        {
+          "id": "a1",
+          "text": "Emitir un latido de éxito dentro de una ventana de evaluación ajustada al tiempo máximo de finalización del trabajo, y tratar solo las faltas dentro de esa ventana como anomalías."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "Las métricas personalizadas siempre representan un conteo de fallos, incluso en períodos en los que no se envían."
+        },
+        {
+          "id": "r3",
+          "text": "Al tratar las faltas como éxito, se puede detectar la parada en la hora programada de ejecución."
+        },
+        {
+          "id": "r1",
+          "text": "Si se especifica una ventana de expectativa de señal alineada con la hora de finalización, se pueden distinguir las paradas esperadas, como durante el día, de las faltas o incompletos que han excedido la hora programada."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Hacemos que la ventana de observación no solo llegue a la hora de inicio, sino hasta la hora máxima de finalización. Nos aseguramos de no notificar por inactividad dentro del horario programado, sino que se alarme por faltas que han excedido la fecha límite de finalización."
     }
   ]
 }

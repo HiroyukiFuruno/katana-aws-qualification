@@ -906,5 +906,87 @@
       "title": "Safely roll back a checkout deployment"
     }
   ],
-  "relatedServiceIds": ["ec2"]
+  "relatedServiceIds": ["ec2"],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "To handle higher demand, a team registers an EC2 instance in AZ C with an existing ALB target group. An existing listener rule already forwards to that target group, but the ALB has enabled subnets only in AZ A and AZ B. The AZ C target is unused, although the instance is running and responds to health checks. What should they check next?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Enable the AZ C subnet on the ALB so that the load balancer can use that Availability Zone."
+        },
+        {
+          "id": "a2",
+          "text": "Deregister the target in AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Assign an Elastic IP address to the EC2 instance in AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "An unused target always indicates an HTTP 500 response from the application."
+        },
+        {
+          "id": "r1",
+          "text": "Even when a listener rule uses the target group, a target can receive requests only when its Availability Zone is enabled on the load balancer."
+        },
+        {
+          "id": "r3",
+          "text": "Every target needs a public IPv4 address before its Availability Zone can be enabled on an ALB."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Check ALB Availability Zone enablement as well as target health. After enabling AZ C, verify that the target becomes healthy and receives forwarded traffic."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "An old target that serves an image-upload API is being retired. Uploads can run for up to 20 minutes, and the new target is healthy. The current deregistration delay is 5 minutes, and in-progress user requests must not be cut off. What should the team do?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Deregister the new target and keep traffic fixed on the old target only."
+        },
+        {
+          "id": "a2",
+          "text": "Terminate the old target immediately because the ALB always guarantees that users retry uploads."
+        },
+        {
+          "id": "a1",
+          "text": "Set the deregistration delay to at least the maximum upload duration, deregister the old target, and terminate it only after draining connections have completed."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Deregistering a healthy new target starts draining existing connections."
+        },
+        {
+          "id": "r1",
+          "text": "A deregistering target is shown as draining, but connections can be closed once the deregistration delay expires; the delay must therefore exceed the longest request."
+        },
+        {
+          "id": "r2",
+          "text": "An ALB always transfers an interrupted upload body to a new target."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "With the new target already healthy, put the old target into draining with a delay that covers the longest upload. Terminate it after completion, then verify the upload failure rate."
+    }
+  ]
 }

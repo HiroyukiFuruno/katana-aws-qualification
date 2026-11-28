@@ -28,6 +28,7 @@
     "Metric",
     "Data point",
     "Missing data",
+    "Heartbeat",
     "p95",
     "HTTP",
     "HTTP status code",
@@ -900,6 +901,88 @@
         }
       ],
       "explanation": "Verify continued data delivery, user-facing metrics under comparable conditions, and the actual inventory update. Record that the rollout criteria are met without assuming performance was normal during the gap."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "An order API operator needs to trace each failed order using customerId and requestId. CloudWatch CPU utilization metrics alone cannot identify the affected order. What should the application emit?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Publish only EC2 CPU utilization metrics at one-minute intervals."
+        },
+        {
+          "id": "a1",
+          "text": "Send structured logs to CloudWatch Logs that contain a minimally masked or tokenized customerId, requestId, order outcome, and error type, readable only by authorized operators."
+        },
+        {
+          "id": "a3",
+          "text": "Increase the ALB HealthyHostCount for each order ID."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "CPU utilization automatically contains requestId and customerId."
+        },
+        {
+          "id": "r1",
+          "text": "Recording protected customerId and requestId in the same log event for authorized operators makes an individual request traceable; aggregate metrics alone cannot identify one order."
+        },
+        {
+          "id": "r3",
+          "text": "The number of healthy targets represents the processing result of each order."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Put the required attributes into the same event, restrict them to authorized operators, and protect customerId to the minimum necessary extent. Verify that a failed log can be found by requestId without recording unnecessary personal data."
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "Create an alarm for a failed-item metric from an inventory-import job that runs only overnight. The team wants to detect an unexpected job stop but does not want the expected daytime inactivity to generate an alert. How should the alarm be designed?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Treat every missing data point in the failed-item metric as a failure immediately, all day."
+        },
+        {
+          "id": "a3",
+          "text": "Always treat missing data as success and do not detect a stopped job."
+        },
+        {
+          "id": "a1",
+          "text": "Emit a successful heartbeat within an evaluation window aligned to the job's latest completion time, and treat missing data only within that window as an error."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "A custom metric always represents a failed-item count when it is not emitted."
+        },
+        {
+          "id": "r3",
+          "text": "Treating missing data as success also detects a stop at the scheduled run time."
+        },
+        {
+          "id": "r1",
+          "text": "An explicit expected-signal window aligned to the completion time distinguishes expected inactivity, such as daytime idle time, from a missing or incomplete job after its deadline."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Make the observation window extend through the latest completion time, not only the start time. Verify that idle time within the schedule does not alert, while a missing heartbeat after the completion deadline does."
     }
   ]
 }

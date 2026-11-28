@@ -906,5 +906,87 @@
       ],
       "explanation": "Mentre la vecchia EC2 può elaborare il traffico, indaga i codici motivo e la risposta dell'applicazione della nuova EC2. Annulla la registrazione della vecchia EC2 solo dopo che la nuova è integra. Controlla le connessioni in corso e lo stato dell'annullamento della registrazione, quindi arrestala dopo il completamento."
     }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "Per prepararsi a un aumento della domanda, il team ha registrato l'EC2 di AZ C nel Target Group ALB esistente. La Listener Rule esistente inoltra al Target Group, ma nell'ALB sono attivi solo i subnet di AZ A e AZ B. Il Target in AZ C è \"unused\", ma l'EC2 è in esecuzione e risponde ai controlli di salute. Cosa verifichereste in aggiunta?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Abilitare il subnet di AZ C nell'ALB affinché l'AZ possa essere utilizzata dal Load Balancer."
+        },
+        {
+          "id": "a2",
+          "text": "Deregistrare il Target di AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Assegnare un Elastic IP all'EC2 di AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "\"unused\" indica sempre un HTTP 500 dell'applicazione."
+        },
+        {
+          "id": "r1",
+          "text": "Anche se una Listener Rule utilizza un Target Group, l'AZ deve essere attiva per il Load Balancer affinché il Target possa ricevere la richiesta."
+        },
+        {
+          "id": "r3",
+          "text": "Per attivare l'AZ nell'ALB, è necessario un IPv4 pubblico per ogni Target."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificheremo non solo la salute del Target, ma anche l'abilitazione dell'AZ nell'ALB. Dopo aver abilitato AZ C, verificheremo che il Target sia sano e incluso nel destinazione."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "Stiamo ritirando il Target vecchio che elabora l'API di upload di immagini. Gli upload durano fino a 20 minuti, e il Target nuovo è sano. Il ritardo di disregistrazione attuale è di 5 minuti, ma la restrizione è che le richieste degli utenti in corso non devono essere interrotte. Cosa fate?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Deregistrare il Target nuovo e fissarsi solo sul Target vecchio."
+        },
+        {
+          "id": "a2",
+          "text": "Terminare immediatamente il Target vecchio, garantendo che l'ALB assicuri i tentativi di retry dell'utente."
+        },
+        {
+          "id": "a1",
+          "text": "Impostare il ritardo di disregistrazione a un valore superiore al tempo massimo di upload, deregistrare il Target vecchio e terminarlo solo dopo aver confermato il completamento delle connessioni in fase di draining."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Rimuovere un Target nuovo sano avvierà il processo di draining per le connessioni esistenti."
+        },
+        {
+          "id": "r1",
+          "text": "I Target in fase di disregistrazione vengono mostrati come \"draining\", ma poiché le connessioni potrebbero essere chiuse dopo la scadenza del ritardo di disregistrazione, è necessario impostare un ritardo più lungo rispetto alle richieste lunghe."
+        },
+        {
+          "id": "r2",
+          "text": "L'ALB trasferisce sempre il corpo di upload interrotto al Target nuovo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Avendo confermato che il Target nuovo è sano, mettiamo il Target vecchio in draining impostando un ritardo di disregistrazione che copra il tempo massimo di upload. Dopo il completamento, lo terminiamo e verifichiamo il tasso di fallimento degli upload."
+    }
   ]
 }

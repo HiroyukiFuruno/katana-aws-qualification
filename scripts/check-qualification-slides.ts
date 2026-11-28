@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { imageForSlot, imagePlacement, imagePlacementsFor, imageSlot } from '../src/images/catalog.ts';
 import type { Locale } from '../src/locales.ts';
 import {
   qualificationExamHref,
@@ -37,7 +38,30 @@ export async function checkQualificationSlideEntry(
   assert(!slideHtml.includes('<link rel="canonical"') && !sitemap.includes(path), path);
 }
 
-export function checkQualificationSlideSteps(locale: Locale, unit: StudyUnit, path: string) {
+export function checkQualificationSlideSteps(
+  locale: Locale,
+  courseId: string,
+  unit: StudyUnit,
+  path: string,
+) {
+  const checkpoints = imagePlacementsFor(imageSlot('qualification-checkpoint', courseId, unit.id));
+  for (const slot of checkpoints) {
+    const checkpointId = slot.split('/').at(-1);
+    const placement = imagePlacement(slot);
+    assert(
+      unit.checkpoints.some(({ id }) => id === checkpointId),
+      slot,
+    );
+    assert(
+      placement?.asset &&
+        unit.sections.some(
+          ({ id }) =>
+            imagePlacement(imageSlot('qualification', courseId, unit.id, id))?.asset === placement.asset,
+        ),
+      slot,
+    );
+    assert.equal(imageForSlot(slot, locale)?.language, locale === 'ja' ? 'ja' : 'en', slot);
+  }
   const slides = qualificationSlides(unit, locale);
   assert.equal(new Set(slides.map(({ id }) => id)).size, slides.length, path);
   assert.deepEqual(

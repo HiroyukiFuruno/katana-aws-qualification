@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { LessonSlideShell } from '../fundamentals/learner/LessonSlideShell';
+import { imageSlot } from '../images/catalog';
+import { ImageSlot } from '../images/ImageSlot';
 import { type Locale, localePath } from '../locales';
 import { usePreferences } from '../preferences';
 import { shuffle } from '../randomization';
@@ -102,14 +104,23 @@ export function QualificationLessonSlides({
             paragraphs={step.paragraphs}
           />
         ) : (
-          <StudyCheckpointForm
-            key={step.question.id}
-            question={{ ...step.question, choices: choices[step.question.id] }}
-            response={response}
-            onChange={(updated) =>
-              setResponses((current) => ({ ...current, [step.question.id]: updated }))
-            }
-          />
+          <>
+            <StudyCheckpointForm
+              key={step.question.id}
+              question={{ ...step.question, choices: choices[step.question.id] }}
+              response={response}
+              onChange={(updated) =>
+                setResponses((current) => ({ ...current, [step.question.id]: updated }))
+              }
+            />
+            {response?.submitted && (
+              <ImageSlot
+                id={imageSlot('qualification-checkpoint', route.courseId, unit.id, step.question.id)}
+                locale={locale}
+                expandLabel={copy.openDiagram}
+              />
+            )}
+          </>
         )}
         {position === 0 && <UnitGlossary locale={locale} unit={unit} />}
       </div>

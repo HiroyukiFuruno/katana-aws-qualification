@@ -82,3 +82,24 @@ test('non-Japanese qualification slides use the shared English diagram', async (
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(320);
 });
+
+for (const [unitId, questionId, figureId] of [
+  ['ml-model-development', 'mla-model-001', 'threshold-decision-cost'],
+  ['ml-monitoring-maintenance-and-security', 'mla-monitor-001', 'ground-truth-monitoring-boundaries'],
+]) {
+  test(`${questionId} shows its reference diagram with the explanation`, async ({ page }) => {
+    const url = `/ja/study/mla-c01/learn/${unitId}/slides/?${new URLSearchParams({ step: `check/${questionId}` })}`;
+    await page.goto(url);
+    await page.getByRole('button', { name: '必要なもののみ' }).click();
+    const stage = page.getByRole('main');
+    const picture = stage.locator(`[data-figure="${figureId}"]`);
+    await expect(picture).toHaveCount(0);
+    await stage.locator('input[value="b"]').check();
+    await stage.getByRole('button', { name: '回答を確認' }).click();
+    await expect(stage.getByRole('status')).toHaveText('正解');
+    await expect(picture).toHaveAttribute('lang', 'ja');
+    await expect
+      .poll(() => picture.getByRole('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+  });
+}

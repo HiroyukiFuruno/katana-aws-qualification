@@ -100,7 +100,7 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
       assetPath,
     );
     assert(unit.sections.length >= 3 && unit.checkpoints.length >= 3, assetPath);
-    checkQualificationSlideSteps(locale, unit, assetPath);
+    checkQualificationSlideSteps(locale, route.courseId, unit, assetPath);
     if (locale === 'ja') {
       identities.set(page, keyFor(unit));
       for (const question of unit.checkpoints) {

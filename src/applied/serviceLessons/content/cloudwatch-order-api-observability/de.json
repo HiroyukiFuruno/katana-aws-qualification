@@ -1,0 +1,905 @@
+{
+  "id": "cloudwatch-order-api-observability",
+  "serviceId": "cloudwatch",
+  "title": "Eine Bestell-API mit Amazon CloudWatch überwachen und Fehler isolieren",
+  "objective": "Entscheiden Sie, was und wo gemessen wird. Verwenden Sie CloudWatch-Metriken, Logs und Traces für unterschiedliche Fragen. Unterscheiden Sie fehlende Messungen von Latenz und prüfen Sie den Alarm, bevor Sie den Rollout einer Bestell-API fortsetzen.",
+  "prerequisites": [
+    {
+      "slug": "observability",
+      "title": "Überwachen und verbessern"
+    },
+    {
+      "slug": "core-services",
+      "title": "Zentrale AWS-Services"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Bereitstellen und wiederherstellen"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Latenz in einer Bestell-API untersuchen"
+    }
+  ],
+  "glossaryTerms": [
+    "CloudWatch",
+    "Metric",
+    "Data point",
+    "Missing data",
+    "p95",
+    "HTTP",
+    "HTTP status code",
+    "HTTP 5xx",
+    "Error rate",
+    "Latency",
+    "ALB",
+    "ECS",
+    "RDS",
+    "PostgreSQL",
+    "CloudWatch Logs",
+    "CloudWatch alarm",
+    "SNS",
+    "Trace",
+    "Request ID",
+    "X-Ray",
+    "Connection pool",
+    "Canary deployment",
+    "Threshold",
+    "Rollback",
+    "Metric namespace",
+    "Metric dimension",
+    "Metric period",
+    "Alarm evaluation periods",
+    "Datapoints to Alarm",
+    "TreatMissingData",
+    "INSUFFICIENT_DATA",
+    "PutMetricData",
+    "OpenTelemetry",
+    "ADOT",
+    "awslogs",
+    "Log group",
+    "Log stream",
+    "Trace ID",
+    "HTTPCode_ELB_5XX_Count",
+    "RequestCount",
+    "Application log",
+    "Trace sampling",
+    "SQL",
+    "VPC",
+    "Public subnet",
+    "Private subnet"
+  ],
+  "sections": [
+    {
+      "id": "cloudwatch-role",
+      "title": "Ein Signal wählen, das die Überwachungsfrage beantwortet",
+      "paragraphs": [
+        "Amazon CloudWatch ermöglicht, zeitliche Veränderungen mit Metriken zu untersuchen, einzelne Ereignisse in Logs zu prüfen und Operatoren per Alarm zu benachrichtigen, wenn eine Bedingung erfüllt ist. Ein instrumentierter Trace zeigt, wo eine bestimmte Anfrage ihre Zeit über mehrere Operationen hinweg verbracht hat.",
+        "Ein Operator eines Versandunternehmens führt eine Bestell-API schrittweise aus. Sie verwendet einen ALB, eine Bestellanwendung auf Amazon ECS und Amazon RDS for PostgreSQL. Wird das Aufgeben einer Bestellung langsam, messen Sie die Auswirkung und lokalisieren Sie die langsame Operation, bevor Sie den Rollout fortsetzen."
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch-Metrikkonzepte",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch Application Signals",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "measurement-scope",
+      "title": "Zähler und Raten für dieselbe Operation und denselben Zeitraum vergleichen",
+      "paragraphs": [
+        "Begrenzen Sie den Vergleich auf POST /orders. Vergleichen Sie 12:00–12:20 vor der Änderung mit 12:20–12:40 danach. Für die 5xx-Rate der Anwendung teilen Sie die Anzahl ihrer 5xx-Antworten für diesen Vorgang durch die Anzahl aller ihrer Antworten für denselben Vorgang. Prüfen Sie die vom ALB erzeugten 5xx-Antworten separat mit der Summe von HTTPCode_ELB_5XX_Count.",
+        "p95 ist die Zeit, innerhalb der ungefähr 95 % der Anfragen eine Antwort erhalten haben. Damit CloudWatch das p95 über mehrere ECS-Aufgaben berechnen kann, veröffentlicht dieses Beispiel die Antwortzeit jeder einzelnen Anforderung. Der Durchschnitt der für einzelne Tasks berechneten p95-Werte ergibt nicht das gesamte p95."
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch-Metrikkonzepte",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch-Perzentile",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html#percentiles",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch-Metriken für ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "observability-boundaries",
+      "title": "Jedes Signal von seinem Ursprung bis zu seinem Ziel verfolgen",
+      "paragraphs": [
+        "Die durchgezogenen Linien zeigen den Pfad der Bestellanfrage. Die Anwendung enthält den Datenbankverbindungspool, der Verbindungen zu RDS öffnet. Die Telemetrie nimmt getrennte Wege. Der ALB sendet seine Standardmetriken, und die Anwendung veröffentlicht benutzerdefinierte Metriken wie die Antwortzeit in CloudWatch Metrics.",
+        "Der ECS-Treiber awslogs sendet die Standardausgabe und den Standardfehler der Anwendung an CloudWatch Logs. Mit OpenTelemetry instrumentierte Operationen senden Traces über den ADOT Collector an AWS X-Ray. Verwenden Sie Metriken, Logs und stichprobenartige Traces innerhalb des Umfangs, den jedes Signal abdeckt."
+      ],
+      "sources": [
+        {
+          "label": "ECS-Treiber awslogs",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/using_awslogs.html",
+          "language": "ja"
+        },
+        {
+          "label": "Benutzerdefinierte Metriken veröffentlichen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/publishingMetrics.html",
+          "language": "ja"
+        },
+        {
+          "label": "AWS X-Ray und OpenTelemetry",
+          "url": "https://docs.aws.amazon.com/ja_jp/xray/latest/devguide/xray-sdk-migration.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "missing-signals",
+      "title": "Geringeres Anfragevolumen von fehlender Telemetrie unterscheiden",
+      "paragraphs": [
+        "ALB RequestCount zählt Anfragen, für die der Load Balancer ein Target ausgewählt hat. Vor der Target-Auswahl abgewiesene Anfragen sind ausgeschlossen; daher kann die Metrik nicht jede eingehende Anfrage zählen und POST /orders nicht isolieren. Prüfen Sie die Access-Logs und gleichen Sie die Bestellaktivität mit den Anwendungszählern ab.",
+        "Wenn Bestellungen weiterhin in den Access-Logs erscheinen, aber neue Anwendungsmetriken oder Log-Ereignisse nicht mehr eintreffen, untersuchen Sie die Zustellung. Prüfen Sie die Anwendungsausgabe, PutMetricData-Aufrufe und Berechtigungen, den Metrik-Namespace sowie die awslogs-Loggruppe und den Logstream."
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch-Metriken für ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB-Access-Logs",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-access-logs.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch-Loggruppen und Logstreams",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "trace-db-wait",
+      "title": "Die Wartezeit auf eine Datenbankverbindung isolieren",
+      "paragraphs": [
+        "Das p95 der Bestell-API stieg von 220 ms auf 910 ms, und das p95 der Wartezeit auf eine Datenbankverbindung von 7 ms auf 620 ms. Die SQL-Ausführung nach dem Erhalt einer Verbindung stieg beim p95 nur von 42 ms auf 46 ms. Untersuchen Sie zuerst, ob Anfragen im Anwendungspool auf eine verfügbare Verbindung warteten.",
+        "Finden Sie den aufgezeichneten Trace einer langsamen Bestellung mithilfe der im Anwendungslog protokollierten Trace-ID. Trennen Sie die Verbindungsbeschaffung von der SQL-Ausführung und prüfen Sie belegte Verbindungen, das Pool-Limit und das Beschaffungs-Timeout. Vergleichen Sie dieselbe Operation, denselben Zeitraum und dieselbe Anfragebelastung."
+      ],
+      "sources": [
+        {
+          "label": "Logs und Traces in Application Signals korrelieren",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/ServiceDetail.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch Application Signals",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "alarm-evaluation",
+      "title": "Alarmeinstellungen zusammen mit den Messungen lesen",
+      "paragraphs": [
+        "Das Diagramm zeigt einen Zeitraum von einer Minute, fünf Auswertungszeiträume und drei Datenpunkte zum Auslösen des Alarms. Wenn keine Daten fehlen, wechselt der Alarm zu ALARM, wenn drei der letzten fünf p95-Werte über 500 ms liegen. Die Überschreitungen müssen nicht aufeinanderfolgen.",
+        "Beim standardmäßigen gleitenden Fenster betrachtet CloudWatch bei fehlenden Daten auch frühere Punkte. Wenn zu wenige gemessene Punkte vorhanden sind, wird die Einstellung für fehlende Daten angewendet. Der Standardwert ist missing. Das Behandeln einer fehlenden, jede Minute erwarteten Metrik als breaching bedeutet nicht, dass die Anwendung als langsam gemessen wurde."
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch-Alarme auswerten",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html",
+          "language": "ja"
+        },
+        {
+          "label": "Umgang von CloudWatch-Alarmen mit fehlenden Daten",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "release-verification",
+      "title": "Nach einer Benachrichtigung entscheiden und den Fortsetzungspunkt bestimmen",
+      "paragraphs": [
+        "Bei diesem Rollout benachrichtigt Amazon SNS den Bereitschaftsoperator, wenn der Alarm zu ALARM wechselt. Der Operator pausiert die weitere Bereitstellung und prüft die Alarmhistorie, die neuesten Messungen und die von Kunden beobachteten Fehler. So lässt sich feststellen, ob die gemessene Latenz den Schwellenwert überschritten hat oder die Telemetrie nicht mehr eintrifft.",
+        "Testen Sie die Änderung auf einem ECS-Task und messen Sie p95 und die 5xx-Rate über vergleichbare Zeiträume und bei vergleichbarer Last. Prüfen Sie, dass Testbestellungen genau einmal gespeichert werden. Setzen Sie den Rollout fort, sobald Messungen zuverlässig eintreffen und die vereinbarten Prüfungen erfolgreich sind."
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch-Alarme auswerten",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html",
+          "language": "ja"
+        },
+        {
+          "label": "Benutzer über Alarmstatusänderungen benachrichtigen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "measurement-scope",
+      "outcome": "Dieselbe Operation und denselben Zeitraum verwenden und ALB-Zähler von der Fehlerrate der Anwendung unterscheiden."
+    },
+    {
+      "id": "signal-source",
+      "outcome": "Erkennen, welche Komponenten Metriken, Logs und Traces erzeugen und weiterleiten."
+    },
+    {
+      "id": "missing-signal",
+      "outcome": "Unabhängige Signale vergleichen, um eine geringere Nutzung von einem Ausfall der Telemetrie zu unterscheiden."
+    },
+    {
+      "id": "trace-db-wait",
+      "outcome": "Traces derselben Operation verwenden, um das Warten auf eine Datenbankverbindung von der SQL-Ausführungszeit zu trennen."
+    },
+    {
+      "id": "alarm-threshold",
+      "outcome": "Den Alarmzustand aus Zeitraum, Auswertungszeiträumen und Anzahl der verletzenden Datenpunkte bestimmen."
+    },
+    {
+      "id": "missing-policy",
+      "outcome": "Die Behandlung fehlender Daten danach wählen, wann die Metrik erwartet wird, und diese Wahl erklären."
+    },
+    {
+      "id": "release-verification",
+      "outcome": "Nach einem Alarm und vor der Fortsetzung eines Rollouts die zu prüfenden Messungen und Geschäftsergebnisse auswählen."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Überwachung, Protokollierung, Analyse, Behebung und Performance-Optimierung",
+      "skillId": "1.1.1",
+      "reason": "Behandelt das Einrichten der ECS-Log-Zustellung und deren Abgleich mit CloudWatch-Überwachungsdaten.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Überwachung, Protokollierung, Analyse, Behebung und Performance-Optimierung",
+      "skillId": "1.1.3",
+      "reason": "Behandelt das Konfigurieren und Prüfen von Alarmauswertungszeiträumen, Schwellenwerten, fehlenden Daten und Benachrichtigungen.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Überwachung, Protokollierung, Analyse, Behebung und Performance-Optimierung",
+      "skillId": "1.1.5",
+      "reason": "Behandelt das Senden einer Amazon-SNS-Benachrichtigung, wenn ein CloudWatch-Alarm seinen Status ändert.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Überwachung, Protokollierung, Analyse, Behebung und Performance-Optimierung",
+      "skillId": "1.2.1",
+      "reason": "Behandelt die Performance-Analyse, die eine gestiegene Antwortzeit in Verbindungswartezeit und SQL-Ausführung aufteilt.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "practice-confirm-order-rate",
+      "skillId": "measurement-scope",
+      "scenario": "Der Operator der Bestellanwendung benötigt die 5xx-Rate der Anwendung für POST /orders während der 20 Minuten ab 12:00. Derselbe ALB bedient auch eine Produktsuch-API. Welche Werte sollte der Operator verwenden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Die 5xx-Antworten der Anwendung für Bestellungen durch alle Antworten der Anwendung für Bestellungen teilen."
+        },
+        {
+          "id": "a2",
+          "text": "Den ALB-5xx-Zähler durch alle Antworten der Anwendung für Bestellungen teilen."
+        },
+        {
+          "id": "a3",
+          "text": "Fehlgeschlagene Bestellvorgänge durch RequestCount des gesamten ALB teilen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Produktsuchanfragen am ALB werden benötigt, um die Bestell-API zu bewerten."
+        },
+        {
+          "id": "r2",
+          "text": "Zähler und Nenner müssen dieselbe Anwendung, Operation und denselben Zeitraum abdecken."
+        },
+        {
+          "id": "r3",
+          "text": "Eine ALB-weite Metrik kann Fehler bei der Bestellverarbeitung isolieren."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Berechnen Sie die Anwendungsfehlerrate aus den Antworten der Anwendung für dieselbe Operation und denselben Zeitraum. Prüfen Sie bei der Untersuchung der Kundenauswirkung die vom ALB erzeugten Fehler separat."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-payment-errors",
+      "skillId": "measurement-scope",
+      "scenario": "Ein Operator eines Zahlungsdienstes untersucht die HTTP-5xx-Rate der Anwendung für POST /payments von 19:00 bis 19:10. Derselbe ALB bedient auch GET /balance und protokolliert 5xx-Antworten, die er vor der Target-Auswahl zurückgibt. Welche Berechnung ist richtig?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Alle vom ALB erzeugten 5xx-Antworten durch ALB RequestCount teilen."
+        },
+        {
+          "id": "a2",
+          "text": "Die 5xx-Antworten der Anwendung für POST /payments durch alle Antworten der Anwendung für dieselbe Operation und denselben Zeitraum teilen."
+        },
+        {
+          "id": "a3",
+          "text": "Die 5xx-Antworten der Anwendung für beide APIs durch die Anzahl der POST-/payments-Antworten teilen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB- und Anwendungs-5xx-Antworten werden in derselben Verarbeitungsphase gemessen."
+        },
+        {
+          "id": "r2",
+          "text": "5xx-Antworten, die der ALB vor der Target-Auswahl zurückgibt, sind immer in RequestCount enthalten."
+        },
+        {
+          "id": "r3",
+          "text": "Dieselbe Operation, derselbe Zeitraum und derselbe Beobachtungspunkt liefern die Fehlerrate der von der Anwendung verarbeiteten Zahlungen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Aggregieren Sie die Anwendungsantworten nach Operation. Prüfen Sie die separate ALB-Metrik für Fehler vor der Weiterleitung, wenn Sie die gesamte Kundenauswirkung untersuchen."
+    },
+    {
+      "id": "missing-ecs-stdout",
+      "skillId": "signal-source",
+      "scenario": "Nach dem Bereitstellen einer neuen ECS-Task-Definition für eine Produktverwaltungs-API sieht der Operator weiterhin Anwendungsmetriken und AWS-X-Ray-Traces. Nur die Standardausgabe der neuen Tasks fehlt in CloudWatch Logs. Was sollte zuerst geprüft werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Den CloudWatch-Alarmschwellenwert ändern."
+        },
+        {
+          "id": "a2",
+          "text": "Das vom ADOT Collector verwendete AWS-X-Ray-Ziel prüfen."
+        },
+        {
+          "id": "a3",
+          "text": "Die awslogs-Einstellungen, die Loggruppe und die Berechtigungen für die Zustellung der Logs aus der neuen Task-Definition prüfen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Der ECS-Treiber awslogs leitet die Standardausgabe des Containers an CloudWatch Logs weiter."
+        },
+        {
+          "id": "r2",
+          "text": "ECS sendet Task-Logs nur, wenn ein Alarmschwellenwert erreicht wird."
+        },
+        {
+          "id": "r3",
+          "text": "X-Ray erzeugt aus Trace-Daten Ereignisse der Standardausgabe."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Prüfen Sie logConfiguration für den Treiber, die Ziel-Region, die Loggruppe und den Logstream. Metriken und Traces können eintreffen, obwohl der Log-Zustellungspfad defekt ist."
+    },
+    {
+      "id": "orders-metric-arrival",
+      "skillId": "missing-signal",
+      "scenario": "Um 13:20 sieht der Bereitschaftsoperator einer Bestell-API die benutzerdefinierte Antwortzeitmetrik nicht mehr. ALB-Access-Logs zeigen weiterhin POST /orders, und die Anwendung protokolliert ungefähr so viele erfolgreiche Bestellungen wie üblich. Was sollte als Nächstes geprüft werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Den Messcode der Anwendung, PutMetricData-Ergebnisse sowie Namespace und Dimensionen der Metrik prüfen."
+        },
+        {
+          "id": "a2",
+          "text": "Den Bestelldienst als nicht verfügbar erklären, weil alle Bestellvorgänge beendet sein müssen."
+        },
+        {
+          "id": "a3",
+          "text": "Fehlende Latenzpunkte durch 0 ms ersetzen und das Diagramm neu zeichnen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Jede Anfrage im ALB-Access-Log beweist, dass die benutzerdefinierte Metrik veröffentlicht wurde."
+        },
+        {
+          "id": "r2",
+          "text": "Andere Hinweise zeigen, dass Bestellungen weiterhin verarbeitet werden; daher sollte der Metrik-Publikationspfad geprüft werden."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn keine Metrik vorhanden ist, kann kein Kundenvorgang stattgefunden haben."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Bestellungen treffen ein und werden verarbeitet. Prüfen Sie den Veröffentlichungscode und, falls das Schreiben der Metrik erfolgreich ist, ob der erwartete Namespace und die erwarteten Dimensionen angezeigt werden."
+    },
+    {
+      "id": "ticket-pool-wait",
+      "skillId": "trace-db-wait",
+      "scenario": "Ein Operator einer Ticketanwendung vergleicht zwei 20-Minuten-Zeiträume mit gleich vielen Ticketanfragen. Das Anwendungs-p95 stieg von 210 ms auf 870 ms. Das p95 der Wartezeit auf eine Datenbankverbindung stieg von 9 ms auf 600 ms, während die SQL-Ausführungszeit nach dem Erhalt einer Verbindung nahezu unverändert blieb. Was sollte untersucht werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Annehmen, dass SQL langsamer wurde, und Tabellenindizes neu aufbauen."
+        },
+        {
+          "id": "a2",
+          "text": "Verbindungsbeschaffung und SQL-Zeit in einem langsamen Ticket-Trace trennen und anschließend Pool-Nutzung und -Limits der Anwendung prüfen."
+        },
+        {
+          "id": "a3",
+          "text": "Schließen, dass das Ticketing unbeeinträchtigt ist, weil sich die SQL-Zeit nicht änderte."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Verbindungswartezeit und SQL-Zeit wurden getrennt gemessen, und der Anstieg liegt bei der Verbindungswartezeit."
+        },
+        {
+          "id": "r2",
+          "text": "Kundenantwortzeiten sind immer gleich der SQL-Ausführungszeit."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn die SQL-Zeit stabil ist, muss die Anwendung gleich schnell antworten."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Untersuchen Sie zuerst die Verbindungsbeschaffung. Prüfen Sie, wann der Pool keine verfügbaren Verbindungen mehr hat und wie schnell Verbindungen zurückgegeben werden. Prüfen Sie vor einer Änderung des Pool-Limits, wie viele Verbindungen die Datenbank annehmen kann."
+    },
+    {
+      "id": "alarm-five-minute-read",
+      "skillId": "alarm-threshold",
+      "scenario": "Ein Operator richtet für eine Bestell-API einen p95-Alarm mit einem Ein-Minuten-Zeitraum, einem Schwellenwert strikt über 500 ms, fünf Auswertungszeiträumen und drei Datenpunkten zum Auslösen ein. Die fünf neuesten Werte von alt nach neu sind 480, 550, 430, 610 und 520 ms. Kein Wert fehlt. Welchen Zustand ergibt die Auswertung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "OK. Es gibt keine drei aufeinanderfolgenden Zeiträume über dem Schwellenwert."
+        },
+        {
+          "id": "a2",
+          "text": "INSUFFICIENT_DATA. Weder Mittelwert noch Maximum wurde ausgewählt."
+        },
+        {
+          "id": "a3",
+          "text": "ALARM. Drei Punkte überschreiten den Schwellenwert."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Drei der letzten fünf Punkte überschreiten den Schwellenwert; sie müssen nicht aufeinanderfolgen."
+        },
+        {
+          "id": "r2",
+          "text": "Fünf Auswertungszeiträume bedeuten, dass nur der Mittelwert aller fünf Punkte ausgewertet wird."
+        },
+        {
+          "id": "r3",
+          "text": "Nur der erste und der letzte Punkt der Auswertungszeiträume werden verwendet."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "550, 610 und 520 ms überschreiten den Schwellenwert. Der Zeitraum bestimmt die Zeitspanne eines Punkts. Auswertungszeiträume und Datapoints to Alarm bestimmen die Anzahl geprüfter Punkte und erforderlicher Überschreitungen."
+    },
+    {
+      "id": "pause-on-publication-loss",
+      "skillId": "missing-policy",
+      "scenario": "Während eines Zahlungs-Rollouts sorgen Testanfragen dafür, dass jede Minute eine Antwortzeit veröffentlicht wird. Das Team möchte, dass ein Operator die weitere Bereitstellung pausiert, wenn eine CloudWatch-Benachrichtigung anzeigt, dass Messungen nicht ausgewertet werden können. Welche Einstellung sollte verwendet werden, wenn der Auswertungsbereich zu wenige tatsächliche Messpunkte enthält?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "breaching wählen und den Operator prüfen lassen, ob ALARM durch fehlende Punkte oder gemessene Überschreitungen entstand."
+        },
+        {
+          "id": "a2",
+          "text": "notBreaching wählen, annehmen, dass die Anwendung weiterhin gemessen wird, und fortfahren."
+        },
+        {
+          "id": "a3",
+          "text": "ignore wählen, um bei ausbleibenden Daten stets eine ALARM-Benachrichtigung zu garantieren."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Mit breaching lernt der Operator die tatsächlichen Antwortzeiten während der Lücke."
+        },
+        {
+          "id": "r2",
+          "text": "Die Behandlung fehlender Daten berechnet Anwendungswerte auch während eines Ausfalls neu."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn erforderliche Messungen nicht ausreichen, können fehlende Daten als breaching behandelt werden."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Das Behandeln unzureichender Metriken als breaching hilft, eine Fortsetzung während einer Überwachungslücke zu verhindern. Das Verfahren sollte die Prüfung des Alarmgrunds und die Bestätigung enthalten, dass Messungen wieder eintreffen."
+    },
+    {
+      "id": "verify-limited-pool-change",
+      "skillId": "release-verification",
+      "scenario": "Der Bereitschaftsoperator einer Bestell-API pausierte nach einem Alarm einen Rollout. Eine neue Einstellung des Verbindungspools könnte die Ursache sein. Der Operator kann die alte Einstellung auf einem Test-Task wiederherstellen. Was sollte vor der weiteren Bereitstellung geschehen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Einen Task ändern, p95 und 5xx-Rate unter gleichwertiger Operation und Last vergleichen und prüfen, dass Testbestellungen ohne Duplikate gespeichert werden."
+        },
+        {
+          "id": "a2",
+          "text": "Zuerst alle Tasks ändern und fortfahren, sobald der Alarm endet, ohne gespeicherte Bestellungen zu prüfen."
+        },
+        {
+          "id": "a3",
+          "text": "Einen neuen Alarm im Zustand OK erstellen und ohne Serviceprüfung fortfahren."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Der Alarmzustand allein garantiert, dass Bestellungen gespeichert werden."
+        },
+        {
+          "id": "r2",
+          "text": "Messungen und Geschäftsergebnisse prüfen die Hypothese gemeinsam bei begrenzter Auswirkung."
+        },
+        {
+          "id": "r3",
+          "text": "Ein neuer Alarm macht Änderungen vergleichbar, selbst wenn die Last anders ist."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Begrenzen Sie die Änderung und vergleichen Sie dieselbe Operation unter vergleichbarer Last. Prüfen Sie die fortlaufende Telemetrie und das erwartete Geschäftsergebnis, bevor Sie über die Fortsetzung entscheiden."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "pickup-errors-with-mixed-paths",
+      "skillId": "measurement-scope",
+      "scenario": "Ein Operator einer Abhol-API vergleicht die Anwendungs-5xx-Rate für GET /pickups von 17:00 bis 17:15 mit dem Vortag. Derselbe ALB sendet eine Such-API an dieselben Targets. Wie sollte die Messung abgegrenzt werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Alle Antworten beider APIs und nur den 5xx-Zähler für GET /pickups verwenden."
+        },
+        {
+          "id": "a2",
+          "text": "Vom ALB erzeugte 5xx und alle GET-/pickups-Antworten der Anwendung verwenden."
+        },
+        {
+          "id": "a3",
+          "text": "Für jeden Tag die 5xx-Antworten der Anwendung und alle Anwendungsantworten für GET /pickups im gleichen Zeitfenster zählen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB-Metriken allein erlauben, Anwendungsfehler nach Pfad zu filtern."
+        },
+        {
+          "id": "r2",
+          "text": "Dieselbe Operation, derselbe Beobachtungspunkt und dasselbe Zeitfenster machen die Tage vergleichbar."
+        },
+        {
+          "id": "r3",
+          "text": "Das Einbeziehen von Suchantworten macht die Abhol-5xx-Rate genauer."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Messen Sie nur GET /pickups. Notieren Sie Unterschiede in der Last zwischen den Tagen und behandeln Sie vom ALB erzeugte Fehler als separates Signal."
+    },
+    {
+      "id": "video-trace-exporter",
+      "skillId": "signal-source",
+      "scenario": "Der Operator einer Videokonvertierungs-API sieht nach dem Austausch von ECS-Tasks keine AWS-X-Ray-Traces mehr. Anwendungslogs treffen weiterhin in CloudWatch Logs ein, und Antwortzeiten in CloudWatch Metrics. Was sollte zuerst geprüft werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Das awslogs-Ziel in eine andere Loggruppe ändern."
+        },
+        {
+          "id": "a2",
+          "text": "Prüfen, ob OpenTelemetry Traces erzeugt, der ADOT Collector sie empfängt und die Berechtigung zum Export nach AWS X-Ray besitzt."
+        },
+        {
+          "id": "a3",
+          "text": "Den Metrik-Alarmschwellenwert senken und auf weitere Traces warten."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Erfolgreiche Log-Zustellung beweist einen erfolgreichen Trace-Export."
+        },
+        {
+          "id": "r2",
+          "text": "Die Anwendung erzeugt Traces nur, wenn ein Alarm ausgelöst wird."
+        },
+        {
+          "id": "r3",
+          "text": "Der Pfad von der Anwendung über den Collector zu X-Ray ist von der Log- und Metrik-Zustellung getrennt."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Erzeugen Sie mit einer Testanfrage einen Trace und suchen Sie ihn im vorgesehenen Konto und in der vorgesehenen Region. Prüfen Sie Instrumentierung, Sampling und Collector-Export getrennt."
+    },
+    {
+      "id": "report-request-count-falls",
+      "skillId": "missing-signal",
+      "scenario": "Der Bereitschaftsoperator für Berichtdownloads sieht ab 10:05 einen Rückgang von ALB RequestCount und den GET-/reports-Logs der Anwendung. Anwendungsmetriken anderer Operationen treffen weiter ein. Kunden melden fehlgeschlagene Downloads. Was sollte als Nächstes geprüft werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB-Access-Logs mit Beobachtungen von Client oder vorgelagertem System vergleichen, um festzustellen, ob Anfragen vor dem ALB scheiterten oder vor der Weiterleitung abgewiesen wurden."
+        },
+        {
+          "id": "a2",
+          "text": "Den niedrigeren Download-Zähler ausschließlich als Ausfall der Metrikerfassung behandeln."
+        },
+        {
+          "id": "a3",
+          "text": "Schließen, dass weniger Kunden Downloads versuchten, weil ALB RequestCount sank."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "RequestCount zählt Anfragen, für die der ALB ein Target auswählen konnte, und schließt manche Kundenversuche aus."
+        },
+        {
+          "id": "r2",
+          "text": "Anfragen, die in RequestCount fehlen, können bei Kunden nicht fehlgeschlagen sein."
+        },
+        {
+          "id": "r3",
+          "text": "CloudWatch zeichnet Anfragen, die vor dem ALB scheiterten, für die Anwendung auf."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Untersuchen Sie ALB-Antwort, Anwendungsverarbeitung und Client- oder Upstream-Beobachtungen getrennt. Ein Rückgang einer Metrik beweist nicht, dass Kunden aufgehört haben, es zu versuchen."
+    },
+    {
+      "id": "inventory-query-regression",
+      "skillId": "trace-db-wait",
+      "scenario": "Ein Operator für die Inventarsuche vergleicht dieselbe Operation bei gleichwertiger Last vor und nach einer Änderung. Das Anwendungs-p95 stieg von 200 ms auf 780 ms. Das p95 der Verbindungsbeschaffung blieb nahezu gleich, während das p95 der SQL-Ausführung von 35 ms auf 590 ms stieg. Was sollte als Nächstes untersucht werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Das Limit des Anwendungsverbindungspools sofort erhöhen."
+        },
+        {
+          "id": "a2",
+          "text": "Die Ursache ausschließlich anhand der durchschnittlichen RDS-CPU-Auslastung bestimmen."
+        },
+        {
+          "id": "a3",
+          "text": "Die Abfrage in einem langsamen Such-Trace identifizieren und ihre Ausführungszeit mit datenbankseitigen Wartezeiten vergleichen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Die Zeit stieg nach der Übernahme der Verbindung; daher ist die Abfrage der erste Untersuchungsort."
+        },
+        {
+          "id": "r2",
+          "text": "SQL-Ausführungszeit enthält immer das Warten auf eine Verbindung aus dem Pool."
+        },
+        {
+          "id": "r3",
+          "text": "CPU-Auslastung allein zeigt die Aufteilung der Antwortzeit unabhängig von der Last."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Lokalisieren Sie die Verzögerung in einem Trace derselben Operation und vergleichen Sie Ausführungsplan und Wartezeiten auf Datenbankseite. Verbindungsbeschaffung und SQL-Ausführung sind getrennte Intervalle."
+    },
+    {
+      "id": "alarm-with-exact-threshold",
+      "skillId": "alarm-threshold",
+      "scenario": "Der Bereitschaftsoperator der Suche liest einen p95-Alarm mit einem Zwei-Minuten-Zeitraum, vier Auswertungszeiträumen, drei Datenpunkten zum Auslösen und einem Schwellenwert strikt über 800 ms. Die vier neuesten Punkte sind 805, 790, 800 und 930 ms. Kein Punkt fehlt. Welchen Zustand ergibt die Auswertung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALARM. Punkte genau bei 800 ms zählen als Überschreitung."
+        },
+        {
+          "id": "a2",
+          "text": "OK. Nur zwei Punkte liegen über 800 ms."
+        },
+        {
+          "id": "a3",
+          "text": "INSUFFICIENT_DATA. Ein Zwei-Minuten-Zeitraum kann nicht für Alarmauswertung verwendet werden."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Alle vier Punkte sind vorhanden, und der strikt größere Vergleich schließt genau 800 ms aus."
+        },
+        {
+          "id": "r2",
+          "text": "Nur der letzte Wert von 930 ms bestimmt den Zustand."
+        },
+        {
+          "id": "r3",
+          "text": "Vier Auswertungszeiträume erfordern vier verschiedene Metriken."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Eine strikt größere Bedingung schließt genau 800 ms aus. Nur 805 ms und 930 ms überschreiten den Schwellenwert, daher ist die Anforderung von drei aus vier nicht erfüllt."
+    },
+    {
+      "id": "sparse-import-failure-metric",
+      "skillId": "missing-policy",
+      "scenario": "Ein Operator für Dateiimporte veröffentlicht eine Metrik mit dem Wert 1 nur in Sekunden, in denen ein Import fehlschlägt. Eine separate regelmäßige Prüfung überwacht, ob der Prozess läuft. Welche Einstellung sollte der Fehleralarm verwenden, um eine fehlende Messung bei zu wenigen tatsächlichen Punkten nicht als Importfehler zu behandeln?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "breaching wählen und jede Zeit ohne Wert als Importfehler zählen."
+        },
+        {
+          "id": "a2",
+          "text": "ignore wählen und einen früheren ALARM-Zustand als aktuellen Fehlerzähler interpretieren."
+        },
+        {
+          "id": "a3",
+          "text": "notBreaching wählen, Lücken als innerhalb des Schwellenwerts behandeln und die separate Prüfung für die Verfügbarkeit verwenden."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Mit notBreaching erkennt der Fehleralarm immer einen gestoppten Importprozess."
+        },
+        {
+          "id": "r2",
+          "text": "Diese Metrik wird nur bei Fehlern veröffentlicht; ihr Fehlen allein ist daher kein Beleg für einen Importfehler."
+        },
+        {
+          "id": "r3",
+          "text": "Ohne den Wert 1 füllt CloudWatch die Lücke aus Request-Zählern und CPU-Auslastung."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Legen Sie die Missing-Data-Regel für reine Fehlermetriken getrennt von kontinuierlich veröffentlichten Metriken fest. Verwenden Sie die unabhängige Prüfung, um Prozess und Telemetriepfad zu bestätigen."
+    },
+    {
+      "id": "wait-for-stock-publisher-recovery",
+      "skillId": "release-verification",
+      "scenario": "Ein Bereitschaftsoperator pausiert nach einer SNS-Benachrichtigung einen schrittweisen Inventar-Rollout. Die letzte Anfrage aktualisierte das Inventar, aber die Antwortzeit-Telemetrie fehlte während des Vorfalls. Was sollte nach der Reparatur des Publishers vor der Fortsetzung geprüft werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Bestätigen, dass Messungen derselben Operation regelmäßig eintreffen, bei vergleichbarer Last innerhalb des Schwellenwerts liegen und das Testupdate korrekt gespeichert wurde."
+        },
+        {
+          "id": "a2",
+          "text": "Auf allen Tasks bereitstellen, sobald ein neuer Alarm keine Benachrichtigungen mehr sendet."
+        },
+        {
+          "id": "a3",
+          "text": "Ohne Überwachung fortfahren, weil das letzte Inventarupdate erfolgreich war."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Sobald Metriken wieder eintreffen, ist der korrekte Inventarzustand garantiert."
+        },
+        {
+          "id": "r2",
+          "text": "Die Fortsetzungsentscheidung benötigt kontinuierliche Messung, Kundenauswirkung und korrekte Geschäftsergebnisse."
+        },
+        {
+          "id": "r3",
+          "text": "Das Vorhandensein oder Fehlen von Benachrichtigungen beweist immer, dass der Alarm genügend Daten hat."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Prüfen Sie die fortlaufende Datenzustellung, nutzersichtbare Metriken unter vergleichbaren Bedingungen und das tatsächliche Inventarupdate. Dokumentieren Sie, dass die Rollout-Kriterien erfüllt sind, ohne anzunehmen, dass die Performance während der Lücke normal war."
+    }
+  ]
+}

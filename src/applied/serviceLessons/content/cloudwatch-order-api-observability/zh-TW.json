@@ -1,0 +1,905 @@
+{
+  "id": "cloudwatch-order-api-observability",
+  "serviceId": "cloudwatch",
+  "title": "使用 Amazon CloudWatch 監控訂單 API 並找出故障原因",
+  "objective": "決定要測量什麼、在哪裡測量，並依需求選用 CloudWatch 的指標、日誌與追蹤。分辨測量值缺失與回應延遲，確認警示結果後，再決定是否繼續部署訂單 API。",
+  "prerequisites": [
+    {
+      "slug": "observability",
+      "title": "監控與改進"
+    },
+    {
+      "slug": "core-services",
+      "title": "主要 AWS 服務"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "部署與恢復"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "排查訂單 API 延遲"
+    }
+  ],
+  "glossaryTerms": [
+    "CloudWatch",
+    "Metric",
+    "Data point",
+    "Missing data",
+    "p95",
+    "HTTP",
+    "HTTP status code",
+    "HTTP 5xx",
+    "Error rate",
+    "Latency",
+    "ALB",
+    "ECS",
+    "RDS",
+    "PostgreSQL",
+    "CloudWatch Logs",
+    "CloudWatch alarm",
+    "SNS",
+    "Trace",
+    "Request ID",
+    "X-Ray",
+    "Connection pool",
+    "Canary deployment",
+    "Threshold",
+    "Rollback",
+    "Metric namespace",
+    "Metric dimension",
+    "Metric period",
+    "Alarm evaluation periods",
+    "Datapoints to Alarm",
+    "TreatMissingData",
+    "INSUFFICIENT_DATA",
+    "PutMetricData",
+    "OpenTelemetry",
+    "ADOT",
+    "awslogs",
+    "Log group",
+    "Log stream",
+    "Trace ID",
+    "HTTPCode_ELB_5XX_Count",
+    "RequestCount",
+    "Application log",
+    "Trace sampling",
+    "SQL",
+    "VPC",
+    "Public subnet",
+    "Private subnet"
+  ],
+  "sections": [
+    {
+      "id": "cloudwatch-role",
+      "title": "根據監控目的選擇觀測手段",
+      "paragraphs": [
+        "透過 Amazon CloudWatch，可用指標查看數值隨時間的變化，用日誌查看個別事件，並在滿足條件時透過警示通知值班人員。要找出單一請求在哪個處理環節耗時，可查看應用程式透過檢測所產生的追蹤。",
+        "一家配送公司的維運人員正在分階段部署訂單 API。服務由 ALB、執行在 Amazon ECS 上的訂單應用程式和 Amazon RDS for PostgreSQL 組成。如果下單變慢，先衡量影響，找出耗時增加的環節，再決定是否繼續部署。"
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch 指標概念",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch Application Signals",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "measurement-scope",
+      "title": "在同一操作和時段內比較計數與比例",
+      "paragraphs": [
+        "只比較 POST /orders，時段取變更前的 12:00 至 12:20 和變更後的 12:20 至 12:40。計算應用程式 5xx 比率時，將應用程式針對這項操作回傳的 5xx 回應數除以回應總數。ALB 自身回傳的 5xx 另用 HTTPCode_ELB_5XX_Count 的 Sum 查看。",
+        "p95 是約 95% 的請求都能收到回應的時間上限。為了在 CloudWatch 合併計算多個 ECS 任務的 p95，範例會發佈各個請求的回應時間。各任務的 p95 取平均，無法得到整體的 p95。"
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch 指標概念",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch 百分位數",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html#percentiles",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 的 CloudWatch 指標",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "observability-boundaries",
+      "title": "確認各類觀測資料的來源和去向",
+      "paragraphs": [
+        "圖中的實線代表訂單請求的路徑。資料庫連線集區位於應用程式內，負責取得至 RDS 的連線。觀測資料走各自的路徑。ALB 傳送標準指標，訂單應用程式則將回應時間等自訂指標傳送至 CloudWatch Metrics。",
+        "ECS 的 awslogs 驅動程式會將標準輸出與標準錯誤傳送至 CloudWatch Logs。應用程式使用 OpenTelemetry 產生追蹤，並透過 ADOT Collector 傳送至 AWS X-Ray。排查時要了解指標、日誌與取樣追蹤各自涵蓋的範圍。"
+      ],
+      "sources": [
+        {
+          "label": "ECS 的 awslogs 日誌驅動程式",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/using_awslogs.html",
+          "language": "ja"
+        },
+        {
+          "label": "發佈自定義指標",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/publishingMetrics.html",
+          "language": "ja"
+        },
+        {
+          "label": "AWS X-Ray 和 OpenTelemetry",
+          "url": "https://docs.aws.amazon.com/ja_jp/xray/latest/devguide/xray-sdk-migration.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "missing-signals",
+      "title": "區分流量下降與收集停止",
+      "paragraphs": [
+        "ALB 的 RequestCount 只統計成功選出目標的請求。它排除選出目標前就遭拒絕的請求，也無法單獨統計 POST /orders。請查看存取日誌，再使用應用程式的操作計數核對。",
+        "若訂單仍出現在存取日誌中，但應用程式沒有新指標或日誌送達，請檢查資料收集路徑。查看應用程式輸出、PutMetricData 傳送狀況和權限、指標命名空間，以及 awslogs 所用的日誌群組與日誌串流。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 的 CloudWatch 指標",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 存取日誌",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-access-logs.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch 日誌群組和日誌串流",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "trace-db-wait",
+      "title": "找出等待資料庫連線的耗時",
+      "paragraphs": [
+        "訂單 API 的回應 p95 從 220 ms 升到 910 ms，等待取得資料庫連線的 p95 從 7 ms 升到 620 ms。取得連線後的 SQL 執行 p95 從 42 ms 變為 46 ms。先查應用程式是否在連線集區中等待可用連線。",
+        "使用慢訂單的應用程式日誌中記錄的追蹤 ID，開啟對應的取樣追蹤。區分取得連線的等待和 SQL 執行時間，檢查正在使用的連線數、連線集區上限和取得逾時。比較時，請使用相同的操作、時段與請求量。"
+      ],
+      "sources": [
+        {
+          "label": "在 Application Signals 中關聯追蹤與日誌",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/ServiceDetail.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch Application Signals",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "alarm-evaluation",
+      "title": "結合觀測資料讀懂警示條件",
+      "paragraphs": [
+        "圖中以 1 分鐘為週期，評估 5 個資料點，其中 3 個需要滿足警示條件。沒有缺失時，最近 5 個 p95 值中有 3 個超過 500 ms 就會進入 ALARM。超過門檻的點無須連續。",
+        "使用標準的滑動評估時，資料點缺失可能讓 CloudWatch 向前查找較早的資料點。只有實測點不足時，才使用遺失資料設定。預設值為 missing。對每分鐘都應發佈的指標，可以用 breaching 處理遺失資料。這項設定無法提供該時段實際的回應時間。"
+      ],
+      "sources": [
+        {
+          "label": "評估 CloudWatch 警示",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch 警示如何處理缺失資料",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "release-verification",
+      "title": "明確收到通知後的行動與繼續部署條件",
+      "paragraphs": [
+        "在本例中，警示進入 ALARM 時由 Amazon SNS 通知值班人員，由值班人員暫停後續部署。比對警示歷史、最新測量和使用者遇到的錯誤，區分實際耗時超過門檻與監控資料未送達。",
+        "如果要驗證修正結果，只變更 1 個任務。在相近的時段與負載下測量 p95 與 5xx 比率，並確認測試訂單只儲存一次。資料持續送達，且檢查結果符合事先約定的條件後，再繼續部署。"
+      ],
+      "sources": [
+        {
+          "label": "評估 CloudWatch 警示",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html",
+          "language": "ja"
+        },
+        {
+          "label": "就警示狀態變更通知使用者",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "measurement-scope",
+      "outcome": "在同一操作和時段下比較資料，並區分 ALB 計數與應用程式錯誤率。"
+    },
+    {
+      "id": "signal-source",
+      "outcome": "辨別生成和傳送指標、日誌及追蹤資料的組件。"
+    },
+    {
+      "id": "missing-signal",
+      "outcome": "對照獨立信號，區分請求量下降和收集中斷。"
+    },
+    {
+      "id": "trace-db-wait",
+      "outcome": "使用同一操作的追蹤資料，將資料庫連線等待與 SQL 執行耗時區分開來。"
+    },
+    {
+      "id": "alarm-threshold",
+      "outcome": "根據週期、評估週期數和超出門檻的點數判斷警示狀態。"
+    },
+    {
+      "id": "missing-policy",
+      "outcome": "根據指標應何時發佈來選擇缺失資料的處理方式，並說明理由。"
+    },
+    {
+      "id": "release-verification",
+      "outcome": "決定收到警示後、繼續部署前需要核實哪些觀測資料和業務結果。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "監控、日誌記錄、分析、修復和性能優化",
+      "skillId": "1.1.1",
+      "reason": "對應設定 ECS 日誌的傳送，並與 CloudWatch 的監控資料核對。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "監控、日誌記錄、分析、修復和性能優化",
+      "skillId": "1.1.3",
+      "reason": "對應設定和核對指標警示的評估週期、門檻、缺失資料處理和通知。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "監控、日誌記錄、分析、修復和性能優化",
+      "skillId": "1.1.5",
+      "reason": "對應設定在 CloudWatch 警示狀態發生變化時通過 Amazon SNS 傳送通知。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "監控、日誌記錄、分析、修復和性能優化",
+      "skillId": "1.2.1",
+      "reason": "對應性能分析中區分回應延遲來自連線等待還是 SQL 執行的部分。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "practice-confirm-order-rate",
+      "skillId": "measurement-scope",
+      "scenario": "訂單應用程式的維運人員要計算從 12:00 起 20 分鐘內，POST /orders 的應用程式 5xx 比例。同一個 ALB 還處理商品搜尋 API。應使用哪些數值？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "用訂單請求的應用程式 5xx 回應數除以該應用程式回傳的訂單回應總數。"
+        },
+        {
+          "id": "a2",
+          "text": "用 ALB 的 5xx 回應數除以該應用程式回傳的訂單回應總數。"
+        },
+        {
+          "id": "a3",
+          "text": "用失敗的訂單操作數除以整個 ALB 的 RequestCount。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "評估訂單 API 需要把 ALB 收到的商品搜尋請求也列入統計。"
+        },
+        {
+          "id": "r2",
+          "text": "分子和分母需要對應同一個應用程式、操作和時段。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB 的整體指標可以單獨統計訂單處理錯誤。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "計算應用程式錯誤率時，要使用同一操作和時段的應用程式回應。分析使用者影響時，再單獨檢查 ALB 自身產生的錯誤。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-payment-errors",
+      "skillId": "measurement-scope",
+      "scenario": "支付服務的維運人員要計算 19:00 至 19:10 的 POST /payments 應用程式 HTTP 5xx 比例。同一個 ALB 也處理 GET /balance，並記錄自己在選出目標前回傳的 5xx。應選擇哪種計算方法？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "用 ALB 回傳的所有 5xx 回應數除以 ALB 的 RequestCount。"
+        },
+        {
+          "id": "a2",
+          "text": "用 POST /payments 的應用程式 5xx 回應數除以同一時段該操作的應用程式回應總數。"
+        },
+        {
+          "id": "a3",
+          "text": "用兩個 API 的應用程式 5xx 回應數除以 POST /payments 的回應數。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB 的 5xx 與應用程式的 5xx 在同一處理環節測得。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 在選出目標前回傳的 5xx 都會計入 RequestCount。"
+        },
+        {
+          "id": "r3",
+          "text": "統一操作、時段和觀測位置，才能得到應用程式實際處理的支付操作錯誤率。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "按操作匯總應用程式回應。分析整體使用者影響時，也應另行查看 ALB 轉送前錯誤的指標。"
+    },
+    {
+      "id": "missing-ecs-stdout",
+      "skillId": "signal-source",
+      "scenario": "商品管理 API 的維運人員部署了新的 ECS 任務定義。應用程式指標和 AWS X-Ray 追蹤仍在送達，但 CloudWatch Logs 未收到新任務的標準輸出。應先檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "更改 CloudWatch 警示的門檻。"
+        },
+        {
+          "id": "a2",
+          "text": "檢查 ADOT Collector 傳送 AWS X-Ray 資料的目的地。"
+        },
+        {
+          "id": "a3",
+          "text": "檢查新任務定義的 awslogs 設定、日誌群組和日誌傳送權限。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ECS 的 awslogs 將容器標準輸出傳送到 CloudWatch Logs。"
+        },
+        {
+          "id": "r2",
+          "text": "只有達到警示門檻，ECS 才會傳送任務日誌。"
+        },
+        {
+          "id": "r3",
+          "text": "X-Ray 根據追蹤資料生成標準輸出日誌事件。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "查看 logConfiguration 中的驅動程式、目標區域、日誌群組和日誌串流。即使指標和追蹤正常送達，也需要單獨核對日誌的傳送路徑。"
+    },
+    {
+      "id": "orders-metric-arrival",
+      "skillId": "missing-signal",
+      "scenario": "從 13:20 開始，值班人員看不到訂單 API 的自定義回應時間指標。ALB 存取日誌仍有 POST /orders，應用程式記錄的成功訂單數量也與平時相近。下一步應檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "檢查應用程式的測量方式、PutMetricData 傳送結果、指標命名空間和維度。"
+        },
+        {
+          "id": "a2",
+          "text": "認定所有訂單操作已經停止，並向使用者宣佈服務中斷。"
+        },
+        {
+          "id": "a3",
+          "text": "將缺失的回應時間記為 0 ms，再重新繪製圖表。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "每條 ALB 存取日誌都可以證明對應指標已經發佈。"
+        },
+        {
+          "id": "r2",
+          "text": "其他觀測結果表明訂單仍在處理，因此應檢查指標的傳送路徑。"
+        },
+        {
+          "id": "r3",
+          "text": "沒有指標就不可能發生使用者操作。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "訂單仍然到達並由應用程式處理。先檢查指標發佈方式。如果傳送已經成功，再確認查詢的是預期的命名空間和維度。"
+    },
+    {
+      "id": "ticket-pool-wait",
+      "skillId": "trace-db-wait",
+      "scenario": "售票應用程式的維運人員對比了兩個售票請求量相同的 20 分鐘時段。應用程式回應 p95 從 210 ms 升到 870 ms，取得資料庫連線前的等待 p95 從 9 ms 升到 600 ms，取得連線後的 SQL 執行耗時幾乎不變。應檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "認定 SQL 變慢，重建資料表的索引。"
+        },
+        {
+          "id": "a2",
+          "text": "在慢售票請求的追蹤中區分取得連線和執行 SQL 的耗時，並檢查應用程式連線集區的用量和上限。"
+        },
+        {
+          "id": "a3",
+          "text": "以 SQL 耗時沒有變化為由，認定售票沒有受到影響。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "已經分別測量了等待連線和執行 SQL 的時間，增加的是等待連線的時間。"
+        },
+        {
+          "id": "r2",
+          "text": "使用者的回應時間始終等於 SQL 執行時間。"
+        },
+        {
+          "id": "r3",
+          "text": "如果 SQL 耗時不變，應用程式的回應時間就必然不變。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "優先檢查連線取得。確認連線集區在什麼情況下用盡可用連線，以及連線是否及時歸還。調整上限前，先核對資料庫可接受的併發連線數。"
+    },
+    {
+      "id": "alarm-five-minute-read",
+      "skillId": "alarm-threshold",
+      "scenario": "維運人員為訂單 API 設定 p95 警示，週期為 1 分鐘，評估週期數為 5，觸發警示需要 3 個資料點高於 500 ms。最新 5 個值由舊到新依序為 480、550、430、610、520 ms，沒有缺失。這次評估的狀態是什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "OK。沒有連續 3 個時段超過門檻。"
+        },
+        {
+          "id": "a2",
+          "text": "INSUFFICIENT_DATA。沒有同時選擇平均值和最大值。"
+        },
+        {
+          "id": "a3",
+          "text": "ALARM。有 3 個點超過門檻。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "最近 5 個點中有 3 個超過門檻值，即使不連續也滿足條件。"
+        },
+        {
+          "id": "r2",
+          "text": "評估週期數為 5，表示只評估全部 5 個點的平均值。"
+        },
+        {
+          "id": "r3",
+          "text": "只使用評估時段中的第一個點和最後一個點。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "550、610 和 520 ms 都超過門檻。週期決定一個點覆蓋的時間，評估週期數和觸發點數分別決定看多少點，以及多少點需要超過門檻。"
+    },
+    {
+      "id": "pause-on-publication-loss",
+      "skillId": "missing-policy",
+      "scenario": "在支付應用程式的分階段部署期間，測試請求保證每分鐘都會發佈回應時間。為了避免在無法觀測的情況下繼續部署，計劃讓值班人員收到 CloudWatch 警示後暫停工作。評估範圍內實測點不足時，應選擇哪種設定？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "設為 breaching，收到 ALARM 後查清是資料缺失還是實測值超過門檻。"
+        },
+        {
+          "id": "a2",
+          "text": "設為 notBreaching，在沒有觀測值時仍假定資料收集正常並繼續部署。"
+        },
+        {
+          "id": "a3",
+          "text": "設為 ignore，只要資料停止送達，就一定傳送 ALARM 通知。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "設為 breaching 後就能獲得缺失時段的真實回應時間。"
+        },
+        {
+          "id": "r2",
+          "text": "缺失資料處理會在故障期間重新計算應用程式的值。"
+        },
+        {
+          "id": "r3",
+          "text": "在必須監測的指標不足以評估時，可以把缺失項當作超過門檻。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "將缺失視為超過門檻，可以避免失去觀測後仍繼續部署。操作流程中應核對警示原因，並確認觀測資料是否恢復送達。"
+    },
+    {
+      "id": "verify-limited-pool-change",
+      "skillId": "release-verification",
+      "scenario": "訂單 API 的值班人員收到警示後暫停部署。新連線集區設定可能是原因，且可以讓 1 個測試任務恢復舊設定。繼續部署之前應怎麼驗證？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "只更改 1 個任務，在操作和負載可比的條件下測量 p95 和 5xx 比例，並確認測試訂單已保存且沒有重復。"
+        },
+        {
+          "id": "a2",
+          "text": "先變更所有任務，ALARM 一解除就繼續部署，無須檢查訂單資料。"
+        },
+        {
+          "id": "a3",
+          "text": "另建一個狀態為 OK 的警示，不驗證服務就繼續部署。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只看警示狀態就能保證訂單已正確保存。"
+        },
+        {
+          "id": "r2",
+          "text": "在影響範圍有限的情況下，可以結合觀測資料和業務結果驗證原因假設。"
+        },
+        {
+          "id": "r3",
+          "text": "新建警示後，負載不同也不影響對比修正效果。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "先限定變更範圍，在同一操作和可比負載下確認效果。還要確認指標持續送達、業務結果符合標準，再判斷能否繼續部署。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "pickup-errors-with-mixed-paths",
+      "skillId": "measurement-scope",
+      "scenario": "門市取貨 API 的維運人員要比較今天與昨天 17:00 至 17:15 的 GET /pickups 應用程式 5xx 比例。一個 ALB 將搜尋 API 轉送至同一批目標。怎樣統一統計範圍？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "使用兩個 API 的回應總數，以及僅 GET /pickups 的應用程式 5xx 數。"
+        },
+        {
+          "id": "a2",
+          "text": "使用 ALB 自身的 5xx 和應用程式的 GET /pickups 回應總數。"
+        },
+        {
+          "id": "a3",
+          "text": "分別按日期統計同一時段的 GET /pickups 應用程式 5xx 數和應用程式回應總數。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只用 ALB 指標就能按路徑篩選應用程式錯誤。"
+        },
+        {
+          "id": "r2",
+          "text": "統一操作、觀測位置和時段後，才可以對比不同日期的資料。"
+        },
+        {
+          "id": "r3",
+          "text": "把搜尋回應也算進分母，能更準確地反映取貨操作的 5xx 比例。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "只計量 GET /pickups。記錄兩天的負載差異，將 ALB 自身回傳的錯誤作為另一項觀測結果。"
+    },
+    {
+      "id": "video-trace-exporter",
+      "skillId": "signal-source",
+      "scenario": "影片轉換 API 更換 ECS 任務後，維運人員發現只有應用程式的 AWS X-Ray 追蹤看不到。應用程式日誌仍送達 CloudWatch Logs，回應時間仍送達 CloudWatch Metrics。應先檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "將 awslogs 日誌遷到另一個日誌群組。"
+        },
+        {
+          "id": "a2",
+          "text": "檢查 OpenTelemetry 是否生成追蹤，以及 ADOT Collector 是否收到追蹤並有權傳送到 AWS X-Ray。"
+        },
+        {
+          "id": "a3",
+          "text": "降低指標警示門檻，等待出現更多追蹤。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "能收到日誌就可以證明追蹤已成功傳送。"
+        },
+        {
+          "id": "r2",
+          "text": "只有警示觸發時，應用程式才生成追蹤。"
+        },
+        {
+          "id": "r3",
+          "text": "應用程式經收集器到 AWS X-Ray 的傳輸路徑，與指標和日誌路徑獨立。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "用測試請求生成追蹤，在預期帳戶和區域中查找。逐一檢查應用程式檢測、採樣設定和收集器的傳送。"
+    },
+    {
+      "id": "report-request-count-falls",
+      "skillId": "missing-signal",
+      "scenario": "報表下載的值班人員發現，自 10:05 起，ALB 的 RequestCount 和應用程式中的 GET /reports 日誌同時減少。其他操作的應用程式指標仍在送達，且使用者報告下載失敗。下一步應查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "把 ALB 存取日誌與使用者側或上游的觀測對照，檢查請求是否未到達 ALB，或在轉送前遭拒絕。"
+        },
+        {
+          "id": "a2",
+          "text": "認定下載計數減少僅僅是指標收集停止。"
+        },
+        {
+          "id": "a3",
+          "text": "由於 ALB 的 RequestCount 減少，確認嘗試下載的使用者變少了。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "RequestCount 只統計 ALB 成功選出目標的請求，沒有覆蓋全部使用者嘗試。"
+        },
+        {
+          "id": "r2",
+          "text": "未計入 RequestCount 的請求，也不會在使用者側失敗。"
+        },
+        {
+          "id": "r3",
+          "text": "CloudWatch 會代替應用程式記錄在 ALB 前就失敗的請求。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "分別查看 ALB 的回應、應用程式處理情況，以及使用者側或上游的觀測。指標下降不能單獨證明使用者沒有嘗試下載。"
+    },
+    {
+      "id": "inventory-query-regression",
+      "skillId": "trace-db-wait",
+      "scenario": "庫存搜尋的維運人員在相同操作和負載下對比變更前後。應用程式回應 p95 從 200 ms 升到 780 ms。取得連線的等待 p95 幾乎不變，而 SQL 執行 p95 從 35 ms 升到 590 ms。下一步應查哪裡？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "立即提高應用程式連線集區的上限。"
+        },
+        {
+          "id": "a2",
+          "text": "僅用 RDS 的平均 CPU 使用率確認原因。"
+        },
+        {
+          "id": "a3",
+          "text": "在慢搜尋的追蹤中找出對應的 SQL，並與資料庫端的執行耗時和等待情況核對。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "增長髮生在取得連線之後的 SQL 執行階段，應優先調查這條查詢。"
+        },
+        {
+          "id": "r2",
+          "text": "SQL 執行耗時始終包括等待連線集區的時間。"
+        },
+        {
+          "id": "r3",
+          "text": "無須比較流量，CPU 使用率就能解釋回應時間的構成。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "使用同一操作的追蹤定位延遲環節，再查看資料庫的執行計劃和等待情況。取得連線和執行 SQL 是不同的時間區間。"
+    },
+    {
+      "id": "alarm-with-exact-threshold",
+      "skillId": "alarm-threshold",
+      "scenario": "搜尋服務的值班人員查看 p95 警示。週期為 2 分鐘，評估週期數為 4，觸發警示需要 3 個點嚴格高於 800 ms。最新 4 個點分別是 805、790、800、930 ms，均無缺失。這次評估得到什麼狀態？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALARM。等於 800 ms 的點也算超過門檻。"
+        },
+        {
+          "id": "a2",
+          "text": "OK。只有 2 個點超過 800 ms。"
+        },
+        {
+          "id": "a3",
+          "text": "INSUFFICIENT_DATA。不能用 2 分鐘的週期評估。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "最新 4 個點均存在，且使用嚴格大於，所以不計正好等於 800 ms 的點。"
+        },
+        {
+          "id": "r2",
+          "text": "僅使用最新的 930 ms 判斷整個警示狀態。"
+        },
+        {
+          "id": "r3",
+          "text": "評估週期數為 4，意味著需要 4 種不同的指標。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "嚴格大於不包括正好 800 ms。只有 805 和 930 ms 兩點超過門檻，不滿足 4 點中至少 3 點的條件。"
+    },
+    {
+      "id": "sparse-import-failure-metric",
+      "skillId": "missing-policy",
+      "scenario": "負責檔案匯入的人員只在匯入失敗的秒內發佈值 1，並用另一項定期檢查確認程式是否仍在執行。如果評估失敗警示時實測點不足，要如何設定，才不會把每一筆缺失都當成匯入失敗？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "設為 breaching，將所有未發佈的時刻都算作匯入失敗。"
+        },
+        {
+          "id": "a2",
+          "text": "設為 ignore，把之前保留的 ALARM 看作當前失敗數量。"
+        },
+        {
+          "id": "a3",
+          "text": "設為 notBreaching，將缺失視為未超過門檻。用定期檢查確認程式是否執行。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "設定 notBreaching 後，警示一定能檢測到匯入程式停止。"
+        },
+        {
+          "id": "r2",
+          "text": "這項指標只在失敗時發佈，未發佈本身不足以證明匯入失敗。"
+        },
+        {
+          "id": "r3",
+          "text": "沒有收到值 1 時，CloudWatch 會用請求計數和 CPU 使用率自動填補。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "只記錄失敗的指標，應與持續發佈的指標分別設定缺失處理。通過獨立的定期檢查補充確認程式及傳送鏈路是否正常。"
+    },
+    {
+      "id": "wait-for-stock-publisher-recovery",
+      "skillId": "release-verification",
+      "scenario": "庫存更新 API 分階段部署時，值班人員收到 SNS 通知並暫停。最新一個請求成功更新了庫存，但故障期間缺少回應時間資料。修復指標發佈後，繼續部署前要檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "確認同一操作的指標持續送達，在相近的負載下回到門檻以內，並且測試更新結果正確。"
+        },
+        {
+          "id": "a2",
+          "text": "只要新警示不再傳送通知，就直接部署到所有任務。"
+        },
+        {
+          "id": "a3",
+          "text": "最近一個庫存更新已成功，因此不必等待監控恢復即可繼續部署。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要指標恢復送達，就能保證庫存更新正確。"
+        },
+        {
+          "id": "r2",
+          "text": "必須同時確認監控保持執行、使用者影響受控，以及業務結果正確，才能決定是否繼續部署。"
+        },
+        {
+          "id": "r3",
+          "text": "有沒有通知總可以證明警示獲得了足夠的評估資料。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "核實資料持續送達、相近條件下的使用者指標，以及庫存更新結果。記錄恢復條件已滿足，避免假定資料缺失期間性能正常。"
+    }
+  ]
+}

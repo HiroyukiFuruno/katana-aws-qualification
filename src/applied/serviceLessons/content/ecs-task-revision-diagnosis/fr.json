@@ -1,0 +1,894 @@
+{
+  "id": "ecs-task-revision-diagnosis",
+  "serviceId": "ecs",
+  "title": "Amazon ECS : relier les réponses lentes à une tâche ou à une dépendance partagée",
+  "objective": "Distinguer un service ECS, une définition de tâche et une tâche en cours d’exécution. Relier une opération lente à une tâche et à une révision, puis justifier s’il faut ajouter des tâches, annuler un déploiement ou examiner une dépendance partagée.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Services AWS fondamentaux"
+    },
+    {
+      "slug": "observability",
+      "title": "Surveillance et amélioration"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Déploiement et reprise"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Diagnostiquer la latence de l’API de commandes"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ecs-service-role",
+      "title": "Comment un service ECS utilise une définition de tâche",
+      "paragraphs": [
+        "Amazon ECS gère les conteneurs exécutés dans un cluster. Une définition de tâche indique l’image du conteneur, le processeur, la mémoire et les ports. ECS démarre les tâches à partir de cette configuration. Pour une charge qui doit rester active, comme une API de commandes, un service ECS maintient le nombre souhaité et remplace les tâches qui s’arrêtent.",
+        "Une entreprise de livraison utilise AWS Fargate pour exécuter son API de commandes sans gérer de serveurs. En revanche, envisagez EC2 si vous devez contrôler la configuration de l’hôte. L’équipe reste responsable de la configuration de l’application et des tâches, ainsi que de la décision concernant la capacité."
+      ],
+      "sources": [
+        {
+          "label": "Services Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        },
+        {
+          "label": "Utiliser AWS Fargate avec Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/AWS_Fargate.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "ecs-runtime-boundaries",
+      "title": "Où vont les requêtes et qui place les tâches",
+      "paragraphs": [
+        "Les clients se connectent en HTTPS à un Application Load Balancer (ALB) situé dans des sous-réseaux publics. Avec le mode réseau awsvpc, chaque tâche Fargate possède une ENI avec une adresse IP privée. Utilisez le type de cible ip de l’ALB afin que l’équilibreur puisse transférer les requêtes vers l’adresse et le port de chaque tâche.",
+        "Pendant un déploiement progressif, des tâches utilisant orders:41 et orders:42 peuvent s’exécuter simultanément. Le service ECS démarre et remplace les tâches. Les requêtes vont de l’ALB vers une tâche, et chaque tâche se connecte à une base RDS for PostgreSQL privée par son propre pool de connexions."
+      ],
+      "sources": [
+        {
+          "label": "Réseau des tâches Fargate",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/fargate-task-networking.html",
+          "language": "ja"
+        },
+        {
+          "label": "Déploiements progressifs ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "compare-task-revisions",
+      "title": "Relier les commandes lentes à une tâche et à une révision",
+      "paragraphs": [
+        "Pour la même période, comparez POST /orders par révision de définition de tâche et par tâche individuelle. Examinez le volume de requêtes, le temps de réponse p95 et le taux HTTP 5xx. Une moyenne calculée sur tout le service peut masquer le retard d’une seule tâche.",
+        "Enregistrez le Task ARN, la Family et la Revision dans les journaux de l’application. Une cible ALB est identifiée par son adresse IP et son port. Utilisez la correspondance entre le Task ARN et son ENI au moment de l’événement. Si Container Insights avec l’observabilité améliorée est configuré, utilisez-le pour examiner l’utilisation du processeur et de la mémoire au niveau des tâches."
+      ],
+      "sources": [
+        {
+          "label": "Réponse du point de terminaison des métadonnées de tâche ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights pour ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        },
+        {
+          "label": "Groupes cibles ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "revision-diagnosis",
+      "title": "Lorsque seule la nouvelle révision est affectée",
+      "paragraphs": [
+        "Seules les tâches sur orders:42 sont lentes. Pour orders:41 et RDS, les mesures de la même opération restent inchangées. Comparez d’abord les définitions de tâche, notamment les changements d’image, d’allocation de processeur et de mémoire, et de paramètres de l’application. Envisagez une annulation si le déploiement précédent est confirmé sain et compatible avec les données actuelles.",
+        "Le disjoncteur de déploiement ECS détecte les échecs de démarrage ou de contrôle de santé. Lorsque l’annulation automatique est activée, la cible est le dernier déploiement réussi à l’état COMPLETED. Si les contrôles de santé réussissent mais que seule le traitement des commandes est lent, utilisez les métriques des commandes et les critères d’arrêt du déploiement pour décider."
+      ],
+      "sources": [
+        {
+          "label": "Déploiements progressifs ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        },
+        {
+          "label": "Disjoncteur de déploiement ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-circuit-breaker.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "shared-database-dependency",
+      "title": "Lorsque les deux révisions ralentissent, examiner la base partagée",
+      "paragraphs": [
+        "Les tâches utilisant orders:41 et orders:42 ralentissent en même temps. Le processeur des tâches dispose d’une marge, mais l’attente pour emprunter une connexion à la base et le nombre de connexions RDS augmentent tous deux. Vérifiez le nombre de connexions utilisées par le pool de chaque tâche, leur durée de rétention et le nombre de connexions supplémentaires que la base peut accepter.",
+        "Ajouter des tâches ajoute aussi des pools de connexions. Utilisez le nombre de tâches et la limite des pools pour estimer le nombre de connexions que le service pourrait ouvrir. Vérifiez que la base peut accepter cette charge avant d’augmenter le nombre de tâches ou la limite des pools."
+      ],
+      "sources": [
+        {
+          "label": "Mise à l’échelle automatique des services ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon RDS Proxy",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/rds-proxy.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scale-task-capacity",
+      "title": "Ajouter des tâches lorsque la capacité de traitement des tâches est le goulot d’étranglement",
+      "paragraphs": [
+        "Le volume de commandes augmente, le processeur et la mise en file d’attente des tâches augmentent, tandis que les temps d’acquisition des connexions à la base et de traitement restent stables. La base dispose d’une capacité disponible. Augmentez le nombre de tâches du service ECS et vérifiez si le nombre de commandes par tâche diminue et si les temps de réponse s’améliorent.",
+        "La mise à l’échelle automatique du service modifie le nombre souhaité lorsque les conditions configurées sont remplies. Une mise à l’échelle horizontale peut aussi se produire pendant un déploiement. Notez la révision, le nombre de requêtes traitées et le nombre de tâches pour les deux côtés de la comparaison."
+      ],
+      "sources": [
+        {
+          "label": "Mise à l’échelle automatique des services ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights pour ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify-orders-after-change",
+      "title": "Vérifier le traitement des commandes avant de rouvrir",
+      "paragraphs": [
+        "Après une mise à l’échelle ou une annulation, examinez les événements du service ECS, les révisions réellement utilisées et l’état de santé des cibles ALB. Une tâche à l’état RUNNING et un contrôle de santé réussi ne prouvent pas que les commandes sont traitées rapidement et correctement.",
+        "Comparez les temps de réponse et le taux HTTP 5xx pour la même opération dans des conditions comparables. Vérifiez qu’une commande de test a été enregistrée exactement une fois. Vérifiez que le nombre de connexions à la base et le temps d’attente ne se sont pas dégradés avant de revenir à la réception normale des commandes ou de poursuivre le déploiement."
+      ],
+      "sources": [
+        {
+          "label": "Messages d’événements des services ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-event-messages-list.html",
+          "language": "ja"
+        },
+        {
+          "label": "Services Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "ECS",
+    "Fargate",
+    "EC2",
+    "ECS cluster",
+    "ECS service",
+    "ECS task",
+    "ECS task definition",
+    "Task definition revision",
+    "Task ARN",
+    "ECS task metadata endpoint",
+    "Container image",
+    "Container Insights",
+    "Desired task count",
+    "ECS service event",
+    "ECS Service Auto Scaling",
+    "Deployment circuit breaker",
+    "Rolling deployment",
+    "RUNNING",
+    "COMPLETED",
+    "ALB",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Target type ip",
+    "Health check",
+    "Private IPv4 address",
+    "ENI",
+    "awsvpc",
+    "VPC",
+    "AZ",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "HTTPS",
+    "RDS",
+    "PostgreSQL",
+    "Connection pool",
+    "DatabaseConnections",
+    "CloudWatch",
+    "Application log",
+    "Trace",
+    "p95",
+    "Error rate",
+    "HTTP 5xx",
+    "Rollback"
+  ],
+  "skills": [
+    {
+      "id": "service-task-definition",
+      "outcome": "Distinguer les rôles d’un service ECS, d’une définition de tâche et d’une tâche en cours d’exécution."
+    },
+    {
+      "id": "fargate-target-network",
+      "outcome": "Choisir la manière dont un ALB cible les tâches Fargate."
+    },
+    {
+      "id": "attribute-symptoms",
+      "outcome": "Relier les réponses lentes à une tâche et à une révision, et comparer des situations comparables."
+    },
+    {
+      "id": "choose-revision-rollback",
+      "outcome": "Déterminer si un problème est propre à la nouvelle révision et vérifier les conditions d’une annulation."
+    },
+    {
+      "id": "diagnose-shared-dependency",
+      "outcome": "Examiner la base de données partagée et les pools de connexions lorsque les deux révisions sont lentes."
+    },
+    {
+      "id": "choose-service-scaling",
+      "outcome": "Comparer la capacité des tâches à celle des dépendances pour décider d’une mise à l’échelle."
+    },
+    {
+      "id": "verify-business-result",
+      "outcome": "Vérifier les tâches, les réponses visibles par les utilisateurs et les commandes persistées pour décider de reprendre le fonctionnement normal."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Surveillance, journalisation, analyse, remédiation et optimisation des performances",
+      "skillId": "1.3.1",
+      "reason": "Couvre le diagnostic d’une capacité de traitement insuffisante à partir de l’utilisation des ressources et des temps de réponse au niveau des tâches.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilité et continuité d’activité",
+      "skillId": "2.1.1",
+      "reason": "Couvre la décision de faire varier le nombre de tâches d’un service ECS.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Déploiement, approvisionnement et automatisation",
+      "skillId": "3.1.3",
+      "reason": "Couvre le rattachement des tâches affectées à une nouvelle définition de tâche et la recherche de ce qui a changé.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Déploiement, approvisionnement et automatisation",
+      "skillId": "3.1.5",
+      "reason": "Couvre la décision de procéder à une annulation d’un déploiement progressif ECS.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    }
+  ],
+  "practice": [
+    {
+      "id": "replace-one-stopped-order-task",
+      "skillId": "service-task-definition",
+      "scenario": "L’opérateur de l’API de commandes d’une entreprise de livraison a défini le nombre souhaité du service ECS à 4. Une tâche applicative s’arrête. Les 3 autres continuent d’accepter des commandes et la définition de tâche n’a pas changé. Que doit-il vérifier en premier ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Consulter les événements du service ECS pour voir si un remplacement démarre à partir de la même définition de tâche."
+        },
+        {
+          "id": "a2",
+          "text": "Attendre que la tâche arrêtée redémarre d’elle-même sans vérifier l’activité du service."
+        },
+        {
+          "id": "a3",
+          "text": "Enregistrer une autre définition de tâche pour la tâche manquante et attendre que le nombre de tâches en cours augmente."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une tâche arrêtée redémarre toujours avec le même Task ARN, indépendamment du service."
+        },
+        {
+          "id": "r2",
+          "text": "Le service ECS démarre un remplacement pour maintenir le nombre de tâches souhaité."
+        },
+        {
+          "id": "r3",
+          "text": "L’enregistrement d’une nouvelle définition de tâche augmente directement le nombre de tâches du service."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Consulter les événements du service pour le remplacement et rechercher pourquoi la tâche initiale s’est arrêtée. Confirmer que l’ALB peut envoyer du trafic au remplacement et qu’il traite les commandes."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "update-invoice-task-config",
+      "skillId": "service-task-definition",
+      "scenario": "L’API de facturation s’exécute comme un service ECS avec quatre tâches. L’opérateur doit modifier l’allocation mémoire et l’image du conteneur de facturation. Quelles modifications remplaceront les tâches en cours du service par des tâches utilisant la nouvelle configuration ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Modifier uniquement le groupe de journaux de chaque tâche et compter sur ce changement pour mettre à jour l’ancienne configuration."
+        },
+        {
+          "id": "a2",
+          "text": "Enregistrer une nouvelle révision de la définition de tâche et mettre à jour le service ECS pour l’utiliser."
+        },
+        {
+          "id": "a3",
+          "text": "Doubler uniquement le nombre souhaité de tâches du service ECS."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une tâche en cours modifie sa mémoire et son image de conteneur lorsqu’elle détecte un autre groupe de journaux."
+        },
+        {
+          "id": "r2",
+          "text": "Le service choisit une nouvelle image de conteneur en fonction du nombre souhaité."
+        },
+        {
+          "id": "r3",
+          "text": "La définition de tâche contient les paramètres des conteneurs et le service utilise cette définition pour démarrer et remplacer les tâches."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Placer la nouvelle allocation mémoire et la nouvelle image dans une nouvelle révision de définition de tâche. Vérifier le déploiement du service pour confirmer que les tâches en cours utilisent maintenant cette révision."
+    },
+    {
+      "id": "fargate-tasks-registered-by-ip",
+      "skillId": "fargate-target-network",
+      "scenario": "Une API de suivi des expéditions s’exécute sur des tâches Fargate dans des sous-réseaux privés et écoute sur le port HTTP 8080. Les clients utilisent un ALB public. Quelle cible et quelle règle entrante permettent à l’ALB d’envoyer des requêtes aux tâches ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Utiliser le type de cible ip et autoriser les connexions du groupe de sécurité de l’ALB vers le port 8080 des tâches."
+        },
+        {
+          "id": "a2",
+          "text": "Utiliser le type de cible instance et enregistrer les identifiants des instances EC2 qui exécutent Fargate."
+        },
+        {
+          "id": "a3",
+          "text": "Attribuer une adresse IP publique à chaque tâche et accepter les connexions Internet sur le port 8080."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un ALB public exige que ses cibles soient directement accessibles depuis Internet."
+        },
+        {
+          "id": "r2",
+          "text": "Avec awsvpc, Fargate attache une ENI à chaque tâche et l’ALB peut transférer vers son adresse IP et son port."
+        },
+        {
+          "id": "r3",
+          "text": "Le plan de contrôle ECS accepte toutes les commandes à la place des tâches."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Enregistrer les cibles Fargate par IP et autoriser les connexions de l’ALB. Vérifier l’adresse de l’ENI et le port applicatif utilisé par la tâche."
+    },
+    {
+      "id": "attribute-only-one-slow-task",
+      "skillId": "attribute-symptoms",
+      "scenario": "Entre 10:00 et 10:10 UTC, un opérateur d’API de commandes constate que seules certaines requêtes POST /orders sont lentes. Les journaux ALB enregistrent l’IP et le port de la cible. Les journaux applicatifs enregistrent le Task ARN et la révision de la définition de tâche. Quelle comparaison aide à isoler la cause ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Supposer qu’aucune tâche n’est lente si la moyenne du processeur pour tout le service est faible."
+        },
+        {
+          "id": "a2",
+          "text": "Identifier la tâche historique à partir de l’adresse IP actuellement affichée sans vérifier les remplacements."
+        },
+        {
+          "id": "a3",
+          "text": "Associer chaque cible au Task ARN de l’époque et comparer les temps de réponse par tâche et par révision pour la même opération et la même période."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une moyenne de service peut masquer une valeur aberrante, et la correspondance IP peut changer lorsqu’une tâche est remplacée."
+        },
+        {
+          "id": "r2",
+          "text": "Chaque enregistrement de santé d’une cible ALB contient le Task ARN et la révision exécutant l’application."
+        },
+        {
+          "id": "r3",
+          "text": "La moyenne du processeur identifie la tâche qui a renvoyé la réponse lente."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Associer l’IP et le port de la cible à la tâche au moment de la mesure. Comparer le volume de requêtes, le p95 et le taux 5xx par tâche et par révision pour la même opération afin de voir si le problème est limité à une tâche."
+    },
+    {
+      "id": "new-revision-latency-after-health-success",
+      "skillId": "choose-revision-rollback",
+      "scenario": "Pendant un déploiement progressif d’une API de commandes, l’opérateur confirme que seul orders:42 dépasse le seuil d’arrêt pour la latence p95 de POST /orders. Les métriques de orders:41 et de RDS sont inchangées. Les deux révisions réussissent les contrôles de santé ALB. L’ancienne révision peut traiter les données actuelles. Que doit faire l’opérateur ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Doubler le nombre de nouvelles tâches et arrêter toutes les anciennes tâches d’un seul coup."
+        },
+        {
+          "id": "a2",
+          "text": "Mettre le déploiement en pause, comparer les définitions de tâche et appliquer la procédure approuvée pour revenir à la révision saine."
+        },
+        {
+          "id": "a3",
+          "text": "Poursuivre le déploiement jusqu’à ce que le disjoncteur détecte la latence, puisque les contrôles de santé réussissent."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Les contrôles de santé seuls ne mesurent pas la latence des commandes et seules les tâches avec la nouvelle configuration sont affectées."
+        },
+        {
+          "id": "r2",
+          "text": "Une cible ALB déclarée saine garantit que le p95 de toutes les commandes respecte le seuil d’arrêt."
+        },
+        {
+          "id": "r3",
+          "text": "Ajouter des tâches corrige toujours les problèmes causés par des changements de configuration."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Vérifier les paramètres applicatifs et de ressources modifiés dans orders:42. Suivre les critères d’arrêt convenus, vérifier la compatibilité et la configuration saine la plus récente, puis annuler le déploiement. Vérifier ensuite que le traitement des commandes récupère."
+    },
+    {
+      "id": "both-revisions-db-wait-rises",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "Une équipe chargée des recherches d’inventaire observe des réponses plus lentes sur les tâches des deux révisions pendant un déploiement progressif. Le processeur dispose d’une marge sur les deux. En même temps, l’attente d’acquisition d’une connexion et le nombre de connexions RDS augmentent. Que doit-elle examiner en premier ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Supposer que la nouvelle révision est l’unique cause et annuler le déploiement sans utiliser les autres observations."
+        },
+        {
+          "id": "a2",
+          "text": "Augmenter à la fois le nombre de tâches et la limite de connexions de chaque pool."
+        },
+        {
+          "id": "a3",
+          "text": "Vérifier la capacité de connexion restante de l’instance RDS partagée, l’utilisation du pool par tâche et la durée de rétention des connexions par les tâches."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Les deux révisions partagent la base et toutes deux attendent plus longtemps pour acquérir des connexions."
+        },
+        {
+          "id": "r2",
+          "text": "Augmenter le nombre de tâches diminue toujours le nombre maximal de connexions à RDS."
+        },
+        {
+          "id": "r3",
+          "text": "Lorsque les deux révisions ralentissent ensemble, la base de données ne peut pas être en cause."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Comparer l’utilisation des pools à la capacité de connexions de RDS. Plus de tâches signifie aussi plus de pools ; vérifier donc la capacité de connexion restante avant de choisir une modification."
+    },
+    {
+      "id": "scale-when-ecs-cpu-saturated",
+      "skillId": "choose-service-scaling",
+      "scenario": "Pendant le pic de commandes de fin d’année, les quatre tâches ECS qui traitent la même opération montrent une utilisation du processeur et une mise en file d’attente plus élevées. La définition de tâche n’a pas changé. RDS dispose d’une capacité disponible pour les connexions et le traitement, et l’attente de connexion est normale. Que devrait essayer l’opérateur ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ajouter des tâches au service ECS dans la limite de capacité des dépendances et mesurer le débit par tâche ainsi que les temps de réponse."
+        },
+        {
+          "id": "a2",
+          "text": "Augmenter uniquement la limite du pool de connexions de la base dans chaque tâche parce que RDS dispose de capacité."
+        },
+        {
+          "id": "a3",
+          "text": "Attribuer l’augmentation de charge à une définition de tâche récente et annuler un déploiement sain."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Modifier la taille des pools de la base suffit à supprimer un goulot d’étranglement du processeur pendant le pic de commandes."
+        },
+        {
+          "id": "r2",
+          "text": "Les tâches ont besoin de davantage de capacité de traitement et la base partagée peut permettre de répartir le travail sur davantage de tâches."
+        },
+        {
+          "id": "r3",
+          "text": "Augmenter le nombre souhaité du service restaure automatiquement une ancienne définition de tâche."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Surveiller les connexions et les attentes de la base après l’ajout de tâches. Vérifier les résultats des commandes et la charge de chaque tâche pour déterminer si l’augmentation a réduit l’attente."
+    },
+    {
+      "id": "confirm-order-saved-after-rollback",
+      "skillId": "verify-business-result",
+      "scenario": "L’opérateur de l’API de commandes a annulé le déploiement vers une définition de tâche auparavant saine. Toutes les tâches ECS sont à l’état RUNNING et toutes les cibles ALB sont déclarées saines. Que doit-il vérifier avant de revenir à la réception normale des commandes ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Supposer que les commandes sont enregistrées dès que toutes les tâches sont à l’état RUNNING."
+        },
+        {
+          "id": "a2",
+          "text": "Comparer le p95 et le taux 5xx de l’opération. Confirmer qu’une commande de test a été enregistrée exactement une fois et que l’attente de la base est normale."
+        },
+        {
+          "id": "a3",
+          "text": "Passer à une autre opération et comparer uniquement le nombre de cibles ALB saines."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Les vérifications de connexion et l’état des tâches doivent être complétés par des mesures visibles par l’utilisateur et les résultats des données métier."
+        },
+        {
+          "id": "r2",
+          "text": "Un contrôle de santé ALB détecte automatiquement les commandes dupliquées ou manquantes."
+        },
+        {
+          "id": "r3",
+          "text": "Les temps de réponse sont comparables entre différentes opérations dès que les nombres de requêtes sont identiques."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Mesurer les indicateurs visibles par l’utilisateur pour la même opération dans une charge comparable. Vérifier la commande de test et la charge de la base, puis reprendre la réception normale lorsque les critères sont remplis."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "distinguish-replacement-from-new-configuration",
+      "skillId": "service-task-definition",
+      "scenario": "Une équipe d’API de notifications exécute trois tâches dans un service ECS. Une tâche s’arrête, un autre Task ARN apparaît et le nombre de tâches saines revient à trois. Les trois tâches exécutent notifications:17. Qu’est-ce que cela indique à l’équipe ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Supposer que le remplacement n’a pas reçu les paramètres de la tâche précédente et enregistrer à nouveau une définition de tâche identique."
+        },
+        {
+          "id": "a2",
+          "text": "Le service ECS a démarré un remplacement à partir de la même définition de tâche. Vérifier la révision pour déterminer si la configuration a changé."
+        },
+        {
+          "id": "a3",
+          "text": "La configuration du service a forcément changé parce qu’un autre Task ARN est apparu."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un service ECS peut démarrer une autre tâche à partir de la même définition ; le Task ARN change donc indépendamment de la révision."
+        },
+        {
+          "id": "r2",
+          "text": "Un remplacement de tâche incrémente toujours la révision de la définition de tâche."
+        },
+        {
+          "id": "r3",
+          "text": "Les tâches de remplacement réutilisent le même ARN ; un nouvel ARN signifie donc que la configuration a changé."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Les événements du service montrent l’arrêt et le remplacement. Le Task ARN identifie une tâche individuelle, tandis que la révision de la définition de tâche identifie la configuration qu’elle utilise."
+    },
+    {
+      "id": "replace-instance-targets-during-fargate-migration",
+      "skillId": "fargate-target-network",
+      "scenario": "Une équipe d’API d’inventaire migre de cibles identifiées par des instances EC2 vers Fargate. Les clients continueront d’utiliser l’ALB public. Les nouvelles tâches écoutent sur le port HTTP 9000 dans des sous-réseaux privés. Que doit changer l’équipe ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Enregistrer chaque Task ARN Fargate comme identifiant d’instance dans le groupe de cibles existant de type instance."
+        },
+        {
+          "id": "a2",
+          "text": "Conserver le groupe de cibles de type instance et laisser les adresses privées Fargate non enregistrées."
+        },
+        {
+          "id": "a3",
+          "text": "Transférer depuis l’ALB vers un groupe de cibles de type ip utilisant les adresses privées des tâches sur le port 9000. Autoriser les connexions de l’ALB vers ce port."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ECS transfère les requêtes vers Fargate à la place des anciennes cibles EC2."
+        },
+        {
+          "id": "r2",
+          "text": "Avec awsvpc sur Fargate, la destination est l’ENI de la tâche ; la cible utilise donc l’adresse IP de la tâche et non un identifiant d’instance."
+        },
+        {
+          "id": "r3",
+          "text": "Le type de cible instance accepte les Task ARN ECS comme identifiants d’instances EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Les tâches Fargate peuvent rester sur des adresses privées. Diriger l’ALB vers un groupe de cibles de type ip et vérifier l’enregistrement, les contrôles de santé, le port et les groupes de sécurité."
+    },
+    {
+      "id": "attribute-old-request-after-task-address-reuse",
+      "skillId": "attribute-symptoms",
+      "scenario": "Un opérateur d’API de remboursement trouve une requête lente dans le journal ALB à 06:05 UTC. À 06:30 UTC, une autre tâche utilise l’IP de cible enregistrée. Les Task ARN, les révisions et les enregistrements ENI de 06:00 à 06:10 UTC sont encore disponibles. Comment l’opérateur doit-il enquêter ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Associer l’IP et le port à 06:05 UTC à la tâche qui s’exécutait alors, puis comparer les temps de réponse des tâches pour la même opération et la même période."
+        },
+        {
+          "id": "a2",
+          "text": "Accuser la tâche qui détient l’IP à 06:30 UTC et examiner uniquement sa définition."
+        },
+        {
+          "id": "a3",
+          "text": "Supposer que les tâches d’une même révision se comportent de façon identique et comparer des agrégats journaliers sans vérifier les journaux individuels."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La même IP identifie toujours le même Task ARN après le remplacement des tâches."
+        },
+        {
+          "id": "r2",
+          "text": "Les agrégats journaliers identifient la tâche individuelle qui a renvoyé la réponse lente."
+        },
+        {
+          "id": "r3",
+          "text": "L’attribution des IP peut changer ; l’opérateur a donc besoin des enregistrements du moment de la requête."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Utiliser l’attribution IP actuelle pourrait conduire vers la mauvaise tâche. Vérifier quelle tâche était la cible au moment de la requête."
+    },
+    {
+      "id": "first-rolling-deployment-has-no-rollback-target",
+      "skillId": "choose-revision-rollback",
+      "scenario": "L’équipe de l’API de facturation réalise le premier déploiement progressif d’un nouveau service ECS. Les tâches échouent à plusieurs reprises lors de la récupération de leur image et le déploiement échoue. L’annulation automatique est activée sur le disjoncteur, mais le service n’a aucun déploiement terminé. Que doit faire l’équipe ensuite ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Attendre que le disjoncteur sélectionne une définition de tâche antérieure et récupère automatiquement le service."
+        },
+        {
+          "id": "a2",
+          "text": "Augmenter le nombre souhaité sans modifier la révision en échec et attendre que davantage de tâches réussissent."
+        },
+        {
+          "id": "a3",
+          "text": "Utiliser les événements du service et les raisons d’arrêt des tâches pour rechercher l’échec de récupération de l’image, puis redéployer avec la configuration corrigée."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Il n’existe aucun déploiement terminé vers lequel revenir et l’équipe a besoin d’une configuration déployable."
+        },
+        {
+          "id": "r2",
+          "text": "Avec un nombre souhaité élevé, le disjoncteur répare les échecs de récupération des images."
+        },
+        {
+          "id": "r3",
+          "text": "L’annulation automatique choisit des définitions de tâche plus anciennes même si le service ne les a jamais utilisées."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Une annulation automatique exige un déploiement réussi précédent. Lire la raison d’arrêt de la tâche, puis vérifier l’emplacement de l’image, les autorisations et la connectivité. Redéployer après avoir corrigé la cause."
+    },
+    {
+      "id": "scale-proposal-exceeds-shared-db-connections",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "Lors d’un test de charge d’une API de réservation, les tâches des deux révisions attendent des connexions à la base. Le pool de chaque tâche peut ouvrir jusqu’à 20 connexions et RDS peut en allouer 120 à ce service. L’opérateur envisage de passer de quatre à huit tâches. Comment doit-il décider ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Passer à huit sans modifier la limite du pool tant que le nombre actuel de connexions est inférieur à 120."
+        },
+        {
+          "id": "a2",
+          "text": "Huit tâches pourraient ouvrir jusqu’à 160 connexions. Examiner d’abord la base partagée et la taille des pools pour déterminer combien de tâches ajouter."
+        },
+        {
+          "id": "a3",
+          "text": "Annuler la nouvelle révision afin que les huit tâches partagent un seul pool de connexions."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Lorsque RDS alloue 120 connexions au service, chaque tâche peut en ouvrir jusqu’à 120."
+        },
+        {
+          "id": "r2",
+          "text": "Chaque tâche possède son propre pool ; ajouter des tâches augmente donc la limite supérieure des connexions atteignant la base."
+        },
+        {
+          "id": "r3",
+          "text": "Ajouter des tâches est le moyen le plus sûr de réduire l’attente d’une connexion, quelle que soit l’allocation actuelle."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Si chaque pool atteint sa limite, 8 × 20 équivaut à 160 connexions, au-dessus de l’allocation de 120. Vérifier l’utilisation maximale des connexions et les délais de restitution, puis ajuster les limites des pools ou le nombre de tâches et valider de nouveau."
+    },
+    {
+      "id": "scale-with-confirmed-db-budget",
+      "skillId": "choose-service-scaling",
+      "scenario": "Pour une API de billetterie événementielle, toutes les tâches Fargate sont limitées par le processeur et le travail accepté s’accumule dans une file. L’opérateur ne constate aucun changement autour d’une mise en production et le temps de traitement de la base est normal. Passer de cinq à sept tâches permettrait jusqu’à 70 connexions, dans la limite de 100 allouée à ce service. Que devrait essayer l’opérateur ensuite ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Passer à sept tâches et vérifier l’attente en file, les temps de réponse de la même opération de billetterie et le maintien des connexions de base dans la limite."
+        },
+        {
+          "id": "a2",
+          "text": "Conserver cinq tâches et augmenter uniquement la limite de connexions à la base dans la définition de tâche."
+        },
+        {
+          "id": "a3",
+          "text": "Revenir à la définition de tâche précédente et attendre sans examiner le nombre de tâches ni les connexions à la base."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un processeur élevé indique un manque de connexions à la base même lorsque les connexions sont normales."
+        },
+        {
+          "id": "r2",
+          "text": "Chaque tâche ajoutée augmente automatiquement la limite de connexions de RDS."
+        },
+        {
+          "id": "r3",
+          "text": "La capacité de traitement est limitée sur chaque tâche et les connexions possibles de sept tâches restent dans l’allocation de la base."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Mettre à l’échelle dans la capacité confirmée de la base. Conserver la même opération de billetterie lors de la mesure du résultat pour les tâches et la dépendance partagée."
+    },
+    {
+      "id": "hold-order-opening-after-duplicate-write",
+      "skillId": "verify-business-result",
+      "scenario": "L’opérateur de l’API de commandes ajoute des tâches. Les contrôles de santé ALB réussissent et le p95 de latence des commandes revient à la cible. Lors du test final avant la réouverture, une commande de test acceptée est enregistrée deux fois dans la base. Que doit faire l’opérateur ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Reprendre la réception normale puisque le p95 et l’état de santé sont revenus à la normale, puis rechercher les doublons plus tard."
+        },
+        {
+          "id": "a2",
+          "text": "Ajouter davantage de tâches et utiliser uniquement le nombre de cibles saines pour décider si les doublons ont cessé."
+        },
+        {
+          "id": "a3",
+          "text": "Maintenir la réception normale en pause. Comparer l’identifiant de commande, les journaux applicatifs, les traces et les enregistrements de base pour trouver la cause du doublon."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La commande n’a pas été enregistrée exactement une fois ; les contrôles de santé et les temps de réponse ne peuvent pas en vérifier la correction."
+        },
+        {
+          "id": "r2",
+          "text": "Des cibles ALB saines suffisent à déclarer l’API de commandes saine même si la base contient des doublons."
+        },
+        {
+          "id": "r3",
+          "text": "Ajouter des tâches annule automatiquement les écritures dupliquées antérieures."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Conserver les éléments de preuve du test et déterminer quelle étape s’est exécutée deux fois. Vérifier la réponse et l’enregistrement de commande résultant par rapport aux critères avant de rétablir la réception normale."
+    }
+  ]
+}

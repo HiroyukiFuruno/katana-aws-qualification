@@ -1,0 +1,894 @@
+{
+  "id": "ecs-task-revision-diagnosis",
+  "serviceId": "ecs",
+  "title": "Amazon ECS: Trace slow responses to a task or a shared dependency",
+  "objective": "Distinguish an ECS service, a task definition, and a running task. Link a slow operation to a task and revision, then justify whether to add tasks, roll back a deployment, or investigate a shared dependency.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Core AWS services"
+    },
+    {
+      "slug": "observability",
+      "title": "Monitoring and improvement"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Deployment and recovery"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Troubleshoot order API latency"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ecs-service-role",
+      "title": "How an ECS service uses a task definition",
+      "paragraphs": [
+        "Amazon ECS manages containers that run in a cluster. A task definition specifies the container image, CPU, memory, and ports. ECS starts tasks from this configuration. For a workload that must keep running, such as an order API, an ECS service maintains the desired count and replaces tasks that stop.",
+        "A delivery company uses AWS Fargate to run its order API without managing servers. Consider EC2 if you need control over the host configuration. The application and task configuration, as well as the capacity decision, remain the responsibility of the team."
+      ],
+      "sources": [
+        {
+          "label": "Amazon ECS services",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        },
+        {
+          "label": "Use AWS Fargate with Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/AWS_Fargate.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "ecs-runtime-boundaries",
+      "title": "Where requests go and what places the tasks",
+      "paragraphs": [
+        "Customers connect over HTTPS to an Application Load Balancer (ALB) in public subnets. With the awsvpc network mode, each Fargate task has an ENI with a private IP address. Use the ALB target type ip so the load balancer can forward to each task’s address and port.",
+        "During a rolling deployment, tasks using orders:41 and orders:42 can run at the same time. The ECS service starts and replaces tasks. Requests go from the ALB to a task, and each task connects to a private RDS for PostgreSQL database through its own connection pool."
+      ],
+      "sources": [
+        {
+          "label": "Fargate task networking",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/fargate-task-networking.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS rolling deployments",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "compare-task-revisions",
+      "title": "Link slow orders to a task and revision",
+      "paragraphs": [
+        "For the same period, compare POST /orders by task-definition revision and by individual task. Look at request volume, p95 response time, and the HTTP 5xx rate. An average for the entire service can hide a delay on a single task.",
+        "Record Task ARN, Family, and Revision in application logs. An ALB target is identified by its IP address and port. Use the mapping between the task ARN and its ENI at the time of the event. If Container Insights with enhanced observability is configured, use it to examine task-level CPU and memory usage."
+      ],
+      "sources": [
+        {
+          "label": "ECS task metadata endpoint response",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights for ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB target groups",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "revision-diagnosis",
+      "title": "When only the new revision is affected",
+      "paragraphs": [
+        "Only tasks on orders:42 are slow. On orders:41 and RDS, measurements for the same operation are unchanged. Compare the task definitions first, including changes to the image, CPU and memory allocation, and application settings. Consider rolling back if the previous deployment is confirmed healthy and compatible with the current data.",
+        "The ECS deployment circuit breaker detects failures to start or pass health checks. With automatic rollback enabled, the rollback target is the latest successful deployment in the COMPLETED state. When the health checks pass and only order processing is slow, use the order metrics and the deployment’s stop criteria to decide."
+      ],
+      "sources": [
+        {
+          "label": "ECS rolling deployments",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS deployment circuit breaker",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-circuit-breaker.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "shared-database-dependency",
+      "title": "When both revisions slow down, inspect the shared database",
+      "paragraphs": [
+        "Tasks using orders:41 and orders:42 slow down at the same time. Task CPU has headroom, but the wait to borrow a database connection and the number of RDS connections both rise. Check how many connections each task’s pool is using, how long they are held, and how many more the database can accept.",
+        "Adding tasks also adds connection pools. Use the task count and pool limit to estimate how many connections the service could open. Confirm that the database can accept that load before increasing the task count or the pool limit."
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon RDS Proxy",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/rds-proxy.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scale-task-capacity",
+      "title": "Add tasks when task processing capacity is the bottleneck",
+      "paragraphs": [
+        "Order volume rises, task CPU and queueing increase, and database connection acquisition and processing times remain stable. The database has spare capacity. Increase the ECS service task count and check whether orders per task fall and response times improve.",
+        "Service Auto Scaling changes the desired count when the configured conditions are met. Scale-out can also occur during a deployment. Record the revision, processed request count, and task count for both sides of the comparison."
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights for ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify-orders-after-change",
+      "title": "Verify order processing before reopening",
+      "paragraphs": [
+        "After scaling or rolling back, inspect ECS service events, the revisions actually in use, and ALB target health. A task in RUNNING and a passing health check do not establish that orders are processed quickly and correctly.",
+        "Compare response times and the HTTP 5xx rate for the same operation under comparable conditions. Verify that a test order was saved exactly once. Check that the database connection count and wait time have not worsened before returning to normal order intake or continuing the rollout."
+      ],
+      "sources": [
+        {
+          "label": "ECS service event messages",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-event-messages-list.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon ECS services",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "ECS",
+    "Fargate",
+    "EC2",
+    "ECS cluster",
+    "ECS service",
+    "ECS task",
+    "ECS task definition",
+    "Task definition revision",
+    "Task ARN",
+    "ECS task metadata endpoint",
+    "Container image",
+    "Container Insights",
+    "Desired task count",
+    "ECS service event",
+    "ECS Service Auto Scaling",
+    "Deployment circuit breaker",
+    "Rolling deployment",
+    "RUNNING",
+    "COMPLETED",
+    "ALB",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Target type ip",
+    "Health check",
+    "Private IPv4 address",
+    "ENI",
+    "awsvpc",
+    "VPC",
+    "AZ",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "HTTPS",
+    "RDS",
+    "PostgreSQL",
+    "Connection pool",
+    "DatabaseConnections",
+    "CloudWatch",
+    "Application log",
+    "Trace",
+    "p95",
+    "Error rate",
+    "HTTP 5xx",
+    "Rollback"
+  ],
+  "skills": [
+    {
+      "id": "service-task-definition",
+      "outcome": "Distinguish the roles of an ECS service, a task definition, and a running task."
+    },
+    {
+      "id": "fargate-target-network",
+      "outcome": "Choose how an ALB targets Fargate tasks."
+    },
+    {
+      "id": "attribute-symptoms",
+      "outcome": "Link slow responses to a task and revision and compare like for like."
+    },
+    {
+      "id": "choose-revision-rollback",
+      "outcome": "Decide whether an issue is specific to the new revision, and verify the conditions for rollback."
+    },
+    {
+      "id": "diagnose-shared-dependency",
+      "outcome": "Investigate the shared database and connection pools when both revisions are slow."
+    },
+    {
+      "id": "choose-service-scaling",
+      "outcome": "Weigh task capacity against the capacity of dependencies when deciding whether to scale."
+    },
+    {
+      "id": "verify-business-result",
+      "outcome": "Verify tasks, user-facing responses, and persisted orders to decide whether to resume normal operation."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Monitoring, Logging, Analysis, Remediation, and Performance Optimization",
+      "skillId": "1.3.1",
+      "reason": "Covers diagnosing insufficient processing capacity with task-level resource utilization and response times.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Reliability and Business Continuity",
+      "skillId": "2.1.1",
+      "reason": "Covers deciding how to scale the number of tasks in an ECS service.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Deployment, Provisioning, and Automation",
+      "skillId": "3.1.3",
+      "reason": "Covers tracing affected tasks to a new task definition and investigating what changed.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Deployment, Provisioning, and Automation",
+      "skillId": "3.1.5",
+      "reason": "Covers deciding when to roll back an ECS rolling deployment.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    }
+  ],
+  "practice": [
+    {
+      "id": "replace-one-stopped-order-task",
+      "skillId": "service-task-definition",
+      "scenario": "The operator of a delivery company’s order API set the ECS service desired count to 4. One application task stops. The other 3 still accept orders, and the task definition is unchanged. What should the operator check first?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Check ECS service events to see whether a replacement is starting from the same task definition."
+        },
+        {
+          "id": "a2",
+          "text": "Wait for the stopped task itself to restart without checking service activity."
+        },
+        {
+          "id": "a3",
+          "text": "Register another task definition for the missing task and wait for the running count to rise."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A stopped task always restarts with the same task ARN independently of the service."
+        },
+        {
+          "id": "r2",
+          "text": "The ECS service starts a replacement to maintain the desired task count."
+        },
+        {
+          "id": "r3",
+          "text": "Registering a new task definition directly increases the service task count."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Check service events for the replacement and investigate why the original task stopped. Confirm that the ALB can send traffic to the replacement and that it processes orders."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "update-invoice-task-config",
+      "skillId": "service-task-definition",
+      "scenario": "The invoicing API runs as an ECS service with four tasks. The operator needs to change the invoicing container’s memory allocation and image. What changes will replace the service’s running tasks with tasks using the new configuration?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Change only each task’s log group and rely on it to update the old configuration."
+        },
+        {
+          "id": "a2",
+          "text": "Register a new task-definition revision and update the ECS service to use it."
+        },
+        {
+          "id": "a3",
+          "text": "Only double the ECS service desired count."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A running task changes its memory and container image on detecting a different log group."
+        },
+        {
+          "id": "r2",
+          "text": "The service chooses a new container image based on the desired count."
+        },
+        {
+          "id": "r3",
+          "text": "The task definition stores the container settings and the service uses that definition to start and replace tasks."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Put the new memory allocation and image in a new task-definition revision. Check the service deployment to confirm that the running tasks now use the new revision."
+    },
+    {
+      "id": "fargate-tasks-registered-by-ip",
+      "skillId": "fargate-target-network",
+      "scenario": "A shipment-tracking API runs on Fargate tasks in private subnets and listens on HTTP port 8080. Clients use a public ALB. Which target and inbound rule let the ALB send requests to the tasks?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Use target type ip and allow connections from the ALB security group to port 8080 on the tasks."
+        },
+        {
+          "id": "a2",
+          "text": "Use target type instance and register the EC2 instance IDs that run Fargate."
+        },
+        {
+          "id": "a3",
+          "text": "Give each task a public IP address and accept connections from the internet on port 8080."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A public ALB requires its targets to be directly accessible from the internet."
+        },
+        {
+          "id": "r2",
+          "text": "Fargate with awsvpc attaches an ENI to each task, and the ALB can forward to its IP address and port."
+        },
+        {
+          "id": "r3",
+          "text": "The ECS control plane accepts all orders on behalf of the tasks."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Register Fargate targets by IP and allow connections from the ALB. Verify the ENI address and the application port used by the task."
+    },
+    {
+      "id": "attribute-only-one-slow-task",
+      "skillId": "attribute-symptoms",
+      "scenario": "Between 10:00 and 10:10 UTC, an order API operator finds that only some POST /orders requests were slow. ALB logs record the target IP and port. Application logs record the task ARN and task-definition revision. Which comparison helps isolate the cause?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Assume no task is slow if the service-wide CPU average is low."
+        },
+        {
+          "id": "a2",
+          "text": "Identify the historical task using the currently displayed IP address without checking for replacements."
+        },
+        {
+          "id": "a3",
+          "text": "Map each target to the task ARN at the time, and compare response times by task and revision for the same operation and period."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A service average can hide an outlier, and the IP mapping can change when a task is replaced."
+        },
+        {
+          "id": "r2",
+          "text": "Every ALB target health record contains the task ARN and the revision running the application."
+        },
+        {
+          "id": "r3",
+          "text": "The CPU average identifies the task that returned the slow response."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Match the target IP and port to the task at the time of the measurement. Compare request volume, p95, and the 5xx rate by task and revision for the same operation to see whether the issue is limited to one task."
+    },
+    {
+      "id": "new-revision-latency-after-health-success",
+      "skillId": "choose-revision-rollback",
+      "scenario": "During a rolling deployment of an order API, the operator confirms that only orders:42 exceeds the stop threshold for p95 POST /orders latency. Metrics for orders:41 and RDS are unchanged. Both revisions pass ALB health checks. The old revision can handle the current data. What should the operator do?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Double the new task count and stop all the old tasks at once."
+        },
+        {
+          "id": "a2",
+          "text": "Pause the rollout, compare the task definitions, and use the approved procedure to return to the healthy revision."
+        },
+        {
+          "id": "a3",
+          "text": "Continue the rollout until the circuit breaker detects the latency, since health checks are passing."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Health checks alone do not measure order latency, and only tasks with the new configuration are affected."
+        },
+        {
+          "id": "r2",
+          "text": "An ALB target marked healthy guarantees that p95 for all orders meets the stop threshold."
+        },
+        {
+          "id": "r3",
+          "text": "Adding tasks always fixes problems caused by configuration changes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Check the application and resource settings changed in orders:42. Follow the agreed stop criteria, verify compatibility and the most recent healthy configuration, and roll back. Then verify that order processing recovers."
+    },
+    {
+      "id": "both-revisions-db-wait-rises",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "An inventory lookup team sees slower responses on tasks running both revisions during a rolling deployment. CPU has headroom on both. At the same time, the wait to acquire a connection and the RDS connection count rise. What should the team investigate first?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Assume the new revision is the sole cause and roll back without using the other observations."
+        },
+        {
+          "id": "a2",
+          "text": "Increase both the task count and the connection limit in every pool."
+        },
+        {
+          "id": "a3",
+          "text": "Check remaining connection capacity on the shared RDS instance, pool use per task, and how long tasks hold connections."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Both revisions share the database, and both spend longer waiting to acquire connections."
+        },
+        {
+          "id": "r2",
+          "text": "Increasing the task count always lowers the maximum number of connections to RDS."
+        },
+        {
+          "id": "r3",
+          "text": "When both revisions slow down together, the database cannot be a factor."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Compare pool usage with the connection capacity in RDS. More tasks also mean more pools, so check the remaining connection capacity before choosing a change."
+    },
+    {
+      "id": "scale-when-ecs-cpu-saturated",
+      "skillId": "choose-service-scaling",
+      "scenario": "During the year-end order peak, all four ECS tasks handling the same operation show higher CPU use and more queueing. The task definition has not changed. RDS has spare connection and processing capacity, and connection wait is normal. What should the operator try?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Add ECS service tasks within dependency capacity and measure throughput per task and response times."
+        },
+        {
+          "id": "a2",
+          "text": "Only raise the database connection pool limit in every task because RDS has spare capacity."
+        },
+        {
+          "id": "a3",
+          "text": "Attribute the load increase to a recent task definition and roll back a healthy deployment."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Changing database pool sizes is enough to remove a CPU bottleneck during peak ordering."
+        },
+        {
+          "id": "r2",
+          "text": "Tasks need more processing capacity, and the shared database can support distributing the work across more tasks."
+        },
+        {
+          "id": "r3",
+          "text": "Increasing the service desired count automatically restores a previous task definition."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Monitor database connections and waits after adding tasks. Check order results and each task’s load to determine whether the increase reduced waiting."
+    },
+    {
+      "id": "confirm-order-saved-after-rollback",
+      "skillId": "verify-business-result",
+      "scenario": "The order API operator has rolled back to a previously healthy task definition. All ECS tasks are RUNNING and all ALB targets report healthy. What should the operator verify before returning to normal order intake?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Assume orders are saved as soon as all tasks show RUNNING."
+        },
+        {
+          "id": "a2",
+          "text": "Compare p95 and the 5xx rate for the operation. Confirm that a test order was saved exactly once and that database wait is normal."
+        },
+        {
+          "id": "a3",
+          "text": "Switch to a different operation and compare only the number of healthy ALB targets."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Connection checks and task state must be complemented by user-facing measures and business data outcomes."
+        },
+        {
+          "id": "r2",
+          "text": "An ALB health check detects duplicate or missing orders automatically."
+        },
+        {
+          "id": "r3",
+          "text": "Response times are comparable across different operations whenever the request counts are the same."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Measure user-facing signals for the same operation under comparable load. Verify the test order and database load, and return to normal intake once the requirements are met."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "distinguish-replacement-from-new-configuration",
+      "skillId": "service-task-definition",
+      "scenario": "A notification API team runs three tasks in an ECS service. A task stops, a different task ARN appears, and the healthy count returns to three. All three tasks are running notifications:17. What does that tell the team?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Assume the replacement did not get the previous task’s settings and register an identical task definition again."
+        },
+        {
+          "id": "a2",
+          "text": "The ECS service started a replacement from the same task definition. Check the revision to determine whether the configuration changed."
+        },
+        {
+          "id": "a3",
+          "text": "The service configuration must have changed because a different task ARN appeared."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "An ECS service can start a different task from the same task definition, so the task ARN changes independently of its revision."
+        },
+        {
+          "id": "r2",
+          "text": "A task replacement always increments the task-definition revision."
+        },
+        {
+          "id": "r3",
+          "text": "Replacement tasks reuse the same ARN, so a new ARN means the configuration changed."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Service events show the stop and replacement. The task ARN identifies an individual task, and the task-definition revision identifies the configuration it uses."
+    },
+    {
+      "id": "replace-instance-targets-during-fargate-migration",
+      "skillId": "fargate-target-network",
+      "scenario": "An inventory API team is moving from EC2 instance ID targets to Fargate. Clients will keep using the public ALB. The new tasks listen on HTTP port 9000 in private subnets. What should the team change?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Register each Fargate task ARN as an instance ID in the existing instance target group."
+        },
+        {
+          "id": "a2",
+          "text": "Keep the instance target group and leave Fargate private addresses unregistered."
+        },
+        {
+          "id": "a3",
+          "text": "Forward from the ALB to an ip target group that uses task private addresses on port 9000. Allow connections from the ALB to that port."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ECS forwards requests to Fargate on behalf of the old EC2 targets."
+        },
+        {
+          "id": "r2",
+          "text": "With awsvpc on Fargate the destination is the task’s ENI, so the target uses the task’s IP address instead of an instance ID."
+        },
+        {
+          "id": "r3",
+          "text": "The instance target type accepts ECS task ARNs as EC2 instance IDs."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Fargate tasks can stay on private addresses. Point the ALB at an ip target group and verify registration, health checks, the port, and security groups."
+    },
+    {
+      "id": "attribute-old-request-after-task-address-reuse",
+      "skillId": "attribute-symptoms",
+      "scenario": "A refund API operator finds a slow request in the ALB log at 06:05 UTC. At 06:30 UTC, a different task is using the logged target IP. Task ARNs, revisions, and ENI records for 06:00–06:10 UTC are still available. How should the operator investigate?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Map the IP and port at 06:05 UTC to the task running at that time, then compare task response times for the same operation and period."
+        },
+        {
+          "id": "a2",
+          "text": "Blame the task holding the IP at 06:30 UTC, and inspect only its definition."
+        },
+        {
+          "id": "a3",
+          "text": "Assume tasks on the same revision behave identically, and compare daily aggregates without checking individual logs."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The same IP always identifies the same task ARN after tasks are replaced."
+        },
+        {
+          "id": "r2",
+          "text": "Daily aggregates identify the individual task that returned the slow response."
+        },
+        {
+          "id": "r3",
+          "text": "IP assignment can change, so the operator needs records from the time of the request."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Using the current IP assignment might lead you to the wrong task. Verify which task was the target at the time of the request."
+    },
+    {
+      "id": "first-rolling-deployment-has-no-rollback-target",
+      "skillId": "choose-revision-rollback",
+      "scenario": "The invoicing API team performs the first rolling deployment for a new ECS service. Tasks repeatedly fail to pull their image, and the deployment fails. Automatic rollback is enabled on the circuit breaker, but the service has no completed deployment. What should the team do next?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Wait for the circuit breaker to select an earlier task definition and recover automatically."
+        },
+        {
+          "id": "a2",
+          "text": "Increase the desired count without changing the failed revision and wait for more tasks to succeed."
+        },
+        {
+          "id": "a3",
+          "text": "Use service events and stopped-task reasons to investigate the image pull failure, and redeploy with the corrected configuration."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "There is no completed deployment to roll back to, and the team needs a configuration that can be deployed."
+        },
+        {
+          "id": "r2",
+          "text": "With a high desired count, the breaker repairs failures to pull images."
+        },
+        {
+          "id": "r3",
+          "text": "Automatic rollback picks older task definitions even if the service has never used them."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Automatic rollback requires a previous successful deployment. Read the task stop reason, then check the image location, permissions, and connectivity. Redeploy after fixing the cause."
+    },
+    {
+      "id": "scale-proposal-exceeds-shared-db-connections",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "In a reservation API load test, tasks on both revisions wait to acquire database connections. Each task pool can open up to 20 connections, and RDS can allocate 120 to this service. The operator is considering increasing the count from four to eight tasks. How should the operator decide?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Increase to eight without changing the pool limit as long as the current connection count is below 120."
+        },
+        {
+          "id": "a2",
+          "text": "Eight tasks could open as many as 160 connections. Examine the shared database and pool sizing first to determine how many tasks to add."
+        },
+        {
+          "id": "a3",
+          "text": "Roll back the new revision so the eight tasks will share one connection pool."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "If RDS allocates 120 connections to the service, each task can open up to 120."
+        },
+        {
+          "id": "r2",
+          "text": "Each task has its own pool, so adding tasks raises the upper bound on connections reaching the database."
+        },
+        {
+          "id": "r3",
+          "text": "Adding tasks is the surest way to lower wait for a connection, regardless of the existing connection allocation."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "If every pool reaches its limit, 8 × 20 is 160 connections, above the allotment of 120. Check peak connection use and delays in releasing connections, then adjust pool limits or task counts and validate again."
+    },
+    {
+      "id": "scale-with-confirmed-db-budget",
+      "skillId": "choose-service-scaling",
+      "scenario": "For an event ticketing API, all Fargate tasks are CPU constrained and accepted work queues up. The operator sees no change around a release, and database processing time is normal. Scaling from five to seven tasks would allow up to 70 connections, within the 100 allocated for this service. What should the operator try next?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Scale to seven tasks and check queue wait, response times for the same ticketing operation, and whether database connections stay within the limit."
+        },
+        {
+          "id": "a2",
+          "text": "Keep five tasks and only increase the database connection limit in the task definition."
+        },
+        {
+          "id": "a3",
+          "text": "Roll back to the previous task definition and wait without examining the task count or database connections."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "High CPU indicates a database connection shortage even when database connections are normal."
+        },
+        {
+          "id": "r2",
+          "text": "Each additional task automatically raises the RDS connection limit."
+        },
+        {
+          "id": "r3",
+          "text": "Processing capacity is tight on every task and the possible connections from seven tasks fit within the database allocation."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Scale within the database’s confirmed capacity. Keep the ticketing operation consistent when measuring the outcome for the tasks and the shared dependency."
+    },
+    {
+      "id": "hold-order-opening-after-duplicate-write",
+      "skillId": "verify-business-result",
+      "scenario": "The order API operator adds tasks. ALB health checks pass and order latency p95 returns to target. In the final test before reopening, one accepted test order is saved twice in the database. What should the operator do?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Return to normal intake because p95 and health have recovered, and investigate duplicates later."
+        },
+        {
+          "id": "a2",
+          "text": "Add more tasks and use only the healthy target count to decide whether the duplicates stopped."
+        },
+        {
+          "id": "a3",
+          "text": "Keep normal intake on hold. Compare the order ID, application logs, traces, and database records to find the cause of duplication."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The order was not saved exactly once, and health checks and response times cannot verify its correctness."
+        },
+        {
+          "id": "r2",
+          "text": "Healthy ALB targets are enough to declare the order API healthy even if the database contains duplicates."
+        },
+        {
+          "id": "r3",
+          "text": "Adding tasks automatically reverses earlier duplicate writes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Preserve the test evidence and identify which step ran twice. Check both the response and the resulting order record against the criteria before restoring normal intake."
+    }
+  ]
+}

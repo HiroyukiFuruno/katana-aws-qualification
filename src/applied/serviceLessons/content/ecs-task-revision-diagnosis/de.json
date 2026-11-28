@@ -1,0 +1,894 @@
+{
+  "id": "ecs-task-revision-diagnosis",
+  "serviceId": "ecs",
+  "title": "Amazon ECS: Langsame Antworten einem Task oder einer gemeinsamen Abhängigkeit zuordnen",
+  "objective": "Unterscheiden Sie zwischen einem ECS-Service, einer Task-Definition und einem laufenden Task. Ordnen Sie einen langsamen Vorgang einem Task und einer Revision zu und begründen Sie, ob Sie Tasks hinzufügen, ein Deployment zurückrollen oder eine gemeinsame Abhängigkeit untersuchen.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Zentrale AWS-Services"
+    },
+    {
+      "slug": "observability",
+      "title": "Überwachung und Verbesserung"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Deployment und Wiederherstellung"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Latenz der Bestell-API untersuchen"
+    }
+  ],
+  "sections": [
+    {
+      "id": "ecs-service-role",
+      "title": "Wie ein ECS-Service eine Task-Definition verwendet",
+      "paragraphs": [
+        "Amazon ECS verwaltet Container, die in einem Cluster ausgeführt werden. Eine Task-Definition legt Container-Image, CPU, Arbeitsspeicher und Ports fest. ECS startet Tasks aus dieser Konfiguration. Für einen dauerhaft laufenden Workload wie eine Bestell-API hält ein ECS-Service die gewünschte Anzahl aufrecht und ersetzt beendete Tasks.",
+        "Ein Lieferunternehmen nutzt AWS Fargate, um seine Bestell-API ohne Serververwaltung auszuführen. Wenn Sie die Host-Konfiguration kontrollieren müssen, kommt auch EC2 infrage. Die Anwendung und die Task-Konfiguration sowie die Entscheidung über die erforderliche Kapazität liegen weiterhin beim Team."
+      ],
+      "sources": [
+        {
+          "label": "Amazon-ECS-Services",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        },
+        {
+          "label": "AWS Fargate mit Amazon ECS verwenden",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/AWS_Fargate.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "ecs-runtime-boundaries",
+      "title": "Wohin Anfragen gehen und was die Tasks platziert",
+      "paragraphs": [
+        "Kunden verbinden sich per HTTPS mit einem Application Load Balancer (ALB) in öffentlichen Subnetzen. Im Netzwerkmodus awsvpc besitzt jeder Fargate-Task eine ENI mit privater IP-Adresse. Verwenden Sie den ALB-Zieltyp ip, damit der Load Balancer an die Adresse und den Port jedes Tasks weiterleiten kann.",
+        "Während eines Rolling Deployments können Tasks mit orders:41 und orders:42 gleichzeitig laufen. Der ECS-Service startet und ersetzt Tasks. Anfragen gehen vom ALB an einen Task, und jeder Task verbindet sich über seinen eigenen Connection Pool mit einer privaten RDS-for-PostgreSQL-Datenbank."
+      ],
+      "sources": [
+        {
+          "label": "Fargate-Task-Netzwerk",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/fargate-task-networking.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS-Rolling-Deployments",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "compare-task-revisions",
+      "title": "Langsame Bestellungen einem Task und einer Revision zuordnen",
+      "paragraphs": [
+        "Vergleichen Sie für denselben Zeitraum POST /orders nach Task-Definition-Revision und nach einzelnen Tasks. Betrachten Sie Anfragevolumen, p95-Antwortzeit und die HTTP-5xx-Rate. Ein Durchschnitt für den gesamten Service kann eine Verzögerung auf einem einzelnen Task verbergen.",
+        "Protokollieren Sie Task ARN, Family und Revision in den Anwendungslogs. Ein ALB-Ziel wird durch IP-Adresse und Port identifiziert. Verwenden Sie die Zuordnung zwischen Task ARN und ENI zum Zeitpunkt des Ereignisses. Wenn Container Insights mit erweiterter Beobachtung konfiguriert ist, untersuchen Sie damit CPU- und Arbeitsspeichernutzung auf Task-Ebene."
+      ],
+      "sources": [
+        {
+          "label": "Antwort des ECS-Task-Metadaten-Endpunkts",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-metadata-endpoint-v4-response.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights für ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB-Zielgruppen",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "revision-diagnosis",
+      "title": "Wenn nur die neue Revision betroffen ist",
+      "paragraphs": [
+        "Nur Tasks auf orders:42 sind langsam. Bei orders:41 und RDS sind die Messwerte für denselben Vorgang unverändert. Vergleichen Sie zuerst die Task-Definitionen, einschließlich Änderungen an Image, CPU- und Arbeitsspeicherzuweisung sowie Anwendungseinstellungen. Ziehen Sie ein Rollback in Betracht, wenn das vorherige Deployment als gesund und mit den aktuellen Daten kompatibel bestätigt ist.",
+        "Der ECS-Deployment-Circuit-Breaker erkennt Fehler beim Start oder beim Bestehen von Health Checks. Bei aktiviertem automatischem Rollback ist das Rollback-Ziel das letzte erfolgreiche Deployment im Zustand COMPLETED. Wenn die Health Checks bestehen und nur die Bestellverarbeitung langsam ist, entscheiden Sie anhand der Bestellmetriken und der Abbruchkriterien des Deployments."
+      ],
+      "sources": [
+        {
+          "label": "ECS-Rolling-Deployments",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS-Deployment-Circuit-Breaker",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/deployment-circuit-breaker.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "shared-database-dependency",
+      "title": "Wenn beide Revisionen langsamer werden, untersuchen Sie die gemeinsame Datenbank",
+      "paragraphs": [
+        "Tasks mit orders:41 und orders:42 werden gleichzeitig langsamer. Die Task-CPU hat Reserven, aber die Wartezeit beim Ausleihen einer Datenbankverbindung und die Anzahl der RDS-Verbindungen steigen beide. Prüfen Sie, wie viele Verbindungen der Pool jedes Tasks verwendet, wie lange sie gehalten werden und wie viele weitere die Datenbank akzeptieren kann.",
+        "Durch das Hinzufügen von Tasks kommen auch Connection Pools hinzu. Schätzen Sie anhand der Task-Anzahl und des Pool-Limits, wie viele Verbindungen der Service öffnen könnte. Bestätigen Sie, dass die Datenbank diese Last akzeptieren kann, bevor Sie Task-Anzahl oder Pool-Limit erhöhen."
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon RDS Proxy",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/rds-proxy.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scale-task-capacity",
+      "title": "Tasks hinzufügen, wenn die Verarbeitungskapazität der Tasks der Engpass ist",
+      "paragraphs": [
+        "Das Bestellvolumen steigt, die CPU-Auslastung und die Warteschlangen der Tasks nehmen zu, während das Abrufen von Datenbankverbindungen und die Verarbeitungszeiten stabil bleiben. Die Datenbank hat freie Kapazität. Erhöhen Sie die Task-Anzahl des ECS-Service und prüfen Sie, ob Bestellungen pro Task und Antwortzeiten sinken beziehungsweise sich verbessern.",
+        "Service Auto Scaling ändert die gewünschte Anzahl, wenn die konfigurierten Bedingungen erfüllt sind. Auch während eines Deployments kann eine Skalierung nach außen erfolgen. Protokollieren Sie für beide Seiten des Vergleichs Revision, Anzahl verarbeiteter Anfragen und Task-Anzahl."
+      ],
+      "sources": [
+        {
+          "label": "ECS Service Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-auto-scaling.html",
+          "language": "ja"
+        },
+        {
+          "label": "Container Insights für ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/cloudwatch-container-insights.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify-orders-after-change",
+      "title": "Bestellverarbeitung vor der Wiederaufnahme überprüfen",
+      "paragraphs": [
+        "Prüfen Sie nach einer Skalierung oder einem Rollback die ECS-Service-Ereignisse, die tatsächlich verwendeten Revisionen und den Zustand der ALB-Ziele. Ein Task im Zustand RUNNING und ein bestandener Health Check beweisen nicht, dass Bestellungen schnell und korrekt verarbeitet werden.",
+        "Vergleichen Sie Antwortzeiten und die HTTP-5xx-Rate für denselben Vorgang unter vergleichbaren Bedingungen. Verifizieren Sie, dass eine Testbestellung genau einmal gespeichert wurde. Prüfen Sie, dass Anzahl und Wartezeit der Datenbankverbindungen sich nicht verschlechtert haben, bevor Sie die normale Bestellannahme wieder aufnehmen oder das Rollout fortsetzen."
+      ],
+      "sources": [
+        {
+          "label": "ECS-Service-Ereignismeldungen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/service-event-messages-list.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon-ECS-Services",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/ecs_services.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "ECS",
+    "Fargate",
+    "EC2",
+    "ECS cluster",
+    "ECS service",
+    "ECS task",
+    "ECS task definition",
+    "Task definition revision",
+    "Task ARN",
+    "ECS task metadata endpoint",
+    "Container image",
+    "Container Insights",
+    "Desired task count",
+    "ECS service event",
+    "ECS Service Auto Scaling",
+    "Deployment circuit breaker",
+    "Rolling deployment",
+    "RUNNING",
+    "COMPLETED",
+    "ALB",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Target type ip",
+    "Health check",
+    "Private IPv4 address",
+    "ENI",
+    "awsvpc",
+    "VPC",
+    "AZ",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "HTTPS",
+    "RDS",
+    "PostgreSQL",
+    "Connection pool",
+    "DatabaseConnections",
+    "CloudWatch",
+    "Application log",
+    "Trace",
+    "p95",
+    "Error rate",
+    "HTTP 5xx",
+    "Rollback"
+  ],
+  "skills": [
+    {
+      "id": "service-task-definition",
+      "outcome": "Die Rollen von ECS-Service, Task-Definition und laufendem Task unterscheiden."
+    },
+    {
+      "id": "fargate-target-network",
+      "outcome": "Entscheiden, wie ein ALB Fargate-Tasks als Ziele verwendet."
+    },
+    {
+      "id": "attribute-symptoms",
+      "outcome": "Langsame Antworten einem Task und einer Revision zuordnen und vergleichbare Daten vergleichen."
+    },
+    {
+      "id": "choose-revision-rollback",
+      "outcome": "Entscheiden, ob ein Problem nur die neue Revision betrifft, und die Bedingungen für ein Rollback prüfen."
+    },
+    {
+      "id": "diagnose-shared-dependency",
+      "outcome": "Wenn beide Revisionen langsam sind, die gemeinsame Datenbank und Connection Pools untersuchen."
+    },
+    {
+      "id": "choose-service-scaling",
+      "outcome": "Bei der Entscheidung über eine Skalierung die Task-Kapazität gegen die Kapazität der Abhängigkeiten abwägen."
+    },
+    {
+      "id": "verify-business-result",
+      "outcome": "Tasks, Benutzerantworten und gespeicherte Bestellungen prüfen, um zu entscheiden, ob der Normalbetrieb wieder aufgenommen werden kann."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "Überwachung, Protokollierung, Analyse, Behebung und Performance-Optimierung",
+      "skillId": "1.3.1",
+      "reason": "Deckt die Diagnose unzureichender Verarbeitungskapazität anhand von Ressourcen- und Antwortzeitdaten auf Task-Ebene ab.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Zuverlässigkeit und Geschäftskontinuität",
+      "skillId": "2.1.1",
+      "reason": "Deckt die Entscheidung ab, wie die Anzahl der Tasks in einem ECS-Service skaliert wird.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Deployment, Bereitstellung und Automatisierung",
+      "skillId": "3.1.3",
+      "reason": "Deckt das Zurückverfolgen betroffener Tasks zu einer neuen Task-Definition und die Untersuchung der Änderungen ab.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "3",
+      "domain": "Deployment, Bereitstellung und Automatisierung",
+      "skillId": "3.1.5",
+      "reason": "Deckt die Entscheidung ab, wann ein ECS-Rolling-Deployment zurückgerollt wird.",
+      "verifiedOn": "2026-11-29",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain3.html"
+    }
+  ],
+  "practice": [
+    {
+      "id": "replace-one-stopped-order-task",
+      "skillId": "service-task-definition",
+      "scenario": "Der Betreiber der Bestell-API eines Lieferunternehmens hat die gewünschte Anzahl des ECS-Service auf 4 gesetzt. Ein Anwendungs-Task wird beendet. Die anderen 3 nehmen weiterhin Bestellungen an, und die Task-Definition ist unverändert. Was sollte der Betreiber zuerst prüfen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Prüfen Sie die ECS-Service-Ereignisse, um festzustellen, ob ein Ersatz aus derselben Task-Definition gestartet wird."
+        },
+        {
+          "id": "a2",
+          "text": "Warten Sie ohne Prüfung der Service-Aktivität, bis der beendete Task selbst neu startet."
+        },
+        {
+          "id": "a3",
+          "text": "Registrieren Sie für den fehlenden Task eine weitere Task-Definition und warten Sie, bis die Anzahl laufender Tasks steigt."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein beendeter Task startet unabhängig vom Service immer mit derselben Task ARN neu."
+        },
+        {
+          "id": "r2",
+          "text": "Der ECS-Service startet einen Ersatz, um die gewünschte Task-Anzahl aufrechtzuerhalten."
+        },
+        {
+          "id": "r3",
+          "text": "Das Registrieren einer neuen Task-Definition erhöht die Task-Anzahl des Service direkt."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Prüfen Sie die Service-Ereignisse auf den Ersatz und untersuchen Sie, warum der ursprüngliche Task beendet wurde. Bestätigen Sie, dass der ALB Datenverkehr an den Ersatz senden kann und dieser Bestellungen verarbeitet."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "update-invoice-task-config",
+      "skillId": "service-task-definition",
+      "scenario": "Die Rechnungs-API läuft als ECS-Service mit vier Tasks. Der Betreiber muss die Arbeitsspeicherzuweisung und das Image des Rechnungs-Containers ändern. Welche Änderungen ersetzen die laufenden Service-Tasks durch Tasks mit der neuen Konfiguration?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ändern Sie nur die Log-Gruppe jedes Tasks und verlassen Sie sich darauf, dass dadurch die alte Konfiguration aktualisiert wird."
+        },
+        {
+          "id": "a2",
+          "text": "Registrieren Sie eine neue Task-Definition-Revision und aktualisieren Sie den ECS-Service, damit er diese verwendet."
+        },
+        {
+          "id": "a3",
+          "text": "Verdoppeln Sie nur die gewünschte Task-Anzahl des ECS-Service."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein laufender Task ändert Arbeitsspeicher und Container-Image, sobald er eine andere Log-Gruppe erkennt."
+        },
+        {
+          "id": "r2",
+          "text": "Der Service wählt anhand der gewünschten Anzahl ein neues Container-Image."
+        },
+        {
+          "id": "r3",
+          "text": "Die Task-Definition enthält die Container-Einstellungen, und der Service verwendet diese Definition zum Starten und Ersetzen von Tasks."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Tragen Sie die neue Arbeitsspeicherzuweisung und das Image in eine neue Task-Definition-Revision ein. Prüfen Sie das Service-Deployment und bestätigen Sie, dass die laufenden Tasks nun die neue Revision verwenden."
+    },
+    {
+      "id": "fargate-tasks-registered-by-ip",
+      "skillId": "fargate-target-network",
+      "scenario": "Eine Sendungsverfolgungs-API läuft auf Fargate-Tasks in privaten Subnetzen und lauscht auf dem HTTP-Port 8080. Clients verwenden einen öffentlichen ALB. Welcher Zieltyp und welche eingehende Regel ermöglichen es dem ALB, Anfragen an die Tasks zu senden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verwenden Sie den Zieltyp ip und erlauben Sie Verbindungen von der Sicherheitsgruppe des ALB zum Port 8080 der Tasks."
+        },
+        {
+          "id": "a2",
+          "text": "Verwenden Sie den Zieltyp instance und registrieren Sie die IDs der EC2-Instanzen, auf denen Fargate läuft."
+        },
+        {
+          "id": "a3",
+          "text": "Geben Sie jedem Task eine öffentliche IP-Adresse und akzeptieren Sie Verbindungen aus dem Internet auf Port 8080."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein öffentlicher ALB erfordert, dass seine Ziele direkt aus dem Internet erreichbar sind."
+        },
+        {
+          "id": "r2",
+          "text": "Fargate mit awsvpc hängt an jeden Task eine ENI an, und der ALB kann an deren IP-Adresse und Port weiterleiten."
+        },
+        {
+          "id": "r3",
+          "text": "Die ECS-Steuerungsebene nimmt stellvertretend für die Tasks alle Bestellungen an."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Registrieren Sie Fargate-Ziele per IP und erlauben Sie Verbindungen vom ALB. Prüfen Sie die ENI-Adresse und den vom Task verwendeten Anwendungsport."
+    },
+    {
+      "id": "attribute-only-one-slow-task",
+      "skillId": "attribute-symptoms",
+      "scenario": "Zwischen 10:00 und 10:10 UTC stellt der Betreiber einer Bestell-API fest, dass nur einige POST /orders-Anfragen langsam waren. ALB-Logs enthalten Ziel-IP und Port. Anwendungslogs enthalten Task ARN und Task-Definition-Revision. Welcher Vergleich hilft, die Ursache einzugrenzen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Nehmen Sie an, dass kein Task langsam ist, wenn der CPU-Durchschnitt des Service niedrig ist."
+        },
+        {
+          "id": "a2",
+          "text": "Identifizieren Sie den historischen Task anhand der aktuell angezeigten IP-Adresse, ohne Ersatz-Tasks zu berücksichtigen."
+        },
+        {
+          "id": "a3",
+          "text": "Ordnen Sie jedes Ziel zum damaligen Zeitpunkt der Task ARN zu und vergleichen Sie Antwortzeiten nach Task und Revision für denselben Vorgang und Zeitraum."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein Service-Durchschnitt kann einen Ausreißer verbergen, und die IP-Zuordnung kann sich beim Ersetzen eines Tasks ändern."
+        },
+        {
+          "id": "r2",
+          "text": "Jeder ALB-Target-Health-Datensatz enthält die Task ARN und die Revision, mit der die Anwendung läuft."
+        },
+        {
+          "id": "r3",
+          "text": "Der CPU-Durchschnitt identifiziert den Task, der die langsame Antwort zurückgegeben hat."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Ordnen Sie Ziel-IP und Port dem Task zum Zeitpunkt der Messung zu. Vergleichen Sie Anfragevolumen, p95 und 5xx-Rate nach Task und Revision für denselben Vorgang, um festzustellen, ob das Problem auf einen einzelnen Task begrenzt ist."
+    },
+    {
+      "id": "new-revision-latency-after-health-success",
+      "skillId": "choose-revision-rollback",
+      "scenario": "Während eines Rolling Deployments einer Bestell-API bestätigt der Betreiber, dass nur orders:42 den Abbruchschwellwert für die p95-Latenz von POST /orders überschreitet. Die Metriken für orders:41 und RDS sind unverändert. Beide Revisionen bestehen die ALB-Health-Checks. Die alte Revision kann die aktuellen Daten verarbeiten. Was sollte der Betreiber tun?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verdoppeln Sie die Anzahl neuer Tasks und beenden Sie alle alten Tasks gleichzeitig."
+        },
+        {
+          "id": "a2",
+          "text": "Pausieren Sie das Rollout, vergleichen Sie die Task-Definitionen und kehren Sie nach dem genehmigten Verfahren zur gesunden Revision zurück."
+        },
+        {
+          "id": "a3",
+          "text": "Setzen Sie das Rollout fort, bis der Circuit-Breaker die Latenz erkennt, da die Health Checks bestehen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Health Checks messen die Bestelllatenz allein nicht, und nur Tasks mit der neuen Konfiguration sind betroffen."
+        },
+        {
+          "id": "r2",
+          "text": "Ein als gesund markiertes ALB-Ziel garantiert, dass p95 für alle Bestellungen den Abbruchschwellwert erfüllt."
+        },
+        {
+          "id": "r3",
+          "text": "Das Hinzufügen von Tasks behebt immer Probleme, die durch Konfigurationsänderungen verursacht werden."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Prüfen Sie die in orders:42 geänderten Anwendungs- und Ressourceneinstellungen. Befolgen Sie die vereinbarten Abbruchkriterien, prüfen Sie Kompatibilität und die letzte gesunde Konfiguration und führen Sie ein Rollback durch. Prüfen Sie anschließend, ob sich die Bestellverarbeitung erholt."
+    },
+    {
+      "id": "both-revisions-db-wait-rises",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "Ein Team für Bestandsabfragen sieht während eines Rolling Deployments langsamere Antworten auf Tasks beider Revisionen. Beide CPUs haben Reserven. Gleichzeitig steigen die Wartezeit beim Abrufen einer Verbindung und die RDS-Verbindungsanzahl. Was sollte das Team zuerst untersuchen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Gehen Sie davon aus, dass die neue Revision die alleinige Ursache ist, und führen Sie ohne Nutzung der übrigen Beobachtungen ein Rollback durch."
+        },
+        {
+          "id": "a2",
+          "text": "Erhöhen Sie sowohl die Task-Anzahl als auch das Verbindungslimit in jedem Pool."
+        },
+        {
+          "id": "a3",
+          "text": "Prüfen Sie die verbleibende Verbindungskapazität der gemeinsamen RDS-Instanz, die Pool-Nutzung pro Task und wie lange Tasks Verbindungen halten."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Beide Revisionen verwenden dieselbe Datenbank, und beide warten länger auf Verbindungen."
+        },
+        {
+          "id": "r2",
+          "text": "Eine Erhöhung der Task-Anzahl senkt immer die maximale Anzahl der RDS-Verbindungen."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn beide Revisionen gleichzeitig langsamer werden, kann die Datenbank keine Rolle spielen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Vergleichen Sie die Pool-Nutzung mit der Verbindungskapazität von RDS. Mehr Tasks bedeuten auch mehr Pools. Prüfen Sie daher die verbleibende Verbindungskapazität, bevor Sie eine Änderung wählen."
+    },
+    {
+      "id": "scale-when-ecs-cpu-saturated",
+      "skillId": "choose-service-scaling",
+      "scenario": "Während des Jahresendhochs zeigen alle vier ECS-Tasks für denselben Vorgang höhere CPU-Nutzung und mehr Warteschlangen. Die Task-Definition wurde nicht geändert. RDS hat freie Verbindungs- und Verarbeitungskapazität, und die Wartezeit auf Verbindungen ist normal. Was sollte der Betreiber versuchen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Fügen Sie innerhalb der Kapazität der Abhängigkeit ECS-Service-Tasks hinzu und messen Sie Durchsatz pro Task sowie Antwortzeiten."
+        },
+        {
+          "id": "a2",
+          "text": "Erhöhen Sie nur das Verbindungspool-Limit in jedem Task, weil RDS freie Kapazität hat."
+        },
+        {
+          "id": "a3",
+          "text": "Ordnen Sie den Lastanstieg einem aktuellen Task-Definition-Change zu und rollen Sie ein gesundes Deployment zurück."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Das Ändern der Datenbank-Pool-Größen reicht aus, um einen CPU-Engpass während des Bestellhochs zu beseitigen."
+        },
+        {
+          "id": "r2",
+          "text": "Die Tasks benötigen mehr Verarbeitungskapazität, und die gemeinsame Datenbank kann die Verteilung der Arbeit auf weitere Tasks unterstützen."
+        },
+        {
+          "id": "r3",
+          "text": "Das Erhöhen der gewünschten Service-Anzahl stellt automatisch eine frühere Task-Definition wieder her."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Überwachen Sie nach dem Hinzufügen von Tasks Datenbankverbindungen und Wartezeiten. Prüfen Sie Bestellergebnisse und die Auslastung jedes Tasks, um festzustellen, ob die Erhöhung die Wartezeit reduziert hat."
+    },
+    {
+      "id": "confirm-order-saved-after-rollback",
+      "skillId": "verify-business-result",
+      "scenario": "Der Betreiber der Bestell-API hat auf eine zuvor gesunde Task-Definition zurückgerollt. Alle ECS-Tasks sind RUNNING, und alle ALB-Ziele melden gesund. Was sollte der Betreiber vor der Rückkehr zur normalen Bestellannahme verifizieren?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Gehen Sie davon aus, dass Bestellungen gespeichert sind, sobald alle Tasks RUNNING anzeigen."
+        },
+        {
+          "id": "a2",
+          "text": "Vergleichen Sie p95 und die 5xx-Rate des Vorgangs. Bestätigen Sie, dass eine Testbestellung genau einmal gespeichert wurde und die Datenbankwartezeit normal ist."
+        },
+        {
+          "id": "a3",
+          "text": "Wechseln Sie zu einem anderen Vorgang und vergleichen Sie nur die Anzahl gesunder ALB-Ziele."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Verbindungsprüfungen und Task-Zustand müssen durch nutzerbezogene Messwerte und Geschäftsdaten ergänzt werden."
+        },
+        {
+          "id": "r2",
+          "text": "Ein ALB-Health-Check erkennt doppelte oder fehlende Bestellungen automatisch."
+        },
+        {
+          "id": "r3",
+          "text": "Antwortzeiten sind über verschiedene Vorgänge hinweg vergleichbar, sobald die Anfragezahlen gleich sind."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Messen Sie nutzerbezogene Signale für denselben Vorgang unter vergleichbarer Last. Prüfen Sie Testbestellung und Datenbanklast und kehren Sie zur normalen Annahme zurück, sobald die Anforderungen erfüllt sind."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "distinguish-replacement-from-new-configuration",
+      "skillId": "service-task-definition",
+      "scenario": "Ein Team für eine Benachrichtigungs-API betreibt drei Tasks in einem ECS-Service. Ein Task wird beendet, eine andere Task ARN erscheint, und die Anzahl gesunder Tasks steigt wieder auf drei. Alle drei Tasks führen notifications:17 aus. Was sagt das dem Team?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Gehen Sie davon aus, dass der Ersatz die Einstellungen des vorherigen Tasks nicht erhalten hat, und registrieren Sie erneut eine identische Task-Definition."
+        },
+        {
+          "id": "a2",
+          "text": "Der ECS-Service hat einen Ersatz aus derselben Task-Definition gestartet. Prüfen Sie die Revision, um festzustellen, ob sich die Konfiguration geändert hat."
+        },
+        {
+          "id": "a3",
+          "text": "Die Service-Konfiguration muss sich geändert haben, weil eine andere Task ARN erschienen ist."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein ECS-Service kann aus derselben Task-Definition einen anderen Task starten; daher ändert sich die Task ARN unabhängig von der Revision."
+        },
+        {
+          "id": "r2",
+          "text": "Ein Task-Ersatz erhöht immer die Task-Definition-Revision."
+        },
+        {
+          "id": "r3",
+          "text": "Ersatz-Tasks verwenden dieselbe ARN, daher bedeutet eine neue ARN, dass sich die Konfiguration geändert hat."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Service-Ereignisse zeigen Beendigung und Ersatz. Die Task ARN identifiziert einen einzelnen Task, die Task-Definition-Revision die von ihm verwendete Konfiguration."
+    },
+    {
+      "id": "replace-instance-targets-during-fargate-migration",
+      "skillId": "fargate-target-network",
+      "scenario": "Ein Team für eine Bestands-API migriert von EC2-Instance-ID-Zielen zu Fargate. Clients verwenden weiterhin den öffentlichen ALB. Die neuen Tasks lauschen auf HTTP-Port 9000 in privaten Subnetzen. Was sollte das Team ändern?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Registrieren Sie jede Fargate-Task ARN als Instance-ID in der bestehenden Instance-Zielgruppe."
+        },
+        {
+          "id": "a2",
+          "text": "Behalten Sie die Instance-Zielgruppe bei und lassen Sie die privaten Fargate-Adressen nicht registriert."
+        },
+        {
+          "id": "a3",
+          "text": "Leiten Sie vom ALB an eine ip-Zielgruppe weiter, die die privaten Task-Adressen auf Port 9000 verwendet. Erlauben Sie Verbindungen vom ALB zu diesem Port."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ECS leitet Anfragen im Namen der alten EC2-Ziele zu Fargate weiter."
+        },
+        {
+          "id": "r2",
+          "text": "Bei awsvpc auf Fargate ist das Ziel die ENI des Tasks; deshalb verwendet das Ziel die IP-Adresse des Tasks statt einer Instance-ID."
+        },
+        {
+          "id": "r3",
+          "text": "Der Instance-Zieltyp akzeptiert ECS-Task-ARNs als EC2-Instance-IDs."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Fargate-Tasks können private Adressen behalten. Richten Sie den ALB auf eine ip-Zielgruppe und prüfen Sie Registrierung, Health Checks, Port und Sicherheitsgruppen."
+    },
+    {
+      "id": "attribute-old-request-after-task-address-reuse",
+      "skillId": "attribute-symptoms",
+      "scenario": "Ein Betreiber einer Rückerstattungs-API findet um 06:05 UTC eine langsame Anfrage im ALB-Log. Um 06:30 UTC verwendet ein anderer Task die protokollierte Ziel-IP. Task-ARNs, Revisionen und ENI-Datensätze für 06:00–06:10 UTC sind noch verfügbar. Wie sollte der Betreiber untersuchen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ordnen Sie IP und Port um 06:05 UTC dem damals laufenden Task zu und vergleichen Sie Task-Antwortzeiten für denselben Vorgang und Zeitraum."
+        },
+        {
+          "id": "a2",
+          "text": "Geben Sie dem Task die Schuld, der die IP um 06:30 UTC verwendet, und prüfen Sie nur dessen Definition."
+        },
+        {
+          "id": "a3",
+          "text": "Gehen Sie davon aus, dass sich Tasks derselben Revision identisch verhalten, und vergleichen Sie Tagesaggregate, ohne einzelne Logs zu prüfen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Dieselbe IP identifiziert nach dem Ersetzen eines Tasks immer dieselbe Task ARN."
+        },
+        {
+          "id": "r2",
+          "text": "Tagesaggregate identifizieren den einzelnen Task, der die langsame Antwort zurückgab."
+        },
+        {
+          "id": "r3",
+          "text": "IP-Zuweisungen können sich ändern; daher benötigt der Betreiber Aufzeichnungen aus dem Zeitpunkt der Anfrage."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Die aktuelle IP-Zuordnung könnte zum falschen Task führen. Verifizieren Sie, welcher Task zum Zeitpunkt der Anfrage das Ziel war."
+    },
+    {
+      "id": "first-rolling-deployment-has-no-rollback-target",
+      "skillId": "choose-revision-rollback",
+      "scenario": "Das Team der Rechnungs-API führt das erste Rolling Deployment für einen neuen ECS-Service durch. Tasks scheitern wiederholt beim Abruf ihres Images, und das Deployment schlägt fehl. Automatisches Rollback ist im Circuit-Breaker aktiviert, aber der Service hat kein abgeschlossenes Deployment. Was sollte das Team als Nächstes tun?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Warten Sie, bis der Circuit-Breaker eine frühere Task-Definition auswählt und automatisch wiederherstellt."
+        },
+        {
+          "id": "a2",
+          "text": "Erhöhen Sie die gewünschte Anzahl, ohne die fehlgeschlagene Revision zu ändern, und warten Sie, bis weitere Tasks erfolgreich sind."
+        },
+        {
+          "id": "a3",
+          "text": "Untersuchen Sie mit Service-Ereignissen und Gründen für beendete Tasks den Image-Pull-Fehler und deployen Sie mit korrigierter Konfiguration erneut."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Es gibt kein abgeschlossenes Deployment, auf das zurückgerollt werden kann; das Team benötigt eine deploybare Konfiguration."
+        },
+        {
+          "id": "r2",
+          "text": "Bei einer hohen gewünschten Anzahl behebt der Breaker Fehler beim Abrufen von Images."
+        },
+        {
+          "id": "r3",
+          "text": "Ein automatisches Rollback wählt ältere Task-Definitionen, selbst wenn der Service sie noch nie verwendet hat."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Ein automatisches Rollback erfordert ein vorher erfolgreiches Deployment. Lesen Sie den Beendigungsgrund des Tasks und prüfen Sie anschließend Image-Speicherort, Berechtigungen und Konnektivität. Nach der Fehlerbehebung erneut deployen."
+    },
+    {
+      "id": "scale-proposal-exceeds-shared-db-connections",
+      "skillId": "diagnose-shared-dependency",
+      "scenario": "Bei einem Lasttest für eine Reservierungs-API warten Tasks beider Revisionen auf Datenbankverbindungen. Jeder Task-Pool kann bis zu 20 Verbindungen öffnen, und RDS kann diesem Service 120 zuweisen. Der Betreiber erwägt, die Anzahl von vier auf acht Tasks zu erhöhen. Wie sollte er entscheiden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Erhöhen Sie auf acht, ohne das Pool-Limit zu ändern, solange die aktuelle Verbindungsanzahl unter 120 liegt."
+        },
+        {
+          "id": "a2",
+          "text": "Acht Tasks könnten bis zu 160 Verbindungen öffnen. Prüfen Sie zuerst gemeinsame Datenbank und Pool-Größe, um zu bestimmen, wie viele Tasks hinzugefügt werden sollen."
+        },
+        {
+          "id": "a3",
+          "text": "Rollen Sie die neue Revision zurück, damit die acht Tasks sich einen Connection Pool teilen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Wenn RDS dem Service 120 Verbindungen zuweist, kann jeder Task bis zu 120 öffnen."
+        },
+        {
+          "id": "r2",
+          "text": "Jeder Task hat seinen eigenen Pool; das Hinzufügen von Tasks erhöht daher die Obergrenze der Datenbankverbindungen."
+        },
+        {
+          "id": "r3",
+          "text": "Das Hinzufügen von Tasks senkt die Wartezeit auf eine Verbindung unabhängig von der bestehenden Zuweisung am zuverlässigsten."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Wenn jeder Pool sein Limit erreicht, sind 8 × 20 = 160 Verbindungen mehr als die Zuweisung von 120. Prüfen Sie Spitzenverbrauch und Verzögerungen beim Freigeben von Verbindungen. Passen Sie dann Pool-Limits oder Task-Anzahl an und validieren Sie erneut."
+    },
+    {
+      "id": "scale-with-confirmed-db-budget",
+      "skillId": "choose-service-scaling",
+      "scenario": "Bei einer Ticketing-API sind alle Fargate-Tasks CPU-begrenzt, und angenommene Arbeit wartet in der Schlange. Der Betreiber sieht keine Änderung im Umfeld eines Releases, und die Datenbankverarbeitungszeit ist normal. Eine Skalierung von fünf auf sieben Tasks würde bis zu 70 Verbindungen ermöglichen und liegt damit innerhalb der 100, die diesem Service zugewiesen sind. Was sollte der Betreiber als Nächstes versuchen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Skalieren Sie auf sieben Tasks und prüfen Sie Warteschlangenwartezeit, Antwortzeiten für denselben Ticketing-Vorgang und ob Datenbankverbindungen innerhalb des Limits bleiben."
+        },
+        {
+          "id": "a2",
+          "text": "Behalten Sie fünf Tasks bei und erhöhen Sie nur das Datenbankverbindungslimit in der Task-Definition."
+        },
+        {
+          "id": "a3",
+          "text": "Rollen Sie auf die vorherige Task-Definition zurück und warten Sie, ohne Task-Anzahl oder Datenbankverbindungen zu prüfen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Hohe CPU zeigt einen Mangel an Datenbankverbindungen, auch wenn Datenbankverbindungen normal sind."
+        },
+        {
+          "id": "r2",
+          "text": "Mit jedem zusätzlichen Task erhöht sich automatisch auch das RDS-Verbindungslimit."
+        },
+        {
+          "id": "r3",
+          "text": "Die Verarbeitungskapazität ist auf jedem Task knapp, und die möglichen Verbindungen von sieben Tasks passen in die Datenbankzuweisung."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Skalieren Sie innerhalb der bestätigten Datenbankkapazität. Behalten Sie den Ticketing-Vorgang bei der Ergebnismessung für Tasks und gemeinsame Abhängigkeit unverändert."
+    },
+    {
+      "id": "hold-order-opening-after-duplicate-write",
+      "skillId": "verify-business-result",
+      "scenario": "Der Betreiber der Bestell-API fügt Tasks hinzu. ALB-Health-Checks bestehen, und die p95-Bestelllatenz liegt wieder im Zielbereich. Im abschließenden Test vor der Wiedereröffnung wird eine angenommene Testbestellung zweimal in der Datenbank gespeichert. Was sollte der Betreiber tun?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Nehmen Sie die normale Annahme wieder auf, da p95 und Health wiederhergestellt sind, und untersuchen Sie Duplikate später."
+        },
+        {
+          "id": "a2",
+          "text": "Fügen Sie weitere Tasks hinzu und entscheiden Sie nur anhand der Anzahl gesunder Ziele, ob die Duplikate verschwunden sind."
+        },
+        {
+          "id": "a3",
+          "text": "Halten Sie die normale Annahme an. Vergleichen Sie Bestell-ID, Anwendungslogs, Traces und Datenbankdatensätze, um die Ursache der Duplikation zu finden."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Die Bestellung wurde nicht genau einmal gespeichert; Health Checks und Antwortzeiten können ihre Korrektheit nicht verifizieren."
+        },
+        {
+          "id": "r2",
+          "text": "Gesunde ALB-Ziele reichen aus, um die Bestell-API als gesund zu erklären, selbst wenn die Datenbank Duplikate enthält."
+        },
+        {
+          "id": "r3",
+          "text": "Das Hinzufügen von Tasks macht frühere doppelte Schreibvorgänge automatisch rückgängig."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Bewahren Sie die Testnachweise und ermitteln Sie, welcher Schritt zweimal ausgeführt wurde. Prüfen Sie Antwort und resultierenden Bestelldatensatz gegen die Kriterien, bevor Sie die normale Annahme wiederherstellen."
+    }
+  ]
+}

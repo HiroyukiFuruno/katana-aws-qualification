@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { studyCourses } from '../src/certifications.ts';
-import { localePath, locales } from '../src/locales.ts';
 import {
   imageCatalog,
   imageForSlot,
@@ -10,6 +9,7 @@ import {
   imagePlacementsFor,
   imageSlot,
 } from '../src/images/catalog.ts';
+import { localePath, locales } from '../src/locales.ts';
 import {
   qualificationLearningPages,
   qualificationLearningRoute,
@@ -17,6 +17,11 @@ import {
 } from '../src/qualificationLearning/routes.ts';
 import type { StudyUnit } from '../src/qualificationLearning/types.ts';
 import { isAnswerComplete, isCorrectAnswer, parseQuestions } from '../src/questions.ts';
+
+import {
+  checkQualificationSlideEntry,
+  checkQualificationSlideSteps,
+} from './check-qualification-slides.ts';
 
 const origin = 'https://kaq.katana-projects.org';
 const teachingPaths = Object.values(imageCatalog.assets)
@@ -77,12 +82,7 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
     assert(html.includes('<h1>') && sitemap.includes(`<loc>${origin}${path}</loc>`), path);
     for (const other of locales)
       assert(html.includes(`hreflang="${other}" href="${origin}${localePath(other, page)}"`), path);
-    const unitIds = Object.keys(route.course.units);
-    const nextUnitId = route.unitId ? unitIds[unitIds.indexOf(route.unitId) + 1] : undefined;
-    const nextHref = nextUnitId
-      ? localePath(locale, `${route.page}/${nextUnitId}`)
-      : `${localePath(locale, `study/${route.courseId}`)}?mode=exam`;
-    assert(html.includes(`href="${nextHref}"`), path);
+    await checkQualificationSlideEntry(locale, route, html, sitemap);
     if (!route.unitId) continue;
     const assetPath = `src/qualificationLearning/content/${route.courseId}/${locale}/${route.unitId}.json`;
     const unit = (await read(assetPath)) as StudyUnit;
@@ -100,6 +100,7 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
       assetPath,
     );
     assert(unit.sections.length >= 3 && unit.checkpoints.length >= 3, assetPath);
+    checkQualificationSlideSteps(locale, route.courseId, unit, assetPath);
     if (locale === 'ja') {
       identities.set(page, keyFor(unit));
       for (const question of unit.checkpoints) {

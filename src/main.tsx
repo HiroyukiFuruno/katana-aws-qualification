@@ -60,16 +60,20 @@ function App() {
   const qualificationLearning = qualificationLearningRoute(locale, route.page);
   const [section, courseId] = route.page.split('/');
   const selected = section === 'study' ? studyCourses.find((cert) => cert.id === courseId) : undefined;
-  if (slideArticle) {
+  if (slideArticle || qualificationLearning?.slides) {
+    const requestedStep = currentUrl.searchParams.get('step') ?? undefined;
     return (
       <>
         <Suspense fallback={<main id="main" className="shell" />}>
-          <AppliedPages
-            page={slideArticle}
-            locale={locale}
-            slides
-            requestedStep={currentUrl.searchParams.get('step') ?? undefined}
-          />
+          {slideArticle ? (
+            <AppliedPages page={slideArticle} locale={locale} slides requestedStep={requestedStep} />
+          ) : qualificationLearning ? (
+            <QualificationLearningScreen
+              route={qualificationLearning}
+              locale={locale}
+              requestedStep={requestedStep}
+            />
+          ) : null}
         </Suspense>
         <CookieConsent />
       </>

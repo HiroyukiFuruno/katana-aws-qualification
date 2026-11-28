@@ -1,17 +1,22 @@
-import { imageSlot } from '../images/catalog';
-import { ImageSlot } from '../images/ImageSlot';
 import { termAnchor } from '../glossaryAnchor';
 import { type Locale, localePath } from '../locales.ts';
 import { messages } from '../messages.ts';
 import studyCopy from './copy.json' with { type: 'json' };
-import { type qualificationLearningRoute, qualificationPrerequisitePath } from './routes';
+import {
+  qualificationExamHref,
+  type qualificationLearningRoute,
+  qualificationPrerequisitePath,
+  qualificationSlideHref,
+  qualificationUnitHref,
+} from './routes';
 import { StudyCheckpointForm } from './StudyCheckpoint';
+import { StudySectionMaterial } from './StudySectionMaterial';
 import type { StudyUnit } from './types';
 
 export type LearningRoute = NonNullable<ReturnType<typeof qualificationLearningRoute>>;
 
 function ExamLink({ courseId, locale }: { courseId: string; locale: Locale }) {
-  return <a href={`${localePath(locale, `study/${courseId}`)}?mode=exam`}>{messages[locale].exam}</a>;
+  return <a href={qualificationExamHref(locale, courseId)}>{messages[locale].exam}</a>;
 }
 
 export function LearningDirectory({ route, locale }: { route: LearningRoute; locale: Locale }) {
@@ -22,10 +27,18 @@ export function LearningDirectory({ route, locale }: { route: LearningRoute; loc
       {route.course.examStatus && <p className="notice">{route.course.examStatus}</p>}
       <div className="entry-grid study-paths">
         {Object.entries(route.course.units).map(([id, unit]) => (
-          <a key={id} className="entry-card" href={localePath(locale, `${route.page}/${id}`)}>
-            <h2>{unit.title}</h2>
+          <section key={id} className="entry-card qualification-entry">
+            <h2>
+              <a href={qualificationSlideHref(locale, route.courseId, id)}>{unit.title}</a>
+            </h2>
             <p>{unit.objective}</p>
-          </a>
+            <a
+              href={qualificationUnitHref(locale, route.courseId, id)}
+              aria-label={`${studyCopy[locale].article} | ${unit.title}`}
+            >
+              {studyCopy[locale].article}
+            </a>
+          </section>
         ))}
       </div>
       <ExamLink courseId={route.courseId} locale={locale} />
@@ -54,30 +67,19 @@ export function LearningArticle({
           <a href={localePath(locale, route.page)}>{copy.back}</a>
           <h1>{unit.title}</h1>
           <p>{unit.objective}</p>
+          <a className="entry-action" href={qualificationSlideHref(locale, route.courseId, unit.id)}>
+            {copy.startSlides}
+          </a>
         </header>
         {unit.sections.map((section) => (
           <section key={section.id} aria-labelledby={section.id}>
             <h2 id={section.id}>{section.title}</h2>
-            {section.paragraphs.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-            <ImageSlot
-              id={imageSlot('qualification', route.courseId, unit.id, section.id)}
+            <StudySectionMaterial
               locale={locale}
-              expandLabel={copy.openDiagram}
+              courseId={route.courseId}
+              unitId={unit.id}
+              section={section}
             />
-            <details>
-              <summary>{copy.sources}</summary>
-              <ul>
-                {section.sources.map(({ label, url }) => (
-                  <li key={url}>
-                    <a href={url} hrefLang="ja">
-                      {label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </details>
           </section>
         ))}
         <section aria-labelledby="qualification-checkpoint-title">
@@ -94,16 +96,7 @@ export function LearningArticle({
             </ol>
           )}
         </section>
-        <details className="qualification-glossary">
-          <summary>{messages[locale].glossary}</summary>
-          <ul>
-            {unit.glossaryTerms.map((term) => (
-              <li key={term}>
-                <a href={`${localePath(locale, 'glossary')}#${termAnchor(term)}`}>{term}</a>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <UnitGlossary locale={locale} unit={unit} />
         <nav aria-label={unit.title} className="qualification-related">
           {unit.prerequisites.map((prerequisite) => {
             const href = qualificationPrerequisitePath(locale, prerequisite);
@@ -114,7 +107,7 @@ export function LearningArticle({
             );
           })}
           {nextUnitId ? (
-            <a href={localePath(locale, `${route.page}/${nextUnitId}`)}>
+            <a href={qualificationUnitHref(locale, route.courseId, nextUnitId)}>
               {route.course.units[nextUnitId].title}
             </a>
           ) : (
@@ -123,5 +116,20 @@ export function LearningArticle({
         </nav>
       </article>
     </main>
+  );
+}
+
+export function UnitGlossary({ locale, unit }: { locale: Locale; unit: StudyUnit }) {
+  return (
+    <details className="qualification-glossary">
+      <summary>{messages[locale].glossary}</summary>
+      <ul>
+        {unit.glossaryTerms.map((term) => (
+          <li key={term}>
+            <a href={`${localePath(locale, 'glossary')}#${termAnchor(term)}`}>{term}</a>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

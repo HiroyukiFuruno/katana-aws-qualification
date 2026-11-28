@@ -11,6 +11,7 @@ test('private lesson results, finals and account pages never enable analytics', 
       'auth/callback',
       'study/fundamentals/cloud-concepts/final/1',
       'study/fundamentals/cloud-concepts/result',
+      'study/saa-c03/learn/secure-architecture/slides',
     ]) {
       expect(analyticsAllowedForPath(localePath(locale, page), true)).toBe(false);
     }

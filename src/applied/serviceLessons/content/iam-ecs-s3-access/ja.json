@@ -1,0 +1,603 @@
+{
+  "id": "iam-ecs-s3-access",
+  "serviceId": "iam",
+  "title": "AWS IAM で ECS タスクの S3 アクセスを設計する",
+  "objective": "アプリに一時的な認証情報を渡し、業務に必要な S3 操作だけを許可する。ロールの引き受けと S3 からの拒否を切り分け、どの設定を確認するか説明できる。",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "認証と認可"
+    },
+    {
+      "slug": "data-protection",
+      "title": "データ保護"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "プライベートな環境から S3 に接続する"
+    }
+  ],
+  "glossaryTerms": [
+    "IAM",
+    "IAM role",
+    "ECS",
+    "Fargate",
+    "ECS task definition",
+    "ECS task role",
+    "ECS task execution role",
+    "Temporary security credentials",
+    "STS",
+    "STS AssumeRole",
+    "STS GetCallerIdentity",
+    "Principal",
+    "IAM role session",
+    "IAM role trust policy",
+    "IAM policy",
+    "Identity-based policy",
+    "Resource-based policy",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "IAM policy Condition",
+    "IAM policy evaluation",
+    "Explicit deny",
+    "Permissions boundary",
+    "SCP",
+    "RCP",
+    "Session policy",
+    "ARN",
+    "S3",
+    "Object key",
+    "S3 key prefix",
+    "GetObject",
+    "S3 ListBucket",
+    "S3 prefix condition",
+    "Bucket policy",
+    "VPC endpoint",
+    "Source VPC endpoint condition",
+    "KMS",
+    "AWS KMS key",
+    "Key policy",
+    "SSE-KMS",
+    "Control plane",
+    "aws:SourceAccount",
+    "aws:SourceArn",
+    "AWS SDK",
+    "HTTP status code",
+    "Long-term access key",
+    "VPC",
+    "NAT gateway"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "配送アプリが読むファイルを限定する",
+      "paragraphs": [
+        "配送サービスの担当者は、Amazon ECS の Fargate タスクで配送アプリを運用しています。アプリは利用者から指定されたキーで添付を取得します。S3 バケット delivery-attachments の attachments/ から読み取り、private/ の監査ファイルにはアクセスできないようにします。",
+        "アプリには長期アクセスキーを置かず、AWS SDK がタスク用の一時的な認証情報を使う構成にします。"
+      ],
+      "sources": [
+        {
+          "label": "ECS タスクの IAM ロール",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API オペレーションに必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "role-boundaries",
+      "title": "接続するアプリと、起動を支える ECS の権限を分ける",
+      "paragraphs": [
+        "タスク定義で、アプリの AWS API 呼び出しに使うタスクロールを指定します。ECS がコンテナイメージを取得する権限は、タスク実行ロールに付けます。図で、ECS が認証情報を渡す経路と、アプリが S3 に送るリクエストをたどってください。",
+        "タスクロールの信頼ポリシーでは、ecs-tasks.amazonaws.com に sts:AssumeRole を許可します。条件を設ける場合は AWS の例に沿ってアカウントやリージョンを指定します。ECS の aws:SourceArn 条件では、特定クラスターの ARN に絞る設定はサポートされていません。"
+      ],
+      "sources": [
+        {
+          "label": "ECS タスクの IAM ロール",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "ECS タスク実行 IAM ロール",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task_execution_IAM_role.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "object-scope",
+      "title": "操作と対象をひと組で指定する",
+      "paragraphs": [
+        "タスクロールに付けるポリシーで、s3:GetObject を arn:aws:s3:::delivery-attachments/attachments/* に許可します。アクセス許可を付ける先がロールなので、このポリシーに Principal は記載しません。バケットポリシーは、どの主体からの要求に適用するかを Principal で指定できます。",
+        "一覧取得も必要になったら、s3:ListBucket の対象はバケットの ARN です。アプリが一覧要求に送るプレフィックスを s3:prefix で制限します。オブジェクトの読み取り許可は別に維持します。"
+      ],
+      "sources": [
+        {
+          "label": "ID ベースとリソースベースのポリシー",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/access_policies_identity-vs-resource.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API オペレーションに必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "プレフィックスを条件にする一覧取得",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/amazon-s3-policy-keys.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "diagnose-access",
+      "title": "失敗した操作と条件を先に特定する",
+      "paragraphs": [
+        "タスク起動時に ECS からロールを引き受けられないと通知されたら、タスク定義のロール ARN と信頼ポリシーを確認します。S3 の GetObject が HTTP 403 を返すときは、実際の呼び出し元、対象オブジェクト、アクセス条件を特定します。",
+        "ロールやバケットに適用される明示的な拒否は、許可より優先されます。適用されていれば、アクセス許可の境界や組織・セッションのポリシーも確認します。"
+      ],
+      "sources": [
+        {
+          "label": "ECS タスクの IAM ロール",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "ポリシーの評価論理",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "policy-context",
+      "title": "暗号化キーと接続元の制約を確かめる",
+      "paragraphs": [
+        "SSE-KMS で暗号化されたオブジェクトの読み取りには、S3 の許可に加えて、暗号化に使った KMS キーに対する kms:Decrypt が必要です。対象のキーとキーポリシーを確認します。",
+        "バケットポリシーに特定の VPC エンドポイント以外を拒否する条件があれば、アプリが実際に通ったエンドポイントを照合します。到達できなかった場合と、S3 がポリシーで拒否した場合では確認する箇所が異なります。"
+      ],
+      "sources": [
+        {
+          "label": "SSE-KMS の使用と必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC エンドポイントからのアクセスを制限する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "許可する操作と拒否する操作を両方試す",
+      "paragraphs": [
+        "対象のタスク内で AWS STS の GetCallerIdentity を実行し、期待したタスクロールのセッションを使っていることを確かめます。添付の読み取りが成功し、監査ファイルの読み取りが拒否されることも確認します。",
+        "変更後は、実行した操作と対象、呼び出し元、結果を記録します。同じ手順で再確認できるように、想定する成功と拒否も残します。"
+      ],
+      "sources": [
+        {
+          "label": "AWS CLI で現在の IAM ID を確認する",
+          "url": "https://docs.aws.amazon.com/ja_jp/cli/latest/userguide/cli_sts_code_examples.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API オペレーションに必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "workload-identity",
+      "outcome": "アプリが使うタスクロールと、ECS のタスク実行ロールを用途に応じて選べる。"
+    },
+    {
+      "id": "trust-policy",
+      "outcome": "タスクがロールを引き受けられないときに、信頼ポリシーの主体と条件を確認できる。"
+    },
+    {
+      "id": "least-privilege",
+      "outcome": "S3 の操作と対象の ARN を対応させ、業務に必要な範囲だけを許可できる。"
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "S3 の拒否に対し、対象の権限と暗号化や接続元の条件を確認できる。"
+    }
+  ],
+  "practice": [
+    {
+      "id": "unexpected-audit-read",
+      "skillId": "least-privilege",
+      "scenario": "配送アプリの担当者は、Fargate タスクが delivery-attachments の attachments/ の添付を読むようにしたいと考えています。タスクのロールには現在、同じバケットの全オブジェクトに対する s3:GetObject の許可があります。他のポリシーによる許可はありません。監査ファイルを読めなくするには、どの対応が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "s3:GetObject の対象を arn:aws:s3:::delivery-attachments/attachments/* に変更する。"
+        },
+        {
+          "id": "a2",
+          "text": "ロールの信頼ポリシーに attachments/ を追加する。"
+        },
+        {
+          "id": "a3",
+          "text": "このロールに s3:ListBucket のみを許可する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "添付を読むには、バケット全体を一覧できる必要がある。"
+        },
+        {
+          "id": "r2",
+          "text": "オブジェクトの ARN で既知のキーの読み取り範囲を指定できる。"
+        },
+        {
+          "id": "r3",
+          "text": "信頼ポリシーが S3 で読み取れるオブジェクトを決める。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "ロールの s3:GetObject を添付のオブジェクト ARN に絞ります。アプリから必要な添付が取得でき、監査ファイルを取得できないことを確認します。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "report-task-identity",
+      "skillId": "workload-identity",
+      "scenario": "レポートサービスの担当者は、Amazon ECS の Fargate タスクで帳票を処理しています。ECS はコンテナイメージを取得できていますが、アプリが同一アカウントの S3 から帳票を読むには新しく権限が必要です。アプリに長期アクセスキーを置かない構成にするには、どの対応が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ECS のタスク実行ロールに帳票の読み取りを許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "タスク定義に帳票の読み取りを許可したタスクロールを指定する。"
+        },
+        {
+          "id": "a3",
+          "text": "アプリ専用の IAM ユーザーを作り、アクセスキーをコンテナの環境変数に設定する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アプリはタスクロール用の一時的な認証情報で AWS API を呼び出せる。"
+        },
+        {
+          "id": "r2",
+          "text": "イメージの取得が成功したタスク実行ロールを、アプリも自動的に使う。"
+        },
+        {
+          "id": "r3",
+          "text": "Fargate タスクでは AWS API に長期アクセスキーが必要になる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "タスク実行ロールは ECS の起動処理に使います。アプリ用にはタスクロールを指定し、アプリ内から呼び出し元と帳票の読み取り結果を確かめます。"
+    },
+    {
+      "id": "trust-after-account-move",
+      "skillId": "trust-policy",
+      "scenario": "在庫アプリの担当者は、Fargate タスクを同じリージョンの別の AWS アカウントへ移しました。本番用のタスクロールは指定されていますが、ECS がそのロールを引き受けられません。ロールの信頼ポリシーは ecs-tasks.amazonaws.com を許可し、aws:SourceAccount には移行元のアカウントが残っています。まずどの設定を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "信頼ポリシーの aws:SourceAccount と aws:SourceArn を、実際にタスクを動かすアカウントとリージョンに照合する。"
+        },
+        {
+          "id": "a2",
+          "text": "アクセス許可ポリシーの s3:GetObject をバケット全体に広げる。"
+        },
+        {
+          "id": "a3",
+          "text": "タスク実行ロールに s3:GetObject を追加する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "タスクの起動前でも、S3 のバケット権限が引き受けを許可する。"
+        },
+        {
+          "id": "r2",
+          "text": "タスク実行ロールの S3 権限が、タスクロールの信頼条件を上書きする。"
+        },
+        {
+          "id": "r3",
+          "text": "ECS が対象ロールを引き受けるには、信頼ポリシーの主体と条件に一致する必要がある。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "本番のアカウントを信頼条件に反映し、意図したアカウントとリージョンでタスクがロールを引き受けることを確認します。S3 の許可はその後の呼び出しに適用されます。"
+    },
+    {
+      "id": "list-one-prefix",
+      "skillId": "least-privilege",
+      "scenario": "配送アプリの担当者は、Fargate タスクに delivery-attachments の attachments/2026/ にある添付を一覧から選ばせます。アプリは ListObjectsV2 の Prefix に attachments/2026/ を送ります。既存の添付取得は成功し、新しく必要なのはこのプレフィックスの一覧取得だけです。どの追加が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "s3:GetObject の Resource にバケット ARN を追加する。"
+        },
+        {
+          "id": "a2",
+          "text": "s3:ListBucket を arn:aws:s3:::delivery-attachments/attachments/2026/* に許可する。"
+        },
+        {
+          "id": "a3",
+          "text": "s3:ListBucket を arn:aws:s3:::delivery-attachments に許可し、s3:prefix を attachments/2026/ に限定する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "一覧取得はオブジェクト単位の読み取り操作なので、オブジェクト ARN に許可する。"
+        },
+        {
+          "id": "r2",
+          "text": "ListObjectsV2 はバケットを対象とし、リクエストのプレフィックスを条件にできる。"
+        },
+        {
+          "id": "r3",
+          "text": "既存の s3:GetObject は一覧取得にも適用される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "一覧取得ではバケット ARN とプレフィックス条件を使います。指定したプレフィックスで一覧が返り、別のプレフィックスでは一覧を取得できないことを同じタスクで確認します。"
+    },
+    {
+      "id": "kms-after-object-change",
+      "skillId": "authorization-diagnosis",
+      "scenario": "添付配信サービスの担当者は、同じ S3 バケット内で古い添付を読めるのに、新しい添付だけを取得すると HTTP 403 が返ることを確認しました。両方を読み取る s3:GetObject の許可とネットワーク経路は同じです。新しい添付はカスタマーマネージド KMS キーで SSE-KMS 暗号化されています。最初に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "タスクロールがその KMS キーで kms:Decrypt できるか、ロールの許可とキーポリシーを確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "s3:GetObject の対象をすべてのバケットに広げる。"
+        },
+        {
+          "id": "a3",
+          "text": "タスクロールの信頼ポリシーを緩める。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 は、ロールの信頼ポリシーだけで暗号化されたオブジェクトを読めるか判定する。"
+        },
+        {
+          "id": "r2",
+          "text": "SSE-KMS のオブジェクトには、S3 の読み取りに加えて、対象キーで復号する許可が必要になる。"
+        },
+        {
+          "id": "r3",
+          "text": "暗号化されたオブジェクトを読む場合は、NAT ゲートウェイ経由の接続が必須になる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "新しい添付が使うキーを特定し、対象ロールがそのキーで復号できることを確かめます。追加の許可が必要なら対象キーに絞り、新しい添付と要件外の対象の挙動を再確認します。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "application-overrides-identity",
+      "skillId": "workload-identity",
+      "scenario": "販売管理サービスの担当者は、Fargate タスク定義に必要な S3 読み取りを許可したタスクロールを設定しました。アプリは開発環境向けの認証情報を明示して AWS SDK を初期化しており、同じ認証情報の設定で STS の GetCallerIdentity を呼ぶと開発用 IAM ユーザーが表示されます。アプリの認証情報をどう変更しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "開発用 IAM ユーザーに本番 S3 の読み取りを許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "タスク実行ロールにアプリ用の S3 許可を追加する。"
+        },
+        {
+          "id": "a3",
+          "text": "アプリの認証情報の明示指定を外し、SDK がタスクロールの認証情報を取得する設定にする。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アプリが認証情報を明示している間は、タスクロールを指定してもアプリはその認証情報でリクエストに署名する。"
+        },
+        {
+          "id": "r2",
+          "text": "タスク実行ロールは、明示された認証情報を自動的に置き換える。"
+        },
+        {
+          "id": "r3",
+          "text": "同じ VPC 内では IAM ユーザーとタスクロールは同じ主体として扱われる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "修正した認証情報の設定で GetCallerIdentity を再実行し、ロールセッションへ切り替わったことを確かめます。同じ設定を使う S3 クライアントで読み取りを試します。"
+    },
+    {
+      "id": "trust-restrict-region",
+      "skillId": "trust-policy",
+      "scenario": "画像処理サービスの担当者は、東京リージョンの自社アカウント内で動く ECS タスクに、画像読み取り用のロールを渡そうとしています。信頼ポリシーにアカウントとリージョンの制約を残したいと考えています。ECS がロールを引き受けられるようにするには、どう設定しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Principal を AWS アカウント内の任意の利用者に変更する。"
+        },
+        {
+          "id": "a2",
+          "text": "ecs-tasks.amazonaws.com に sts:AssumeRole を許可し、同一アカウントの aws:SourceAccount と、東京リージョン・同一アカウントの ECS リソースを表すワイルドカード付き aws:SourceArn で限定する。"
+        },
+        {
+          "id": "a3",
+          "text": "aws:SourceArn を単一 ECS クラスターの ARN との完全一致にする。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 オブジェクトの ARN を信頼条件に入れれば、ロールを使うタスクのリージョンも決まる。"
+        },
+        {
+          "id": "r2",
+          "text": "ECS のタスクロールではサービスを信頼させ、アカウントとリージョンで制約できるが、aws:SourceArn で特定クラスターには限定できない。"
+        },
+        {
+          "id": "r3",
+          "text": "ワイルドカード付きの条件は主体やアカウントの制約をすべて取り消す。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "タスクにロールを渡す主体として ECS タスクサービスを指定します。AWS の例に従い、東京リージョンとアカウントの範囲をもつ条件を設定し、対象タスクで認証情報を受け取れることを確かめます。"
+    },
+    {
+      "id": "weekly-report-prefix",
+      "skillId": "least-privilege",
+      "scenario": "週次レポートの担当者は、Fargate タスクで S3 の reports-store にある weekly/ 配下のファイルだけを読み取らせます。アプリはオブジェクトキーをデータベースから取得するため、一覧取得は不要です。月次レポートの monthly/ にはアクセスさせません。どのポリシーが適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "タスクロールに、arn:aws:s3:::reports-store/weekly/* を対象とする s3:GetObject を許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "タスクロールに、arn:aws:s3:::reports-store を対象とする s3:ListBucket を許可する。"
+        },
+        {
+          "id": "a3",
+          "text": "タスクロールに、arn:aws:s3:::reports-store/* を対象とする s3:GetObject を許可する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "バケットの ARN に s3:ListBucket を許可すれば、既知のキーの内容も取得できる。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 のオブジェクト権限はバケット内でプレフィックスを区別できない。"
+        },
+        {
+          "id": "r3",
+          "text": "GetObject はオブジェクトを対象とし、週次レポートのキーに合う ARN だけを許可できる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "週次レポートを読む許可をオブジェクト ARN で限定します。同じタスクのロールで weekly/ のファイルが読め、monthly/ のファイルは拒否されることを確認します。"
+    },
+    {
+      "id": "s3-endpoint-condition",
+      "skillId": "authorization-diagnosis",
+      "scenario": "注文サービスの担当者は、Fargate タスクを承認済みの別 VPC に移しました。アプリが使うタスクロールと S3 の読み取り許可、暗号化キーは以前と同じです。S3 には到達しますが GetObject は HTTP 403 です。バケットポリシーは移行前の VPC エンドポイント以外のリクエストを明示的に拒否しています。担当者は何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "タスクロールにバケット全体の s3:* を追加する。"
+        },
+        {
+          "id": "a2",
+          "text": "拒否条件を削除し、VPC エンドポイントを経由しない読み取りも許可する。"
+        },
+        {
+          "id": "a3",
+          "text": "移行先から使うエンドポイントの ID と aws:SourceVpce の拒否条件を照合し、承認済みの接続元だけを許可する条件へ変更する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "明示的な拒否はロール側の許可より優先され、経由したエンドポイントが条件に合わなければ S3 が拒否する。"
+        },
+        {
+          "id": "r2",
+          "text": "ロールに s3:* を許可すればバケットポリシーでの明示的な拒否は適用されない。"
+        },
+        {
+          "id": "r3",
+          "text": "S3 の HTTP 403 はインターネットゲートウェイの不足を示す。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "移行先の接続元が承認済みであることを確認し、必要なエンドポイントだけが条件を満たすようにします。許可した経路から読み取れ、許可していない経路からは拒否されることを検証します。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "セキュアなアーキテクチャの設計",
+      "skillId": "1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "ワークロードにロールで権限を渡し、リソースへの操作を必要な範囲に限定する設計に対応する。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "セキュリティとコンプライアンス",
+      "skillId": "4.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "IAM ロール、リソースポリシーと条件のうち、アプリから S3 を読む用途に関係する設定を扱う。"
+    }
+  ]
+}

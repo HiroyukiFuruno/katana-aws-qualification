@@ -7,6 +7,8 @@ export type AppliedServiceGroup = {
   caseId: 'private-app-s3' | 'orders-api-latency' | 'checkout-deployment-recovery';
 };
 
+export const appliedServiceProducts = catalog.products;
+
 export const appliedServiceGroups = catalog.groups as readonly AppliedServiceGroup[];
 
 export function appliedServiceId(product: string) {

@@ -26,6 +26,7 @@ export type ServiceExamAlignment = {
 export type ServiceLesson = {
   id: string;
   serviceId: string;
+  relatedServiceIds?: string[];
   title: string;
   objective: string;
   prerequisites: { slug: string; title: string }[];

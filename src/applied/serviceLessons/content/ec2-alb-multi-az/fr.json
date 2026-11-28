@@ -1,0 +1,910 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "relatedServiceIds": ["ec2"],
+  "title": "Maintenir un service web en cas de panne avec EC2 et un ALB",
+  "objective": "Déployez un ALB public et des instances EC2 privées dans deux zones de disponibilité. Lorsqu’une cible est défaillante, préservez un chemin d’accès fonctionnel, recherchez la cause et choisissez une procédure qui maintient le service pendant le remplacement des instances.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Services AWS essentiels"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR et sous-réseaux"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Routage et connectivité"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Accéder à S3 depuis un environnement privé"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Annuler en toute sécurité un déploiement du parcours de paiement"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Conception d’architectures résilientes",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "La tâche 2.2 couvre la conception d’un ensemble ALB et EC2 sur plusieurs AZ, la disponibilité des cibles et le choix des métriques de disponibilité."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilité et continuité d’activité",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Correspond à la configuration des contrôles ALB et au diagnostic des délais dépassés et des codes de réponse inattendus."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilité et continuité d’activité",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Correspond à la conception et à l’exploitation d’une architecture multizone qui continue à utiliser des cibles saines pendant un incident."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilité et continuité d’activité",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Correspond aux contrôles du groupe Auto Scaling et aux conditions de remplacement d’une instance défaillante."
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "Distinguer les connexions entre utilisateur et ALB et entre ALB et EC2, puis choisir la source et le port que l’instance EC2 doit accepter."
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "En cas d’expiration d’un contrôle d’état, vérifier l’accès de l’ALB au port EC2 et le port d’écoute de l’application."
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "En cas de code de réponse inattendu, déterminer s’il faut corriger le chemin ou les codes de réussite du contrôle d’état."
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "Continuer à servir les utilisateurs et disposer d’une capacité suffisante dans la zone saine lorsqu’une seule zone est touchée."
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "Expliquer quand l’ALB peut acheminer des requêtes vers des cibles défaillantes et vérifier les effets sur les utilisateurs quand toutes les cibles sont touchées."
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "Distinguer la décision d’acheminement de l’ALB de la décision de remplacement du groupe Auto Scaling."
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "Confirmer que la nouvelle cible traite les requêtes et laisser l’ancienne terminer ses connexions en cours avant de l’arrêter."
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "Rôle d’Amazon EC2 et de l’ALB",
+      "paragraphs": [
+        "Amazon EC2 fournit des serveurs virtuels pour exécuter des applications. Un Application Load Balancer (ALB) reçoit les requêtes HTTP et HTTPS et peut choisir la destination selon le nom d’hôte ou le chemin de l’URL. Envisagez un Network Load Balancer (NLB) pour répartir des connexions comme TCP sans interpréter HTTP.",
+        "L’équipe d’exploitation d’un transporteur gère un service de suivi des livraisons accessible sur Internet. Les clients consultent leur suivi en HTTPS. Si l’application d’une zone de disponibilité (AZ) connaît un incident, l’autre AZ doit pouvoir continuer à gérer le trafic courant.",
+        "L’Application Load Balancer (ALB) est le point d’entrée public. Les instances EC2 se trouvent dans des sous-réseaux privés dans les deux AZ, sans adresse IP publique. L’application ne stocke pas les sessions sur EC2, ce qui permet à plusieurs instances de traiter les mêmes requêtes."
+      ],
+      "sources": [
+        {
+          "label": "Présentation d’Application Load Balancer",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "Groupes cibles d’un ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Types d’équilibreurs d’Elastic Load Balancing",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "Du navigateur à l’ALB, puis de l’ALB à EC2",
+      "paragraphs": [
+        "Le navigateur se connecte au port HTTPS 443 de l’ALB. Une règle de l’écouteur transmet la requête à un groupe cible. L’ALB ouvre alors une connexion distincte au port 8080 de l’instance EC2 enregistrée. Dans cet exemple, la politique interne autorise HTTP sur cette liaison. Si le chiffrement est aussi exigé sur le réseau interne, envisagez HTTPS pour les cibles.",
+        "Dans le groupe de sécurité d’EC2, limitez l’accès au port 8080 au groupe de sécurité de l’ALB. Autorisez aussi en sortie de l’ALB les flux nécessaires à l’application et aux contrôles d’état. Une connexion HTTPS réussie entre le navigateur et l’ALB ne garantit pas que l’ALB peut joindre EC2."
+      ],
+      "sources": [
+        {
+          "label": "Écouteurs d’un ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "Groupes cibles d’un ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Groupes de sécurité d’un ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "Continuer à servir les utilisateurs depuis l’autre AZ",
+      "paragraphs": [
+        "Activez des sous-réseaux d’ALB dans deux AZ de la région de Tokyo et enregistrez les EC2 des deux zones dans le groupe cible. L’équilibrage entre zones est activé pour ce groupe. Le seuil qui autorise de nouveau l’envoi de requêtes aux cibles défaillantes conserve sa valeur par défaut.",
+        "Si l’application de l’AZ A est défaillante et que la cible de l’AZ B reste saine, préservez la cible saine pendant l’enquête. Vérifiez si B peut gérer seule le trafic et mesurez les temps de réponse et le taux d’erreur. Déclarer A saine en modifiant simplement le contrôle peut rediriger des requêtes vers une cible toujours en panne."
+      ],
+      "sources": [
+        {
+          "label": "Contrôles d’état du groupe cible",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Attributs du groupe cible et délai d’annulation de l’enregistrement",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "Partir du code de raison",
+      "paragraphs": [
+        "L’ALB demande /health en HTTP sur le port 8080 d’EC2 et considère le code 200 comme un succès. Une cible qui vient d’être enregistrée peut recevoir des requêtes dès son premier contrôle réussi.",
+        "Avec Target.Timeout, vérifiez que l’ALB peut atteindre le port, que l’application y est à l’écoute et qu’elle répond dans le délai. Avec Target.ResponseCodeMismatch, comparez le code de réponse au chemin et aux codes de réussite configurés. Ajouter des codes d’erreur aux codes de réussite peut envoyer les requêtes des utilisateurs à des cibles incapables de répondre normalement."
+      ],
+      "sources": [
+        {
+          "label": "Contrôles d’état du groupe cible",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Groupes de sécurité d’un ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "Comprendre le cas où toutes les cibles sont défaillantes",
+      "paragraphs": [
+        "Lorsque toutes les cibles des AZ activées sont défaillantes, l’ALB peut continuer à leur transmettre des requêtes par basculement ouvert (fail-open). Repérez dans le schéma le cas où les deux zones sont en rouge.",
+        "Comparez HealthyHostCount, UnHealthyHostCount, les réponses 5xx vues par les utilisateurs, les codes de raison et les changements récents. Distinguez les codes 5xx de l’ALB de ceux des cibles. Si le déploiement est à l’origine de l’incident, appliquez la procédure approuvée de retour à la dernière configuration fonctionnelle, puis vérifiez les réponses aux utilisateurs et l’état des cibles de chaque AZ."
+      ],
+      "sources": [
+        {
+          "label": "Contrôles d’état du groupe cible",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Attributs du groupe cible et délai d’annulation de l’enregistrement",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "Métriques CloudWatch d’un ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "Choisir les signaux de remplacement d’EC2",
+      "paragraphs": [
+        "Un groupe Auto Scaling maintient des instances EC2 dans plusieurs AZ. Ses contrôles EC2 par défaut vérifient notamment l’état de l’instance. Pour que le groupe puisse aussi remplacer une instance jugée défaillante par l’ALB, activez les contrôles Elastic Load Balancing dans le groupe Auto Scaling associé au groupe cible.",
+        "L’ALB décide si la cible reçoit des requêtes. Le groupe Auto Scaling décide si l’instance EC2 doit être remplacée. Tenez compte du délai de grâce après le démarrage, puis vérifiez que l’instance de remplacement est enregistrée et que les contrôles réussissent."
+      ],
+      "sources": [
+        {
+          "label": "Contrôles d’état d’un groupe Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja"
+        },
+        {
+          "label": "Contrôles d’état du groupe cible",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "Changer de cible en gardant un service fonctionnel",
+      "paragraphs": [
+        "Enregistrez la nouvelle instance EC2, vérifiez son état et confirmez qu’elle traite correctement des requêtes, puis annulez l’enregistrement de l’ancienne instance. Si la nouvelle cible est défaillante, gardez l’ancienne en service pendant que vous corrigez la cause.",
+        "Laissez les connexions en cours se terminer pendant l’annulation d’enregistrement. Vérifiez que l’état de la cible passe de draining à unused et que les opérations en cours se sont terminées sans erreur. Arrêtez alors l’instance."
+      ],
+      "sources": [
+        {
+          "label": "Attributs du groupe cible et délai d’annulation de l’enregistrement",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "Contrôles d’état du groupe cible",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "Un transporteur publie son service de suivi sur Internet. Les utilisateurs accèdent à un ALB public en HTTPS sur le port 443. L’application s’exécute sur une instance EC2 d’un sous-réseau privé et écoute en HTTP sur le port 8080. Comment servir des requêtes sans donner aux utilisateurs un accès direct à EC2 ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Autoriser les utilisateurs à atteindre le port 443 de l’ALB et réserver le port 8080 d’EC2 au groupe de sécurité de l’ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Utiliser le port 8080 sur l’ALB et autoriser Internet à atteindre le port 443 d’EC2."
+        },
+        {
+          "id": "a3",
+          "text": "Attribuer une adresse IP publique à EC2 et laisser tous les utilisateurs accéder au port 8080 de l’instance."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La connexion de l’utilisateur à l’ALB se prolonge jusque sur EC2, donc il est impossible de définir deux sources d’accès."
+        },
+        {
+          "id": "r2",
+          "text": "L’ALB ouvre une autre connexion vers EC2. La source et le port autorisés côté EC2 peuvent donc différer de ceux du côté utilisateur."
+        },
+        {
+          "id": "r3",
+          "text": "L’écouteur HTTPS d’un ALB peut transmettre une requête uniquement à une instance EC2 qui écoute sur le même numéro de port."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "L’ALB reçoit les connexions des utilisateurs sur le port 443 et ouvre une nouvelle connexion vers EC2. Sur le port 8080 d’EC2, autorisez comme source le groupe de sécurité de l’ALB. Vérifiez que les requêtes aboutissent via l’ALB et que l’accès direct reste bloqué."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "Une équipe exploite un service web réservé à ses membres. Les clients se connectent à un ALB public sur le port HTTPS 443. L’application écoute en HTTP sur le port 9000 d’EC2, dans un sous-réseau privé. Que doit autoriser le groupe de sécurité d’EC2 pour empêcher l’accès direct des utilisateurs ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Autoriser Internet à atteindre le port 443 d’EC2."
+        },
+        {
+          "id": "a2",
+          "text": "Autoriser le groupe de sécurité de l’ALB à atteindre le port 9000 d’EC2."
+        },
+        {
+          "id": "a3",
+          "text": "Autoriser le groupe de sécurité de l’ALB à atteindre le port 443 d’EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L’ALB ouvre la connexion à EC2 et utilise le port d’écoute de l’application."
+        },
+        {
+          "id": "r2",
+          "text": "EC2 doit recevoir les connexions sur le même port que celui de l’écouteur de l’ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Pour une connexion issue de l’ALB, le groupe de sécurité d’EC2 n’est pas évalué."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "L’ALB reçoit les connexions sur le port 443 et les transmet à EC2 sur le port 9000 via le groupe cible. Vérifiez que l’ALB peut envoyer ce trafic et qu’EC2 accepte le trafic du groupe de sécurité de l’ALB."
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "Une équipe exploite un service de sous-titrage. L’ALB contrôle /health sur le port 8080 d’EC2. Seules les instances de l’AZ A indiquent Target.Timeout. Les cibles de l’AZ B sont saines et continuent de servir les utilisateurs. Que faut-il vérifier en premier pour diagnostiquer A ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Vérifier si le port 8080 d’EC2 est accessible depuis l’ALB et si l’application écoute sur ce port."
+        },
+        {
+          "id": "a2",
+          "text": "Ajouter 404 aux codes de réussite du contrôle d’état."
+        },
+        {
+          "id": "a3",
+          "text": "Considérer la cible d’A comme saine dès qu’un utilisateur atteint le port 443 de l’ALB public."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un délai dépassé signifie qu’une réponse HTTP exclue des codes de réussite a été reçue."
+        },
+        {
+          "id": "r2",
+          "text": "Un délai dépassé indique que la réponse au contrôle d’état n’est pas parvenue dans le temps configuré."
+        },
+        {
+          "id": "r3",
+          "text": "Une connexion utilisateur réussie à l’ALB prouve que la connexion de l’ALB à EC2 dans A fonctionne."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Vérifiez les groupes de sécurité et le chemin entre l’ALB et le port EC2. Examinez les journaux et les temps de réponse de l’application. Un accès utilisateur réussi à l’ALB peut coexister avec un problème entre l’ALB et les instances EC2 de A."
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "L’équipe d’un service de billetterie voit Target.ResponseCodeMismatch. Le contrôle de l’ALB demande /health, qui répond 301 au lieu de 200. Le nouveau point de contrôle /ready renvoie HTTP 200 uniquement lorsque l’application est prête. Comment reconnaître uniquement les cibles capables de traiter les requêtes ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Accepter simplement le code 301 de /health comme un succès."
+        },
+        {
+          "id": "a2",
+          "text": "Tester que /ready renvoie 200 en bon état et un autre résultat en cas de panne, puis utiliser ce chemin pour le contrôle de l’ALB."
+        },
+        {
+          "id": "a3",
+          "text": "Autoriser tout le trafic entre l’ALB et EC2 et conserver le même chemin de contrôle."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un code 301 prouve que l’application peut traiter les requêtes des utilisateurs."
+        },
+        {
+          "id": "r2",
+          "text": "Un code inattendu signifie que la requête HTTP n’a jamais atteint EC2."
+        },
+        {
+          "id": "r3",
+          "text": "Une réponse HTTP est parvenue. Le chemin du contrôle et les codes de réussite doivent représenter la capacité réelle à traiter les requêtes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Configurez /ready et vérifiez les deux situations. Confirmez que les cibles saines reçoivent les requêtes et qu’une cible de test mise en panne n’est pas considérée comme saine."
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Un service de recherche de produits a enregistré ses instances EC2 des AZ A et B dans le groupe cible de l’ALB. L’équilibrage entre zones est activé. Toutes les cibles de A sont défaillantes, celles de B sont saines et peuvent traiter le trafic habituel. Comment enquêter tout en continuant à servir les utilisateurs ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Annuler l’enregistrement des cibles des deux AZ et les réenregistrer après avoir identifié la cause."
+        },
+        {
+          "id": "a2",
+          "text": "Élargir les codes de réussite du contrôle pour renvoyer les requêtes vers A."
+        },
+        {
+          "id": "a3",
+          "text": "Garder les cibles saines de B et suivre les temps de réponse et les erreurs des utilisateurs pendant l’enquête sur A."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Dans cette configuration, l’ALB peut continuer à transmettre les requêtes aux cibles saines de B. Annuler leur enregistrement ferait perdre ce chemin fonctionnel."
+        },
+        {
+          "id": "r2",
+          "text": "En cas de panne de A, il faut aussi enlever les cibles de B pour protéger le service."
+        },
+        {
+          "id": "r3",
+          "text": "Ajouter des codes de réussite au contrôle de A améliore l’état de son application."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Confirmez l’état des cibles de B, le bon déroulement des opérations et le respect des seuils de temps de réponse et d’erreur. Gardez B en service pendant l’examen des codes de raison et des changements récents dans A."
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "L’équipe d’un service de réservation constate que toutes les instances EC2 enregistrées sont défaillantes dans les deux AZ activées. Le groupe cible de l’ALB utilise l’équilibrage entre zones et le seuil d’acheminement par défaut. Aucun déploiement n’a eu lieu récemment. Que faire d’abord pour évaluer l’effet sur les utilisateurs ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Noter qu’aucune requête ne peut atteindre EC2 puisque le nombre de cibles saines est de 0."
+        },
+        {
+          "id": "a2",
+          "text": "Annuler l’enregistrement de toutes les cibles et attendre la disparition des erreurs."
+        },
+        {
+          "id": "a3",
+          "text": "Considérer que des requêtes peuvent atteindre des instances défaillantes et examiner les réponses utilisateur, les 5xx de l’ALB et des cibles ainsi que les codes de raison."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Au seuil par défaut, si toutes les cibles enregistrées sont défaillantes, l’ALB peut continuer à leur envoyer des requêtes par basculement ouvert."
+        },
+        {
+          "id": "r2",
+          "text": "Lorsque toutes les cibles sont en panne, l’ALB bloque chaque connexion."
+        },
+        {
+          "id": "r3",
+          "text": "L’équilibrage entre zones permet à l’ALB d’augmenter automatiquement le nombre de cibles saines."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Observez les requêtes et les réponses vues par les utilisateurs. Distinguez la source des 5xx et vérifiez les codes de raison et les dépendances communes. Choisissez une action de récupération approuvée selon l’impact constaté."
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "Un service de réservation associe les instances EC2 d’un groupe Auto Scaling au groupe cible de l’ALB. EC2 fonctionne et réussit ses contrôles d’état, mais l’application échoue aux contrôles de l’ALB. Le groupe utilise uniquement les contrôles EC2 par défaut. Que faut-il configurer pour pouvoir remplacer une instance sur ce type d’échec ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Autoriser le transfert vers des cibles défaillantes dans l’écouteur de l’ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Activer les contrôles Elastic Load Balancing sur le groupe Auto Scaling concerné."
+        },
+        {
+          "id": "a3",
+          "text": "Garder uniquement les contrôles EC2 et retirer le groupe cible de l’ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une cible jugée défaillante par l’ALB est toujours immédiatement remplacée par le groupe."
+        },
+        {
+          "id": "r2",
+          "text": "Le contrôle d’état EC2 renvoie le même résultat que le contrôle HTTP de l’ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Pour prendre en compte le résultat de l’ALB dans le remplacement, il faut l’activer sur le groupe Auto Scaling."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Vérifiez que le groupe Auto Scaling est associé au groupe cible et qu’il utilise les contrôles ELB. Tenez compte du délai de grâce, puis vérifiez l’enregistrement du nouvel EC2, son état et sa capacité à traiter des requêtes."
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "Un service de dépôt d’images possède des chargements en cours sur une ancienne cible EC2. La nouvelle cible a réussi le contrôle de l’ALB et un chargement de test. Le groupe cible laisse le temps aux connexions de se terminer après le début de l’annulation d’enregistrement. Dans quel ordre faire la transition ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Annuler l’enregistrement de l’ancienne cible, vérifier que les chargements en cours se terminent, puis l’arrêter."
+        },
+        {
+          "id": "a2",
+          "text": "Arrêter l’ancienne cible, annuler son enregistrement, puis vérifier les résultats des chargements."
+        },
+        {
+          "id": "a3",
+          "text": "Annuler l’enregistrement de la nouvelle cible, puis arrêter l’ancienne."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L’annulation d’enregistrement interrompt immédiatement tous les chargements en cours."
+        },
+        {
+          "id": "r2",
+          "text": "Quand l’ancienne instance s’arrête, l’ALB transfère ses connexions existantes à la nouvelle."
+        },
+        {
+          "id": "r3",
+          "text": "Lorsqu’une cible est retirée du groupe, elle ne reçoit plus de nouvelles requêtes et dispose d’un délai pour terminer les connexions déjà ouvertes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Vérifiez que des requêtes atteignent la nouvelle instance. Retirez l’ancienne, puis arrêtez-la après avoir confirmé la fin des chargements en cours et de l’annulation de l’enregistrement."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "L’équipe d’un service de commandes remplace le port 443 par 8443 sur l’écouteur HTTPS de l’ALB public. EC2, dans un sous-réseau privé, continue à écouter en HTTP sur le port 8080 et à recevoir uniquement le trafic de l’ALB. Comment ajuster les accès ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Autoriser la connexion des utilisateurs sur le port 8443 de l’ALB. Garder l’accès à EC2 sur le port 8080 depuis le groupe de sécurité de l’ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Passer d’abord l’écoute d’EC2 et son groupe de sécurité au port 8443."
+        },
+        {
+          "id": "a3",
+          "text": "Autoriser l’accès direct des utilisateurs au port 8080 d’EC2 et conserver l’ancienne configuration de l’ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Modifier le port public de l’ALB change automatiquement le port des cibles."
+        },
+        {
+          "id": "r2",
+          "text": "Les connexions utilisateur–ALB et ALB–application sont distinctes. Modifier l’écouteur public n’impose pas de changer le port EC2."
+        },
+        {
+          "id": "r3",
+          "text": "Modifier l’écouteur de l’ALB rend le groupe de sécurité d’EC2 inactif."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Vérifiez que les utilisateurs peuvent atteindre le port 8443 de l’ALB et qu’EC2 leur répond via l’ALB. Le port du groupe cible et la source autorisée sur EC2 restent inchangés."
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "Une équipe a déplacé vers le port 9000 le serveur qui répond aux contrôles d’état d’un service d’historique. Le contrôle de l’ALB indique désormais Target.Timeout. L’application reste accessible normalement sur le port 8080. Que vérifier pour utiliser le nouveau port de contrôle ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Changer le port de l’écouteur public de l’ALB pour 9000."
+        },
+        {
+          "id": "a2",
+          "text": "Vérifier le port cible du contrôle et les autorisations de trafic de l’ALB vers EC2 sur le port 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Remplacer le code de réussite 200 par 404."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L’application et les contrôles d’état peuvent utiliser des ports distincts. Le nouveau point de contrôle n’a pas répondu dans le délai."
+        },
+        {
+          "id": "r2",
+          "text": "L’écouteur public utilise toujours le port du contrôle d’état."
+        },
+        {
+          "id": "r3",
+          "text": "Un délai dépassé signifie que la cible a déjà répondu 404."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Vérifiez le port de contrôle, l’autorisation de sortie sur l’ALB et l’autorisation d’entrée sur EC2 pour le port 9000. Testez l’état sur une instance de test, puis confirmez que les requêtes ordinaires continuent de réussir."
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "Un service de rapports a déplacé son URL de contrôle de /health à /ready. L’ALB continue à demander /health. L’instance répond 404 et est signalée Target.ResponseCodeMismatch. Que faut-il vérifier et changer pour ne transmettre les requêtes qu’aux cibles saines ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ajouter 404 aux codes de réussite."
+        },
+        {
+          "id": "a2",
+          "text": "Augmenter le délai d’attente de la connexion."
+        },
+        {
+          "id": "a3",
+          "text": "Vérifier que /ready réussit en état normal et échoue en cas de panne, puis utiliser /ready pour le contrôle."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La réponse HTTP est arrivée. Le code reçu sur le chemin actuel ne correspond pas aux critères de réussite."
+        },
+        {
+          "id": "r2",
+          "text": "Une attente plus longue convertit la réponse 404 en 200."
+        },
+        {
+          "id": "r3",
+          "text": "En considérant toute réponse comme un succès, les pannes de l’application sont toujours détectées."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "La connexion répond. Comparez le chemin et les codes de réussite. Sur une cible de test, vérifiez les résultats de /ready quand l’application fonctionne et quand elle est en panne, puis mettez la configuration ALB à jour."
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Un service de recherche a des instances EC2 dans deux AZ et un seul groupe cible ALB avec équilibrage entre zones. Toutes les cibles de B sont défaillantes. A est saine mais sa capacité ne suffit pas face à la hausse du trafic. Il est possible d’ajouter des instances EC2 dans A. Que doit faire l’équipe ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Garder les cibles saines de A et vérifier que les instances ajoutées dans A deviennent saines."
+        },
+        {
+          "id": "a2",
+          "text": "Retirer d’abord les cibles de A pour enquêter sur celles de B."
+        },
+        {
+          "id": "a3",
+          "text": "Déclarer saines les cibles de B pour augmenter la capacité."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Augmenter la capacité des cibles saines permet d’absorber davantage de trafic sans réutiliser les cibles défaillantes."
+        },
+        {
+          "id": "r2",
+          "text": "Si toutes les cibles sont retirées, l’ALB fournit la capacité applicative manquante."
+        },
+        {
+          "id": "r3",
+          "text": "Modifier le résultat des contrôles fait repartir l’application en panne dans B."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Gardez les cibles A en service et vérifiez l’état des nouvelles instances dans le même groupe. Mesurez les temps de réponse et le taux d’erreur pour confirmer que la capacité suffit."
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "Après une mise en production, l’équipe d’un service de commandes voit que toutes les instances EC2 du groupe cible ALB sont défaillantes dans les deux AZ activées. L’équilibrage entre zones est actif et le seuil de déclenchement du basculement d’acheminement est celui par défaut. Les utilisateurs reçoivent toujours des 5xx. Le retour à la dernière configuration fonctionnelle est approuvé. Quelle action convient ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Supposer que l’ALB a arrêté toutes les requêtes et attendre le remplacement automatique."
+        },
+        {
+          "id": "a2",
+          "text": "Anticiper que des requêtes peuvent atteindre les cibles défaillantes. Vérifier les codes de raison et les changements, appliquer le retour approuvé puis vérifier les 5xx et les cibles."
+        },
+        {
+          "id": "a3",
+          "text": "Considérer chaque réponse au contrôle comme un succès pour que les utilisateurs n’attendent pas."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Quand toutes les cibles enregistrées sont défaillantes, le basculement ouvert permet à l’ALB d’envoyer des requêtes quelle que soit leur santé."
+        },
+        {
+          "id": "r2",
+          "text": "Les cibles défaillantes reçoivent des requêtes uniquement quand B contient une cible saine."
+        },
+        {
+          "id": "r3",
+          "text": "Quand toutes les cibles sont défaillantes, l’ALB arrête toutes les connexions réseau."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Réduisez l’impact en suivant la procédure d’urgence. Distinguez les 5xx de l’ALB et des cibles, puis comparez les causes avec le déploiement. Après le retour, vérifiez les opérations des utilisateurs et le rétablissement des cibles dans chaque AZ."
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "Un service de médias utilise les contrôles ELB dans son groupe Auto Scaling. Une instance EC2 qui vient de démarrer n’a pas encore réussi le contrôle ALB et bénéficie toujours du délai de grâce configuré. D’autres cibles saines répondent aux utilisateurs. Que vérifier avant de conclure à un défaut de remplacement ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Annuler l’enregistrement de toutes les cibles saines après le premier échec."
+        },
+        {
+          "id": "a2",
+          "text": "Vérifier le délai de grâce, le démarrage de l’instance et les résultats des contrôles. Vérifier séparément quand la cible peut recevoir du trafic et quand le remplacement peut commencer."
+        },
+        {
+          "id": "a3",
+          "text": "Supprimer le groupe Auto Scaling puisque l’ALB aurait dû remplacer EC2 dès le premier échec."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Le délai de grâce décide si l’écouteur de l’ALB accepte les requêtes des utilisateurs."
+        },
+        {
+          "id": "r2",
+          "text": "L’ALB décide du routage séparément du groupe Auto Scaling, qui tient compte du délai de grâce pour le remplacement."
+        },
+        {
+          "id": "r3",
+          "text": "Activer les contrôles ELB désactive toujours le délai de grâce en cas d’échec."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Vérifiez si l’application répond dans le délai de démarrage prévu. Consultez séparément l’état de la cible ALB et l’activité de remplacement du groupe Auto Scaling."
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "Une équipe a enregistré une nouvelle instance EC2 dans le groupe cible ALB d’un service de recherche de documents. L’ancienne instance traite correctement les recherches, mais la nouvelle échoue aux contrôles d’état. Comment les remplacer sans interrompre le service ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Arrêter l’ancienne instance tout de suite pour privilégier la nouvelle."
+        },
+        {
+          "id": "a2",
+          "text": "Acheminer les requêtes uniquement vers la nouvelle instance défaillante et vérifier si les recherches des utilisateurs réussissent."
+        },
+        {
+          "id": "a3",
+          "text": "Garder l’ancienne instance fonctionnelle et corriger la nouvelle. Vérifier son état et une vraie recherche, puis retirer et arrêter l’ancienne."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une nouvelle instance enregistrée est utilisable comme cible saine avant même de réussir un contrôle."
+        },
+        {
+          "id": "r2",
+          "text": "Maintenir une cible saine lors du remplacement et laisser les connexions en cours s’achever sur l’ancienne instance avant de l’arrêter."
+        },
+        {
+          "id": "r3",
+          "text": "Arrêter l’ancienne instance fait automatiquement réussir le contrôle de la nouvelle."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Examinez les codes de raison et les réponses de la nouvelle instance pendant que l’ancienne continue à servir. Dès que la nouvelle est saine, annulez l’enregistrement de l’ancienne, contrôlez la fin des opérations et arrêtez-la."
+    }
+  ]
+}

@@ -1,0 +1,910 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "title": "Manter a entrega de um serviço web durante falhas com EC2 e um ALB",
+  "objective": "Posicione um ALB público e instâncias EC2 privadas em duas AZs. Quando um destino estiver não íntegro, preserve um caminho de entrega íntegro, investigue a causa e escolha um procedimento que mantenha o serviço em execução durante a substituição das instâncias EC2.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Serviços principais da AWS"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR e sub-redes"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Roteamento e conectividade"
+    }
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "Separar a conexão do usuário ao ALB da conexão do ALB ao EC2 e escolher a origem e a porta do EC2."
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "Investigar a conectividade do ALB ao EC2 e verificar em que ponto o aplicativo está escutando quando uma verificação de integridade expira."
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "Decidir se deve corrigir o caminho ou o código de sucesso esperado quando uma verificação de integridade recebe um código de resposta inesperado."
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "Manter as solicitações fluindo e capacidade suficiente na Zona de Disponibilidade íntegra quando os destinos de somente uma zona falham."
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "Explicar quando o ALB pode rotear solicitações para destinos não íntegros e verificar o impacto para os usuários quando todos os destinos falham."
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "Distinguir a decisão do ALB sobre o roteamento da decisão do grupo do Auto Scaling sobre a substituição de instâncias."
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "Verificar que o novo destino EC2 pode atender tráfego e permitir que o destino antigo conclua conexões em andamento antes de desligá-lo."
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Projetando arquiteturas resilientes",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relaciona-se à Tarefa 2.2: projetar ALB e EC2 entre AZs para preservar destinos de entrega e selecionar métricas que medem disponibilidade."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Confiabilidade e continuidade de negócios",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relaciona-se à configuração de verificações de integridade do ALB e à distinção entre tempos limite de conexão e incompatibilidades de código de resposta."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Confiabilidade e continuidade de negócios",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relaciona-se à configuração e à operação que investiga uma AZ não íntegra enquanto mantém destinos em uma AZ íntegra."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Confiabilidade e continuidade de negócios",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relaciona-se às verificações de integridade do grupo do Auto Scaling e às condições para substituir uma instância não íntegra."
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "O que Amazon EC2 e ALB fazem",
+      "paragraphs": [
+        "O Amazon EC2 fornece servidores virtuais que executam aplicativos. Um Application Load Balancer (ALB) recebe solicitações HTTP e HTTPS e pode escolher um destino pelo nome do host ou pelo caminho da URL. Considere um Network Load Balancer (NLB) quando precisar distribuir conexões como TCP sem interpretar HTTP.",
+        "Um engenheiro de operações de uma empresa de entregas administra um serviço de status de entregas exposto à Internet. Os usuários consultam o status atual por HTTPS. O projeto deve continuar tratando o tráfego atual na outra Zona de Disponibilidade (AZ) se o aplicativo em uma AZ apresentar problema.",
+        "O ponto de entrada público é um Application Load Balancer (ALB). As instâncias EC2 ficam em sub-redes privadas nas duas AZs e nenhuma tem endereço IP público. O aplicativo não mantém sessão no EC2, portanto instâncias diferentes podem processar a mesma solicitação."
+      ],
+      "sources": [
+        {
+          "label": "Visão geral do Application Load Balancer",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de destinos do ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Tipos de balanceador de carga no Elastic Load Balancing",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "Dos usuários ao ALB e, depois, do ALB ao EC2",
+      "paragraphs": [
+        "O navegador do usuário conecta-se à porta 443 no listener HTTPS do ALB. Uma regra do listener encaminha a solicitação a um grupo de destinos, e o ALB abre uma conexão separada com a porta 8080 das instâncias EC2 registradas. Nesta lição, o HTTP é usado do ALB ao EC2 conforme a política interna. Se a criptografia for exigida também internamente, considere HTTPS para os destinos.",
+        "No grupo de segurança do EC2, limite as conexões à porta 8080 ao grupo de segurança do ALB. Permita também o tráfego de saída do ALB necessário para o aplicativo EC2 e as verificações de integridade. Estabelecer HTTPS do navegador ao ALB não significa necessariamente que o ALB consegue conectar-se ao EC2."
+      ],
+      "sources": [
+        {
+          "label": "Listeners do ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de destinos do ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de segurança do ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "Continuar o processamento na outra AZ",
+      "paragraphs": [
+        "Configure sub-redes do ALB em duas AZs na Região de Tóquio e registre instâncias EC2 das duas AZs no grupo de destinos. Neste exemplo, o balanceamento de carga entre zonas do grupo de destinos está ativado e o limite que volta a rotear para destinos não íntegros não foi alterado.",
+        "Se o aplicativo na AZ A não estiver íntegro e o destino na AZ B estiver íntegro, investigue mantendo o destino íntegro. Confirme se B suporta o tráfego sozinha e verifique o tempo de resposta e a taxa de erros dos usuários. Marcar A como íntegra apenas para monitoramento pode devolver solicitações dos usuários a um destino que ainda falha."
+      ],
+      "sources": [
+        {
+          "label": "Verificações de integridade do grupo de destinos do ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Atributos do grupo de destinos e atraso de cancelamento de registro",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "Comece a investigação pelo código do motivo",
+      "paragraphs": [
+        "Neste projeto, o ALB conecta-se por HTTP a /health na porta 8080 do EC2 e considera o código de status 200 como íntegro. Um destino recém-registrado pode receber tráfego depois de passar pela primeira verificação de integridade.",
+        "Para Target.Timeout, verifique se o ALB alcança a porta do EC2, se o aplicativo escuta nessa porta e se respondeu a tempo. Para Target.ResponseCodeMismatch, compare o código de resposta do aplicativo com o caminho da verificação de integridade e o código de sucesso do ALB. Adicionar erros aos códigos de sucesso encaminha solicitações de usuários para destinos que não conseguem responder normalmente."
+      ],
+      "sources": [
+        {
+          "label": "Verificações de integridade do grupo de destinos do ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja",
+          "label": "Grupos de segurança do ALB"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "Como os destinos totalmente não íntegros diferem",
+      "paragraphs": [
+        "Quando todos os destinos nas AZs habilitadas estão não íntegros ao mesmo tempo, o ALB não necessariamente interrompe a entrega a todos os destinos. Pelo roteamento fail-open, ele envia solicitações aos destinos não íntegros. Use o diagrama para confirmar o estado em que as duas AZs estão em vermelho.",
+        "Compare HealthyHostCount e UnHealthyHostCount, as respostas 5xx vistas pelos usuários, os códigos de motivo e as mudanças recentes. Diferencie respostas 5xx retornadas pelo ALB das retornadas pelos destinos. Se uma implantação causou o problema, retorne à última configuração comprovadamente íntegra pelo procedimento de recuperação previamente aprovado e, em seguida, valide as conexões dos usuários e as respostas dos destinos em cada AZ."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja",
+          "label": "Verificações de integridade do grupo de destinos do ALB"
+        },
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja",
+          "label": "Atributos do grupo de destinos e atraso de cancelamento de registro"
+        },
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja",
+          "label": "Métricas do CloudWatch do ALB"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "Escolha o sinal usado para substituir o EC2",
+      "paragraphs": [
+        "Um grupo do Auto Scaling mantém instâncias EC2 em várias AZs. Suas verificações de integridade EC2 padrão examinam o status da instância e sinais semelhantes. Para usar também o resultado de aplicativo não íntegro do ALB para substituição, ative as verificações de integridade do Elastic Load Balancing no grupo do Auto Scaling associado ao grupo de destinos.",
+        "A decisão de remover um destino da entrega do ALB e a decisão de um grupo do Auto Scaling de substituir um EC2 são distintas. Considere o período de tolerância da verificação de integridade após a inicialização e confirme que o EC2 substituto foi registrado como destino e ficou íntegro."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja",
+          "label": "Verificações de integridade do grupo do Auto Scaling"
+        },
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja",
+          "label": "Verificações de integridade do grupo de destinos do ALB"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "Troque mantendo um destino de processamento íntegro",
+      "paragraphs": [
+        "Primeiro, registre o novo EC2 e confirme que ele está íntegro e que o processamento do usuário funciona; depois, cancele o registro do EC2 antigo que está íntegro. Se o novo destino não estiver íntegro, mantenha o destino antigo e corrija a causa.",
+        "Ao cancelar o registro, permita tempo para que conexões em andamento terminem. Pare a instância somente depois que ela mudar de draining para unused e você confirmar que o processamento concluído não gerou erros."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja",
+          "label": "Atributos do grupo de destinos e atraso de cancelamento de registro"
+        },
+        {
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja",
+          "label": "Verificações de integridade do grupo de destinos do ALB"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "Um engenheiro de operações de uma empresa de entregas publica na Internet um serviço de status de entregas. Os usuários usam HTTPS na porta 443 de um ALB público, e o aplicativo é executado em HTTP na porta 8080 de um EC2 em uma sub-rede privada. Qual configuração entrega tráfego sem permitir conexão direta dos usuários ao EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir conexões dos usuários à porta 443 no ALB e permitir conexões à porta 8080 no EC2 somente a partir do grupo de segurança do ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Aceitar conexões dos usuários na porta 8080 do ALB e permitir conexões da Internet à porta 443 no EC2."
+        },
+        {
+          "id": "a3",
+          "text": "Atribuir um endereço IP público ao EC2 e permitir que todos os usuários se conectem à porta 8080 no EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A conexão do usuário ao ALB é estendida sem alteração até o EC2, portanto sua origem não pode ser separada."
+        },
+        {
+          "id": "r2",
+          "text": "Como o ALB abre uma conexão separada ao EC2, a origem e a porta permitidas pelo EC2 podem ser configuradas separadamente do lado do usuário."
+        },
+        {
+          "id": "r3",
+          "text": "Um listener HTTPS do ALB só pode encaminhar para instâncias EC2 que escutem em uma porta com o mesmo número."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "O ALB aceita conexões dos usuários na porta 443 e abre uma conexão separada ao EC2. Especifique o grupo de segurança do ALB como origem da porta 8080 no EC2. Confirme que os usuários se conectam pelo ALB e não conseguem se conectar diretamente ao EC2."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "O responsável por um serviço web para membros aceita conexões HTTPS na porta 443 em um ALB público. O aplicativo é executado em um EC2 de sub-rede privada e escuta HTTP na porta 9000. O que deve ser configurado no grupo de segurança do EC2 para impedir conexão direta dos usuários ao EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir conexões da Internet à porta 443."
+        },
+        {
+          "id": "a2",
+          "text": "Permitir conexões do grupo de segurança do ALB à porta 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir conexões do grupo de segurança do ALB à porta 443."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O ALB conecta-se ao EC2, e o destino usa a porta em que o aplicativo escuta."
+        },
+        {
+          "id": "r2",
+          "text": "A porta que o EC2 recebe deve ter o mesmo número da porta do listener do ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Quando o ALB se conecta ao EC2, ele não avalia o grupo de segurança do EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "O listener do ALB aceita na porta 443 e encaminha, pelo grupo de destinos, à porta 9000 no EC2. Confirme o tráfego de saída do ALB para o destino e o tráfego de entrada do EC2 vindo do ALB."
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "O operador de um serviço de entrega de legendas configurou o ALB para verificar /health na porta 8080 do EC2. Somente o EC2 na AZ A apresenta Target.Timeout; a AZ B está íntegra e pode continuar atendendo os usuários. O que deve ser verificado primeiro para isolar a causa em A?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verificar se o tráfego alcança a porta 8080 do EC2 A e se o aplicativo escuta nessa porta."
+        },
+        {
+          "id": "a2",
+          "text": "Adicionar 404 à condição de sucesso da verificação de integridade."
+        },
+        {
+          "id": "a3",
+          "text": "Se os usuários conseguem conectar-se à porta 443 no ALB público, considerar íntegra a verificação de integridade de A."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Em um tempo limite, já chegou uma resposta HTTP que não atende à condição de sucesso."
+        },
+        {
+          "id": "r2",
+          "text": "Um tempo limite significa que a resposta da verificação de integridade não foi obtida no tempo configurado."
+        },
+        {
+          "id": "r3",
+          "text": "Se a conexão do usuário ao ALB está íntegra, a conexão do ALB ao EC2 A também é conhecida como íntegra."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifique se os grupos de segurança e o roteamento permitem que o ALB alcance a porta do EC2 e examine os logs do aplicativo e o tempo de resposta. Um problema pode permanecer entre o ALB e o EC2 A mesmo quando os usuários conseguem se conectar."
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "O operador de um serviço de emissão de ingressos vê Target.ResponseCodeMismatch. A verificação de integridade do ALB solicita /health, que responde 301 em vez do 200 esperado. O novo endpoint /ready retorna HTTP 200 somente quando o aplicativo está pronto. Como garantir que somente destinos capazes de processar solicitações sejam considerados íntegros?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aceitar a resposta 301 de /health como íntegra e não fazer outra alteração."
+        },
+        {
+          "id": "a2",
+          "text": "Definir o caminho da verificação de integridade como /ready e verificar que retorna 200 quando íntegro e resultado diferente quando não íntegro."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir todo o tráfego entre o ALB e o EC2 e manter o caminho da verificação de integridade inalterado."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma resposta 301 prova que o aplicativo consegue processar as solicitações dos usuários."
+        },
+        {
+          "id": "r2",
+          "text": "Uma incompatibilidade de código de resposta significa que a solicitação HTTP nunca chegou ao EC2."
+        },
+        {
+          "id": "r3",
+          "text": "Uma resposta HTTP chegou; portanto, o caminho da verificação de integridade e o critério de sucesso devem refletir se o aplicativo consegue processar solicitações."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Use /ready e teste as duas condições. Confirme que destinos íntegros recebem solicitações do aplicativo e que o destino de teste deliberadamente não íntegro não é marcado como íntegro."
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Um serviço de busca de produtos registra instâncias EC2 na AZ A e na AZ B em seu ALB e ativa o balanceamento de carga entre zonas do grupo de destinos. Todos os destinos na AZ A estão não íntegros, os destinos na AZ B estão íntegros e B tem capacidade para o tráfego normal. Como o operador deve investigar enquanto mantém a entrega?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cancelar o registro das duas AZs e registrá-las novamente após encontrar a causa."
+        },
+        {
+          "id": "a2",
+          "text": "Ampliar os códigos de sucesso da verificação de integridade e devolver A à entrega."
+        },
+        {
+          "id": "a3",
+          "text": "Manter os destinos íntegros de B e investigar A enquanto verifica o tempo de resposta e os erros dos usuários."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Neste projeto, o ALB pode continuar entregando pelos destinos íntegros em B, e cancelar o registro de B elimina um destino de processamento íntegro."
+        },
+        {
+          "id": "r2",
+          "text": "Quando A não está íntegra, B também precisa ter seu registro cancelado para proteger o destino de entrega."
+        },
+        {
+          "id": "r3",
+          "text": "Adicionar códigos que fazem A passar na verificação de integridade também melhora o estado do aplicativo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Além de confirmar que os destinos de B estão íntegros, confirme que as operações dos usuários são bem-sucedidas em B e que o tempo de resposta e a taxa de erros são aceitáveis. Mantenha B em execução enquanto verifica os códigos de motivo e as mudanças recentes de A."
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "Um operador de serviço de reservas vê zero destinos EC2 íntegros nas duas Zonas de Disponibilidade habilitadas. O grupo de destinos do ALB usa balanceamento entre zonas e o limite padrão para rotear a destinos não íntegros. Não houve implantação recente. O que deve fazer primeiro para entender o efeito nos usuários?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Registrar que nenhuma solicitação dos usuários pode alcançar o EC2 porque não há destinos íntegros."
+        },
+        {
+          "id": "a2",
+          "text": "Cancelar o registro de todos os destinos e esperar os erros dos usuários pararem."
+        },
+        {
+          "id": "a3",
+          "text": "Considerar que as solicitações podem alcançar destinos EC2 não íntegros; então verificar separadamente respostas dos usuários, respostas 5xx do ALB e do destino e os códigos de motivo da integridade."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Quando todos os destinos registrados estão não íntegros no limite padrão, o ALB usa fail-open e pode rotear solicitações para destinos não íntegros."
+        },
+        {
+          "id": "r2",
+          "text": "Quando todos os destinos estão não íntegros, o ALB bloqueia todas as conexões."
+        },
+        {
+          "id": "r3",
+          "text": "Com roteamento entre zonas ativado, o ALB aumenta automaticamente o número de destinos íntegros."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Observe as solicitações e respostas dos usuários e diferencie a origem das respostas 5xx. Verifique os códigos de motivo da integridade e dependências compartilhadas; depois, escolha uma ação de recuperação aprovada com base no impacto aos usuários."
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "Um serviço de reservas associa instâncias EC2 de um grupo do Auto Scaling a um grupo de destinos do ALB. O EC2 está em execução e passa nas verificações de status do EC2, mas o aplicativo falha nas verificações de integridade do ALB. O grupo usa apenas as verificações de integridade EC2 padrão. O que deve ser configurado para usar também o resultado de aplicativo não íntegro para a substituição do EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir que o listener do ALB encaminhe para destinos não íntegros."
+        },
+        {
+          "id": "a2",
+          "text": "Ativar verificações de integridade do Elastic Load Balancing no grupo do Auto Scaling."
+        },
+        {
+          "id": "a3",
+          "text": "Manter apenas as verificações de integridade do EC2 e remover o grupo de destinos do ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Quando o ALB considera um destino não íntegro, ele sempre instrui o grupo a substituí-lo."
+        },
+        {
+          "id": "r2",
+          "text": "As verificações de status do EC2 retornam o mesmo resultado das verificações de integridade HTTP do ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Para tornar elegível à substituição um destino que o ALB reportou como não íntegro, esse sinal deve ser ativado no grupo do Auto Scaling."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Confirme que o grupo de destinos está associado ao grupo do Auto Scaling e que as verificações de integridade ELB estão ativadas. Considere o período de tolerância da verificação de integridade do novo EC2 e confirme que o destino registrado fica íntegro e atende solicitações dos usuários."
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "Um serviço de upload de imagens tem uploads em andamento em um destino EC2 antigo. O destino substituto passou na verificação de integridade do ALB e em um upload de teste. O grupo de destinos está configurado para permitir que conexões existentes terminem depois que o cancelamento de registro começa. Em que ordem o operador deve trocar os destinos?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cancelar o registro do destino antigo, verificar que os uploads em andamento terminaram e, então, pará-lo."
+        },
+        {
+          "id": "a2",
+          "text": "Parar primeiro a instância EC2 antiga, cancelar o registro dela e verificar os resultados dos uploads depois."
+        },
+        {
+          "id": "a3",
+          "text": "Cancelar o registro da nova instância e, então, parar a antiga."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Iniciar o cancelamento de registro elimina imediatamente todos os uploads em andamento."
+        },
+        {
+          "id": "r2",
+          "text": "Quando a instância antiga para, o ALB move as conexões existentes dela para a nova."
+        },
+        {
+          "id": "r3",
+          "text": "O cancelamento de registro interrompe novas solicitações para esse destino e pode dar tempo para que conexões existentes terminem."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Verifique que as solicitações chegam à nova instância e cancele o registro da antiga. Pare-a depois de confirmar que os uploads em andamento e o cancelamento de registro foram concluídos."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "Um serviço de gestão de pedidos altera o listener HTTPS público do ALB usado pelos usuários da porta 443 para 8443. O EC2 na sub-rede privada continua usando HTTP na porta 8080 e aceita conexões somente do ALB. Como o controle de acesso deve ser ajustado?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir conexões dos usuários à porta 8443 no ALB. Continuar permitindo a porta 8080 do EC2 somente a partir do grupo de segurança do ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Primeiro mudar o listener e o grupo de segurança do EC2 para a porta 8443."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir conexões diretas dos usuários à porta 8080 no EC2 e não alterar o ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Alterar a porta pública do ALB muda automaticamente a porta de encaminhamento do grupo de destinos."
+        },
+        {
+          "id": "r2",
+          "text": "As conexões usuário-ALB e ALB-aplicativo são separadas; portanto, alterar o listener público não exige alterar a porta do EC2."
+        },
+        {
+          "id": "r3",
+          "text": "Alterar o listener do ALB faz com que o grupo de segurança do EC2 deixe de ser aplicado."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Confirme que os usuários podem conectar-se ao ALB pela nova porta 8443 e que o EC2 responde pelo ALB. A porta do grupo de destinos e a origem do EC2 permanecem inalteradas."
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "O operador de um serviço de histórico de arquivos moveu um servidor de verificação de integridade no EC2 para a porta 9000. A verificação de integridade do ALB existente agora informa Target.Timeout. O aplicativo continua processando solicitações normalmente na porta 8080. O que deve ser verificado para usar a nova porta de verificação de integridade?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Alterar o listener público do ALB para a porta 9000."
+        },
+        {
+          "id": "a2",
+          "text": "Verificar a porta da verificação de integridade do ALB e as regras de entrada e saída do tráfego ALB-EC2 na porta 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Alterar o código de sucesso da verificação de integridade de 200 para 404."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O tráfego do aplicativo e as verificações de integridade podem usar portas diferentes. Um tempo limite significa que uma resposta oportuna não foi recebida do novo endpoint de verificação."
+        },
+        {
+          "id": "r2",
+          "text": "O listener público sempre usa a mesma porta da verificação de integridade."
+        },
+        {
+          "id": "r3",
+          "text": "Um tempo limite significa que o destino já retornou uma resposta 404."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verifique a porta da verificação de integridade do grupo de destinos e as permissões de saída do ALB e entrada do EC2 para a porta 9000. Confirme a integridade com uma instância de teste e, depois, verifique que as solicitações normais do aplicativo ainda têm êxito."
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "Um operador alterou a URL de verificação de integridade de um aplicativo de /health para /ready. O ALB ainda verifica /health, e o EC2 de destino retorna 404 com Target.ResponseCodeMismatch. O que deve ser verificado e alterado para que somente aplicativos íntegros sejam destinos de entrega?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Adicionar 404 aos códigos de sucesso da verificação de integridade."
+        },
+        {
+          "id": "a2",
+          "text": "Aumentar o tempo limite de conexão."
+        },
+        {
+          "id": "a3",
+          "text": "Confirmar que /ready tem êxito quando íntegro e falha quando não íntegro; depois, alterar o destino de verificação do ALB para /ready."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma resposta HTTP do aplicativo chegou, mas o código retornado pelo caminho atual não corresponde à condição de sucesso."
+        },
+        {
+          "id": "r2",
+          "text": "Aumentar o tempo limite transforma uma resposta 404 na resposta 200 íntegra."
+        },
+        {
+          "id": "r3",
+          "text": "Tratar toda resposta de verificação de integridade como sucesso ainda detecta falhas do aplicativo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Como a conectividade está confirmada, compare o caminho verificado com o código de sucesso. Em um destino de teste, confirme o comportamento de /ready quando íntegro e não íntegro antes de atualizar a configuração do ALB."
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Um serviço de busca registra instâncias EC2 em duas Zonas de Disponibilidade em um grupo de destinos de ALB, com balanceamento entre zonas ativado. Todos os destinos na AZ B estão não íntegros. A AZ A está íntegra, mas não tem capacidade suficiente para o aumento atual de tráfego. Há instâncias EC2 adicionais disponíveis em A. O que o operador deve fazer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Manter os destinos íntegros em A e verificar que as instâncias EC2 adicionais em A ficam íntegras."
+        },
+        {
+          "id": "a2",
+          "text": "Cancelar primeiro o registro dos destinos íntegros em A para que a equipe trate os não íntegros em B."
+        },
+        {
+          "id": "a3",
+          "text": "Marcar os destinos de B como íntegros para que o aplicativo ganhe capacidade de processamento."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Adicionar capacidade de destinos íntegros absorve mais carga sem devolver tráfego aos destinos não íntegros."
+        },
+        {
+          "id": "r2",
+          "text": "Remover os destinos nas duas zonas permite que o balanceador de carga forneça a capacidade de aplicativo ausente."
+        },
+        {
+          "id": "r3",
+          "text": "Alterar o resultado da verificação de integridade faz o aplicativo em B voltar a processar solicitações."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Mantenha os destinos atuais de A em serviço. Verifique que as novas instâncias no mesmo grupo de destinos ficam íntegras e use a latência e as taxas de erro para confirmar que o serviço tem capacidade suficiente."
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "Logo após uma versão, um operador confirma que todos os EC2 nas duas AZs habilitadas de um grupo de destinos do ALB estão não íntegros. O balanceamento entre zonas está ativado e o limite para iniciar entrega a destinos não íntegros é o padrão. Os usuários continuam recebendo erros 5xx. O procedimento para retornar à última configuração comprovadamente íntegra está aprovado. Qual resposta é apropriada?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Supor que o ALB interrompeu todas as solicitações dos usuários e esperar somente a substituição automática do grupo."
+        },
+        {
+          "id": "a2",
+          "text": "Supor que as solicitações ainda podem alcançar EC2 não íntegros. Verificar códigos de motivo e mudanças recentes, retornar à versão comprovadamente íntegra pelo procedimento aprovado e validar 5xx e o estado dos destinos."
+        },
+        {
+          "id": "a3",
+          "text": "Tratar toda resposta da verificação de integridade como bem-sucedida para que os usuários não esperem."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Quando todos os destinos registrados estão não íntegros, o ALB usa fail-open e envia solicitações independentemente da avaliação de integridade."
+        },
+        {
+          "id": "r2",
+          "text": "A entrega a destinos não íntegros ocorre somente quando há um destino íntegro em B."
+        },
+        {
+          "id": "r3",
+          "text": "Quando todos os destinos estão não íntegros, o próprio ALB interrompe toda a conectividade de rede."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Como as falhas dos usuários continuam, reduza o impacto pelo procedimento de emergência. Separe os 5xx retornados pelo ALB e pelos destinos e verifique o motivo da falha e as mudanças da versão. Após a recuperação, valide as operações dos usuários e a recuperação dos destinos íntegros em cada AZ."
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "Um serviço de mídia usa verificações de integridade ELB em seu grupo do Auto Scaling. Uma instância EC2 recém-iniciada ainda não passou por uma verificação de integridade do ALB e continua dentro do período de tolerância configurado. Outros destinos íntegros continuam atendendo usuários. O que o operador deve verificar antes de supor que a substituição de instância está configurada incorretamente?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cancelar o registro de todos os destinos íntegros porque a verificação inicial falhou."
+        },
+        {
+          "id": "a2",
+          "text": "Verificar o período de tolerância e os resultados de inicialização e integridade da nova instância. Verificar separadamente quando o destino pode receber tráfego e quando a substituição de instância pode começar."
+        },
+        {
+          "id": "a3",
+          "text": "Excluir o grupo do Auto Scaling porque o ALB deveria ter substituído a instância EC2 imediatamente após a primeira verificação com falha."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O período de tolerância de inicialização determina se o listener do ALB aceita solicitações."
+        },
+        {
+          "id": "r2",
+          "text": "A decisão de roteamento do ALB é separada da decisão de substituição do grupo do Auto Scaling, que considera o período de tolerância."
+        },
+        {
+          "id": "r3",
+          "text": "Ativar verificações de integridade ELB sempre desativa o período de tolerância para verificações com falha."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifique se o aplicativo responde dentro do tempo de inicialização esperado. Verifique separadamente a integridade do destino do ALB e a atividade de substituição do grupo do Auto Scaling."
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "O responsável por um serviço de busca de documentos registrou um novo EC2 no grupo de destinos do ALB. O EC2 antigo processa solicitações de busca normalmente, mas o novo EC2 falha nas verificações de integridade. O que deve acontecer a seguir para substituir instâncias sem interromper o serviço de busca?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Parar imediatamente o EC2 antigo e priorizar a entrega ao novo EC2."
+        },
+        {
+          "id": "a2",
+          "text": "Alterar a entrega para usar somente o novo EC2 não íntegro e ver se solicitações reais dos usuários o corrigem."
+        },
+        {
+          "id": "a3",
+          "text": "Manter o EC2 antigo íntegro e corrigir o problema do novo EC2. Depois de confirmar que o novo EC2 está íntegro e que buscas reais funcionam, cancelar o registro e parar o EC2 antigo."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Assim que um novo EC2 é registrado, ele pode ser usado como destino íntegro antes de passar nas verificações de integridade."
+        },
+        {
+          "id": "r2",
+          "text": "Mantenha um destino íntegro durante a troca e pare o EC2 antigo somente depois que as conexões em andamento puderem terminar."
+        },
+        {
+          "id": "r3",
+          "text": "Parar o EC2 antigo faz automaticamente o novo EC2 passar nas verificações de integridade."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Enquanto o EC2 antigo puder processar tráfego, investigue os códigos de motivo e a resposta do aplicativo do novo EC2. Cancele o registro do EC2 antigo somente depois que o novo EC2 estiver íntegro. Verifique as conexões em andamento e o estado do cancelamento de registro; então pare-o após a conclusão."
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Conectar-se ao S3 de um ambiente privado"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Reverter com segurança uma implantação de checkout"
+    }
+  ],
+  "relatedServiceIds": ["ec2"]
+}

@@ -8,7 +8,11 @@ import { AppliedDirectoryPage } from './AppliedDirectoryPage';
 import { appliedContentFor, appliedResourcesFor } from './cases.ts';
 import { appliedCaseForPage, appliedDirectory, appliedIndexPage, appliedSlideHref } from './routes.ts';
 import { appliedServiceGroups, appliedServiceId } from './serviceCatalog';
-import { appliedServiceLesson, appliedServiceLessons } from './serviceLessons/routes.ts';
+import {
+  appliedServiceLesson,
+  appliedServiceLessons,
+  serviceLessonCovers,
+} from './serviceLessons/routes.ts';
 import { appliedSlideCopy } from './slideContent.ts';
 
 const ServiceLessonScreen = lazy(() => import('./serviceLessons/ServiceLessonScreen'));
@@ -55,9 +59,9 @@ export default function AppliedPages({
       />
     );
   const products = appliedServiceGroups.find(({ caseId }) => caseId === entry.id)?.products ?? [];
-  const serviceIds = new Set(products.map(appliedServiceId));
+  const serviceIds = products.map(appliedServiceId);
   const services = appliedServiceLessons(locale)
-    .filter(({ serviceId }) => serviceIds.has(serviceId))
+    .filter((lesson) => serviceIds.some((serviceId) => serviceLessonCovers(lesson, serviceId)))
     .map(({ title, href }) => ({ href, label: title }));
   return (
     <AppliedCaseArticle

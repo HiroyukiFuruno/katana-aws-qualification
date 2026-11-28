@@ -5,7 +5,11 @@ import type { ServiceLesson } from './types.ts';
 const directory = 'study/applied/services';
 
 type ServiceIdentity = Pick<ServiceLesson, 'serviceId' | 'relatedServiceIds'>;
-type ServiceEntry = Pick<ServiceLesson, 'title' | 'objective'> & ServiceIdentity;
+type ServiceEntry = Pick<ServiceLesson, 'title' | 'objective'> &
+  ServiceIdentity & {
+    examDomains: Record<string, string[]>;
+    studyMinutes: number;
+  };
 const localized: Record<Locale, Record<string, ServiceEntry>> = catalog;
 
 export function serviceLessonCovers(lesson: ServiceIdentity, serviceId: string) {

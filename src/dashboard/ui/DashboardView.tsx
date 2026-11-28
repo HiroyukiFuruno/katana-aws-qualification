@@ -69,7 +69,14 @@ export function DashboardView(props: DashboardViewProps) {
               {t('progressStorageAllow')}
             </button>
           )}
-          <a href={localePath(locale, 'study/fundamentals')}>{t('dashboardRecommendationStart')}</a>
+          <div className="dashboard-action-links">
+            <a className="primary" href={localePath(locale, 'study/fundamentals')}>
+              {t('dashboardRecommendationStart')}
+            </a>
+            <a className="dashboard-secondary-action" href={localePath(locale, 'dashboard/plan')}>
+              {t('learningPlanTitle')}
+            </a>
+          </div>
         </section>
       )}
       {allowed && (

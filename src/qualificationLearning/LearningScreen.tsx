@@ -3,12 +3,12 @@ import { type Locale, localePath } from '../locales';
 import { messages } from '../messages';
 import studyCopy from './copy.json' with { type: 'json' };
 import { LearningArticle, LearningDirectory, type LearningRoute } from './LearningViews';
+import { studyUnitLoader } from './loadStudyUnit';
 import { QualificationLessonSlides } from './QualificationLessonSlides';
 import type { StudyUnit } from './types';
 
 type ScreenProps = { route: LearningRoute; locale: Locale; requestedStep?: string };
 
-const units = import.meta.glob<StudyUnit>('./content/*/*/*.json', { import: 'default' });
 type View = { mode: 'loading' | 'failed' } | { mode: 'ready'; unit: StudyUnit };
 
 function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
@@ -18,7 +18,7 @@ function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
 
   useEffect(() => {
     let active = true;
-    const load = units[path];
+    const load = studyUnitLoader(route.courseId, locale, route.unitId ?? '');
     if (!load) throw new Error(`Published qualification unit is missing: ${path}`);
     void load().then(
       (unit) => {
@@ -31,7 +31,7 @@ function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [path]);
+  }, [path, route.courseId, locale, route.unitId]);
 
   if (view.mode === 'ready') {
     return route.slides ? (

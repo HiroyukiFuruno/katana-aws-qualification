@@ -22,25 +22,13 @@ export function AppliedCaseArticle({
   return (
     <main id="main" className="shell applied-case">
       <article className="applied-case-article">
-        <header>
-          <a className="applied-case-back" href={back.href}>
-            {back.label}
-          </a>
-          <h1>{lesson.title}</h1>
-          <p>{lesson.intro}</p>
-          <a className="action-button" href={slides.href}>
-            {slides.label}
-          </a>
-        </header>
-        <nav aria-label={lesson.title}>
-          <ul className="applied-case-sections">
-            {lesson.sections.map(({ id, title }) => (
-              <li key={id}>
-                <a href={`#${id}`}>{title}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <AppliedArticleHeader
+          title={lesson.title}
+          intro={lesson.intro}
+          back={back}
+          slides={slides}
+          sections={lesson.sections}
+        />
         {lesson.sections.map((section) => (
           <section key={section.id} aria-labelledby={section.id} className="applied-case-section">
             <h2 id={section.id}>{section.title}</h2>
@@ -73,5 +61,43 @@ export function AppliedCaseArticle({
         </section>
       </article>
     </main>
+  );
+}
+
+export function AppliedArticleHeader({
+  title,
+  intro,
+  back,
+  slides,
+  sections,
+}: {
+  title: string;
+  intro: string;
+  back: Link;
+  slides: Link;
+  sections: readonly { id: string; title: string }[];
+}) {
+  return (
+    <>
+      <header>
+        <a className="applied-case-back" href={back.href}>
+          {back.label}
+        </a>
+        <h1>{title}</h1>
+        <p>{intro}</p>
+        <a className="action-button" href={slides.href}>
+          {slides.label}
+        </a>
+      </header>
+      <nav aria-label={title}>
+        <ul className="applied-case-sections">
+          {sections.map(({ id, title }) => (
+            <li key={id}>
+              <a href={`#${id}`}>{title}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </>
   );
 }

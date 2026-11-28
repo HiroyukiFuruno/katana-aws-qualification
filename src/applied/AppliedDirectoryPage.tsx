@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useAccount } from '../auth/AuthContext.tsx';
 import { type Locale, localePath } from '../locales';
+import studyCopy from '../qualificationLearning/copy.json' with { type: 'json' };
 import { appliedContentFor } from './cases.ts';
 import { appliedCases, appliedDirectory, appliedSlideHref } from './routes.ts';
 import { appliedSearchCopy, appliedServiceCopy, appliedServiceGroups } from './serviceCatalog';
+import { appliedServiceLessons } from './serviceLessons/routes.ts';
 import { appliedReflection, appliedSlideCopy } from './slideContent.ts';
 import { appliedSlideKey, canStoreAppliedSlides, readAppliedSlide } from './slideRecord.ts';
 
@@ -17,6 +19,13 @@ export function AppliedDirectoryPage({ locale, interactive }: { locale: Locale; 
     ? appliedServiceGroups.filter(({ products }) => products.includes(selected))
     : appliedServiceGroups;
   const cases = new Map(appliedCases(locale).map((entry) => [entry.id, entry]));
+  const selectedId = selected
+    ?.replace(/^(Amazon|AWS)\s+/, '')
+    .toLowerCase()
+    .replaceAll(' ', '-');
+  const lessons = appliedServiceLessons(locale).filter(
+    (lesson) => !selectedId || lesson.serviceId === selectedId,
+  );
   return (
     <main id="main" className="shell applied-case">
       <h1>{directory.title}</h1>
@@ -39,6 +48,19 @@ export function AppliedDirectoryPage({ locale, interactive }: { locale: Locale; 
             </button>
           ))}
         </div>
+        {lessons.length > 0 && (
+          <div className="entry-grid study-paths">
+            {lessons.map((lesson) => (
+              <section className="entry-card qualification-entry" key={lesson.id}>
+                <h3>
+                  <a href={appliedSlideHref(lesson.href)}>{lesson.title}</a>
+                </h3>
+                <p>{lesson.objective}</p>
+                <a href={lesson.href}>{studyCopy[locale].article}</a>
+              </section>
+            ))}
+          </div>
+        )}
       </section>
       {groups.map((group) => {
         const entry = cases.get(group.caseId);

@@ -11,6 +11,7 @@ import { appliedSearchCopy, appliedServiceGroups } from '../src/applied/serviceC
 import { appliedReflection } from '../src/applied/slideContent.ts';
 import { imageForSlot, imagePlacementsFor, imageSlot } from '../src/images/catalog.ts';
 import { localePath, locales } from '../src/locales.ts';
+import { checkAppliedServiceLessons } from './check-applied-service-build.ts';
 
 const origin = 'https://kaq.katana-projects.org';
 const htmlAt = (route: string) => readFile(join('dist', route, 'index.html'), 'utf8');
@@ -101,6 +102,8 @@ for (const locale of locales) {
     for (const term of resources.glossaryTerms) assert(glossary.has(term), `${detail}/${term}`);
   }
 }
+
+await checkAppliedServiceLessons(sitemap);
 
 console.log(
   'Validated service filtering sources, applied article HTML, private slide shells, reflection sources, figures, and glossary in all locales',

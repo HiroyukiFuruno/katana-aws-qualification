@@ -1,0 +1,433 @@
+{
+  "id": "vpc-private-egress",
+  "serviceId": "vpc",
+  "title": "在 Amazon VPC 中設計通往 S3 和外部 API 的通訊",
+  "objective": "能區分私有子網路中 EC2 通往 S3 與外部 API 的路徑，並說明發生故障時要檢查的設定及其理由。",
+  "prerequisites": [
+    {
+      "slug": "networking-basics",
+      "title": "通訊基礎"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR 和子網路"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "路由與連線"
+    },
+    {
+      "slug": "identity-access",
+      "title": "驗證與授權"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "從私有環境連線至 S3"
+    }
+  ],
+  "glossaryTerms": [
+    "VPC",
+    "AWS Region",
+    "EC2",
+    "S3",
+    "IP address",
+    "IPv4",
+    "CIDR",
+    "Subnet",
+    "AZ",
+    "Private subnet",
+    "Public subnet",
+    "Route table",
+    "Prefix list",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "NAT gateway",
+    "IGW",
+    "Elastic IP address",
+    "Security group",
+    "NACL",
+    "DNS",
+    "Ephemeral port",
+    "IAM role",
+    "VPC endpoint policy",
+    "Bucket policy"
+  ],
+  "sections": [
+    {
+      "id": "two-destinations",
+      "title": "區分附件和外部 API 的目的地",
+      "paragraphs": [
+        "配送服務負責人將應用程式部署在東京區域的兩個可用區域（AZ）。每個 AZ 的 EC2 都在私有子網路中執行，沒有公有 IPv4 位址。",
+        "應用程式從同一區域的私有 S3 儲存貯體讀取配送單據，並呼叫網際網路上配送公司的 HTTPS API。應分別選擇面向 S3 的路徑和連線至外部 API 的路徑。"
+      ],
+      "sources": [
+        {
+          "label": "什麼是 Amazon VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/what-is-amazon-vpc.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 的閘道端點",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT 閘道",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "routing-diagram",
+      "title": "在架構圖中追蹤兩個 AZ 的通訊",
+      "paragraphs": [
+        "在圖中，從私有子網路中的 EC2 出發，比較通往 S3 和外部 IPv4 的線路。各子網路使用的路由表以虛線表示。",
+        "S3 閘道端點屬於 VPC。S3 儲存貯體位於相同 AWS 區域、VPC 的外部。本教材中，通往外部 API 的連線使用每個 AZ 公有子網路內的分區 NAT 閘道。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 的閘道端點",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT 閘道",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "s3-route",
+      "title": "對 S3 使用閘道端點",
+      "paragraphs": [
+        "將兩個私有子網路使用的路由表關聯至 S3 閘道端點。已關聯的路由表會設定該區域 S3 的字首清單為目的地，以及此端點為轉送目標。",
+        "目的地是相同區域的 S3 時，此 S3 路徑會優先於 IPv4 預設路由。應用程式不必經過 NAT 或網際網路閘道即可連線至 S3。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 的閘道端點",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "閘道端點的路由",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/gateway-endpoints.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-egress",
+      "title": "透過 NAT 連線至外部 IPv4 API",
+      "paragraphs": [
+        "將私有子網路的 IPv4 預設路由指向相同 AZ 的公有 NAT 閘道。包含該 NAT 的公有子網路必須具備通往網際網路閘道的路由。",
+        "配送公司的 API 所看到的請求來源是 NAT 的 Elastic IP 位址。回應會返回應用程式發起的連線；此架構不公開由外部對 EC2 發起新連線的路徑。"
+      ],
+      "sources": [
+        {
+          "label": "NAT 閘道",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "connectivity-and-permissions",
+      "title": "區分連線失敗和 S3 存取遭拒",
+      "paragraphs": [
+        "從兩部 EC2 讀取相同物件，並記錄成功、逾時和 S3 的 HTTP 回應。逾時的一側應檢查目的地和 DNS、子網路使用的路由表、安全群組，以及網路 ACL 的請求與回應方向。",
+        "若 S3 傳回 HTTP 403，至少表示已從 S3 收到回應。確認是否經過預期端點，並以相同資源和操作比對執行角色、端點政策和儲存貯體政策。不能僅憑 HTTP 403 確定是哪一條政策拒絕請求。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 的閘道端點",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC 端點政策",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "控制來自 VPC 端點的存取",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "s3-routing",
+      "outcome": "識別連線至相同區域 S3 的子網路和路由表。"
+    },
+    {
+      "id": "external-egress",
+      "outcome": "驗證面向外部 IPv4 的 NAT 和網際網路閘道路徑。"
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "根據 S3 回應，分別調查路徑和存取許可。"
+    }
+  ],
+  "practice": [
+    {
+      "id": "private-storage-practice",
+      "skillId": "s3-routing",
+      "scenario": "要新建配送服務。一個 VPC 中私有子網路 A、B 的 EC2 只會連線至相同區域的 S3 儲存貯體。它們使用不同路由表，且沒有 NAT 閘道。請選擇讓兩者均可連線至 S3 的設定。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "建立 S3 閘道端點，並關聯 A、B 使用的路由表。"
+        },
+        {
+          "id": "a2",
+          "text": "只關聯 A 的路由表，並為 B 設定與 A 相同的 IAM 角色。"
+        },
+        {
+          "id": "a3",
+          "text": "為兩部 EC2 指派公有 IPv4 位址。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要 IAM 角色相同，兩個子網路就會選擇相同路徑。"
+        },
+        {
+          "id": "r2",
+          "text": "面向 S3 的路徑由端點及與其關聯的路由表選擇。"
+        },
+        {
+          "id": "r3",
+          "text": "EC2 有公有 IPv4 位址時，會為私有子網路新增面向 S3 的路徑。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "應關聯每個子網路使用的路由表。IAM 角色是授權設定，無法將 A 的路徑加入 B 的路由表。應從兩側讀取相同物件並確認回應。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "one-az-storage-timeout",
+      "skillId": "s3-routing",
+      "scenario": "配送服務負責人從同一 VPC 的 AZ A、B 中 EC2 讀取相同區域的相同 S3 物件。IAM 角色和安全群組相同。兩側都能連線至外部配送公司 API，A 的 S3 讀取成功，只有 B 的 S3 連線逾時。若要調查面向 S3 路徑的設定差異，應先比較哪裡？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "比較兩部 EC2 的 IAM 角色，並擴大 B 的權限。"
+        },
+        {
+          "id": "a2",
+          "text": "比較兩個私有子網路使用的路由表，確認 B 是否有面向 S3 的路徑。"
+        },
+        {
+          "id": "a3",
+          "text": "停止 A 的 NAT 閘道，調查 B 能否連線外部 API。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "面向 S3 的路徑由子網路使用的路由表選擇；能連線外部 API 無法判斷該路徑是否存在。"
+        },
+        {
+          "id": "r2",
+          "text": "僅憑 TCP 逾時即可確定 S3 授權設定有誤。"
+        },
+        {
+          "id": "r3",
+          "text": "能連線外部 API 就可確認 B 也能連線 S3 端點。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "比較 A 和 B 使用的路由表，確認以 S3 字首清單為目的地的項目及其轉送目標。外部 API 成功只說明到該 API 的路徑可用。若路徑沒有差異，再比較請求方向和回應方向的許可規則及 DNS 解析結果。"
+    },
+    {
+      "id": "external-ipv4-egress-change",
+      "skillId": "external-egress",
+      "scenario": "配送服務負責人修改兩個 AZ 的設定後，B 的 EC2 能讀取相同區域 S3，卻無法到達外部配送公司的 IPv4 API。A 兩項皆成功。已確認 B 中從應用程式子網路到分區 NAT 閘道的路徑和通訊許可。在 NAT 所在子網路的路由表中應先檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "將 API 的目的地指向 S3 閘道端點。"
+        },
+        {
+          "id": "a2",
+          "text": "直接為應用程式 EC2 指派 Elastic IP。"
+        },
+        {
+          "id": "a3",
+          "text": "確認公有 NAT 所在子網路是否有適用於目的 IPv4、指向網際網路閘道的路由。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 閘道端點也能轉送外部 API 的 IPv4 通訊。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 路徑和外部 API 路徑不同，公有 NAT 還需要通往網際網路的路徑。"
+        },
+        {
+          "id": "r3",
+          "text": "能讀取 S3 就表示 NAT 所在子網路到網際網路的路徑也有效。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "在 B 中 NAT 所在子網路的路由表，確認適用於外部 API IPv4 目的地的路徑。即使 S3 閘道端點可用，也不能說明 NAT 後的路徑可用。確認設定後，應核對 B 的 HTTPS 回應及許可清單中登錄的來源 IP。"
+    },
+    {
+      "id": "storage-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "配送服務負責人修改了 S3 閘道端點政策。隨後兩個 AZ 的 EC2 讀取相同物件時都收到 S3 HTTP 403，且都經過預期端點。應從哪裡開始調查？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "從修改後的端點政策開始，確認操作、執行角色以及儲存貯體和物件條件。"
+        },
+        {
+          "id": "a2",
+          "text": "刪除私有子網路面向 S3 的路徑，將全部通訊改為 NAT。"
+        },
+        {
+          "id": "a3",
+          "text": "不等待 S3 回應，替換一側的 NAT。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "HTTP 403 表示 VPC 中的 NAT 發生故障。"
+        },
+        {
+          "id": "r2",
+          "text": "只有路由表完全沒有連線目標時才會傳回 HTTP 403。"
+        },
+        {
+          "id": "r3",
+          "text": "已收到 S3 回應且剛剛修改授權條件；可以以失敗操作為基準核對相關政策。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "已確認經過的端點和 S3 回應。比對變更後端點政策中的操作、資源和執行主體條件，以及執行角色和儲存貯體政策的允許或拒絕。變更權限時，要分別確認可讀取所需物件且不能存取範圍外物件。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "網路與內容傳遞",
+      "skillId": "5.1.1",
+      "reason": "連結子網路、路由表、NAT 閘道和網際網路閘道。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "網路與內容傳遞",
+      "skillId": "5.1.2",
+      "reason": "關聯 S3 閘道端點和路由表。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "網路與內容傳遞",
+      "skillId": "5.3.1",
+      "reason": "針對只發生在一個 AZ 的故障，比較 VPC 設定和實際測量結果。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "associate-new-worker-subnet",
+      "skillId": "s3-routing",
+      "scenario": "報表處理負責人在既有 VPC 中新增了私有子網路 C。C 中的 EC2 預計只連線至相同區域的 S3。C 使用專用路由表，而既有 S3 閘道端點只關聯了其他子網路的路由表。若要保留現有路徑並為 C 準備通往 S3 的路徑，應如何操作？",
+      "actions": [
+        { "id": "a1", "text": "將 C 的路由表也關聯至既有 S3 閘道端點。" },
+        { "id": "a2", "text": "解除既有子網路的關聯，只關聯 C 的路由表。" },
+        { "id": "a3", "text": "將 C 路由表的 IPv4 預設路由指向 S3 閘道端點。" }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "一個端點始終只能關聯一個路由表。" },
+        { "id": "r2", "text": "S3 閘道端點可以將流量轉送至所有 IPv4 目的地。" },
+        { "id": "r3", "text": "每個關聯的路由表都會新增以 S3 字首清單為目的地的路由。" }
+      ],
+      "accepted": [{ "actionId": "a1", "reasonId": "r3" }],
+      "explanation": "額外關聯 C 的路由表後，C 中的 EC2 也會具備面向 S3 的路徑，其他子網路的關聯維持不變。確認 C 所用路由表的 S3 路由，並讀取具有讀取權限的物件以驗證結果。"
+    },
+    {
+      "id": "supplier-api-new-private-subnet",
+      "skillId": "external-egress",
+      "scenario": "負責彙整的團隊將 EC2 移至新的私有子網路。新子網路只有通往 S3 閘道端點的路徑。同一 VPC 中有可用的公有 NAT 閘道，且已確認 NAT 所在子網路通往網際網路閘道的路徑。若要不為 EC2 指派公有 IPv4 而連線至外部 IPv4 API，應新增哪一條路徑？",
+      "actions": [
+        { "id": "a1", "text": "將面向 S3 路徑的目的地改為外部 API 的 IPv4。" },
+        {
+          "id": "a2",
+          "text": "在新私有子網路的路由表新增面向外部 API 的路徑，並將其指向公有 NAT 閘道。"
+        },
+        {
+          "id": "a3",
+          "text": "在新私有子網路的路由表新增面向外部 API 的路徑，並將其直接指向網際網路閘道。"
+        }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "經由公有 NAT 閘道後，沒有公有 IPv4 的 EC2 也能發起面向網際網路的連線。" },
+        { "id": "r2", "text": "S3 閘道端點會中繼任意外部 API 的通訊。" },
+        { "id": "r3", "text": "只要有通往網際網路閘道的路徑，EC2 就不需要公有 IPv4。" }
+      ],
+      "accepted": [{ "actionId": "a2", "reasonId": "r1" }],
+      "explanation": "在 EC2 所在子網路的路由表中，將外部 API 的 IPv4 目的地指向公有 NAT 閘道。NAT 所在子網路會透過網際網路閘道連線至網際網路。確認 EC2 收到 API 回應，並確認仍可透過既有 S3 路徑讀取物件。"
+    },
+    {
+      "id": "report-bucket-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "報表應用程式負責人切換至新的 S3 儲存貯體。EC2 仍可透過相同的閘道端點讀取舊儲存貯體中的物件，且連線至新儲存貯體時也經過預期端點。讀取新儲存貯體中的物件時，S3 傳回 HTTP 403。變更路徑前應調查什麼？",
+      "actions": [
+        { "id": "a1", "text": "刪除 EC2 所在子網路面向 S3 的路徑。" },
+        { "id": "a2", "text": "將對舊儲存貯體的存取也改為經由 NAT 閘道。" },
+        {
+          "id": "a3",
+          "text": "將針對新儲存貯體和目標物件的讀取操作，與執行角色、儲存貯體及端點的各項政策進行核對。"
+        }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "讀取的儲存貯體改變後，即使是相同區域的 S3，也一定需要另一張路由表。" },
+        { "id": "r2", "text": "S3 已回應且讀取目標已改變，因此需要確認套用至新資源的允許或拒絕。" },
+        { "id": "r3", "text": "HTTP 403 表示 NAT 閘道沒有 IPv4 預設路由。" }
+      ],
+      "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
+      "explanation": "根據讀取操作以及新儲存貯體和物件的範圍，確認是哪一項政策允許或拒絕請求。修正後，確認可讀取所需物件，且無法讀取權限範圍外的物件。"
+    }
+  ]
+}

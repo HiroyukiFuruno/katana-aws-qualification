@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { LessonSlideShell } from '../fundamentals/learner/LessonSlideShell';
+import { GlossaryLinks } from '../GlossaryLinks';
 import { imageSlot } from '../images/catalog';
 import { ImageSlot } from '../images/ImageSlot';
 import { type Locale, localePath } from '../locales';
 import { usePreferences } from '../preferences';
 import { shuffle } from '../randomization';
 import studyCopy from './copy.json' with { type: 'json' };
-import { type LearningRoute, UnitGlossary } from './LearningViews';
+import type { LearningRoute } from './LearningViews';
 import {
   qualificationExamHref,
   qualificationPrerequisitePath,
@@ -122,7 +123,7 @@ export function QualificationLessonSlides({
             )}
           </>
         )}
-        {position === 0 && <UnitGlossary locale={locale} unit={unit} />}
+        {position === 0 && <GlossaryLinks locale={locale} terms={unit.glossaryTerms} />}
       </div>
     </LessonSlideShell>
   );

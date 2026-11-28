@@ -7,10 +7,12 @@ export function SavedPlansPanel({
   model,
   disabled,
   onOpen,
+  onReload,
 }: {
   model: ReturnType<typeof useSavedLearningPlans>;
   disabled: boolean;
   onOpen(plan: SavedPlan): void;
+  onReload(): void;
 }) {
   const { t } = usePreferences();
   const { content } = useContent();
@@ -22,7 +24,7 @@ export function SavedPlansPanel({
         <p role="alert">
           {t(model.notice === 'conflict' ? 'learningPlanSaveConflict' : 'learningPlanSavedLoadError')}
         </p>
-        <button type="button" onClick={model.reload}>
+        <button type="button" onClick={onReload}>
           {t('progressRetry')}
         </button>
       </section>

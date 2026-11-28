@@ -88,3 +88,45 @@ test('a saved plan survives another device, date edits and cancellation without 
     await second.close();
   }
 });
+
+test('reloading after another device edits a plan lets the user act on the latest revision', async ({
+  browser,
+}) => {
+  const [member] = await createSessions();
+  const first = await browser.newContext({ timezoneId: 'UTC' });
+  const second = await browser.newContext({ timezoneId: 'UTC' });
+  try {
+    const page = await first.newPage();
+    await openPlan(page, member);
+    await page
+      .getByRole('combobox', { name: t.learningPlanCertification, exact: true })
+      .selectOption('clf-c02');
+    await page.getByRole('button', { name: t.learningPlanCreate, exact: true }).click();
+    await page.getByRole('button', { name: t.learningPlanSave, exact: true }).click();
+    await expect(page.getByText(t.learningPlanSaved, { exact: true })).toBeVisible();
+
+    const peer = await second.newPage();
+    await openPlan(peer, member);
+    await peer.getByRole('region', { name: t.learningPlanSavedList }).getByRole('button').click();
+    await peer.getByText(t.learningPlanChangeDate, { exact: true }).click();
+    await peer
+      .getByRole('combobox', { name: t.learningPlanActivity, exact: true })
+      .selectOption({ index: 1 });
+    await peer.getByLabel(t.learningPlanNewDate).fill('2099-12-31');
+    await peer.getByRole('button', { name: t.learningPlanSaveDate, exact: true }).click();
+    await expect(peer.locator('time[datetime="2099-12-31"]')).toBeVisible();
+
+    await page.getByRole('button', { name: t.learningPlanCancelSaved, exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText(t.learningPlanSaveConflict);
+    await page.getByRole('button', { name: t.progressRetry, exact: true }).click();
+    await expect(page.locator('.learning-plan-result')).toHaveCount(0);
+    const latest = page.getByRole('region', { name: t.learningPlanSavedList });
+    await latest.getByRole('button').click();
+    await expect(page.locator('time[datetime="2099-12-31"]')).toBeVisible();
+    await page.getByRole('button', { name: t.learningPlanCancelSaved, exact: true }).click();
+    await expect(latest.getByText(t.learningPlanCancelled, { exact: true })).toBeVisible();
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});

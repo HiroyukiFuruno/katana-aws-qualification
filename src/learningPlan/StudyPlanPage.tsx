@@ -100,6 +100,13 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
         model={model}
         disabled={busy}
         onOpen={(plan) => void prepare(draftFromPlan(plan), plan)}
+        onReload={() => {
+          if (model.notice === 'conflict') {
+            setDraft(initialDraft());
+            setView({ status: 'initial' });
+          }
+          model.reload();
+        }}
       />
       <StudyPlanForm
         draft={draft}

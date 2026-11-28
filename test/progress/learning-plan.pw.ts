@@ -72,6 +72,7 @@ for (const locale of locales) {
     await submit.click();
     const result = page.locator('.learning-plan-result');
     await expect(result.getByText(t.learningPlanNoApplied, { exact: true })).toBeVisible();
+    await expect(page).toHaveTitle(`${t.learningPlanTitle} | ${t.siteName}`);
     const mock = result.getByRole('link', { name: t.milestoneKindMockExam, exact: true });
     await expect(mock).toHaveAttribute('href', `${localePath(locale, 'study/clf-c02')}?mode=exam`);
     await mock.focus();

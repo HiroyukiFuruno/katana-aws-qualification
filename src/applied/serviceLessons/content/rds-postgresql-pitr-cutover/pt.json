@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "Recuperar atualizações incorretas com o Amazon RDS para PostgreSQL",
+  "objective": "Restaurar um estado anterior em um banco de dados separado usando backups automatizados do RDS. Encontrar pedidos ausentes no banco restaurado. Explicar quando trocar os escritores e como responder a um problema após a troca.",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "Proteção de dados"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Implantação e recuperação"
+    },
+    {
+      "slug": "observability",
+      "title": "Monitoramento e melhoria"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Investigar latência em uma API de pedidos"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Reverter com segurança uma implantação de serviço de checkout"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "Escolha o recurso do RDS adequado à falha",
+      "paragraphs": [
+        "Com o Amazon RDS para PostgreSQL, a AWS gerencia a manutenção da infraestrutura e funções como backups automatizados. O proprietário da aplicação de pedidos decide quais dados manter, quem pode gravar e o que deve ser recuperado antes de o serviço voltar.",
+        "Um operador de uma empresa de transporte usava um job diário que alterava incorretamente os status dos pedidos. O banco responde. O failover Multi-AZ ajuda a manter o banco disponível. Para remover uma atualização incorreta já confirmada, restaure um estado anterior válido em um banco separado."
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS para PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "Instâncias de banco de dados Multi-AZ do RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "Restaurar uma instância de banco de dados do RDS para um horário especificado",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "Escolha um ponto restaurável antes da atualização incorreta",
+      "paragraphs": [
+        "A primeira atualização incorreta foi confirmada às 10:12 UTC. Os registros de auditoria confirmam que o banco estava válido às 10:11 UTC, dentro do intervalo restaurável. O estado das 10:18 UTC é posterior e inclui a atualização incorreta.",
+        "Restaure para 10:11 UTC para criar uma nova instância de banco de dados. Verifique o histórico de backups automatizados para o intervalo restaurável e use LatestRestorableTime como limite superior. Se os backups automatizados não estiverem disponíveis, identifique snapshots ou outras fontes utilizáveis e verifique quais dados posteriores estarão ausentes."
+      ],
+      "sources": [
+        {
+          "label": "Restaurar uma instância de banco de dados do RDS para um horário especificado",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Período de retenção de backups do RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "Backup e recuperação do RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "Interprete o ponto de restauração e o prazo para voltar",
+      "paragraphs": [
+        "A equipe interrompe as gravações da entrada de pedidos e dos jobs em segundo plano às 10:20 UTC. Uma restauração para 10:11 UTC não traz os pedidos aceitos nos 9 minutos anteriores à interrupção. A empresa tolera apenas 5 minutos de perda de dados, portanto procure registros independentes de pedidos válidos.",
+        "A interrupção começa às 10:20 UTC e a meta é voltar até 10:45 UTC. Inclua verificação de conexão e dados, reconciliação de pedidos e troca no cálculo de 25 minutos, junto com a restauração. Leve a decisão ao responsável pelo negócio se a meta puder ser perdida."
+      ],
+      "sources": [
+        {
+          "label": "Objetivos de tempo de recuperação e perda de dados",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "Backup e recuperação do RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "Valide um banco separado preservando a origem",
+      "paragraphs": [
+        "O banco restaurado tem seu próprio endpoint. Use uma aplicação de teste para verificar subnet, grupo de segurança, autenticação e TLS. Se nenhum grupo de parâmetros foi especificado na restauração, compare o padrão com as configurações da origem. Mantenha inalteradas as conexões da aplicação de produção e dos workers até concluir a validação.",
+        "Verifique status representativos de pedidos, funções do banco, tabelas necessárias e extensões PostgreSQL usadas pela aplicação. A inicialização do armazenamento pode afetar o desempenho mesmo depois de o RDS informar que está disponível. Verifique resultados e latência sem permitir que pedidos de teste enviem notificações externas ou acionem pagamentos."
+      ],
+      "sources": [
+        {
+          "label": "Restaurar uma instância de banco de dados do RDS para um horário especificado",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Usar uma instância do RDS em uma VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "Conexões TLS ao RDS para PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "Recupere pedidos válidos aceitos após o ponto de restauração",
+      "paragraphs": [
+        "Compare os IDs dos pedidos e a ordem dos eventos no banco restaurado com um registro independente de entrada de pedidos. Copiar toda alteração feita após o ponto de restauração apenas porque ela existe no banco de origem pode trazer a atualização incorreta de volta.",
+        "Reproduza somente pedidos verificados. Use o ID de entrada para criar o pedido e o ID do evento para alterações de status, evitando aplicação duplicada. Verifique status e resultados de pagamento além das contagens. Informe ao responsável a abrangência e o possível impacto dos pedidos que não puder verificar antes de decidir voltar."
+      ],
+      "sources": [
+        {
+          "label": "Backup e recuperação do RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Prevenir efeitos duplicados com idempotência",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "Verifique que a origem permaneça bloqueada para gravação durante a troca",
+      "paragraphs": [
+        "Pausar a entrada de pedidos pela API ainda deixa workers de fila e jobs agendados que podem gravar. Identifique e pause cada escritor, deixe as transações em execução terminarem e verifique que o banco de origem rejeita gravações.",
+        "Atualize as conexões da aplicação e dos workers, feche pools de conexão antigos e conecte ao novo banco. Retome em etapas e verifique que os pedidos sejam tratados apenas uma vez e que erros e tempos de resposta permaneçam dentro dos limites aceitáveis."
+      ],
+      "sources": [
+        {
+          "label": "Backup e recuperação do RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Usar uma instância do RDS em uma VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "Verifique as alterações de dados antes de voltar",
+      "paragraphs": [
+        "Se outro problema ocorrer depois que o novo banco aceitar pedidos, interrompa primeiro novas gravações. Voltar sem verificar os pedidos novos ou a atualização incorreta ainda presente na origem pode ocultar pedidos que o serviço já aceitou.",
+        "Mantenha a origem disponível para investigação e recuperação. Antes de reabrir gravações nela, verifique que seja segura e decida como tratar alterações feitas após a troca. Teste a recuperação proposta e decida se o serviço pode voltar."
+      ],
+      "sources": [
+        {
+          "label": "Backup e recuperação do RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Planejamento para recuperação de desastres",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "Distinguir indisponibilidades de infraestrutura de atualizações incorretas de dados e escolher entre failover Multi-AZ e restauração point-in-time."
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "Usar o horário da atualização e o intervalo restaurável para escolher um ponto de restauração seguro."
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "Estimar separadamente a lacuna de dados e o tempo total até o serviço voltar."
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "Manter o banco restaurado isolado e usar verificações de conexão, configuração, dados e desempenho para decidir quando trocar."
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "Identificar alterações válidas em registros independentes e restaurá-las sem efeitos duplicados."
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "Parar todos os escritores e fechar conexões antigas antes de retomar gravações no novo banco."
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "Proteger gravações aceitas após a troca ao decidir como recuperar-se de outra falha."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Arquiteturas resilientes",
+      "skillId": "2.2",
+      "reason": "Abrange a escolha de um método de backup e recuperação conforme os objetivos e a distinção entre RPO e RTO.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Confiabilidade e continuidade de negócios",
+      "skillId": "2.3.2",
+      "reason": "Abrange a restauração point-in-time do banco considerando os objetivos de ponto e tempo de recuperação.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Um job de uma empresa de transporte alterou incorretamente os status dos pedidos às 10:12 UTC. O RDS Multi-AZ para PostgreSQL responde. Backups automatizados podem restaurar o último estado válido conhecido às 10:11 UTC. Como o operador deve recuperar os dados preservando a origem para investigação?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Restaure para 10:11 UTC como uma instância de banco separada."
+        },
+        {
+          "id": "a2",
+          "text": "Faça failover do mesmo banco para outra AZ."
+        },
+        {
+          "id": "a3",
+          "text": "Tire um snapshot após a atualização incorreta e restaure a partir dele."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O standby nunca herda alterações confirmadas da primária."
+        },
+        {
+          "id": "r2",
+          "text": "A restauração point-in-time cria um banco separado no horário escolhido e preserva a origem."
+        },
+        {
+          "id": "r3",
+          "text": "Um snapshot tirado depois da atualização pode produzir diretamente um estado de qualquer horário anterior."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Use backups automatizados para restaurar um banco separado antes da atualização incorreta. Mantenha a origem para investigação e valide o banco restaurado antes da troca."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Um operador de estoque confirma que uma configuração incorreta da aplicação sobrescreveu quantidades. A implantação Multi-AZ do RDS para PostgreSQL funciona normalmente e os backups podem restaurar um estado anterior à atualização incorreta. O que deve fazer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Troque para o standby do mesmo banco."
+        },
+        {
+          "id": "a2",
+          "text": "Escolha um ponto anterior à atualização incorreta e restaure em uma instância separada."
+        },
+        {
+          "id": "a3",
+          "text": "Reinicie a mesma instância primária."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Reiniciar desfaz todas as atualizações de estoque confirmadas."
+        },
+        {
+          "id": "r2",
+          "text": "A sincronização do standby ignora alterações de dados incorretas."
+        },
+        {
+          "id": "r3",
+          "text": "Um recurso de disponibilidade não desfaz um erro lógico de dados já confirmado."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "O failover fornece uma instância acessível. Para remover a atualização incorreta, recupere dados de antes da confirmação, por exemplo com restauração point-in-time."
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "Um job de bilhetes usou a unidade errada e sobrescreveu tarifas no RDS para PostgreSQL às 08:40 UTC. Os horários restauráveis vão de 07:55 a 08:45 UTC. A equipe verificou que o banco estava correto até 08:39 UTC. Qual horário minimiza a lacuna excluindo a atualização incorreta?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Restaure para 08:39 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Restaure para o horário mais recente, 08:45 UTC."
+        },
+        {
+          "id": "a3",
+          "text": "Restaure fora do intervalo, para 07:50 UTC."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "08:45 UTC tem mais dados válidos e exclui a atualização incorreta."
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTC está no intervalo restaurável e foi verificado antes da atualização."
+        },
+        {
+          "id": "r3",
+          "text": "Uma origem em execução permite restauração point-in-time fora do período de retenção."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Use a evidência de auditoria e o intervalo de backup automatizado. O horário mais recente restaurável é o limite superior, independentemente de quando ocorreu a atualização incorreta."
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Um operador de reservas interrompe gravações às 13:40 UTC. O ponto seguro verificado é 13:33 UTC. A empresa tolera 3 minutos de perda e quer voltar em 15 minutos. A restauração leva 11 minutos, a verificação e reconciliação 5, e a troca 4. Como proceder?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Volte porque a restauração de 11 minutos atende aos dois objetivos."
+        },
+        {
+          "id": "a2",
+          "text": "Verifique a lacuna e ignore a estimativa para voltar."
+        },
+        {
+          "id": "a3",
+          "text": "Informe uma lacuna de 7 minutos antes da reconciliação e uma estimativa de recuperação de 20 minutos. Revise a reconciliação e a aprovação para voltar com o responsável pelo negócio."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Somente o tempo de restauração determina se o RTO foi atendido."
+        },
+        {
+          "id": "r2",
+          "text": "A lacuna de dados e a duração da interrupção, incluindo verificação e troca, são requisitos separados."
+        },
+        {
+          "id": "r3",
+          "text": "Definir RPO de 3 minutos limita automaticamente uma lacuna de 7 minutos a 3."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "A diferença entre 13:33 e 13:40 é de 7 minutos. Reconcilie reservas válidas com registros independentes. A estimativa total é 11 mais 5 mais 4, ou 20 minutos; não prossiga supondo que voltará em 15 minutos."
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "Um operador de faturamento restaura o RDS para PostgreSQL em um banco separado. Ele está disponível, mas a origem usava um grupo de parâmetros personalizado e o restaurado ainda usa o padrão. O que fazer antes de retomar gravações de faturas?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Troque imediatamente as conexões de produção assim que o banco restaurado estiver acessível."
+        },
+        {
+          "id": "a2",
+          "text": "Verifique rede, credenciais e parâmetros; depois valide dados e latência de faturas em ambiente de teste isolado."
+        },
+        {
+          "id": "a3",
+          "text": "Exclua a origem e renomeie o banco restaurado para que a aplicação use as configurações antigas."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Estar disponível não verifica sozinho a configuração nem os dados exigidos pela aplicação."
+        },
+        {
+          "id": "r2",
+          "text": "A inicialização do armazenamento e todos os parâmetros da origem sempre estão prontos antes do fim da restauração."
+        },
+        {
+          "id": "r3",
+          "text": "Combinar o nome do banco restaura todos os dados e permissões."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Limite o acesso ao ambiente de verificação. Confira parâmetros, funções, dados representativos e tempos de processamento antes de mudar o escritor de produção."
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "O operador de pagamentos restaura o banco para 09:20 UTC. Pagamentos válidos e ajustes incorretos ocorreram entre 09:20 e o congelamento às 09:29 UTC. Há registros do gateway e um log de auditoria. Como recuperar apenas resultados válidos sem cobrar duas vezes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aplique toda alteração da origem desde 09:20, incluindo os ajustes."
+        },
+        {
+          "id": "a2",
+          "text": "Compare pagamentos aceitos ao banco restaurado pelo ID de pagamento. Recupere apenas resultados verificados ausentes e verifique cobranças duplicadas."
+        },
+        {
+          "id": "a3",
+          "text": "Adicione linhas até origem e restaurado terem a mesma contagem."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Toda alteração posterior ao ponto de restauração torna-se válida após auditoria."
+        },
+        {
+          "id": "r2",
+          "text": "Contagens iguais provam resultados iguais e ausência de duplicidade."
+        },
+        {
+          "id": "r3",
+          "text": "Registros independentes identificam pagamentos válidos e um ID estável evita aplicação duplicada."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Se uma cobrança já foi concluída, recupere seu resultado sem emitir a cobrança de novo. Verifique IDs de operação e resultados além das contagens."
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "Uma equipe valida um banco restaurado. O endpoint web parou de aceitar pedidos, mas um worker de fila ainda mantém conexões com o banco antigo. O que fazer para direcionar todas as gravações?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Pause todos os escritores, deixe transações ativas terminarem e drene conexões antigas. Atualize endpoints e verifique que só o restaurado recebe gravações antes de reabrir."
+        },
+        {
+          "id": "a2",
+          "text": "Atualize apenas o endpoint do site e deixe o worker gravar no banco antigo até esvaziar a fila."
+        },
+        {
+          "id": "a3",
+          "text": "Mude apenas o DNS e espere as conexões abertas migrarem automaticamente."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Mudar o DNS move todas as conexões existentes para o novo banco."
+        },
+        {
+          "id": "r2",
+          "text": "Workers e pools existentes podem continuar gravando no banco antigo."
+        },
+        {
+          "id": "r3",
+          "text": "Gravações em dois bancos são mescladas automaticamente durante a restauração."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Inclua workers e jobs agendados no congelamento. Feche conexões antigas e verifique que todo escritor usa o novo endpoint e não pode gravar na origem."
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "Um operador detecta um erro de dados 5 minutos após a troca. O novo banco aceitou pedidos desde então. A origem ainda contém a atualização incorreta que iniciou a recuperação. O que fazer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Troque imediatamente de volta para a origem para mostrar os pedidos existentes."
+        },
+        {
+          "id": "a2",
+          "text": "Pare novas gravações, preserve pedidos no novo banco, compare os estados e escolha um plano de recuperação."
+        },
+        {
+          "id": "a3",
+          "text": "Exclua o banco antigo e espere o erro do novo desaparecer."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Voltar sozinho não trata pedidos existentes apenas no restaurado nem a atualização incorreta ainda na origem."
+        },
+        {
+          "id": "r2",
+          "text": "A origem recebe automaticamente pedidos aceitos pelo restaurado após a troca."
+        },
+        {
+          "id": "r3",
+          "text": "Excluir a origem desfaz qualquer atualização incorreta no novo banco."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Pause gravações para impedir divergência. Preserve pedidos aceitos, reconcilie o estado e teste a recuperação escolhida antes de retomar a entrada."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Um operador perde a conexão com o RDS para PostgreSQL durante uma falha na AZ primária. Não há evidência de atualização incorreta. O RDS iniciou o failover Multi-AZ. O que verificar para voltar em 15 minutos?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Restaure um banco separado de 5 minutos antes da falha e espere por ele."
+        },
+        {
+          "id": "a2",
+          "text": "Configure a aplicação para conectar diretamente ao IP do banco original."
+        },
+        {
+          "id": "a3",
+          "text": "Verifique o failover, reconecte usando o endpoint existente e valide leituras do catálogo."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Para uma falha de infraestrutura primária, um standby válido e a reconexão podem restaurar o serviço."
+        },
+        {
+          "id": "r2",
+          "text": "Um standby Multi-AZ sempre tem somente o estado do último backup."
+        },
+        {
+          "id": "r3",
+          "text": "A nova primária sempre herda o IP da antiga durante o failover."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Monitore o failover do RDS e a reconexão da aplicação, depois valide operações do catálogo. Se também for preciso restaurar dados, avalie a recuperação por backup separadamente."
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "Um operador confirma a primeira atualização incorreta às 02:42 UTC. O horário mais antigo de restauração automatizada é 02:55 UTC. Há um snapshot manual do estado válido às 02:30 UTC. Como recuperar um banco anterior à atualização?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Use backups automatizados e especifique 02:41 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Restaure o snapshot válido de 02:30 UTC em um banco separado e identifique operações posteriores válidas ausentes."
+        },
+        {
+          "id": "a3",
+          "text": "Escolha 02:55 UTC e suponha que a atualização incorreta será removida."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A janela automatizada não tem ponto seguro, mas existe um snapshot válido."
+        },
+        {
+          "id": "r2",
+          "text": "Backups automatizados podem restaurar fora da janela enquanto a origem continua executando."
+        },
+        {
+          "id": "r3",
+          "text": "O primeiro ponto disponível sempre exclui atualizações incorretas já confirmadas."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Escolha um estado recuperável que exclua a atualização incorreta. Aqui, revise operações válidas após o snapshot e atualize as estimativas de lacuna e tempo de retorno."
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Um operador de rotas congela gravações às 17:15 UTC. O ponto seguro é 17:05 UTC. A empresa permite 5 minutos de perda e quer voltar em 30 minutos. Restauração, validação e troca somam 22 minutos. O tempo para reconciliar registros de entrada é desconhecido. O que concluir?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Some o tempo de reconciliação aos 22 minutos e investigue a lacuna de 10 minutos antes de prometer qualquer objetivo."
+        },
+        {
+          "id": "a2",
+          "text": "Como 22 minutos é menor que 30, o objetivo de perda também foi atendido."
+        },
+        {
+          "id": "a3",
+          "text": "Trate todas as operações da lacuna de 10 minutos como inexistentes e informe que ambos os objetivos foram atendidos."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A lacuna e o tempo para completar a recuperação afetam a decisão de voltar."
+        },
+        {
+          "id": "r2",
+          "text": "Voltar em 30 minutos limita automaticamente a perda a 5 minutos."
+        },
+        {
+          "id": "r3",
+          "text": "Os resultados originais são sempre conhecidos sem examinar registros posteriores ao ponto."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "O intervalo do ponto de restauração até o congelamento é de 10 minutos. Estime a verificação e a reprodução de operações válidas e reavalie os dois objetivos."
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "Um operador cria uma restauração point-in-time. O novo banco está disponível e as configurações de segurança e autenticação estão corretas. StorageOperationStatus é Initializing e o p95 de busca está acima do objetivo de 100 ms. Deve trocar agora?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Troque imediatamente porque disponível é suficiente mesmo com busca lenta."
+        },
+        {
+          "id": "a2",
+          "text": "Ignore a validação de desempenho durante a inicialização e troque assim que o schema coincidir."
+        },
+        {
+          "id": "a3",
+          "text": "Mantenha conexões de produção inalteradas, monitore a inicialização e teste operações representativas contra o objetivo de desempenho."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Disponível garante que o objetivo de latência já foi atendido."
+        },
+        {
+          "id": "r2",
+          "text": "A inicialização pode continuar enquanto o banco é utilizável; o desempenho real precisa ser verificado."
+        },
+        {
+          "id": "r3",
+          "text": "Schema igual garante o mesmo tempo de resposta independentemente do armazenamento."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifique o progresso da inicialização e meça a aplicação. Avalie desempenho e dados contra os critérios antes de aceitar gravações de produção."
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "O operador verificou 2 eventos de um pedido após o ponto de restauração: aceitação e envio. O banco restaurado já reflete a aceitação, mas não o envio. A reprodução pode ser interrompida e repetida. Como aplicar os eventos?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ignore todos os eventos do pedido, incluindo o envio, porque o ID do pedido já existe."
+        },
+        {
+          "id": "a2",
+          "text": "Reaplique sempre aceitação e envio na ordem, sem verificar duplicidades."
+        },
+        {
+          "id": "a3",
+          "text": "Verifique ordem e IDs, ignore a aceitação já aplicada, aplique o envio ausente e confirme o status resultante."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Todo evento com o mesmo ID de pedido representa a mesma operação."
+        },
+        {
+          "id": "r2",
+          "text": "Aceitação e envio são eventos distintos do mesmo pedido. IDs estáveis evitam aplicar um evento duas vezes em retries."
+        },
+        {
+          "id": "r3",
+          "text": "A quantidade de eventos aplicados basta para verificar o status final."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Diferencie a identidade do pedido da identidade dos eventos. Aplique somente eventos ausentes em ordem e verifique o status resultante."
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "A equipe de relatórios pausa gravações e atualiza as configurações de conexão da web e do batch noturno para um banco restaurado. O batch ainda tem conexões abertas com a origem. O que verificar antes de retomar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Feche conexões existentes do batch e reabra usando as novas configurações. Verifique o destino de gravação do batch e da web."
+        },
+        {
+          "id": "a2",
+          "text": "Retome o batch com conexões existentes porque o arquivo de configuração foi atualizado."
+        },
+        {
+          "id": "a3",
+          "text": "Deixe o batch gravar na origem e iguale contagens no dia seguinte."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Atualizar a configuração move automaticamente conexões abertas."
+        },
+        {
+          "id": "r2",
+          "text": "Conexões abertas ainda chegam à origem após a mudança; o batch precisa reconectar."
+        },
+        {
+          "id": "r3",
+          "text": "Igualar contagens reconcilia automaticamente dados gravados em bancos diferentes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Drene conexões antigas e verifique o novo endpoint de cada processo. Mantenha o caminho de gravação da origem restrito e retome após as verificações."
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "Um operador muda as conexões para o banco restaurado, mas a validação TLS falha. Nenhum banco aceitou gravações de produção desde a mudança. O erro de dados da origem foi corrigido, e dados e conectividade da origem foram verificados. Como limitar a interrupção?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Continue pausando gravações, confirme que não há divergência, reconecte à origem e teste antes de retomar."
+        },
+        {
+          "id": "a2",
+          "text": "Desative TLS no restaurado e retome imediatamente."
+        },
+        {
+          "id": "a3",
+          "text": "Despause gravações porque a origem foi verificada e restaure a configuração antiga depois."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ignorar TLS elimina a necessidade de verificar autenticação e criptografia em trânsito."
+        },
+        {
+          "id": "r2",
+          "text": "Qualquer troca pode ser desfeita reconectando sem validar o serviço antes de reabrir."
+        },
+        {
+          "id": "r3",
+          "text": "Sem novas gravações em nenhum banco e com a origem verificada, é possível voltar sob congelamento após conferir o estado."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Volte somente após verificar a origem e confirmar que nenhuma gravação nova está em risco. Se houver pedidos aceitos apenas no restaurado, decida primeiro como preservá-los."
+    }
+  ]
+}

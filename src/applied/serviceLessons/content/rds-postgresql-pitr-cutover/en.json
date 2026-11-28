@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "Recover from incorrect updates with Amazon RDS for PostgreSQL",
+  "objective": "Restore an earlier state to a separate database using RDS automated backups. Find orders missing from the restored database. Explain when to switch writers and how to respond to a problem after the switch.",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "Data protection"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Deploy and recover"
+    },
+    {
+      "slug": "observability",
+      "title": "Monitoring and improvement"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Investigate latency in an orders API"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Safely roll back a checkout service deployment"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "Choose the RDS feature that fits the failure",
+      "paragraphs": [
+        "With Amazon RDS for PostgreSQL, AWS manages infrastructure maintenance and functions such as automated backups. The orders application owner decides what data to keep, who can write it, and what must be recovered before the service resumes.",
+        "An operator at a shipping company used a daily batch job that changed order statuses incorrectly. The database is responding. Multi-AZ failover helps keep the database available. To remove an incorrect committed update, restore an earlier valid state to a separate database."
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS Multi-AZ DB instances",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "Restore an RDS DB instance to a specified time",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "Choose a restorable point before the bad update",
+      "paragraphs": [
+        "The first bad update committed at 10:12 UTC. Audit records confirm that the database was valid at 10:11 UTC, which is within the restorable range. The 10:18 UTC state is later and includes the bad update.",
+        "Restore to 10:11 UTC to create a new DB instance. Check the automated backup history for the restorable range and use LatestRestorableTime for its upper bound. If automated backups are unavailable, identify usable snapshots or other sources and check which later data would be missing."
+      ],
+      "sources": [
+        {
+          "label": "Restore an RDS DB instance to a specified time",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS backup retention period",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS backup and recovery",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "Read the restore point and the deadline to resume",
+      "paragraphs": [
+        "The team stops writes from order intake and background jobs at 10:20 UTC. A restore to 10:11 UTC does not bring in orders accepted during the nine minutes before writes stopped. The business tolerates only five minutes of data loss, so look for independent records of valid orders.",
+        "This interruption starts at 10:20 UTC, and the goal is to resume by 10:45 UTC. Include connection and data verification, order reconciliation, and cutover in the 25-minute estimate along with the restore. Bring the decision to the business owner if the target may be missed."
+      ],
+      "sources": [
+        {
+          "label": "Recovery time and data-loss objectives",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS backup and recovery",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "Validate a separate database while preserving the source",
+      "paragraphs": [
+        "The restored database has its own endpoint. Use a test application to check the subnet, security group, authentication, and TLS. If no parameter group was specified during the restore, check the default against the source settings. Keep production application and worker connections unchanged until validation is complete.",
+        "Check representative order statuses, database roles, required tables, and any PostgreSQL extensions the application uses. Storage initialization can affect performance even after RDS reports available. Verify results and latency without allowing test orders to send external notifications or trigger payments."
+      ],
+      "sources": [
+        {
+          "label": "Restore an RDS DB instance to a specified time",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Using an RDS instance in a VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "TLS connections to RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "Recover valid orders accepted after the restore point",
+      "paragraphs": [
+        "Compare order IDs and event order in the restored database with an independent order intake record. Copying every change made after the restore point merely because it exists in the source database can bring the bad update back.",
+        "Replay only verified orders. Use the intake ID for order creation and the event ID for status changes to avoid double application. Check status and payment outcomes as well as counts. Report the scope and possible impact of orders you cannot verify to the owner deciding whether to resume."
+      ],
+      "sources": [
+        {
+          "label": "RDS backup and recovery",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Preventing duplicate effects with idempotency",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "Verify the source stays write-blocked during cutover",
+      "paragraphs": [
+        "Pausing order intake through the API still leaves queue workers and scheduled jobs that may write. Identify and pause every writer, let running transactions finish, and verify that the source database rejects writes.",
+        "Update application and worker connections, close old connection pools, and connect to the new database. Resume in stages and check that orders are handled only once and that errors and response times stay within acceptable limits."
+      ],
+      "sources": [
+        {
+          "label": "RDS backup and recovery",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Using an RDS instance in a VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "Check the data changes before switching back",
+      "paragraphs": [
+        "If another problem occurs after the new database accepts orders, stop further writes first. Switching back without checking the new orders or the bad update still present on the source can hide orders the service already accepted.",
+        "Keep the source available for investigation and recovery. Before reopening writes there, verify that the source is safe to use and decide how to handle changes made after cutover. Test the proposed recovery and decide whether service can resume."
+      ],
+      "sources": [
+        {
+          "label": "RDS backup and recovery",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Plan for disaster recovery",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "Distinguish infrastructure outages from incorrect data updates and choose between Multi-AZ failover and a point-in-time restore."
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "Use the update time and restorable range to choose a safe restore point."
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "Estimate the data gap and the total time until service resumes separately."
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "Keep the restored database isolated and use connection, configuration, data, and performance checks to decide when to switch."
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "Identify valid changes from independent records and restore them without duplicate effects."
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "Stop all writers and close old connections before resuming writes on the new database."
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "Protect writes accepted after cutover when deciding how to recover from another failure."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Design Resilient Architectures",
+      "skillId": "2.2",
+      "reason": "Covers selecting a backup and recovery method according to recovery objectives and distinguishing RPO from RTO.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Reliability and Business Continuity",
+      "skillId": "2.3.2",
+      "reason": "Covers point-in-time database restore while considering recovery point and recovery time objectives.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "A shipping company batch job changed order statuses incorrectly at 10:12 UTC. Multi-AZ RDS for PostgreSQL is responding. Automated backups can restore the last known valid state at 10:11 UTC. How should the operator recover while preserving the source for investigation?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Restore to 10:11 UTC as a separate DB instance."
+        },
+        {
+          "id": "a2",
+          "text": "Fail over the same database to another AZ."
+        },
+        {
+          "id": "a3",
+          "text": "Take a snapshot after the incorrect update and restore from that snapshot."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The standby never inherits committed changes from the primary."
+        },
+        {
+          "id": "r2",
+          "text": "Point-in-time restore creates a separate database at the selected time while preserving the source."
+        },
+        {
+          "id": "r3",
+          "text": "A snapshot taken after the update can directly produce a state at any earlier time."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Use automated backups to restore to a separate database before the bad update. Keep the source for investigation, and verify the restored database before cutover."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "An inventory operator confirms that an application misconfiguration overwrote stock quantities. The RDS for PostgreSQL Multi-AZ deployment is operating normally, and automated backups can restore a state from before the bad update. What should the operator do to recover the data?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Switch to the standby for the same database."
+        },
+        {
+          "id": "a2",
+          "text": "Select a point before the bad update and restore to a separate DB instance."
+        },
+        {
+          "id": "a3",
+          "text": "Reboot the same primary DB instance."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Rebooting rolls back all committed inventory updates."
+        },
+        {
+          "id": "r2",
+          "text": "Standby synchronization skips incorrect data changes."
+        },
+        {
+          "id": "r3",
+          "text": "An availability feature cannot undo a committed logical data error."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Failover provides a reachable instance. To remove the bad update, recover data from before it was committed, such as through point-in-time restore."
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "A ticketing batch used the wrong unit price and overwrote fares on RDS for PostgreSQL at 08:40 UTC. Restorable times range from 07:55 to 08:45 UTC. The team has verified that the database was correct through 08:39 UTC. Which time minimizes the data gap while excluding the known bad update?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Restore to 08:39 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Restore to the latest time, 08:45 UTC."
+        },
+        {
+          "id": "a3",
+          "text": "Restore outside the backup range to 07:50 UTC."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "08:45 UTC has the most valid data and excludes the bad update."
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTC is within the restorable range and was verified before the update."
+        },
+        {
+          "id": "r3",
+          "text": "A running source allows point-in-time restore outside the backup retention range."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Use both the audit evidence and the automated backup range. The latest restorable time tells you the upper limit, regardless of when the bad update happened."
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "A booking operator stops writes at 13:40 UTC. The verified restore point before the bad update is 13:33 UTC. The business can tolerate three minutes of data loss and wants to resume within 15 minutes. The estimates are 11 minutes to restore, five to verify and reconcile, and four to switch. How should the operator proceed?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Resume because the 11-minute restore meets both objectives."
+        },
+        {
+          "id": "a2",
+          "text": "Check the data gap and skip the estimate for resuming service."
+        },
+        {
+          "id": "a3",
+          "text": "Report a seven-minute gap before reconciliation and a 20-minute recovery estimate. Review reconciliation and approval to resume with the business owner."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The restore time alone determines whether the RTO is met."
+        },
+        {
+          "id": "r2",
+          "text": "The data gap and outage duration, including verification and cutover, are separate requirements."
+        },
+        {
+          "id": "r3",
+          "text": "Setting an RPO of three minutes automatically limits a seven-minute gap to three minutes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "The difference from 13:33 to 13:40 is seven minutes. Reconcile valid bookings from independent records. The full estimate is 11, five, and four minutes, or 20 minutes, so do not proceed on the assumption that service will resume within 15 minutes."
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "A billing operator restores RDS for PostgreSQL to a separate database. It reports available, but the source used a custom parameter group and the restored database still uses the default. What should the operator do before resuming production invoice writes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Change production connections immediately as soon as the restored database is reachable."
+        },
+        {
+          "id": "a2",
+          "text": "Check networking, credentials, and parameters, then validate invoice data and latency from an isolated test environment."
+        },
+        {
+          "id": "a3",
+          "text": "Delete the source and rename the restored DB so the application uses its old settings."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available alone does not verify the configuration or the data required by the application."
+        },
+        {
+          "id": "r2",
+          "text": "Storage initialization and all source parameters are always ready before restore completes."
+        },
+        {
+          "id": "r3",
+          "text": "Matching the database name restores all data and permissions."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Limit access to the verification environment. Check parameters, database roles, representative data, and processing times before changing the production writer."
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "The payments operator restores the database to 09:20 UTC. Both valid payments and incorrect adjustments occurred between 09:20 and the write freeze at 09:29 UTC. Payment gateway records and an audit log are available. How can the operator recover only valid outcomes and avoid charging twice?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Apply every change made on the source since 09:20, including the adjustments."
+        },
+        {
+          "id": "a2",
+          "text": "Compare accepted payments to the restored database by payment ID. Recover only verified outcomes that are missing, then check for duplicate charges."
+        },
+        {
+          "id": "a3",
+          "text": "Add missing rows until the source and restored databases have the same row count."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "All changes made to the source after the restore point become valid once audited."
+        },
+        {
+          "id": "r2",
+          "text": "Equal counts establish matching results and no duplicates."
+        },
+        {
+          "id": "r3",
+          "text": "Independent records identify valid payments, and a stable ID prevents duplicate application."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "If a charge already succeeded, recover its result without issuing the charge again. Check operation IDs and outcomes as well as counts."
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "An orders team validates a restored database. The web endpoint has stopped accepting orders, but a queue worker still holds connections to the old database. What should the team do to direct all writes to the restored database?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Pause every writer, let active transactions finish, and drain old connections. Update endpoints, then verify that only the restored database can receive writes before reopening."
+        },
+        {
+          "id": "a2",
+          "text": "Update the website endpoint only and let the worker write to the old database until the queue empties."
+        },
+        {
+          "id": "a3",
+          "text": "Change DNS alone and wait for open connections to move automatically."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Changing DNS moves all existing database connections to the new DB."
+        },
+        {
+          "id": "r2",
+          "text": "Background workers and existing connection pools can continue writing to the old DB."
+        },
+        {
+          "id": "r3",
+          "text": "Writes to two databases are automatically merged during restore."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Include workers and scheduled jobs in the write freeze. Close old connections and verify that every writer uses the new endpoint and cannot write to the source."
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "An orders API operator detects a data error five minutes after cutover. The new database has accepted orders since the cutover. The source still contains the bad update that triggered recovery. What should the operator do next?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Immediately switch the endpoint back to the old database to show existing orders."
+        },
+        {
+          "id": "a2",
+          "text": "Stop new writes, preserve orders in the new DB, compare the two states, and choose a recovery plan."
+        },
+        {
+          "id": "a3",
+          "text": "Delete the old database and wait for the new database error to clear."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Switching back alone cannot handle orders that exist only in the restored DB or the bad update still on the source."
+        },
+        {
+          "id": "r2",
+          "text": "The source automatically receives orders accepted by the restored database after cutover."
+        },
+        {
+          "id": "r3",
+          "text": "Deleting the source undoes any incorrect update on the new database."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Pause writes to prevent further divergence. Preserve accepted orders, reconcile the state, and test the chosen recovery before resuming intake."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "A catalog operator loses the connection to RDS for PostgreSQL during an outage in the primary AZ. There is no evidence of an incorrect data update. RDS started Multi-AZ failover. What should the operator check to resume service within 15 minutes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Restore a separate database from five minutes before the outage and wait for it before reconnecting."
+        },
+        {
+          "id": "a2",
+          "text": "Configure the application to connect directly to the IP address of the original DB."
+        },
+        {
+          "id": "a3",
+          "text": "Check failover, reestablish connections using the existing DB endpoint, and verify catalog reads."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "For a primary infrastructure failure, a valid standby and reconnection can restore service."
+        },
+        {
+          "id": "r2",
+          "text": "A Multi-AZ standby always has only the state from the last backup."
+        },
+        {
+          "id": "r3",
+          "text": "The new primary always inherits the IP address of the old primary during a failover."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Monitor RDS failover and application reconnection, then verify that catalog operations work. If data must also be restored, evaluate backup recovery separately."
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "A billing operator confirms the first bad update at 02:42 UTC. The earliest automated backup restore time is 02:55 UTC. A manual snapshot is available from a verified valid 02:30 UTC state. How can the operator recover a database from before the bad update?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Use automated backups and specify 02:41 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Restore the verified 02:30 UTC snapshot to a separate database and identify valid later operations that are missing."
+        },
+        {
+          "id": "a3",
+          "text": "Choose the earliest automated backup point at 02:55 UTC and assume the bad update will be removed."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The automated backup window has no safe point, but a valid snapshot remains."
+        },
+        {
+          "id": "r2",
+          "text": "Automated backups can restore outside their window while the source still runs."
+        },
+        {
+          "id": "r3",
+          "text": "The earliest available restore point always excludes already committed bad updates."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Select a recoverable state that excludes the bad update. Here, review valid operations after the snapshot and update the estimates for the data gap and time to resume."
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "A shipping route operator freezes writes at 17:15 UTC. The safe restore point is 17:05 UTC. The business allows five minutes of data loss and wants to resume within 30 minutes. Restore, validation, and cutover are estimated at 22 minutes in total. The time to reconcile intake records is unknown. What should the operator conclude?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Add reconciliation time to the 22 minutes and investigate the ten-minute data gap before promising either objective."
+        },
+        {
+          "id": "a2",
+          "text": "Because 22 minutes is below 30 minutes, the data loss objective has also been met."
+        },
+        {
+          "id": "a3",
+          "text": "Treat all operations during the ten-minute gap as if they never happened and report that both objectives were met."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Both the data gap and the time needed to complete recovery affect the decision to resume."
+        },
+        {
+          "id": "r2",
+          "text": "Resuming within 30 minutes automatically limits data loss to five minutes."
+        },
+        {
+          "id": "r3",
+          "text": "The original outcomes are always known without examining records after the restore point."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "The time from the restore point to the write freeze covers ten minutes. Estimate the work to verify and replay valid operations, then reevaluate both recovery objectives."
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "A catalog operator creates a point-in-time restore. The new database reports available, and the security group and authentication settings are correct. StorageOperationStatus is Initializing, and test search p95 is above the 100 ms objective. Should the operator switch production now?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Switch immediately because available is enough even if search is slow."
+        },
+        {
+          "id": "a2",
+          "text": "Skip performance validation during initialization and switch as soon as the schema matches."
+        },
+        {
+          "id": "a3",
+          "text": "Keep production connections unchanged while monitoring initialization and testing representative operations against the performance target."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available guarantees that the latency objective has already been met."
+        },
+        {
+          "id": "r2",
+          "text": "Storage initialization can continue while a database is usable, so actual user operation performance needs to be verified."
+        },
+        {
+          "id": "r3",
+          "text": "Matching schema guarantees equal response time regardless of storage state."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Check initialization progress and measure the application. Evaluate performance and data against the acceptance criteria before accepting production writes."
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "The shipping operator verified two events for one order after the restore point using independent records: order acceptance and shipment. The restored database already reflects acceptance but does not reflect shipment. Replay may be interrupted and retried. How should the operator apply the events?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Skip every event for that order, including shipment, because the order ID already exists."
+        },
+        {
+          "id": "a2",
+          "text": "Always reapply acceptance and shipment in timestamp order, without checking duplicate events."
+        },
+        {
+          "id": "a3",
+          "text": "Check event order and IDs, skip the already applied acceptance, apply the missing shipment, and verify the resulting status."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Every event with the same order ID represents the same operation."
+        },
+        {
+          "id": "r2",
+          "text": "Acceptance and shipment are separate events for the same order. Stable event IDs avoid applying an event twice during retries."
+        },
+        {
+          "id": "r3",
+          "text": "The number of events applied is enough to verify the resulting order status."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Distinguish the identity of the order from the identity of its events. Apply only missing events in order and check the resulting status."
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "The sales reporting team pauses writes and updates the web and nightly batch connection settings to a restored DB. The batch process still has open connections to the source. What should the team check before resuming writes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Close the existing batch connections and reopen using the new settings. Verify the write destination for both the batch and the web component."
+        },
+        {
+          "id": "a2",
+          "text": "Resume the batch with existing connections because its configuration file was updated."
+        },
+        {
+          "id": "a3",
+          "text": "Let the batch write to the source, then match row counts the next day."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Updating the connection setting automatically moves open connections to the new DB."
+        },
+        {
+          "id": "r2",
+          "text": "Open connections still reach the source after the settings change, so the batch must reconnect to write safely."
+        },
+        {
+          "id": "r3",
+          "text": "Matching counts automatically reconciles data written to different databases."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Drain old connections and verify the new endpoint for each process. Keep the source write path restricted and resume after the checks."
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "An inventory operator changes application connections to the restored database, but TLS validation fails. Neither database has accepted production writes since the change. The source data error is corrected, and the source data and connectivity have been verified. How should the operator limit the interruption?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Continue pausing all writes, confirm there is no data divergence, reconnect to the source, and test before resuming."
+        },
+        {
+          "id": "a2",
+          "text": "Disable TLS on the restored database and immediately resume writes."
+        },
+        {
+          "id": "a3",
+          "text": "Unpause writes because the source is verified, then restore the old connection setting afterward."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Skipping TLS avoids the need to verify authentication and encryption in transit."
+        },
+        {
+          "id": "r2",
+          "text": "Any cutover can be undone by reconnecting without validating service before reopening."
+        },
+        {
+          "id": "r3",
+          "text": "With no new writes on either database and a verified source, the team can switch back under the write freeze after checking state."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Switch back only after verifying the source and confirming no new writes are at risk. If some accepted orders exist only on the restored database, first decide how to preserve them."
+    }
+  ]
+}

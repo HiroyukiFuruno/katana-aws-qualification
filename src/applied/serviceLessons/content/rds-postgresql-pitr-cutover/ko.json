@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "Amazon RDS for PostgreSQL에서 잘못된 업데이트 복구하기",
+  "objective": "RDS 자동 백업을 사용해 잘못된 업데이트 이전 상태를 별도 DB로 복원하고, 누락된 주문을 확인합니다. 쓰기 전환 조건과 전환 후 문제가 발생했을 때의 대응을 설명할 수 있게 됩니다.",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "데이터 보호"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "배포 및 복구"
+    },
+    {
+      "slug": "observability",
+      "title": "모니터링 및 개선"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "주문 API 지연 원인 분류하기"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "결제 서비스 배포를 안전하게 되돌리기"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "장애 유형에 맞는 RDS 기능 선택하기",
+      "paragraphs": [
+        "Amazon RDS for PostgreSQL은 PostgreSQL 운영에 필요한 백업과 기반 유지 관리를 AWS에 맡길 수 있는 서비스입니다. 주문 애플리케이션 담당자는 DB에 무엇을 저장할지, 누가 쓰기를 허용받을지, 어느 상태까지 복구해야 서비스를 재개할지를 결정합니다.",
+        "배송 회사의 주문 담당자가 매일 실행하는 일괄 처리에서 주문 상태를 잘못 업데이트했습니다. DB는 응답하고 있습니다. Multi-AZ 대기 인스턴스로 전환하는 기능은 가용성을 유지하기 위한 것입니다. 저장된 잘못된 업데이트를 제거하려면 올바른 상태가 남아 있는 시점을 선택해 별도 DB로 복원합니다."
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS Multi-AZ DB 인스턴스",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS DB 인스턴스를 특정 시점으로 복원하기",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "잘못된 업데이트 이전의 복원 가능한 시점 선택하기",
+      "paragraphs": [
+        "첫 번째 잘못된 업데이트가 대상 DB에 확정된 시각은 10:12 UTC입니다. 감사 기록으로 10:11 UTC가 올바르다고 확인했으며, 이 시점은 자동 백업으로 복원할 수 있는 가장 이른 시점과 최신 시점 사이에 있습니다. 10:18 UTC까지 복원할 수 있더라도 그 시점에는 잘못된 업데이트가 포함됩니다.",
+        "이 예에서는 10:11 UTC를 지정해 새 DB 인스턴스를 만듭니다. 복원 가능한 범위는 RDS 자동 백업에서 확인하고, 최신 시각에는 LatestRestorableTime을 사용합니다. 자동 백업을 사용할 수 없다면 이용 가능한 스냅샷 등과 그 이후에 손실될 데이터를 조사합니다."
+      ],
+      "sources": [
+        {
+          "label": "RDS DB 인스턴스를 특정 시점으로 복원하기",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 자동 백업 보존 기간",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 백업 및 복구",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "데이터를 되돌릴 시점과 서비스 재개 기한 읽기",
+      "paragraphs": [
+        "주문 접수 처리와 백그라운드 쓰기를 10:20 UTC에 중지합니다. 10:11 UTC로 복원하면 쓰기 중지까지 9분 동안 접수된 주문은 자동으로 들어오지 않습니다. 팀이 허용하는 데이터 손실은 최대 5분이므로 올바른 주문을 다른 기록에서 확인할 수 있는지 조사합니다.",
+        "이번 중단은 10:20 UTC에 시작했고 재개 목표는 10:45 UTC입니다. DB 복원뿐 아니라 연결과 실제 데이터 확인, 주문 대조, 전환에 걸리는 시간도 25분의 예상에 포함합니다. 목표를 맞추지 못할 전망이면 업무 책임자의 판단을 요청합니다."
+      ],
+      "sources": [
+        {
+          "label": "복구 시간 및 데이터 손실 목표",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 백업 및 복구",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "원본 DB를 건드리지 않고 별도 DB 검증하기",
+      "paragraphs": [
+        "시점 복원으로 만든 DB에는 별도의 엔드포인트가 있습니다. 검증용 애플리케이션에서 연결해 필요한 서브넷, 보안 그룹, 인증과 TLS를 확인합니다. 복원 시 파라미터 그룹을 지정하지 않으면 기본값이 되므로 원본 설정과 대조합니다. 운영 애플리케이션과 워커의 연결 대상은 검증이 끝날 때까지 바꾸지 않습니다.",
+        "대상 주문 상태, 필요한 DB 역할, 애플리케이션이 요구하는 테이블과 확장 기능 등을 대조합니다. RDS가 available이 된 뒤에도 스토리지 초기화 때문에 응답이 느릴 수 있습니다. 검증용 주문이 외부 알림이나 결제를 발생시키지 않도록 한 뒤 실제 처리 결과와 응답 시간을 확인합니다."
+      ],
+      "sources": [
+        {
+          "label": "RDS DB 인스턴스를 특정 시점으로 복원하기",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC에서 RDS 인스턴스 사용하기",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS for PostgreSQL의 TLS 연결",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "복원 시점 이후에 들어온 올바른 주문 반영하기",
+      "paragraphs": [
+        "주문 ID와 처리 순서를 복원된 DB 및 독립적인 접수 기록과 대조합니다. 원본 DB에 있다는 이유만으로 복원 시점 이후의 변경을 한꺼번에 옮기면 원인이 된 업데이트도 다시 들어옵니다.",
+        "확인된 주문을 다시 처리합니다. 주문 등록에는 접수 ID를, 상태 변경에는 이벤트 ID를 사용해 같은 처리를 두 번 적용하지 않도록 합니다. 건수뿐 아니라 주문 상태와 결제 결과도 대조합니다. 주문을 확인할 수 없으면 알 수 없는 건수와 영향을 기록해 재개를 판단하는 사람에게 전달합니다."
+      ],
+      "sources": [
+        {
+          "label": "RDS 백업 및 복구",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "처리 중복을 방지하는 방법",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "기존 DB에 쓰지 않음을 확인하고 전환하기",
+      "paragraphs": [
+        "주문 API 접수만 중지해도 큐를 읽는 워커나 예약 처리는 계속 쓸 수 있습니다. 담당자는 모든 쓰기 원천을 찾아 중지하고, 처리 중인 트랜잭션을 끝낸 뒤 원본 DB에 쓸 수 없는지 확인합니다.",
+        "애플리케이션과 워커의 연결 대상을 업데이트하고 기존 연결 풀을 닫은 다음 새 DB에 연결합니다. 단계적으로 재개하면서 같은 주문이 중복 처리되지 않는지, 오류와 응답 시간이 허용 범위인지 확인합니다."
+      ],
+      "sources": [
+        {
+          "label": "RDS 백업 및 복구",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC에서 RDS 인스턴스 사용하기",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "전환 후 새 주문이 들어오면 되돌리기 전에 차이 조사하기",
+      "paragraphs": [
+        "새 DB에서 주문 접수를 재개한 후 문제가 발생하면 먼저 신규 쓰기를 중지합니다. 새 DB에 들어온 주문이나 원본 DB에 남은 잘못된 업데이트를 확인하지 않고 연결 대상을 되돌리면 접수된 주문이 보이지 않게 될 수 있습니다.",
+        "이전 연결 대상을 남겨 두는 목적은 조사와 복구입니다. 원본 DB에 쓸 수 있는 상태로 돌아가려면 원본 데이터가 이용 가능한지, 전환 후의 차이를 어떻게 처리할지 결정하고 테스트와 재개 판정을 진행합니다."
+      ],
+      "sources": [
+        {
+          "label": "RDS 백업 및 복구",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "재해 복구 계획",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "인프라 장애와 잘못된 업데이트를 구분하고 Multi-AZ 전환과 시점 복원 중 적절한 방법을 선택한다."
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "잘못된 업데이트 시각과 복원 가능한 범위에서 안전하게 되돌릴 시점을 선택한다."
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "복원 후 확인할 데이터 차이와 서비스 재개에 필요한 시간을 별도로 산정한다."
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "복원 대상을 격리한 채 통신, 설정, 데이터, 응답 확인 결과로 전환 가능 여부를 판단한다."
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "신뢰할 수 있는 기록으로 올바른 변경을 식별하고 중복을 방지해 복원 대상에 반영한다."
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "모든 쓰기 원천을 중지하고 기존 연결을 종료했는지 확인한 뒤 새 DB에서 재개한다."
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "전환 후 새로 발생한 쓰기를 보존하면서 장애 시 다음 행동을 판단한다."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "복원력 있는 아키텍처 설계",
+      "skillId": "2.2",
+      "reason": "복구 목표에 맞춰 백업과 복원 방식을 선택하고 RPO와 RTO를 구분하는 내용에 해당합니다.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "신뢰성 및 비즈니스 연속성",
+      "skillId": "2.3.2",
+      "reason": "복구 시점과 복구 시간 요구 사항을 검토하면서 DB를 특정 시점으로 복원하는 내용에 해당합니다.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "배송 회사의 일괄 처리가 10:12 UTC에 주문 상태를 잘못 업데이트했습니다. Multi-AZ RDS for PostgreSQL은 응답하고 있습니다. 자동 백업에서 10:11 UTC의 정상 상태로 되돌릴 수 있습니다. 조사용으로 원본 DB를 남기려면 어떤 작업을 선택해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "10:11 UTC를 지정해 시점 복원으로 별도 DB 인스턴스를 만든다."
+        },
+        {
+          "id": "a2",
+          "text": "같은 DB의 다른 AZ로 페일오버한다."
+        },
+        {
+          "id": "a3",
+          "text": "잘못된 업데이트 후 원본 DB의 스냅샷을 찍어 그곳에서 복원한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "대기 인스턴스에는 기본 인스턴스의 확정된 변경이 사라져서 반영되지 않기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "시점 복원으로 원본 DB를 남긴 채 지정 시점의 DB를 만들 수 있기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "업데이트 후 만든 스냅샷에서 임의의 과거 시점을 직접 꺼낼 수 있기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "자동 백업을 사용해 잘못된 업데이트 이전 데이터를 별도 DB에 복원합니다. 원본 DB는 그대로 조사에 사용하고, 복원 대상은 전환 전에 검증합니다."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "재고 운영 담당자가 애플리케이션 설정 오류로 일부 상품의 재고 수가 덮어써졌음을 확인했습니다. RDS for PostgreSQL의 Multi-AZ 구성은 정상이고 잘못된 업데이트 전에 만든 자동 백업을 사용할 수 있습니다. 데이터 상태를 되돌리려면 어떤 작업을 선택해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "같은 DB의 대기 인스턴스로 전환한다."
+        },
+        {
+          "id": "a2",
+          "text": "잘못된 업데이트 이전 시점을 선택해 별도 DB 인스턴스로 복원한다."
+        },
+        {
+          "id": "a3",
+          "text": "같은 기본 DB 인스턴스를 재시작한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "재시작하면 확정된 재고 업데이트도 취소되기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "대기 인스턴스에는 잘못된 업데이트를 제외하고 동기화되기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "가용성을 확보하는 기능으로는 저장된 논리적 오류를 취소할 수 없기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "페일오버는 이용 가능한 연결 대상을 확보합니다. 잘못 기록된 내용을 제거하려면 잘못된 업데이트 이전 데이터를 시점 복원 등으로 가져옵니다."
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "발권 시스템의 RDS for PostgreSQL에서 집계 배치가 잘못된 단가를 사용해 08:40 UTC에 요금을 덮어썼습니다. 복원 가능한 시각은 07:55~08:45 UTC이고 08:39 UTC까지는 올바르다고 확인했습니다. 데이터 차이를 최소화하면서 잘못된 업데이트를 피하려면 어떤 시각을 지정해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "08:39 UTC를 지정한다."
+        },
+        {
+          "id": "a2",
+          "text": "최신 시각인 08:45 UTC를 지정한다."
+        },
+        {
+          "id": "a3",
+          "text": "보존 범위 밖인 07:50 UTC를 지정한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "08:45 UTC 상태에는 잘못된 업데이트가 없고 올바른 데이터가 가장 많이 들어 있기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTC는 복원 범위 안에 있으며 잘못된 업데이트 전의 확인된 시점이기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "백업 보존 기간에 포함되지 않아도 원본 DB가 응답하면 시점 복원이 가능하기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "감사 결과와 자동 백업 범위를 함께 사용해 결정합니다. 최신 복원 가능 시각은 장애 이전을 보장하는 값이 아닙니다."
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "숙박 예약 담당자가 13:40 UTC에 쓰기를 중지했습니다. 잘못된 업데이트 이전의 확인된 복원 시점은 13:33 UTC입니다. 허용 데이터 손실은 3분이고 중지 후 15분 이내 재개가 목표입니다. 복원 11분, 검증과 대조 5분, 전환 4분이 예상됩니다. 다음을 어떻게 판단해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "복원이 11분이므로 두 목표를 달성했다고 판단하고 재개한다."
+        },
+        {
+          "id": "a2",
+          "text": "데이터 차이만 확인하고 서비스 재개 시간은 산정하지 않는다."
+        },
+        {
+          "id": "a3",
+          "text": "대조 전 데이터 차이는 7분이고 재개 예상은 20분이라고 전달한 뒤 대조 방법과 재개 판단을 업무 책임자와 확인한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "복원 DB를 만드는 시간만으로 목표 복구 시간을 평가할 수 있기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "저장 내용의 차이와 검증 및 전환을 포함한 중지 시간은 별도의 요구 사항이기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "목표 복구 시점이 3분이면 백업이 7분 전이어도 차이가 자동으로 3분으로 줄어들기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "데이터 차이는 13:33부터 13:40까지 7분입니다. 독립 기록에서 올바른 예약을 대조합니다. 재개 예상은 11, 5, 4분을 합친 20분이므로 15분 목표를 달성한다고 가정하고 진행하지 않습니다."
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "청구 서비스 담당자가 RDS for PostgreSQL을 별도 DB로 복원했습니다. 상태는 available이지만 원본 DB는 사용자 지정 파라미터 그룹을 사용했고 복원 대상은 아직 기본 그룹입니다. 청구 쓰기를 재개하기 전에 무엇을 해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "복원 대상에 연결할 수 있게 즉시 운영 연결 대상을 변경한다."
+        },
+        {
+          "id": "a2",
+          "text": "복원 대상의 통신, 인증, 파라미터를 확인하고 격리된 검증 환경에서 청구 데이터와 응답을 확인한다."
+        },
+        {
+          "id": "a3",
+          "text": "애플리케이션이 이전 설정을 사용하도록 원본 DB를 삭제한 뒤 복원 대상의 이름을 바꾼다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available만으로는 운영에 필요한 설정과 실제 데이터의 정합성을 알 수 없기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "DB 복원이 끝나면 초기화와 원본 파라미터 적용도 반드시 끝나기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "DB 이름이 원본과 같으면 데이터와 권한도 원래대로 돌아오기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "접근을 검증 환경으로 제한하고 파라미터, DB 역할, 대표 데이터, 처리 시간을 확인합니다. 필요한 설정과 성능을 만족할 때까지 운영 쓰기 대상을 바꾸지 않습니다."
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "결제 담당자가 DB를 09:20 UTC 상태로 복원했습니다. 09:20부터 재개 전 중지 시점인 09:29 UTC 사이에 올바른 결제와 잘못된 보정이 기록됐습니다. 결제 게이트웨이 접수 기록과 변경 감사 기록을 사용할 수 있습니다. 올바른 처리만 복구하고 이중 청구를 막으려면 어떻게 해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "원본 DB의 09:20 이후 업데이트를 보정까지 포함해 모두 적용한다."
+        },
+        {
+          "id": "a2",
+          "text": "접수 기록과 복원 DB를 결제 ID로 대조해 승인됐고 누락된 처리만 다시 처리한다. 이중 청구가 없는지도 확인한다."
+        },
+        {
+          "id": "a3",
+          "text": "원본 DB와 복원 대상의 레코드 수만 일치하도록 누락된 만큼 추가한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "원본 DB의 후속 변경은 감사하면 모두 유효하다고 볼 수 있기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "건수가 일치하면 처리 결과와 결제 중복도 일치하기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "접수 기록으로 올바른 처리를 식별하고 처리의 동일성을 확인하면 중복 적용을 막을 수 있기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "결제가 이미 성립했다면 청구를 다시 실행하지 않고 결제 결과를 복원 대상에 반영합니다. 처리 ID와 결과로 확인하고 건수만으로 판단하지 않습니다."
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "주문 서비스 담당자가 복원 DB 검증을 끝냈습니다. 웹 주문 접수는 중지됐지만 큐 워커가 기존 연결 풀을 사용하고 있습니다. 복원 대상에만 쓰도록 전환하려면 어떻게 해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "웹과 워커 등 모든 쓰기 원천을 중지하고 처리 종료와 기존 연결 정리를 확인한다. 연결 대상을 바꾼 뒤 복원 대상에만 쓸 수 있는지 확인하고 재개한다."
+        },
+        {
+          "id": "a2",
+          "text": "웹 연결 대상만 바꾸고 워커는 큐가 빌 때까지 기존 DB에 계속 쓰게 한다."
+        },
+        {
+          "id": "a3",
+          "text": "연결 대상의 DNS만 변경하고 열린 연결이 자동으로 이동하기를 기다린다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "DNS가 바뀌면 열린 DB 연결도 새 DB로 이동하기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "백그라운드 처리나 연결 풀이 기존 DB에 계속 쓸 수 있기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "두 DB에 잠시 써도 복원된 데이터가 자동으로 통합되기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "워커와 예약 처리도 중지 대상에 포함합니다. 기존 연결을 닫고 각 쓰기 원천의 새 연결 대상과 원본 DB에 쓸 수 없는 상태를 확인합니다."
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "주문 API 담당자가 복원 대상으로 전환한 5분 후 데이터 오류를 감지했습니다. 새 DB에는 전환 후 접수된 주문이 있고 원본 DB에는 원인이 된 잘못된 업데이트가 남아 있습니다. 다음에 어떤 조치를 해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "기존 주문을 표시하기 위해 연결 대상을 즉시 원본 DB로 되돌린다."
+        },
+        {
+          "id": "a2",
+          "text": "신규 쓰기를 중지하고 새 DB의 주문을 보존한 뒤 양쪽의 차이와 상태를 확인해 다음 복구 방법을 정한다."
+        },
+        {
+          "id": "a3",
+          "text": "원본 DB를 삭제하고 데이터 오류가 사라지기를 기다린다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "연결 대상을 되돌리는 것만으로는 복원 대상에만 있는 접수 주문과 원본의 잘못된 업데이트를 처리할 수 없기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "원본 DB가 전환 후 주문을 자동으로 받기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "원본 DB를 삭제하면 새 DB의 오류도 취소되기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "추가 분기를 막기 위해 쓰기를 중지합니다. 새 주문을 보존하고 상태를 대조한 뒤 선택한 복구 방법을 검증하고 접수를 재개합니다."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "상품 카탈로그 담당자가 기본 AZ 장애로 RDS for PostgreSQL 연결이 끊긴 것을 확인했습니다. 데이터가 잘못 변경된 흔적은 발견되지 않았습니다. RDS가 Multi-AZ 대기 인스턴스로 전환을 시작했습니다. 15분 이내에 서비스를 복구하려면 무엇을 확인해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "장애 5분 전을 선택해 별도 DB의 시점 복원이 끝날 때까지 다시 연결하지 않는다."
+        },
+        {
+          "id": "a2",
+          "text": "중지 전 DB의 IP 주소를 애플리케이션에 직접 설정한다."
+        },
+        {
+          "id": "a3",
+          "text": "페일오버 상태를 확인하고 기존 DB 엔드포인트로 다시 연결한 뒤 카탈로그 읽기를 검증한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "기본 인프라 장애에는 정합성이 확인된 대기 인스턴스로 전환하고 다시 연결해 복구할 수 있기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "Multi-AZ는 항상 마지막 백업 시점만큼 데이터가 오래되기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "페일오버하면 이전 기본 인스턴스의 IP 주소가 새 DB에 반드시 이어지기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "RDS 페일오버와 애플리케이션 재연결을 관찰한 뒤 카탈로그 작업이 동작하는지 확인합니다. 데이터 상태도 되돌려야 한다면 백업 복구는 별도로 평가합니다."
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "청구 처리 담당자가 02:42 UTC에 처음 잘못된 업데이트가 발생했음을 확인했습니다. 자동 백업으로 복원 가능한 가장 이른 시각은 02:55 UTC입니다. 별도로 올바른 02:30 UTC 상태의 수동 스냅샷이 남아 있습니다. 잘못된 업데이트 이전의 복원 대상을 만들려면 무엇을 선택해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "자동 백업을 사용해 02:41 UTC를 지정한다."
+        },
+        {
+          "id": "a2",
+          "text": "확인된 02:30 UTC 스냅샷을 별도 DB로 복원하고 그 이후 누락된 올바른 처리를 조사한다."
+        },
+        {
+          "id": "a3",
+          "text": "가장 이른 02:55 UTC로 복원하면 잘못된 업데이트가 없어졌다고 판단한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "자동 백업 범위에는 안전한 시점이 없지만 올바른 스냅샷이 남아 있기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "자동 백업은 원본 DB가 실행 중이면 보존 범위 밖으로도 복원할 수 있기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "복원 가능한 가장 이른 시점에는 이미 확정된 잘못된 업데이트가 포함되지 않기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "잘못된 변경을 포함하지 않는 복구 가능한 상태를 선택합니다. 여기서는 스냅샷 이후의 올바른 처리를 확인하고 데이터 차이와 재개 시간의 예상치를 갱신합니다."
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "배송 경로 등록 담당자가 17:15 UTC에 쓰기를 중지했습니다. 안전한 복원 시점은 17:05 UTC입니다. 업무상 허용 가능한 데이터 손실은 5분이고 30분 이내 재개를 원합니다. 복원, 검증, 전환은 합계 22분으로 예상되지만 접수 기록 대조 시간은 아직 모릅니다. 어떻게 판단해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "22분에 대조 시간을 더해야 하며 10분의 데이터 차이도 조사하기 전에는 어느 목표도 달성한다고 약속하지 않는다."
+        },
+        {
+          "id": "a2",
+          "text": "22분이 30분보다 짧으므로 데이터 손실 목표도 달성했다고 본다."
+        },
+        {
+          "id": "a3",
+          "text": "10분 차이 동안의 모든 처리를 없었던 것으로 취급하고 두 목표를 달성했다고 보고한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "데이터 차이와 복구 완료에 필요한 시간이 모두 재개 판단에 영향을 주기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "30분 이내에 재개하면 데이터 손실이 자동으로 5분 이내가 되기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "복원 시점 이후 기록을 확인하지 않아도 원래 결과를 항상 알 수 있기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "복원 시점부터 쓰기 중지까지 10분의 차이가 있습니다. 올바른 처리의 확인과 재적용에 필요한 시간을 산정한 후 두 복구 목표를 다시 평가합니다."
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "카탈로그 담당자가 시점 복원을 수행했습니다. 새 DB는 available이고 보안 그룹과 인증 설정은 올바릅니다. StorageOperationStatus는 Initializing이며 테스트 검색 p95가 목표인 100 ms를 초과합니다. 지금 운영으로 전환해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "available이므로 검색이 느려도 즉시 전환한다."
+        },
+        {
+          "id": "a2",
+          "text": "초기화 중에는 성능 검증을 생략하고 스키마만 같으면 전환한다."
+        },
+        {
+          "id": "a3",
+          "text": "운영 연결은 그대로 두고 초기화와 대표 작업을 관찰하며 성능 목표 충족 여부를 확인한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "복원 대상 상태가 available이면 성능 목표도 자동으로 달성되기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "DB를 사용할 수 있어도 스토리지 초기화가 계속될 수 있으므로 실제 작업 성능을 확인해야 하기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "스키마가 같으면 스토리지 상태와 관계없이 처리 시간도 같기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "초기화 진행 상황과 실제 측정치를 확인합니다. 전환 후 문제가 없을 것이라고 기대하지 말고 성능과 데이터의 승인 기준을 충족하는지 판단합니다."
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "배송 담당자가 복원 시점 이후 성립한 한 주문의 두 이력인 접수와 발송을 독립 이벤트 기록으로 확인했습니다. 복원 대상에는 접수는 반영됐지만 발송은 아직 반영되지 않았습니다. 재처리가 중단됐다가 다시 실행될 수도 있습니다. 어떻게 반영해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "주문 ID가 복원 대상에 있으므로 발송을 포함한 모든 이벤트를 제외한다."
+        },
+        {
+          "id": "a2",
+          "text": "접수와 발송을 항상 시각 순으로 다시 적용하고 동일 이벤트인지 확인하지 않는다."
+        },
+        {
+          "id": "a3",
+          "text": "순서와 이벤트 ID를 대조해 이미 반영된 접수는 건너뛰고 누락된 발송만 적용한 뒤 상태를 확인한다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "주문 ID가 같으면 시각이 다른 모든 이벤트도 같은 처리이기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "같은 주문이라도 접수와 발송은 별도 이벤트이며 처리된 이벤트를 식별하면 재시도 때 중복 적용을 막을 수 있기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "적용한 이벤트 수만 확인하면 결과 주문 상태를 검증할 수 있기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "주문의 동일성과 주문에서 발생한 각 이벤트의 동일성을 구분합니다. 누락된 이벤트만 순서대로 적용하고 복원 대상의 주문 상태를 확인합니다."
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "매출 집계 담당자가 쓰기를 중지한 상태에서 웹과 야간 배치의 연결 설정을 새 DB로 변경했습니다. 그러나 배치 프로세스에는 원본 DB 연결이 남아 있습니다. 쓰기를 재개하기 전에 무엇을 우선 확인해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "배치의 기존 연결을 닫고 새 설정으로 다시 연결한다. 배치와 웹 모두에서 쓰기 대상을 확인한다."
+        },
+        {
+          "id": "a2",
+          "text": "연결 설정 파일이 업데이트됐으므로 기존 연결 그대로 배치를 재개한다."
+        },
+        {
+          "id": "a3",
+          "text": "배치가 원본 DB에 쓴 뒤 다음 날 레코드 수를 맞춘다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "연결 설정을 바꾸면 기존 연결도 반드시 새 DB로 이동하기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "기존 연결은 설정 변경 후에도 원본에 계속 연결될 수 있으므로 다시 연결하기 전에는 안전하게 쓸 수 없기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "쓰기 대상이 달라도 레코드 수를 맞추면 데이터가 자동으로 복구되기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "기존 연결을 정리하고 프로세스별 새 엔드포인트를 확인합니다. 원본 DB 쓰기 경로는 제한한 채 점검 후 재개합니다."
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "재고 관리 담당자가 애플리케이션 연결을 복원 DB로 변경했지만 TLS 확인에 실패했습니다. 새 DB와 원본 DB 모두 변경 후 운영 쓰기를 한 건도 받지 않았습니다. 원본 DB의 잘못된 업데이트는 수정됐고 데이터와 연결도 검증됐습니다. 중단을 길게 만들지 않으려면 무엇을 해야 합니까?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "모든 쓰기를 계속 중지하고 차이가 없는지 확인한 뒤 원본 DB로 연결을 되돌린다. 동작 시험 후 재개한다."
+        },
+        {
+          "id": "a2",
+          "text": "복원 DB의 TLS를 끄고 즉시 쓰기를 재개한다."
+        },
+        {
+          "id": "a3",
+          "text": "원본 DB는 이미 검증됐으므로 쓰기 중지만 먼저 해제하고 연결 대상은 나중에 되돌린다."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "문제의 TLS를 생략하면 인증과 전송 중 보호를 검증할 필요가 없어지기 때문이다."
+        },
+        {
+          "id": "r2",
+          "text": "연결 대상만 되돌리면 어떤 전환도 재개 전 확인이 필요 없기 때문이다."
+        },
+        {
+          "id": "r3",
+          "text": "양쪽에 새 쓰기가 없고 원본 DB를 재검증했으므로 쓰기를 중지한 채 상태를 확인한 뒤 되돌릴 수 있기 때문이다."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "새 쓰기가 없고 원본 DB가 올바른지 확인한 경우에만 연결을 되돌립니다. 복원 대상에만 존재하는 주문이 있으면 그 차이를 처리할 때까지 되돌리지 않습니다."
+    }
+  ]
+}

@@ -21,12 +21,15 @@ for (const { products, caseId } of appliedServiceGroups)
   for (const product of products)
     assert(appliedServiceProducts.includes(product), `${caseId}: unknown AWS service ${product}`);
 const catalog = Object.fromEntries(locales.map((locale) => [locale, {}]));
+const clockTimes = (text: string) =>
+  (text.match(/(?<![0-9])(?:[01][0-9]|2[0-3]):[0-5][0-9](?![0-9])/gu) ?? []).sort();
 const idsFor = (lesson: ServiceLesson) => ({
   id: lesson.id,
   serviceId: lesson.serviceId,
   relatedServiceIds: lesson.relatedServiceIds ?? [],
-  steps: lesson.sections.map(({ id, sources }) => [
+  steps: lesson.sections.map(({ id, paragraphs, sources }) => [
     id,
+    paragraphs.flatMap(clockTimes).sort(),
     sources.map(({ url, language }) => [url, language]),
   ]),
   prerequisites: lesson.prerequisites.map(({ slug }) => slug),
@@ -37,6 +40,7 @@ const idsFor = (lesson: ServiceLesson) => ({
     questions.map((question) => [
       question.id,
       question.skillId,
+      clockTimes(question.scenario),
       question.actions.map(({ id }) => id),
       question.reasons.map(({ id }) => id),
       question.accepted,

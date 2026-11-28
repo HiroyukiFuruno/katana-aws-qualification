@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "Récupérer après une mise à jour erronée avec Amazon RDS for PostgreSQL",
+  "objective": "Utiliser les sauvegardes automatiques de RDS pour restaurer dans une autre base l’état précédant une mise à jour erronée et vérifier les commandes manquantes. Expliquer les conditions de bascule des écritures et la conduite à tenir en cas de problème après la bascule.",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "Protection des données"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Déploiement et récupération"
+    },
+    {
+      "slug": "observability",
+      "title": "Surveillance et amélioration"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Diagnostiquer la latence d’une API de commandes"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Rétablir un déploiement du service de paiement en toute sécurité"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "Choisir la fonction RDS selon le type d’incident",
+      "paragraphs": [
+        "Amazon RDS for PostgreSQL permet de confier à AWS les sauvegardes et la maintenance de l’infrastructure nécessaires à l’exploitation de PostgreSQL. L’équipe de l’application de commandes décide ce qui est stocké dans la base, qui peut y écrire et jusqu’à quel état elle doit revenir pour reprendre.",
+        "Le responsable des commandes d’une société de livraison a mis à jour par erreur l’état des commandes avec un traitement groupé quotidien. La base répond toujours. La bascule vers le secours Multi-AZ sert à poursuivre le fonctionnement. Pour retirer la mise à jour erronée, choisissez un instant où l’état correct existe et restaurez-le dans une autre base."
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "Instances DB RDS Multi-AZ",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "Restaurer une instance DB RDS à un instant donné",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "Choisir un instant restaurable antérieur à la mise à jour erronée",
+      "paragraphs": [
+        "La première mise à jour erronée a été validée dans la base à 10:12 UTC. Les journaux d’audit confirment que 10:11 UTC est correct et se trouve entre les limites de restauration de la sauvegarde automatique. Même si 10:18 UTC est restaurable, cet instant contient la mise à jour erronée.",
+        "Dans cet exemple, créez une nouvelle instance DB en indiquant 10:11 UTC. Vérifiez la plage restaurable avec les sauvegardes automatiques RDS et utilisez LatestRestorableTime pour l’instant le plus récent. Si les sauvegardes automatiques ne sont pas disponibles, examinez les instantanés utilisables et les données perdues ensuite."
+      ],
+      "sources": [
+        {
+          "label": "Restaurer une instance DB RDS à un instant donné",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Période de conservation des sauvegardes automatiques RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "Sauvegarde et restauration avec RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "Lire l’instant de restauration et le délai de reprise du service",
+      "paragraphs": [
+        "Nous arrêtons à 10:20 UTC le traitement des commandes et les écritures en arrière-plan. Une restauration à 10:11 UTC n’inclut pas automatiquement les commandes reçues pendant les neuf minutes précédant l’arrêt. La perte de données acceptée est de cinq minutes ; vérifiez donc les commandes correctes dans une autre source.",
+        "L’interruption commence à 10:20 UTC et l’objectif de reprise est 10:45 UTC. L’estimation de 25 minutes doit inclure, en plus de la restauration, la vérification des connexions et des données, le rapprochement des commandes et la bascule. Si le délai paraît impossible, demandez une décision au responsable métier."
+      ],
+      "sources": [
+        {
+          "label": "Objectifs de temps de reprise et de perte de données",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "Sauvegarde et restauration avec RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "Vérifier une autre base sans modifier la base d’origine",
+      "paragraphs": [
+        "La base créée par restauration à un instant donné possède un autre endpoint. Connectez-vous depuis l’application de vérification et contrôlez le sous-réseau, le groupe de sécurité, l’authentification et TLS requis. Sans groupe de paramètres précisé lors de la restauration, les valeurs par défaut s’appliquent ; comparez-les à la configuration d’origine. Ne changez pas encore les connexions de l’application de production ni des workers.",
+        "Comparez l’état des commandes visées, les rôles DB nécessaires, les tables et les extensions exigées par l’application. Même après le statut available de RDS, l’initialisation du stockage peut ralentir les réponses. Empêchez les commandes de test de déclencher des notifications externes ou des paiements, puis mesurez les résultats et les temps de réponse réels."
+      ],
+      "sources": [
+        {
+          "label": "Restaurer une instance DB RDS à un instant donné",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Utiliser une instance RDS dans un VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "Connexion TLS à RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "Importer les commandes correctes créées après l’instant restauré",
+      "paragraphs": [
+        "Rapprochez l’identifiant et l’ordre des traitements entre la base restaurée et le journal indépendant des réceptions. Copier en bloc les changements postérieurs à la restauration depuis la base d’origine réintroduirait aussi la mise à jour à l’origine du problème.",
+        "Rejouez les commandes confirmées. Utilisez un identifiant de réception pour créer une commande et un identifiant d’événement pour changer son état, afin de ne pas appliquer deux fois le même traitement. Comparez aussi l’état et le résultat du paiement, pas seulement les volumes. Signalez les éléments inconnus et leur impact avant de décider la reprise."
+      ],
+      "sources": [
+        {
+          "label": "Sauvegarde et restauration avec RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Éviter les échecs d’interaction avec l’idempotence",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "Basculer après avoir vérifié qu’aucune ancienne base n’est encore écrite",
+      "paragraphs": [
+        "Arrêter uniquement l’API de commandes ne suffit pas : un worker qui lit une file ou un traitement planifié peut encore écrire. Recensez et arrêtez toutes les sources d’écriture, laissez finir les transactions en cours et vérifiez que l’ancienne base n’accepte plus d’écriture.",
+        "Mettez à jour les endpoints de l’application et des workers, fermez les anciens pools de connexions et connectez la nouvelle base. Reprenez progressivement et vérifiez l’absence de double traitement, ainsi que des erreurs et temps de réponse acceptables."
+      ],
+      "sources": [
+        {
+          "label": "Sauvegarde et restauration avec RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Utiliser une instance RDS dans un VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "Examiner les différences avant de revenir après l’arrivée de nouvelles commandes",
+      "paragraphs": [
+        "Si un problème survient après la reprise des commandes sur la nouvelle base, arrêtez d’abord les nouvelles écritures. Revenir sans vérifier les commandes présentes uniquement sur la nouvelle base et la mise à jour erronée restée dans l’ancienne peut masquer des commandes déjà acceptées.",
+        "Conservez l’ancien endpoint pour l’enquête et la récupération. Avant d’y rétablir les écritures, confirmez que les données d’origine sont utilisables, décidez comment traiter les différences apparues après la bascule, puis effectuez un test et une décision de reprise."
+      ],
+      "sources": [
+        {
+          "label": "Sauvegarde et restauration avec RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Planifier une reprise après sinistre",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "Distinguer une panne d’infrastructure d’une mise à jour erronée et choisir entre bascule Multi-AZ et restauration à un instant donné."
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "Choisir un instant restaurable à partir de l’heure de la mise à jour erronée et de la plage disponible."
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "Estimer séparément les différences de données à vérifier après restauration et le temps nécessaire avant la reprise."
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "Décider de la bascule à partir de résultats de vérification de la connectivité, de la configuration, des données et des temps de réponse, tout en gardant la restauration isolée."
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "Identifier les changements corrects à partir de sources fiables, les appliquer à la restauration sans doublons."
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "Vérifier l’arrêt de toutes les sources d’écriture et la fermeture des anciennes connexions avant de reprendre avec la nouvelle base."
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "Préserver les nouvelles écritures après la bascule et décider de la prochaine action en cas de problème."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Conception d’architectures résilientes",
+      "skillId": "2.2",
+      "reason": "Couvre le choix des sauvegardes et de la restauration selon les objectifs de reprise, en séparant RPO et RTO.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilité et continuité des activités",
+      "skillId": "2.3.2",
+      "reason": "Couvre l’examen des exigences d’instant de reprise et de temps de reprise lors de la restauration d’une base à un instant donné.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Le traitement groupé d’un transporteur a mis à jour par erreur l’état des commandes à 10:12 UTC. L’instance RDS for PostgreSQL Multi-AZ répond. La sauvegarde automatique permet de retrouver l’état correct à 10:11 UTC. Quelle opération choisir pour conserver la base d’origine à des fins d’enquête ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Indiquer 10:11 UTC et créer une autre instance DB par restauration à un instant donné."
+        },
+        {
+          "id": "a2",
+          "text": "Basculer vers une autre AZ de la même base."
+        },
+        {
+          "id": "a3",
+          "text": "Créer un instantané de la base d’origine après l’erreur et le restaurer."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une instance de secours ne reçoit pas les changements validés du primaire."
+        },
+        {
+          "id": "r2",
+          "text": "La restauration à un instant donné crée la base de l’instant demandé tout en conservant l’originale."
+        },
+        {
+          "id": "r3",
+          "text": "Un instantané pris après l’erreur permet d’extraire directement n’importe quel instant passé."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "La sauvegarde automatique permet de restaurer les données antérieures à l’erreur dans une autre base. Conservez l’originale pour l’enquête et vérifiez la restauration avant la bascule."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Un responsable d’inventaire confirme qu’une erreur de configuration de l’application a écrasé les quantités de certains produits. Le déploiement RDS for PostgreSQL Multi-AZ fonctionne normalement et une sauvegarde automatique antérieure à l’erreur est disponible. Quelle opération choisir pour rétablir l’état des données ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Basculer vers le secours de la même base."
+        },
+        {
+          "id": "a2",
+          "text": "Choisir l’instant précédant l’erreur et restaurer dans une autre instance DB."
+        },
+        {
+          "id": "a3",
+          "text": "Redémarrer la même base primaire."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un redémarrage annule aussi les mises à jour d’inventaire validées."
+        },
+        {
+          "id": "r2",
+          "text": "La synchronisation vers le secours exclut la mise à jour erronée."
+        },
+        {
+          "id": "r3",
+          "text": "Une fonction de disponibilité ne peut pas annuler une erreur logique déjà enregistrée."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Le failover fournit une destination disponible. Pour exclure les données écrites par erreur, restaurez un instant antérieur dans une autre base."
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "Dans la base RDS for PostgreSQL d’un système de billetterie, un batch a appliqué un mauvais tarif et l’a écrasé à 08:40 UTC. La plage restaurable va de 07:55 à 08:45 UTC, et 08:39 UTC est confirmé correct. Quel instant choisir pour minimiser les différences tout en évitant l’erreur ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Choisir 08:39 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Choisir le dernier instant restaurable, 08:45 UTC."
+        },
+        {
+          "id": "a3",
+          "text": "Choisir 07:50 UTC, hors de la plage conservée."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L’état de 08:45 UTC ne contient pas l’erreur et conserve le plus de données correctes."
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTC est dans la plage et précède l’erreur tout en étant confirmé correct."
+        },
+        {
+          "id": "r3",
+          "text": "Même hors de la période de conservation, une instance d’origine qui répond permet toujours la restauration à un instant donné."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Combinez le résultat de l’audit avec la plage de sauvegarde. Le dernier instant restaurable ne garantit pas qu’il précède l’incident."
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Le responsable des réservations a arrêté les écritures à 13:40 UTC. L’instant confirmé précédant l’erreur est 13:33 UTC. La perte acceptable est de trois minutes et la reprise doit intervenir dans les 15 minutes suivant l’arrêt. La restauration prend 11 minutes, la vérification et le rapprochement 5 minutes, et la bascule 4 minutes. Que faut-il décider ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "La restauration prend 11 minutes, donc les deux objectifs sont atteints et le service peut reprendre."
+        },
+        {
+          "id": "a2",
+          "text": "Vérifier uniquement la différence de données sans estimer le délai de reprise."
+        },
+        {
+          "id": "a3",
+          "text": "Annoncer 7 minutes de différence avant rapprochement et 20 minutes de reprise prévue, puis confirmer la méthode de rapprochement et la décision avec le responsable métier."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Le temps de création de la base restaurée suffit à évaluer le RTO."
+        },
+        {
+          "id": "r2",
+          "text": "La différence de données et le temps d’arrêt, qui inclut vérification et bascule, sont deux exigences distinctes."
+        },
+        {
+          "id": "r3",
+          "text": "Avec un RPO de trois minutes, la sauvegarde datant de sept minutes rend automatiquement la différence égale à trois minutes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "La différence est de sept minutes, de 13:33 à 13:40. La reprise prévue est de 20 minutes (11 + 5 + 4), donc ne présumez pas que l’objectif de 15 minutes est atteint."
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "Le responsable de facturation a restauré RDS for PostgreSQL dans une autre base. Son statut est available, mais la base d’origine utilise un groupe de paramètres personnalisé et la restauration utilise encore le groupe par défaut. Que faire avant de reprendre les écritures ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Changer immédiatement la destination de production pour pouvoir se connecter à la restauration."
+        },
+        {
+          "id": "a2",
+          "text": "Vérifier connectivité, authentification et paramètres, puis contrôler données et réponses depuis un environnement isolé."
+        },
+        {
+          "id": "a3",
+          "text": "Supprimer l’ancienne base pour que l’application réutilise sa configuration, puis renommer la restauration."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available ne prouve ni la configuration requise ni l’exactitude des données de production."
+        },
+        {
+          "id": "r2",
+          "text": "Une restauration terminée signifie toujours que l’initialisation et l’application des paramètres d’origine sont terminées."
+        },
+        {
+          "id": "r3",
+          "text": "Un nom identique rend automatiquement les données et les autorisations identiques."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Limitez l’accès à la vérification et contrôlez paramètres, rôles DB, données représentatives et temps de traitement. Ne basculez pas les écritures avant de satisfaire ces critères."
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "Le responsable des paiements a restauré la base à 09:20 UTC. Les paiements corrects et les corrections erronées reçus entre 09:20 et l’arrêt à 09:29 UTC sont consignés. Les enregistrements d’acceptation de la passerelle et l’audit sont disponibles. Il faut restaurer uniquement les traitements corrects sans double facturation. Comment procéder ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Appliquer toutes les mises à jour postérieures à 09:20 de l’ancienne base, y compris les corrections."
+        },
+        {
+          "id": "a2",
+          "text": "Rapprocher les acceptations et la base restaurée par identifiant de paiement, puis rejouer seulement les traitements approuvés et absents, en vérifiant l’absence de double facturation."
+        },
+        {
+          "id": "a3",
+          "text": "Ajouter ce qui manque jusqu’à ce que les volumes des deux bases correspondent."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Toute modification postérieure de l’ancienne base est valide dès lors qu’elle est auditée."
+        },
+        {
+          "id": "r2",
+          "text": "Des volumes égaux garantissent aussi l’égalité des résultats et l’absence de doublons."
+        },
+        {
+          "id": "r3",
+          "text": "La source d’acceptation identifie le traitement correct et son identité empêche la double application."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Si le paiement est déjà établi, ne le relancez pas ; répercutez son résultat dans la restauration. Vérifiez identifiants et résultats, pas seulement les volumes."
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "La vérification de la base restaurée est terminée. L’accueil Web des commandes est arrêté, mais les workers de file utilisent encore un ancien pool de connexions. Comment basculer pour n’écrire que dans la restauration ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Arrêter toutes les sources d’écriture, Web et workers, attendre la fin des traitements et la fermeture des anciennes connexions, mettre à jour les destinations, vérifier la restauration puis reprendre."
+        },
+        {
+          "id": "a2",
+          "text": "Changer uniquement Web et laisser les workers écrire dans l’ancienne base jusqu’à vider la file."
+        },
+        {
+          "id": "a3",
+          "text": "Changer seulement le DNS et attendre que les connexions ouvertes migrent automatiquement."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un changement DNS déplace aussi les connexions DB déjà ouvertes."
+        },
+        {
+          "id": "r2",
+          "text": "Les traitements d’arrière-plan et les pools peuvent continuer à écrire dans l’ancienne base."
+        },
+        {
+          "id": "r3",
+          "text": "Écrire temporairement dans deux bases est automatiquement fusionné par la restauration."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Incluez workers et traitements planifiés dans l’arrêt. Fermez les anciennes connexions, vérifiez chaque destination et l’impossibilité d’écrire dans l’ancienne avant la reprise."
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "Cinq minutes après la bascule vers une base restaurée, l’opérateur de l’API de commandes détecte une erreur de données. Les commandes acceptées après la bascule sont dans la nouvelle base, tandis que l’ancienne conserve la mise à jour erronée. Quelle action prendre ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Revenir immédiatement à l’ancienne base pour afficher les commandes existantes."
+        },
+        {
+          "id": "a2",
+          "text": "Arrêter les nouvelles écritures, préserver les commandes de la nouvelle base, comparer les différences et les états, puis décider de la récupération."
+        },
+        {
+          "id": "a3",
+          "text": "Supprimer l’ancienne base et attendre la disparition de l’erreur."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Revenir ne traite ni les commandes seulement dans la restauration ni l’erreur de l’ancienne base."
+        },
+        {
+          "id": "r2",
+          "text": "L’ancienne base reçoit automatiquement les commandes postérieures à la bascule."
+        },
+        {
+          "id": "r3",
+          "text": "Supprimer l’ancienne base annule aussi l’erreur de la nouvelle base."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Arrêtez les écritures pour ne pas créer une nouvelle divergence. Préservez les nouvelles commandes, rapprochez les états et testez la méthode choisie avant de reprendre."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Le responsable d’un catalogue confirme une perte de connexion à RDS for PostgreSQL due à une panne de l’AZ du primaire. Aucune mise à jour erronée n’est détectée. RDS commence la bascule vers le secours Multi-AZ. Que vérifier pour rétablir le service en 15 minutes ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Choisir les cinq minutes précédant la panne et attendre une restauration séparée."
+        },
+        {
+          "id": "a2",
+          "text": "Configurer directement dans l’application l’adresse IP de l’ancien primaire."
+        },
+        {
+          "id": "a3",
+          "text": "Suivre l’état du failover, reconnecter avec l’endpoint DB existant et vérifier la lecture du catalogue."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Une panne du primaire se traite par bascule vers un secours cohérent et reconnexion."
+        },
+        {
+          "id": "r2",
+          "text": "Multi-AZ rend toujours les données aussi anciennes que la dernière sauvegarde."
+        },
+        {
+          "id": "r3",
+          "text": "Le failover transfère toujours l’adresse IP de l’ancien primaire à la nouvelle base."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Observez le failover et la reconnexion de l’application, puis vérifiez que les opérations ont repris. Ne restaurez depuis une sauvegarde que si un besoin de revenir dans le temps est confirmé."
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "Le responsable de facturation confirme la première mise à jour erronée à 02:42 UTC. La sauvegarde automatique la plus ancienne permet 02:55 UTC. Un instantané manuel sain de 02:30 UTC est disponible. Que choisir pour préparer une base antérieure à l’erreur ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Utiliser la sauvegarde automatique et demander 02:41 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Restaurer l’instantané confirmé de 02:30 UTC dans une autre base, puis rechercher les traitements corrects manquants."
+        },
+        {
+          "id": "a3",
+          "text": "Restaurer l’instant le plus ancien, 02:55 UTC, en considérant que l’erreur disparaîtra."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La sauvegarde automatique ne couvre pas l’instant sûr, mais l’instantané sain est disponible."
+        },
+        {
+          "id": "r2",
+          "text": "Une sauvegarde automatique se restaure hors de sa plage dès que la base d’origine fonctionne."
+        },
+        {
+          "id": "r3",
+          "text": "L’instant le plus ancien restaurable ne contient jamais les mises à jour déjà survenues."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Choisissez un candidat qui n’inclut pas la modification erronée. Vérifiez ensuite les traitements corrects postérieurs à l’instantané et réévaluez délai et différence de données."
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Le responsable des itinéraires d’expédition a arrêté les écritures à 17:15 UTC. L’instant sûr est 17:05 UTC. La perte acceptable est de cinq minutes et l’objectif de reprise est de 30 minutes. Restauration, vérification et bascule prennent 22 minutes, mais le rapprochement des réceptions n’est pas estimé. Que décider ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ne pas garantir les deux objectifs avant d’avoir ajouté le temps de rapprochement aux 22 minutes et vérifié la différence de dix minutes."
+        },
+        {
+          "id": "a2",
+          "text": "Puisque 22 minutes est inférieur à 30, l’objectif de perte de données est aussi atteint."
+        },
+        {
+          "id": "a3",
+          "text": "Considérer tous les traitements des dix minutes comme inexistants et déclarer les objectifs atteints."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La différence de données et la durée totale des opérations de récupération influencent toutes deux la décision."
+        },
+        {
+          "id": "r2",
+          "text": "Une reprise en 30 minutes réduit automatiquement les données manquantes à cinq minutes."
+        },
+        {
+          "id": "r3",
+          "text": "Les journaux de réception postérieurs à la restauration ne sont pas nécessaires pour connaître les résultats."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Dix minutes séparent l’instant restauré de l’arrêt. Estimez le rapprochement et la réapplication des traitements corrects, puis actualisez l’évaluation des objectifs."
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "La base du catalogue restaurée à un instant donné est available, avec le groupe de sécurité et l’authentification attendus. StorageOperationStatus vaut Initializing et le p95 d’une recherche vérifiée dépasse l’objectif de 100 ms. Faut-il basculer comme prévu ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Oui, car available suffit même si les réponses sont lentes."
+        },
+        {
+          "id": "a2",
+          "text": "Ignorer les performances à cause de l’initialisation et basculer après le seul contrôle du schéma."
+        },
+        {
+          "id": "a3",
+          "text": "Ne pas basculer, observer l’initialisation et les opérations représentatives, puis vérifier l’objectif de performance."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available garantit automatiquement l’objectif de performance."
+        },
+        {
+          "id": "r2",
+          "text": "Une base peut être available pendant une initialisation en arrière-plan ; il faut mesurer les opérations utilisateur."
+        },
+        {
+          "id": "r3",
+          "text": "Un schéma identique assure le même temps de traitement quel que soit l’état du stockage."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Observez l’état d’initialisation et les mesures réelles. Ne basculez pas en espérant que le problème disparaîtra ; vérifiez les critères de données et de performance."
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "Le responsable des expéditions confirme dans un journal indépendant deux événements postérieurs à la restauration pour la même commande : réception puis expédition. La réception est déjà répercutée dans la restauration, mais pas l’expédition. Une reprise de traitement peut survenir. Comment importer ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ignorer tous les événements car l’identifiant de commande existe dans la restauration."
+        },
+        {
+          "id": "a2",
+          "text": "Réappliquer toujours réception et expédition dans l’ordre sans vérifier les doublons."
+        },
+        {
+          "id": "a3",
+          "text": "Comparer ordre et identifiants d’événement, ignorer la réception déjà appliquée, appliquer uniquement l’expédition absente et vérifier l’état."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Deux événements de la même commande sont toujours le même traitement."
+        },
+        {
+          "id": "r2",
+          "text": "Réception et expédition sont des événements distincts ; identifier ceux déjà traités évite la double application."
+        },
+        {
+          "id": "r3",
+          "text": "Le volume d’événements suffit à confirmer le résultat."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Distinguez l’identité de la commande de celle de chaque événement. Appliquez seulement les événements absents dans l’ordre et rapprochez l’état final."
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "L’équipe de synthèse des ventes a modifié les connexions de Web et du batch nocturne vers une nouvelle base pendant l’arrêt des écritures. Le processus du batch conserve toutefois une connexion à l’ancienne base. Quelle vérification prioriser avant la reprise ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Fermer l’ancienne connexion du batch, en créer une nouvelle et vérifier la destination des écritures du batch et de Web."
+        },
+        {
+          "id": "a2",
+          "text": "Le fichier de configuration étant à jour, reprendre le batch avec la connexion existante."
+        },
+        {
+          "id": "a3",
+          "text": "Laisser le batch écrire dans l’ancienne base et rapprocher les volumes le lendemain."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Modifier la configuration déplace toujours les connexions déjà ouvertes."
+        },
+        {
+          "id": "r2",
+          "text": "Une ancienne connexion reste reliée à l’ancienne base jusqu’à reconnexion et n’est pas sûre pour écrire."
+        },
+        {
+          "id": "r3",
+          "text": "Des destinations différentes sont automatiquement corrigées en rapprochant les volumes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Évacuez les anciennes connexions et vérifiez l’endpoint pour chaque processus. Maintenez l’ancienne voie d’écriture bloquée avant de reprendre."
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "L’équipe d’inventaire a changé la destination de l’application vers la base restaurée, mais le contrôle TLS échoue. Aucune mise à jour de production n’a été acceptée sur l’une ou l’autre base. L’ancienne base est corrigée et ses données et connexions sont vérifiées. Que faire pour limiter l’interruption ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Garder les écritures arrêtées, confirmer l’absence de différences, revenir à l’ancienne base, effectuer un test puis reprendre."
+        },
+        {
+          "id": "a2",
+          "text": "Désactiver TLS vers la restauration et reprendre immédiatement."
+        },
+        {
+          "id": "a3",
+          "text": "L’ancienne base étant vérifiée, libérer d’abord les écritures et corriger la destination ensuite."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Désactiver TLS supprime le besoin de vérifier l’authentification et la protection du transport."
+        },
+        {
+          "id": "r2",
+          "text": "Changer la destination suffit toujours et rend inutile toute vérification avant reprise."
+        },
+        {
+          "id": "r3",
+          "text": "Aucune nouvelle mise à jour n’existe et l’ancienne base est revérifiée ; on peut y revenir tout en gardant les écritures arrêtées, puis tester."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Ne revenez à l’ancienne base qu’après avoir confirmé l’absence de nouvelles écritures et sa justesse. Effectuez un test avant la reprise ; s’il existe des commandes uniquement dans la restauration, traitez d’abord la différence."
+    }
+  ]
+}

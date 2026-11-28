@@ -47,7 +47,7 @@ test('320pxで学ぶメニューから応用学習を開き、AWSサービスを
     'aria-pressed',
     'true',
   );
-  const cases = page.locator('.applied-case .entry-card');
+  const cases = page.getByRole('main').getByRole('article');
   await expect(cases).toHaveCount(1);
   await expect(cases.getByRole('link', { name: 'スライドで読む', exact: true })).toHaveAttribute(
     'href',

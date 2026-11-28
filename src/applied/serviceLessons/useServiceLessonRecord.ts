@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { canStoreAppliedSlides } from '../slideRecord';
 import type { DecisionAnswer } from './assessment';
 import {
@@ -38,24 +38,41 @@ export function useServiceLessonRecord(
     };
   });
   const [failed, setFailed] = useState(false);
+  const pendingPastOffset = useRef<number | undefined>(undefined);
 
   function save(next: AppliedServiceLessonRecord) {
     setRecord(next);
-    if (!canStoreAppliedSlides(accountId)) {
-      setFailed(false);
-      return;
+    const allowed = canStoreAppliedSlides(accountId);
+    let persisted = false;
+    if (allowed) {
+      try {
+        const value = encodeAppliedServiceLessonRecord(next, schema);
+        localStorage.setItem(storageKey, value);
+        persisted = localStorage.getItem(storageKey) === value;
+      } catch {
+        persisted = false;
+      }
     }
-    try {
-      const value = encodeAppliedServiceLessonRecord(next, schema);
-      localStorage.setItem(storageKey, value);
-      setFailed(localStorage.getItem(storageKey) !== value);
-    } catch {
-      setFailed(true);
-    }
+    if (persisted) pendingPastOffset.current = undefined;
+    else pendingPastOffset.current ??= record.pastAnswers?.length ?? 0;
+    setFailed(allowed && !persisted);
   }
 
   function current() {
-    return failed ? record : (saved() ?? record);
+    const persisted = saved();
+    if (!persisted) return record;
+    if (pendingPastOffset.current === undefined) return persisted;
+
+    // 未保存の再挑戦で取り除いた回答が、保存済みデータから復活するのを防ぐ。
+    const newPast = record.pastAnswers?.slice(pendingPastOffset.current) ?? [];
+    const pastAnswers = [...(persisted.pastAnswers ?? []), ...newPast];
+    const answers = { ...persisted.answers, ...record.answers };
+    for (const past of newPast) {
+      for (const id of Object.keys(past)) {
+        if (!Object.hasOwn(record.answers, id)) delete answers[id];
+      }
+    }
+    return { stepId: record.stepId, answers, ...(pastAnswers.length ? { pastAnswers } : {}) };
   }
 
   function goTo(stepId: string) {
@@ -90,16 +107,26 @@ export function useServiceLessonRecord(
     function sync(event: StorageEvent) {
       if (event.key !== storageKey && event.key !== null) return;
       if (event.newValue === null) {
+        pendingPastOffset.current = undefined;
         setRecord({ stepId: schema.stepIds[0], answers: {} });
         setFailed(false);
         return;
       }
+      if (!canStoreAppliedSlides(accountId) || pendingPastOffset.current !== undefined) return;
       const synced = decodeAppliedServiceLessonRecord(event.newValue, schema);
       if (synced) setRecord((local) => ({ ...synced, stepId: local.stepId }));
     }
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
-  }, [storageKey, schema]);
+  }, [accountId, storageKey, schema]);
 
-  return { record, failed, goTo, submit, consentChanged, restart, retry: () => save(record) };
+  return {
+    record,
+    failed,
+    goTo,
+    submit,
+    consentChanged,
+    restart,
+    retry: () => save({ ...current(), stepId: record.stepId }),
+  };
 }

@@ -1,33 +1,10 @@
-import { expect, type Page, test } from '@playwright/test';
-import lesson from '../../src/applied/serviceLessons/content/vpc-private-egress/ja.json' with {
-  type: 'json',
-};
+import { expect, test } from '@playwright/test';
 import { appliedServiceLessonRecordKey } from '../../src/applied/serviceLessons/record';
 import { termAnchor } from '../../src/glossaryAnchor';
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
+import { directory, lesson, questionUrl, selectAnswer, slides } from './applied-service-lesson.helpers';
 import { createSessions, setRealSession } from './sessions';
-
-const directory = '/ja/study/applied/';
-const article = `${directory}services/${lesson.id}/`;
-const slides = `${article}slides/`;
-type Question = (typeof lesson.assessment)[number];
-
-function questionUrl(question: Question) {
-  return `${slides}?${new URLSearchParams({ step: `check/${question.id}` })}`;
-}
-
-async function selectAnswer(page: Page, question: Question, first = question.accepted[0]) {
-  const stage = page.getByRole('main');
-  const submit = stage.getByRole('button', { name: messages.ja.lessonCheckpointSubmit });
-  await expect(stage.getByText(question.explanation, { exact: true })).toHaveCount(0);
-  await expect(submit).toBeDisabled();
-  await stage.locator(`input[name="${question.id}-action"][value="${first.actionId}"]`).check();
-  await expect(submit).toBeDisabled();
-  await stage.locator(`input[name="${question.id}-reason"][value="${first.reasonId}"]`).check();
-  await submit.click();
-  await expect(stage.getByText(question.explanation, { exact: true })).toBeVisible();
-}
 
 test.use({ viewport: { width: 320, height: 844 } });
 
@@ -98,7 +75,8 @@ test('exhausted VPC attempts can be restarted without losing other skills or pas
 }) => {
   await page.goto(slides);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
-  await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
+  const consent = page.getByRole('checkbox', { name: messages.ja.progressStorageAllow });
+  await consent.check();
   const [first, ...otherSkills] = lesson.assessment;
   const reassessment = lesson.reassessment[0];
   const wrong = { actionId: first.accepted[0].actionId, reasonId: first.reasons[1].id };
@@ -116,7 +94,9 @@ test('exhausted VPC attempts can be restarted without losing other skills or pas
   };
   await selectAnswer(page, reassessment, wrongAgain);
   await page.getByRole('button', { name: messages.ja.lessonNext, exact: true }).click();
+  await consent.uncheck();
   await page.getByRole('button', { name: '復習してもう一度試す' }).click();
+  await consent.check();
   await page.reload();
   await expect(page.getByText(lesson.objective, { exact: true })).toBeVisible();
   await page.goto(questionUrl(first));

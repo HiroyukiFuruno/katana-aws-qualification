@@ -1,0 +1,603 @@
+{
+  "id": "iam-ecs-s3-access",
+  "serviceId": "iam",
+  "title": "Entwurf des S3-Zugriffs für ECS-Tasks mit AWS IAM",
+  "objective": "Die Anwendung erhält temporäre Anmeldeinformationen, die nur die für den Geschäftsbetrieb notwendigen S3-Operationen erlauben. Sie können den Unterschied zwischen der Übernahme der Rolle und der Ablehnung durch S3 erklären und die relevanten Konfigurationen identifizieren.",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "Identitätszugriff und Autorisierung"
+    },
+    {
+      "slug": "data-protection",
+      "title": "Datenschutz"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Verbindung zu S3 aus einer privaten Umgebung herstellen"
+    }
+  ],
+  "glossaryTerms": [
+    "IAM",
+    "IAM role",
+    "ECS",
+    "Fargate",
+    "ECS task definition",
+    "ECS task role",
+    "ECS task execution role",
+    "Temporary security credentials",
+    "STS",
+    "STS AssumeRole",
+    "STS GetCallerIdentity",
+    "Principal",
+    "IAM role session",
+    "IAM role trust policy",
+    "IAM policy",
+    "Identity-based policy",
+    "Resource-based policy",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "IAM policy Condition",
+    "IAM policy evaluation",
+    "Explicit deny",
+    "Permissions boundary",
+    "SCP",
+    "RCP",
+    "Session policy",
+    "ARN",
+    "S3",
+    "Object key",
+    "S3 key prefix",
+    "GetObject",
+    "S3 ListBucket",
+    "S3 prefix condition",
+    "Bucket policy",
+    "VPC endpoint",
+    "Source VPC endpoint condition",
+    "KMS",
+    "AWS KMS key",
+    "Key policy",
+    "SSE-KMS",
+    "Control plane",
+    "aws:SourceAccount",
+    "aws:SourceArn",
+    "AWS SDK",
+    "HTTP status code",
+    "Long-term access key",
+    "VPC",
+    "NAT gateway"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "Einschränkung der Dateien, die die Lieferanwendung lesen kann",
+      "paragraphs": [
+        "Ein Mitarbeiter des Lieferdienstes betreibt die Lieferanwendung in einem Amazon ECS Fargate Task. Die Anwendung ruft Anhänge anhand einer vom Benutzer angegebenen Kennung ab. Sie soll aus dem S3-Bucket `delivery-attachments` unter `attachments/` lesen, aber keinen Zugriff auf die Prüfdateien unter `private/` haben.",
+        "Die Anwendung speichert keinen langfristigen Zugriffsschlüssel und verwendet stattdessen die temporären Anmeldeinformationen für den Task mittels AWS SDK."
+      ],
+      "sources": [
+        {
+          "label": "IAM-Rolle des ECS-Tasks",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Zugriffsberechtigungen für S3 API-Operationen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "role-boundaries",
+      "title": "Trennung der Berechtigungen der Anwendung und des ECS-Betriebs",
+      "paragraphs": [
+        "In der Task Definition wird die Task-Rolle für die AWS API-Aufrufe der Anwendung angegeben. Die Berechtigung für ECS, um Container-Images abzurufen, wird der Task-Ausführungsrolle zugewiesen. Verfolgen Sie im Diagramm den Pfad, über den ECS die Anmeldeinformationen übergibt, und die Anfragen, die die Anwendung an S3 sendet.",
+        "Die Vertrauensrichtlinie der Task-Rolle erlaubt `sts:AssumeRole` für `ecs-tasks.amazonaws.com`. Wenn Bedingungen festgelegt werden, sollten diese den Beispielen von AWS bezüglich Konto und Region folgen. Die Bedingung `aws:SourceArn` von ECS unterstützt keine Einschränkung auf eine bestimmte Cluster-ARN."
+      ],
+      "sources": [
+        {
+          "label": "IAM-Rolle des ECS-Tasks",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "IAM-Rolle der ECS-Task-Ausführung",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task_execution_IAM_role.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "object-scope",
+      "title": "Angabe von Operation und Ziel als Einheit",
+      "paragraphs": [
+        "In der Policy, die der Task-Rolle zugewiesen wird, wird `s3:GetObject` für `arn:aws:s3:::delivery-attachments/attachments/*` erlaubt. Da das Ziel der Berechtigung die Rolle ist, wird `Principal` nicht in dieser Policy angegeben. Die Bucket Policy kann den Akteur, auf den sich die Anforderung bezieht, mit `Principal` festlegen.",
+        "Wenn auch das Auflisten erforderlich ist, ist das Ziel für `s3:ListBucket` die ARN des Buckets. Der Präfix, den die Anwendung an die Auflösungsanfrage sendet, wird mit `s3:prefix` eingeschränkt. Die Berechtigung zum Lesen von Objekten wird separat beibehalten."
+      ],
+      "sources": [
+        {
+          "label": "Identitäts- vs. Ressourcenbasierte Policies",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/access_policies_identity-vs-resource.html",
+          "language": "ja"
+        },
+        {
+          "label": "Zugriffsberechtigungen für S3 API-Operationen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Auflistung mit Präfix als Bedingung",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/amazon-s3-policy-keys.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "diagnose-access",
+      "title": "Identifizierung fehlgeschlagener Operationen und Bedingungen",
+      "paragraphs": [
+        "Wenn beim Task-Start eine Benachrichtigung erscheint, dass ECS die Rolle nicht übernehmen kann, überprüfen Sie die ARN der Rolle in der Task Definition und die Vertrauensrichtlinie. Wenn S3 `GetObject` einen HTTP 403 zurückgibt, identifizieren Sie den tatsächlichen Aufrufer, das Zielobjekt und die Zugriffsbedingungen.",
+        "Explizite Ablehnungen, die auf Rollen oder Buckets angewendet werden, haben Vorrang vor Erlaubnissen. Wenn sie angewendet werden, überprüfen Sie auch die Grenzen der Berechtigungen sowie die Richtlinien für Organisation und Sitzung."
+      ],
+      "sources": [
+        {
+          "label": "IAM-Rolle des ECS-Tasks",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Logik der Policy-Auswertung",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "policy-context",
+      "title": "Überprüfung der Verschlüsselungsschlüssel und der Quellbeschränkungen",
+      "paragraphs": [
+        "Für das Lesen von mit SSE-KMS verschlüsselten Objekten ist neben der S3-Erlaubnis auch `kms:Decrypt` für den verwendeten KMS-Schlüssel erforderlich. Überprüfen Sie den Zielschlüssel und die Schlüsselrichtlinie.",
+        "Wenn die Bucket Policy eine Bedingung enthält, die Anfragen, die nicht über ein bestimmtes VPC Endpoint laufen, ablehnt, vergleichen Sie dies mit dem tatsächlich genutzten Endpoint der Anwendung. Die zu überprüfenden Stellen unterscheiden sich, je nachdem, ob die Verbindung nicht hergestellt werden konnte oder S3 die Anfrage aufgrund der Policy ablehnt."
+      ],
+      "sources": [
+        {
+          "label": "Verwendung von SSE-KMS und erforderliche Berechtigungen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "Einschränkung des Zugriffs über VPC Endpoints",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "Testen sowohl erlaubter als auch abgelehnter Operationen",
+      "paragraphs": [
+        "Führen Sie `GetCallerIdentity` von AWS STS innerhalb des Ziel-Tasks aus, um sicherzustellen, dass die erwartete Task-Rollen-Sitzung verwendet wird. Überprüfen Sie, dass das Lesen des Anhangs erfolgreich ist, während das Lesen der Prüfdatei abgelehnt wird.",
+        "Nach Änderungen protokollieren Sie die durchgeführten Operationen, das Ziel, den Aufrufer und das Ergebnis. Halten Sie sowohl den erwarteten Erfolg als auch die Ablehnung fest, um die Schritte reproduzierbar zu überprüfen."
+      ],
+      "sources": [
+        {
+          "label": "Aktuelle IAM-ID mit AWS CLI überprüfen",
+          "url": "https://docs.aws.amazon.com/ja_jp/cli/latest/userguide/cli_sts_code_examples.html",
+          "language": "ja"
+        },
+        {
+          "label": "Zugriffsberechtigungen für S3 API-Operationen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "workload-identity",
+      "outcome": "Die Anwendung kann je nach Anwendungsfall zwischen der Task-Rolle und der Task-Ausführungsrolle von ECS wählen."
+    },
+    {
+      "id": "trust-policy",
+      "outcome": "Sie können den Akteur und die Bedingungen der Vertrauensrichtlinie überprüfen, wenn der Task die Rolle nicht übernehmen kann."
+    },
+    {
+      "id": "least-privilege",
+      "outcome": "Sie können S3-Operationen und die zugehörigen ARN-Ziele abgleichen, um nur den für den Geschäftsbetrieb notwendigen Umfang zu erlauben."
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "Sie können bei einer S3-Ablehnung die zugehörigen Berechtigungen sowie die Bedingungen für Verschlüsselung und Quellzugriff überprüfen."
+    }
+  ],
+  "practice": [
+    {
+      "id": "unexpected-audit-read",
+      "skillId": "least-privilege",
+      "scenario": "Ein Mitarbeiter des Lieferdienstes möchte, dass der Fargate Task die Anhänge in `delivery-attachments/attachments/` liest. Die Task-Rolle hat derzeit `s3:GetObject` für alle Objekte im selben Bucket erlaubt. Es gibt keine Erlaubnis durch andere Policies. Welche Maßnahme ist angemessen, um das Lesen der Prüfdateien zu verhindern?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Das Ziel von `s3:GetObject` auf `arn:aws:s3:::delivery-attachments/attachments/*` ändern."
+        },
+        {
+          "id": "a2",
+          "text": "`attachments/` zur Vertrauensrichtlinie der Rolle hinzufügen."
+        },
+        {
+          "id": "a3",
+          "text": "Nur `s3:ListBucket` für diese Rolle erlauben."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Um Anhänge zu lesen, muss das gesamte Bucket aufgelistet werden können."
+        },
+        {
+          "id": "r2",
+          "text": "Die Lesebereiche bekannter Schlüssel können mit der Objekt-ARN angegeben werden."
+        },
+        {
+          "id": "r3",
+          "text": "Die Vertrauensrichtlinie bestimmt, welche Objekte in S3 gelesen werden können."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Die `s3:GetObject` der Rolle wird auf die Objekt-ARN der Anhänge eingeschränkt. Es wird überprüft, dass die Anwendung die benötigten Anhänge abrufen kann, während der Zugriff auf die Prüfdateien verweigert wird."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "report-task-identity",
+      "skillId": "workload-identity",
+      "scenario": "Ein Mitarbeiter des Berichtsdienstes verarbeitet Berichte in einem Amazon ECS Fargate Task. ECS kann das Container-Image abrufen, aber die Anwendung benötigt neue Berechtigungen, um Berichte aus S3 im selben Konto zu lesen. Welche Maßnahme ist angemessen, um eine Konfiguration zu erreichen, bei der die Anwendung keine langfristigen Zugriffsschlüssel enthält?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Leseberechtigungen für Berichte der ECS Task Execution Role hinzufügen."
+        },
+        {
+          "id": "a2",
+          "text": "Die Task Definition mit einer Task Role angeben, die Leseberechtigungen für Berichte hat."
+        },
+        {
+          "id": "a3",
+          "text": "Einen dedizierten IAM-Benutzer für die Anwendung erstellen und die Zugriffs-Schlüssel als Umgebungsvariablen im Container einstellen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Die Anwendung kann AWS APIs mit temporären Anmeldeinformationen der Task-Rolle aufrufen."
+        },
+        {
+          "id": "r2",
+          "text": "Die Task Execution Role, die das Image erfolgreich abruft, wird automatisch von der Anwendung verwendet."
+        },
+        {
+          "id": "r3",
+          "text": "Fargate Tasks benötigen langfristige Zugriffsschlüssel für AWS API-Aufrufe."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Die Task Execution Role wird für den Startvorgang von ECS verwendet. Für die Anwendung wird die Task Role angegeben, und es wird überprüft, ob die Anwendung den Aufrufer und das Lesegergebnis des Berichts aus ihrer Umgebung heraus abrufen kann."
+    },
+    {
+      "id": "trust-after-account-move",
+      "skillId": "trust-policy",
+      "scenario": "Ein Mitarbeiter des Lagerbestandsdienstes hat den Fargate Task in ein anderes AWS-Konto derselben Region verschoben. Die Produktions-Task-Rolle ist angegeben, aber ECS kann die Rolle nicht übernehmen. Die Vertrauensrichtlinie der Rolle erlaubt `ecs-tasks.amazonaws.com`, und `aws:SourceAccount` enthält noch das ursprüngliche Konto. Welche Einstellung überprüfen Sie zuerst?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "`aws:SourceAccount` und `aws:SourceArn` der Vertrauensrichtlinie mit dem tatsächlich den Task ausführenden Konto und der Region abgleichen."
+        },
+        {
+          "id": "a2",
+          "text": "Die `s3:GetObject` der Berechtigungspolicy auf das gesamte Bucket erweitern."
+        },
+        {
+          "id": "a3",
+          "text": "`s3:GetObject` zur Task Execution Role hinzufügen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Selbst vor dem Task-Start muss die Bucket-Berechtigung von S3 die Übernahme erlauben."
+        },
+        {
+          "id": "r2",
+          "text": "Die S3-Berechtigung der Task Execution Role überschreibt die Vertrauensbedingungen der Task Role."
+        },
+        {
+          "id": "r3",
+          "text": "Damit ECS die Zielrolle übernehmen kann, muss sie mit dem Akteur und den Bedingungen der Vertrauensrichtlinie übereinstimmen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Das Produktionskonto wird in die Vertrauensbedingungen aufgenommen, um sicherzustellen, dass der Task in dem beabsichtigten Konto und der Region die Rolle übernehmen kann. Die S3-Berechtigung gilt für die nachfolgenden Aufrufe."
+    },
+    {
+      "id": "list-one-prefix",
+      "skillId": "least-privilege",
+      "scenario": "Ein Mitarbeiter des Lieferdienstes lässt den Fargate Task Anhänge aus `delivery-attachments/attachments/2026/` auflisten. Die Anwendung sendet `attachments/2026/` als Präfix an `ListObjectsV2`. Das bestehende Anhängelabrufen funktioniert, aber nun ist nur die Auflistung dieses Präfixes erforderlich. Welche Ergänzung ist angemessen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Die Bucket ARN zu `s3:GetObject` hinzufügen."
+        },
+        {
+          "id": "a2",
+          "text": "`s3:ListBucket` auf `arn:aws:s3:::delivery-attachments/attachments/2026/*` erlauben."
+        },
+        {
+          "id": "a3",
+          "text": "`s3:ListBucket` auf `arn:aws:s3:::delivery-attachments` erlauben und `s3:prefix` auf `attachments/2026/` beschränken."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Die Auflistung ist eine Objekterkennungsoperation, daher sollte die Berechtigung auf die Objekt-ARN erteilt werden."
+        },
+        {
+          "id": "r2",
+          "text": "ListObjectsV2 zielt auf das Bucket ab und kann den Präfix der Anfrage als Bedingung verwenden."
+        },
+        {
+          "id": "r3",
+          "text": "Die bestehende `s3:GetObject` gilt auch für die Auflistung."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Für die Auflistung wird die Bucket ARN zusammen mit der Präfix-Bedingung verwendet. Es wird überprüft, dass die Auflistung für den angegebenen Präfix zurückgegeben wird und für andere Präfixe keine Auflistung möglich ist, und dies alles im selben Task."
+    },
+    {
+      "id": "kms-after-object-change",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Ein Mitarbeiter des Anhangs-Dienstes hat festgestellt, dass er alte Anhänge im selben S3-Bucket lesen kann, aber bei neuen Anhängen ein HTTP 403 zurückkommt. Die Berechtigung `s3:GetObject` und der Netzwerkpfad sind für beide gleich. Die neuen Anhänge sind mit einem kundeneigenen KMS-Schlüssel mittels SSE-KMS verschlüsselt. Was überprüfen Sie zuerst?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Überprüfen, ob die Task Role mit dem KMS-Schlüssel `kms:Decrypt` kann, und die Berechtigung der Rolle und die Schlüsselrichtlinie prüfen."
+        },
+        {
+          "id": "a2",
+          "text": "Das Ziel von `s3:GetObject` auf alle Buckets erweitern."
+        },
+        {
+          "id": "a3",
+          "text": "Die Vertrauensrichtlinie der Task Role lockern."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 entscheidet, ob ein Objekt mit nur der Vertrauensrichtlinie der Rolle gelesen werden kann."
+        },
+        {
+          "id": "r2",
+          "text": "Objekte mit SSE-KMS erfordern neben dem S3-Lesen auch die Erlaubnis zur Entschlüsselung mit dem Zielschlüssel."
+        },
+        {
+          "id": "r3",
+          "text": "Zum Lesen verschlüsselter Objekte ist eine Verbindung über ein NAT Gateway zwingend erforderlich."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Identifizieren Sie den Schlüssel, der für den neuen Anhang verwendet wird, und stellen Sie sicher, dass die Zielrolle mit diesem Schlüssel entschlüsseln kann. Wenn zusätzliche Berechtigungen erforderlich sind, beschränken Sie diese auf den Zielschlüssel und überprüfen Sie erneut das Verhalten des neuen Anhangs und der Objekte außerhalb des Anwendungsbereichs."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "application-overrides-identity",
+      "skillId": "workload-identity",
+      "scenario": "Ein Mitarbeiter des Bestandsverwaltungsdienstes hat eine Task Role konfiguriert, die S3-Lesen für die Fargate Task Definition erlaubt. Die Anwendung initialisiert das AWS SDK explizit mit Anmeldeinformationen für die Entwicklungsumgebung, und wenn `GetCallerIdentity` mit diesen Anmeldeinformationen aufgerufen wird, wird der IAM-Benutzer der Entwicklungsumgebung angezeigt. Wie ändern Sie die Anmeldeinformationen der Anwendung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Leseberechtigungen für S3 Produktion für den IAM-Benutzer der Entwicklung hinzufügen."
+        },
+        {
+          "id": "a2",
+          "text": "S3-Berechtigungen für die Anwendung zur Task Execution Role hinzufügen."
+        },
+        {
+          "id": "a3",
+          "text": "Die explizite Angabe der Anmeldeinformationen der Anwendung entfernen und die Konfiguration so einstellen, dass das SDK die Anmeldeinformationen der Task Role abruft."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Solange die Anwendung Anmeldeinformationen explizit angibt, signiert sie die Anfragen mit diesen Anmeldeinformationen, auch wenn eine Task Role angegeben ist."
+        },
+        {
+          "id": "r2",
+          "text": "Die Task Execution Role ersetzt die angegebenen Anmeldeinformationen nicht automatisch."
+        },
+        {
+          "id": "r3",
+          "text": "Innerhalb desselben VPC werden IAM-Benutzer und Task Roles als derselbe Akteur behandelt."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Führen Sie `GetCallerIdentity` mit der korrigierten Anmeldeinformationseinstellung erneut aus, um zu bestätigen, dass die Rollessitzung übernommen wurde. Versuchen Sie das Lesen mit dem S3-Client, der dieselbe Einstellung verwendet."
+    },
+    {
+      "id": "trust-restrict-region",
+      "skillId": "trust-policy",
+      "scenario": "Ein Mitarbeiter des Bildverarbeitungsdienstes möchte eine Rolle zum Bildlesen an einen ECS Task übergeben, der in einem eigenen Konto in der Tokio-Region läuft. Er möchte Einschränkungen für Konto und Region in der Vertrauensrichtlinie beibehalten. Wie stellen Sie die Konfiguration ein, damit ECS die Rolle übernehmen kann?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Den Principal auf jeden Benutzer innerhalb des AWS-Kontos ändern."
+        },
+        {
+          "id": "a2",
+          "text": "`sts:AssumeRole` für `ecs-tasks.amazonaws.com` erlauben und dies auf `aws:SourceAccount` des selben Kontos und `aws:SourceArn` mit Wildcard, die auf ECS-Ressourcen in der Tokio-Region verweisen, beschränken."
+        },
+        {
+          "id": "a3",
+          "text": "`aws:SourceArn` auf eine exakte Übereinstimmung mit der ARN eines einzelnen ECS Clusters festlegen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Wenn die ARN eines S3-Objekts in die Vertrauensbedingungen aufgenommen wird, wird auch die Region des Tasks bestimmt, der die Rolle verwendet."
+        },
+        {
+          "id": "r2",
+          "text": "Bei ECS Task Roles kann der Dienst vertraut werden, und Einschränkungen nach Konto und Region sind möglich, aber eine Einschränkung auf einen bestimmten Cluster ist mit `aws:SourceArn` nicht möglich."
+        },
+        {
+          "id": "r3",
+          "text": "Bedingungen mit Wildcards negieren alle Einschränkungen für Akteur und Konto."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Der ECS Task-Dienst wird als Akteur festgelegt, der die Rolle an den Task übergibt. Gemäß den AWS-Beispielen wird eine Bedingung festgelegt, die den Umfang der Tokio-Region und des Kontos abdeckt, um sicherzustellen, dass der Task die Anmeldeinformationen empfangen kann."
+    },
+    {
+      "id": "weekly-report-prefix",
+      "skillId": "least-privilege",
+      "scenario": "Ein Mitarbeiter des Wochenberichts lässt den Fargate Task nur die Dateien unter `reports-store/weekly/` in S3 lesen. Die Anwendung ruft den Object Key aus einer Datenbank ab, daher ist das Auflisten nicht erforderlich. Er darf nicht auf `monthly/` zugreifen. Welche Policy ist angemessen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Die Task Role erhält `s3:GetObject` für `arn:aws:s3:::reports-store/weekly/*`."
+        },
+        {
+          "id": "a2",
+          "text": "Die Task Role erhält `s3:ListBucket` für `arn:aws:s3:::reports-store`."
+        },
+        {
+          "id": "a3",
+          "text": "Die Task Role erhält `s3:GetObject` für `arn:aws:s3:::reports-store/*`."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Wenn `s3:ListBucket` auf die Bucket ARN erlaubt wird, kann auch der Inhalt bekannter Schlüssel abgerufen werden."
+        },
+        {
+          "id": "r2",
+          "text": "S3-Objektberechtigungen können innerhalb eines Buckets nicht nach Präfixen unterscheiden."
+        },
+        {
+          "id": "r3",
+          "text": "`GetObject` zielt auf Objekte ab und kann nur die ARN erlauben, die zum Wochenbericht-Schlüssel passt."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Die Leseberechtigung für den Wochenbericht wird auf die Objekt-ARN beschränkt. Es wird überprüft, dass die Dateien in `weekly/` mit der Rolle gelesen werden können, während die Dateien in `monthly/` abgelehnt werden."
+    },
+    {
+      "id": "s3-endpoint-condition",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Ein Mitarbeiter des Bestellservice hat den Fargate Task in ein anderes, genehmigtes VPC verschoben. Die Task Role, die S3-Leseberechtigung und der Verschlüsselungsschlüssel sind dieselben wie zuvor. S3 ist erreichbar, aber `GetObject` gibt HTTP 403 zurück. Die Bucket Policy lehnt Anfragen, die nicht über das VPC Endpoint vor dem Umzug liefen, explizit ab. Was überprüft der Mitarbeiter?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Alle `s3:*` zur Task Role hinzufügen."
+        },
+        {
+          "id": "a2",
+          "text": "Die Ablehnungsbedingung entfernen und auch das Lesen ohne VPC Endpoint erlauben."
+        },
+        {
+          "id": "a3",
+          "text": "Die ID des Endpunkts, der vom Zielort verwendet wird, mit der Ablehnungsbedingung `aws:SourceVpce` abgleichen und die Bedingung ändern, um nur genehmigte Quellzugriffe zu erlauben."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Explizite Ablehnungen haben Vorrang vor den Berechtigungen der Rolle, und S3 lehnt ab, wenn der durchlaufene Endpoint nicht der Bedingung entspricht."
+        },
+        {
+          "id": "r2",
+          "text": "Wenn `s3:*` der Rolle erlaubt ist, wird die explizite Ablehnung in der Bucket Policy nicht angewendet."
+        },
+        {
+          "id": "r3",
+          "text": "HTTP 403 von S3 deutet auf einen Mangel an Internet-Gateway hin."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Es wird überprüft, ob der Quellort des Umzugs genehmigt ist, und die Bedingung wird so geändert, dass nur die erforderlichen Endpunkte die Bedingung erfüllen. Es wird verifiziert, dass das Lesen über den erlaubten Pfad funktioniert und über nicht erlaubte Pfade abgelehnt wird."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "Entwurf sicherer Architekturen",
+      "skillId": "1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Behandelt das Design, bei dem Berechtigungen über Rollen an Workloads übergeben und Operationen auf Ressourcen auf den notwendigen Umfang beschränkt werden."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "Sicherheit und Compliance",
+      "skillId": "4.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Behandelt Konfigurationen, die für den S3-Lesebedarf der Anwendung relevant sind, einschließlich IAM-Rollen, Ressourcenrichtlinien und Bedingungen."
+    }
+  ]
+}

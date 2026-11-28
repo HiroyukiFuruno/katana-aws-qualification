@@ -1,0 +1,603 @@
+{
+  "id": "iam-ecs-s3-access",
+  "serviceId": "iam",
+  "title": "Projetar acesso ao S3 para tarefas do ECS com AWS IAM",
+  "objective": "Forneça credenciais temporárias a uma aplicação e conceda apenas as operações do S3 de que ela precisa. Explique quais configurações verificar quando uma tarefa não consegue assumir sua função ou o S3 nega uma solicitação.",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "Autenticação e autorização"
+    },
+    {
+      "slug": "data-protection",
+      "title": "Proteção de dados"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Conectar uma aplicação privada ao S3"
+    }
+  ],
+  "glossaryTerms": [
+    "IAM",
+    "IAM role",
+    "ECS",
+    "Fargate",
+    "ECS task definition",
+    "ECS task role",
+    "ECS task execution role",
+    "Temporary security credentials",
+    "STS",
+    "STS AssumeRole",
+    "STS GetCallerIdentity",
+    "Principal",
+    "IAM role session",
+    "IAM role trust policy",
+    "IAM policy",
+    "Identity-based policy",
+    "Resource-based policy",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "IAM policy Condition",
+    "IAM policy evaluation",
+    "Explicit deny",
+    "Permissions boundary",
+    "SCP",
+    "RCP",
+    "Session policy",
+    "ARN",
+    "S3",
+    "Object key",
+    "S3 key prefix",
+    "GetObject",
+    "S3 ListBucket",
+    "S3 prefix condition",
+    "Bucket policy",
+    "VPC endpoint",
+    "Source VPC endpoint condition",
+    "KMS",
+    "AWS KMS key",
+    "Key policy",
+    "SSE-KMS",
+    "Control plane",
+    "aws:SourceAccount",
+    "aws:SourceArn",
+    "AWS SDK",
+    "HTTP status code",
+    "Long-term access key",
+    "VPC",
+    "NAT gateway"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "Limitar os arquivos que a aplicação de entrega pode ler",
+      "paragraphs": [
+        "Um serviço de entrega executa sua aplicação em uma tarefa do Fargate no Amazon ECS. A aplicação usa uma chave de objeto fornecida para recuperar um anexo do prefixo attachments/ no bucket delivery-attachments. Ela não pode acessar os arquivos de auditoria em private/.",
+        "Configure a aplicação para usar credenciais temporárias da tarefa por meio do AWS SDK, sem armazenar uma chave de acesso de longa duração na aplicação."
+      ],
+      "sources": [
+        {
+          "label": "Função do IAM para tarefas do Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permissões necessárias para operações da API do Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "role-boundaries",
+      "title": "Separar as permissões da aplicação das permissões que o ECS precisa para iniciar uma tarefa",
+      "paragraphs": [
+        "Especifique a task role na definição de tarefa para as chamadas da aplicação às APIs da AWS. Conceda à task execution role as permissões que o ECS usa para extrair a imagem do contêiner. No diagrama, acompanhe a entrega de credenciais temporárias à tarefa e a solicitação que a aplicação envia ao S3.",
+        "A política de confiança da task role permite que ecs-tasks.amazonaws.com chame sts:AssumeRole. Se usar condições de confiança, siga o exemplo da AWS para a conta e a região. A condição aws:SourceArn de uma task role do ECS não aceita correspondência com o ARN de um cluster específico."
+      ],
+      "sources": [
+        {
+          "label": "Função do IAM para tarefas do Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Função de execução do IAM para tarefas do Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task_execution_IAM_role.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "object-scope",
+      "title": "Associar cada operação ao recurso correto",
+      "paragraphs": [
+        "Em uma política anexada à task role, permita s3:GetObject em arn:aws:s3:::delivery-attachments/attachments/*. A função recebe a permissão por meio dessa política, portanto a política não possui um elemento Principal. Uma bucket policy pode usar Principal para especificar quais solicitações ela abrange.",
+        "Se a aplicação também precisar listar objetos, permita s3:ListBucket no ARN do bucket. Use s3:prefix para restringir o prefixo que a aplicação pode enviar na solicitação de listagem. Mantenha as permissões de leitura de objetos separadas."
+      ],
+      "sources": [
+        {
+          "label": "Políticas baseadas em identidade e em recursos",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/access_policies_identity-vs-resource.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permissões necessárias para operações da API do Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Restringir a listagem a um prefixo específico",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/amazon-s3-policy-keys.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "diagnose-access",
+      "title": "Encontrar a operação e as condições que falharam",
+      "paragraphs": [
+        "Se o ECS informar que não consegue assumir a função ao iniciar a tarefa, verifique o ARN da função na definição de tarefa e a política de confiança. Se GetObject retornar HTTP 403 do S3, identifique o chamador real, o objeto de destino e as condições da solicitação.",
+        "Uma negação explícita aplicável tem precedência sobre uma permissão. Verifique o limite de permissões e quaisquer políticas de organização ou de sessão aplicáveis."
+      ],
+      "sources": [
+        {
+          "label": "Função do IAM para tarefas do Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Lógica de avaliação de políticas",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "policy-context",
+      "title": "Verificar as chaves de criptografia e a origem de rede da solicitação",
+      "paragraphs": [
+        "Ler um objeto SSE-KMS requer kms:Decrypt na chave que o criptografou, além da permissão de leitura do S3. Identifique a chave e verifique sua key policy.",
+        "Se uma bucket policy negar solicitações fora de um VPC endpoint específico, compare essa condição com o endpoint que a aplicação realmente usou. Uma solicitação que não consegue alcançar o S3 requer verificações diferentes de uma que o S3 recebeu e negou."
+      ],
+      "sources": [
+        {
+          "label": "Usar SSE-KMS e conceder as permissões necessárias",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "Restringir o acesso a solicitações de endpoints da VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "Testar uma operação que deve ser bem-sucedida e outra que deve ser negada",
+      "paragraphs": [
+        "Dentro da tarefa, use AWS STS GetCallerIdentity para verificar se o chamador usa a sessão da task role pretendida. Verifique que a leitura de um anexo é bem-sucedida e que a leitura de um arquivo de auditoria é negada.",
+        "Registre a operação, o recurso, o chamador e o resultado observado. Registre também o que deve ter êxito ou falhar para que outra pessoa possa repetir as verificações."
+      ],
+      "sources": [
+        {
+          "label": "Usar a AWS CLI para verificar a identidade atual do IAM",
+          "url": "https://docs.aws.amazon.com/ja_jp/cli/latest/userguide/cli_sts_code_examples.html",
+          "language": "ja"
+        },
+        {
+          "label": "Permissões necessárias para operações da API do Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "workload-identity",
+      "outcome": "Escolher uma task role para a aplicação e uma task execution role para o ECS."
+    },
+    {
+      "id": "trust-policy",
+      "outcome": "Identificar o principal e as condições a verificar quando uma tarefa não consegue assumir sua função."
+    },
+    {
+      "id": "least-privilege",
+      "outcome": "Associar uma operação do S3 ao seu ARN de recurso e conceder acesso apenas onde a aplicação precisa."
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "Identificar as permissões relevantes e quaisquer condições de criptografia ou de origem de rede quando o S3 retorna AccessDenied."
+    }
+  ],
+  "practice": [
+    {
+      "id": "unexpected-audit-read",
+      "skillId": "least-privilege",
+      "scenario": "Uma aplicação de entrega em uma tarefa do Fargate precisa ler anexos em attachments/ no bucket delivery-attachments. Sua task role atualmente permite s3:GetObject em todos os objetos do bucket, e nenhuma outra política concede esse acesso. O que o operador deve fazer para que a aplicação não consiga ler arquivos de auditoria?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Limitar o recurso de s3:GetObject a arn:aws:s3:::delivery-attachments/attachments/*."
+        },
+        {
+          "id": "a2",
+          "text": "Adicionar attachments/ à política de confiança da função."
+        },
+        {
+          "id": "a3",
+          "text": "Conceder à função apenas s3:ListBucket."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ler um anexo requer permissão para listar todo o bucket."
+        },
+        {
+          "id": "r2",
+          "text": "Um ARN de objeto limita a permissão de leitura a chaves de objeto conhecidas que correspondem a ele."
+        },
+        {
+          "id": "r3",
+          "text": "A política de confiança controla quais objetos o S3 permite que a aplicação leia."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Limite s3:GetObject na task role ao padrão de ARN dos anexos. Verifique que a aplicação pode recuperar um anexo necessário e que um arquivo de auditoria é negado."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "report-task-identity",
+      "skillId": "workload-identity",
+      "scenario": "Uma equipe de relatórios executa sua aplicação em uma tarefa do Fargate no Amazon ECS. O ECS consegue extrair sua imagem de contêiner. A aplicação agora precisa de permissão para ler relatórios do S3 na mesma conta. Como a equipe deve fornecer esse acesso sem armazenar uma chave de acesso de longa duração na aplicação?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Conceder acesso de leitura de relatórios à task execution role do ECS."
+        },
+        {
+          "id": "a2",
+          "text": "Especificar uma task role com acesso de leitura de relatórios na definição de tarefa."
+        },
+        {
+          "id": "a3",
+          "text": "Criar um usuário do IAM para a aplicação e colocar sua chave de acesso em variáveis de ambiente do contêiner."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A aplicação pode fazer chamadas de API da AWS com credenciais temporárias da task role."
+        },
+        {
+          "id": "r2",
+          "text": "A aplicação usa automaticamente a task execution role que extraiu a imagem."
+        },
+        {
+          "id": "r3",
+          "text": "Uma tarefa do Fargate precisa de chaves de acesso de longa duração para chamar APIs da AWS."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "O ECS usa a execution role para iniciar a tarefa. Configure a task role para a aplicação e, no ambiente da aplicação, verifique a identidade do chamador e o resultado da leitura do relatório."
+    },
+    {
+      "id": "trust-after-account-move",
+      "skillId": "trust-policy",
+      "scenario": "Uma equipe de aplicação de inventário moveu sua tarefa do Fargate para outra conta da AWS na mesma região. A definição de tarefa especifica a task role de produção, mas o ECS não consegue assumi-la. A política de confiança da função permite ecs-tasks.amazonaws.com, e aws:SourceAccount ainda indica a conta antiga. O que a equipe deve verificar primeiro?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Comparar aws:SourceAccount e aws:SourceArn da política de confiança com a conta e a região reais."
+        },
+        {
+          "id": "a2",
+          "text": "Ampliar s3:GetObject da política de permissões para todo o bucket."
+        },
+        {
+          "id": "a3",
+          "text": "Adicionar s3:GetObject à task execution role."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "As permissões do bucket do S3 permitem que o ECS assuma a função antes de a tarefa iniciar."
+        },
+        {
+          "id": "r2",
+          "text": "As permissões de S3 da task execution role substituem as condições de confiança da task role."
+        },
+        {
+          "id": "r3",
+          "text": "O ECS deve corresponder ao principal e às condições da política de confiança para assumir esta função."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Atualize as condições de confiança para a conta pretendida e verifique que o ECS pode assumir a função a partir dessa conta e região. As permissões do S3 se aplicam às chamadas feitas após a função ter sido assumida."
+    },
+    {
+      "id": "list-one-prefix",
+      "skillId": "least-privilege",
+      "scenario": "Uma aplicação de entrega em uma tarefa do Fargate começa a listar anexos para que usuários escolham um. Ela envia attachments/2026/ como o prefixo de ListObjectsV2 para o bucket delivery-attachments. As leituras de anexos individuais já funcionam. A aplicação precisa listar somente esse prefixo. Qual permissão o operador deve adicionar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Adicionar o ARN do bucket como recurso na permissão s3:GetObject existente."
+        },
+        {
+          "id": "a2",
+          "text": "Permitir s3:ListBucket em arn:aws:s3:::delivery-attachments/attachments/2026/*."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir s3:ListBucket em arn:aws:s3:::delivery-attachments com s3:prefix limitado a attachments/2026/."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A listagem lê objetos individuais e deve ser permitida no ARN do objeto."
+        },
+        {
+          "id": "r2",
+          "text": "ListObjectsV2 tem como destino um bucket, e o prefixo solicitado pode ser usado como condição."
+        },
+        {
+          "id": "r3",
+          "text": "A permissão s3:GetObject existente também permite listagem."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Use o ARN do bucket e a condição de prefixo para a listagem. Da mesma tarefa, verifique que o prefixo necessário pode ser listado e que outro prefixo não pode."
+    },
+    {
+      "id": "kms-after-object-change",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Um serviço de anexos consegue ler anexos antigos em um bucket do S3, mas recuperar um novo anexo retorna HTTP 403. A permissão s3:GetObject e o caminho de rede são os mesmos para ambos. O novo anexo é criptografado com SSE-KMS usando uma chave gerenciada pelo cliente. O que o operador deve verificar primeiro?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verificar as permissões da task role e a key policy para kms:Decrypt nessa chave do KMS."
+        },
+        {
+          "id": "a2",
+          "text": "Ampliar s3:GetObject para incluir todos os buckets."
+        },
+        {
+          "id": "a3",
+          "text": "Flexibilizar a política de confiança da task role."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "O S3 usa somente a política de confiança para decidir se a função pode ler objetos criptografados."
+        },
+        {
+          "id": "r2",
+          "text": "Ler um objeto SSE-KMS exige permissão para descriptografar com sua chave, além do acesso de leitura ao S3."
+        },
+        {
+          "id": "r3",
+          "text": "Ler objetos criptografados sempre exige um NAT gateway."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Identifique a chave usada para o novo anexo e verifique se a task role pode descriptografar com ela. Se uma nova permissão for necessária, limite-a à chave relevante e teste a leitura necessária e o acesso fora do escopo pretendido."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "application-overrides-identity",
+      "skillId": "workload-identity",
+      "scenario": "Uma equipe de aplicação de vendas configurou uma task role do Fargate com o acesso de leitura do S3 necessário. A aplicação fornece explicitamente credenciais de desenvolvimento ao AWS SDK. Chamar STS GetCallerIdentity com a mesma configuração de credenciais mostra o usuário do IAM de desenvolvimento. Como a equipe deve mudar a aplicação?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Conceder ao usuário do IAM de desenvolvimento acesso de leitura ao bucket de produção."
+        },
+        {
+          "id": "a2",
+          "text": "Adicionar as permissões de S3 da aplicação à task execution role."
+        },
+        {
+          "id": "a3",
+          "text": "Remover a configuração explícita de credenciais para que o SDK obtenha as credenciais da task role."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A aplicação assina solicitações com as credenciais que fornece explicitamente."
+        },
+        {
+          "id": "r2",
+          "text": "A task execution role substitui automaticamente credenciais fornecidas explicitamente."
+        },
+        {
+          "id": "r3",
+          "text": "Um usuário do IAM e uma task role têm a mesma identidade quando acessam um serviço da mesma VPC."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Use a configuração de credenciais corrigida para chamar GetCallerIdentity e verificar a nova sessão da função. Em seguida, tente ler o objeto com um cliente do S3 que use a mesma configuração."
+    },
+    {
+      "id": "trust-restrict-region",
+      "skillId": "trust-policy",
+      "scenario": "Uma equipe de processamento de imagens precisa que tarefas do ECS na conta AWS da empresa, na região de Tóquio, assumam uma função que pode ler imagens. A equipe quer manter as restrições de conta e região na política de confiança. Como ela deve configurar a política?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Definir Principal como qualquer usuário da conta AWS."
+        },
+        {
+          "id": "a2",
+          "text": "Permitir que ecs-tasks.amazonaws.com chame sts:AssumeRole, com aws:SourceAccount definido para a conta e um aws:SourceArn curinga limitado a recursos do ECS dessa conta e da região de Tóquio."
+        },
+        {
+          "id": "a3",
+          "text": "Exigir que aws:SourceArn corresponda exatamente ao ARN de um cluster do ECS."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Um ARN de objeto do S3 nas condições de confiança controla a região da tarefa que pode assumir a função."
+        },
+        {
+          "id": "r2",
+          "text": "Uma task role do ECS pode confiar no serviço sujeita a condições de conta e região, mas aws:SourceArn não pode restringi-la a um único cluster."
+        },
+        {
+          "id": "r3",
+          "text": "Usar um curinga na condição remove as restrições sobre o principal do serviço e a conta."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Confie no principal do serviço de tarefas do ECS. Siga o exemplo da AWS para limitar a condição à conta e à região de Tóquio e depois verifique que a tarefa pretendida recebe credenciais."
+    },
+    {
+      "id": "weekly-report-prefix",
+      "skillId": "least-privilege",
+      "scenario": "Uma equipe de relatórios executa uma tarefa do Fargate que lê arquivos weekly/ no bucket do S3 reports-store. A aplicação obtém as chaves de objeto de um banco de dados, portanto não precisa listar objetos. Ela não pode acessar relatórios monthly/. Qual política a equipe deve usar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir s3:GetObject em arn:aws:s3:::reports-store/weekly/* para a task role."
+        },
+        {
+          "id": "a2",
+          "text": "Permitir s3:ListBucket em arn:aws:s3:::reports-store para a task role."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir s3:GetObject em arn:aws:s3:::reports-store/* para a task role."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Conceder s3:ListBucket no ARN do bucket também permite que a tarefa leia uma chave de objeto conhecida."
+        },
+        {
+          "id": "r2",
+          "text": "As permissões de objetos do S3 não podem distinguir prefixos no mesmo bucket."
+        },
+        {
+          "id": "r3",
+          "text": "GetObject tem como destino um objeto, portanto o acesso pode ser limitado a ARNs que correspondem às chaves de relatórios semanais."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Limite a leitura de relatórios semanais ao padrão de ARN de objeto relevante. Com a mesma task role, verifique que um arquivo weekly/ pode ser lido e que um monthly/ é negado."
+    },
+    {
+      "id": "s3-endpoint-condition",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Um serviço de pedidos moveu sua tarefa do Fargate para outra VPC aprovada. Sua task role, as permissões de leitura do S3 e a chave de criptografia não mudaram. A aplicação alcança o S3, mas GetObject retorna HTTP 403. A bucket policy nega explicitamente solicitações que não usam o VPC endpoint antigo. O que o operador deve verificar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Adicionar s3:* para todo o bucket à task role."
+        },
+        {
+          "id": "a2",
+          "text": "Remover a condição de negação para que leituras também possam usar caminhos que não passam por um VPC endpoint."
+        },
+        {
+          "id": "a3",
+          "text": "Comparar o ID do endpoint que a tarefa usa agora com a condição de negação aws:SourceVpce e atualizar essa condição para que somente origens aprovadas a satisfaçam."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Uma negação explícita substitui a permissão da função, e o S3 nega uma solicitação se seu endpoint não satisfaz a condição da bucket policy."
+        },
+        {
+          "id": "r2",
+          "text": "Conceder s3:* à função substitui a negação explícita da bucket policy."
+        },
+        {
+          "id": "r3",
+          "text": "HTTP 403 do S3 significa que a nova VPC não tem um internet gateway."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verifique que a nova origem está aprovada. Configure a condição para permitir somente os endpoints exigidos e teste que uma leitura por um caminho aprovado tem êxito e outra por um caminho não aprovado é negada."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "Projetar arquiteturas seguras",
+      "skillId": "1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Projetar acesso a recursos por meio de funções de carga de trabalho e limitar as operações que cada carga de trabalho pode executar."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "Segurança e conformidade",
+      "skillId": "4.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Usar funções do IAM, políticas de recursos e condições relevantes para uma aplicação que lê do S3."
+    }
+  ]
+}

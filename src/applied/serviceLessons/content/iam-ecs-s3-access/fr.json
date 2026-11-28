@@ -1,0 +1,603 @@
+{
+  "id": "iam-ecs-s3-access",
+  "serviceId": "iam",
+  "title": "Concevoir l’accès S3 des tâches ECS dans AWS IAM",
+  "objective": "Transmettre des informations d'identification temporaires à l'application et n'autoriser que les opérations S3 nécessaires aux activités professionnelles. Être capable de distinguer l'acceptation d'un rôle du refus par S3 et d'expliquer quels paramètres vérifier.",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "Authentification et autorisation"
+    },
+    {
+      "slug": "data-protection",
+      "title": "Protection des données"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Se connecter à S3 depuis un environnement privé"
+    }
+  ],
+  "glossaryTerms": [
+    "IAM",
+    "IAM role",
+    "ECS",
+    "Fargate",
+    "ECS task definition",
+    "ECS task role",
+    "ECS task execution role",
+    "Temporary security credentials",
+    "STS",
+    "STS AssumeRole",
+    "STS GetCallerIdentity",
+    "Principal",
+    "IAM role session",
+    "IAM role trust policy",
+    "IAM policy",
+    "Identity-based policy",
+    "Resource-based policy",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "IAM policy Condition",
+    "IAM policy evaluation",
+    "Explicit deny",
+    "Permissions boundary",
+    "SCP",
+    "RCP",
+    "Session policy",
+    "ARN",
+    "S3",
+    "Object key",
+    "S3 key prefix",
+    "GetObject",
+    "S3 ListBucket",
+    "S3 prefix condition",
+    "Bucket policy",
+    "VPC endpoint",
+    "Source VPC endpoint condition",
+    "KMS",
+    "AWS KMS key",
+    "Key policy",
+    "SSE-KMS",
+    "Control plane",
+    "aws:SourceAccount",
+    "aws:SourceArn",
+    "AWS SDK",
+    "HTTP status code",
+    "Long-term access key",
+    "VPC",
+    "NAT gateway"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "Limiter les fichiers que l'application de livraison peut lire",
+      "paragraphs": [
+        "Le responsable du service de livraison exploite l’application de livraison avec une tâche Fargate sur Amazon ECS. L'application récupère les pièces jointes à l'aide de la clé spécifiée par l'utilisateur. Il lit à partir de attachments/ dans le compartiment S3 delivery-attachments et empêche l’accès aux fichiers d’audit dans private/.",
+        "Ne placez pas de clé d'accès à long terme dans l'application et configurez le SDK AWS pour qu'il utilise des informations d'identification temporaires pour les tâches."
+      ],
+      "sources": [
+        {
+          "label": "Rôle IAM de la tâche ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Autorisations requises pour les opérations de l’API S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "role-boundaries",
+      "title": "Séparer les autorisations de l'application à connecter et de l'ECS qui prend en charge le lancement",
+      "paragraphs": [
+        "Dans la définition de tâche, spécifiez le rôle de tâche à utiliser pour les appels d'API AWS de l'application. L'autorisation permettant à ECS d'obtenir l'image du conteneur est attribuée au rôle d'exécution de la tâche. Sur le schéma, suivez le chemin par lequel ECS transmet les informations d'identification et les requêtes que l'application envoie à S3.",
+        "Dans la politique de confiance du rôle de tâche, autorisez sts:AssumeRole pour ecs-tasks.amazonaws.com. Si vous définissez des conditions, spécifiez le compte et la région conformément à l'exemple d'AWS. La condition aws:SourceArn d'ECS ne prend pas en charge la configuration permettant de limiter l'ARN à un cluster spécifique."
+      ],
+      "sources": [
+        {
+          "label": "Rôle IAM de la tâche ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Rôle IAM d’exécution des tâches ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task_execution_IAM_role.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "object-scope",
+      "title": "Spécifier l'action et la cible en un seul ensemble",
+      "paragraphs": [
+        "La politique à associer au rôle de tâche autorise s3:GetObject pour arn:aws:s3:::delivery-attachments/attachments/*. Étant donné que la destination de l'attribution des autorisations est un rôle, le Principal n'est pas indiqué dans cette politique. La politique de compartiment permet de spécifier dans Principal à quelles entités s'appliquent les demandes.",
+        "Si l'obtention d'une liste est également nécessaire, la cible de s3:ListBucket est l'ARN du compartiment. Limitez le préfixe que l'application envoie dans la demande de liste avec s3:prefix. L'autorisation de lecture des objets est conservée séparément."
+      ],
+      "sources": [
+        {
+          "label": "Politiques basées sur l’identité et sur les ressources",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/access_policies_identity-vs-resource.html",
+          "language": "ja"
+        },
+        {
+          "label": "Autorisations requises pour les opérations de l’API S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Obtention d'une liste conditionnée par un préfixe",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/amazon-s3-policy-keys.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "diagnose-access",
+      "title": "Identifier d'abord les opérations et les conditions ayant échoué",
+      "paragraphs": [
+        "Si vous êtes informé que le rôle ne peut pas être assumé par ECS lors du lancement de la tâche, vérifiez l'ARN du rôle et la politique de confiance de la définition de tâche. Lorsque GetObject de S3 renvoie HTTP 403, identifiez l’appelant réel, l’objet cible et les conditions d’accès.",
+        "Les refus explicites appliqués aux rôles et aux compartiments prévalent sur les autorisations. Si elles sont appliquées, vérifiez également les limites des autorisations d'accès et les politiques de l'organisation et de la session."
+      ],
+      "sources": [
+        {
+          "label": "Rôle IAM de la tâche ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Logique d'évaluation des politiques",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "policy-context",
+      "title": "Vérifier la clé de chiffrement et les restrictions de la source de connexion",
+      "paragraphs": [
+        "Pour lire les objets chiffrés avec SSE-KMS, il est nécessaire, en plus de l'autorisation S3, de disposer de kms:Decrypt pour la clé KMS utilisée pour le chiffrement. Vérifiez la clé concernée et la politique de clé.",
+        "Si la politique de compartiment contient des conditions refusant tout point de terminaison autre qu'un point de terminaison VPC spécifique, il convient de vérifier le point de terminaison par lequel l'application est effectivement passée. Les points à vérifier diffèrent selon qu'il n'a pas été possible d'atteindre le point de terminaison ou que S3 l'a refusé en raison de la politique."
+      ],
+      "sources": [
+        {
+          "label": "Utilisation de SSE-KMS et autorisations requises",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "Restreindre l’accès depuis les points de terminaison VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "Essayer à la fois les opérations autorisées et les opérations refusées",
+      "paragraphs": [
+        "Exécutez GetCallerIdentity d'AWS STS dans la tâche concernée et vérifiez que vous utilisez la session du rôle de tâche attendu. Vérifiez également que la lecture de la pièce jointe a réussi et que la lecture du fichier d'audit a été refusée.",
+        "Après la modification, l'opération effectuée, la cible, l'appelant et le résultat sont enregistrés. Nous conservons également les succès et les refus prévus afin de pouvoir les revérifier en suivant la même procédure."
+      ],
+      "sources": [
+        {
+          "label": "Vérifier l’ID IAM actuel dans l’AWS CLI",
+          "url": "https://docs.aws.amazon.com/ja_jp/cli/latest/userguide/cli_sts_code_examples.html",
+          "language": "ja"
+        },
+        {
+          "label": "Autorisations requises pour les opérations de l’API S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "workload-identity",
+      "outcome": "Vous pouvez choisir le rôle de tâche utilisé par l'application et le rôle d'exécution de tâche ECS en fonction de l'utilisation."
+    },
+    {
+      "id": "trust-policy",
+      "outcome": "Lorsque la tâche ne peut pas assumer le rôle, il est possible de vérifier l'entité principale et les conditions de la politique de confiance."
+    },
+    {
+      "id": "least-privilege",
+      "outcome": "Il est possible de faire correspondre les opérations S3 et les ARN cibles et de n'autoriser que les accès nécessaires aux tâches."
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "En cas de refus de S3, il est possible de vérifier les autorisations concernées, ainsi que le chiffrement et les conditions de la source de connexion."
+    }
+  ],
+  "practice": [
+    {
+      "id": "unexpected-audit-read",
+      "skillId": "least-privilege",
+      "scenario": "La personne responsable de l'application de livraison souhaite que la tâche Fargate lise les pièces jointes du dossier attachments/ de delivery-attachments. Le rôle de la tâche dispose actuellement de l'autorisation s3:GetObject pour tous les objets du même compartiment. Aucune autre politique n’accorde d’autorisation. Quelle est la mesure appropriée pour empêcher la lecture des fichiers d'audit ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Modifier la cible de s3:GetObject en arn:aws:s3:::delivery-attachments/attachments/* ."
+        },
+        {
+          "id": "a2",
+          "text": "Ajouter attachments/ à la politique de confiance du rôle."
+        },
+        {
+          "id": "a3",
+          "text": "N'autoriser que s3:ListBucket pour ce rôle."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Pour lire les pièces jointes, il est nécessaire de pouvoir afficher l'ensemble du bucket."
+        },
+        {
+          "id": "r2",
+          "text": "Possibilité de spécifier la plage de lecture des clés connues dans l’ARN de l’objet."
+        },
+        {
+          "id": "r3",
+          "text": "La politique de confiance détermine quels objets peuvent être lus dans S3."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Limitez s3:GetObject du rôle à l'ARN de l'objet joint. Vérifiez que l'application peut récupérer les pièces jointes nécessaires et qu'elle ne peut pas récupérer le fichier d'audit."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "report-task-identity",
+      "skillId": "workload-identity",
+      "scenario": "La personne responsable de la production de rapports exécute son application dans une tâche Fargate sur Amazon ECS. ECS récupère déjà l’image du conteneur. L’application doit désormais lire des rapports dans un compartiment S3 du même compte, sans y stocker de clé d’accès à long terme. Comment accorder cet accès à l’application ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Autoriser le rôle d’exécution de la tâche ECS à lire les rapports."
+        },
+        {
+          "id": "a2",
+          "text": "Indiquer dans la définition de la tâche un rôle de tâche autorisé à lire les rapports."
+        },
+        {
+          "id": "a3",
+          "text": "Créer un utilisateur IAM dédié à l'application et définir la clé d'accès dans les variables d'environnement du conteneur."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L'application peut appeler l'API AWS avec des informations d'identification temporaires pour le rôle de tâche."
+        },
+        {
+          "id": "r2",
+          "text": "L'application utilise également automatiquement le rôle d'exécution de tâche qui a réussi à obtenir l'image."
+        },
+        {
+          "id": "r3",
+          "text": "Les tâches Fargate nécessitent une clé d'accès à long terme à l'API AWS."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ECS utilise le rôle d’exécution pour lancer la tâche. Indiquez le rôle de tâche destiné à l’application, puis vérifiez son identité d’appelant et qu’elle peut lire un rapport."
+    },
+    {
+      "id": "trust-after-account-move",
+      "skillId": "trust-policy",
+      "scenario": "La personne responsable de l'application de gestion des stocks a transféré la tâche Fargate vers un autre compte AWS dans la même région. Le rôle de tâche de production est spécifié, mais ECS ne peut pas assumer ce rôle. La politique de confiance du rôle autorise ecs-tasks.amazonaws.com et aws:SourceAccount conserve le compte source de la migration. Quel paramètre vérifiez-vous en premier ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Faire correspondre aws:SourceAccount et aws:SourceArn de la politique de confiance au compte et à la région où la tâche est réellement exécutée."
+        },
+        {
+          "id": "a2",
+          "text": "Étendre s3:GetObject de la politique d'autorisation à l'ensemble du compartiment."
+        },
+        {
+          "id": "a3",
+          "text": "Ajouter s3:GetObject au rôle d'exécution de tâche."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Même avant le lancement de la tâche, les autorisations du compartiment S3 permettent la prise en charge."
+        },
+        {
+          "id": "r2",
+          "text": "Les autorisations S3 du rôle d'exécution de tâche remplacent les conditions de confiance du rôle de tâche."
+        },
+        {
+          "id": "r3",
+          "text": "Pour qu'ECS puisse assumer le rôle concerné, il doit correspondre au principal et aux conditions de la politique de confiance."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Intégrez le compte de production dans les conditions de confiance et assurez-vous que la tâche assume le rôle dans le compte et la région prévus. Les autorisations S3 s'appliquent aux appels ultérieurs."
+    },
+    {
+      "id": "list-one-prefix",
+      "skillId": "least-privilege",
+      "scenario": "La personne responsable de l’application de livraison demande à la tâche Fargate de sélectionner dans la liste les pièces jointes situées dans attachments/2026/ de delivery-attachments. L’application envoie attachments/2026/ au paramètre Prefix de ListObjectsV2. La récupération des pièces jointes existantes a réussi et la seule nouvelle opération nécessaire est l'obtention de la liste de ce préfixe. Quel ajout est approprié ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ajouter l'ARN du compartiment à la ressource s3:GetObject."
+        },
+        {
+          "id": "a2",
+          "text": "Autoriser s3:ListBucket pour arn:aws:s3:::delivery-attachments/attachments/2026/* ."
+        },
+        {
+          "id": "a3",
+          "text": "Autoriser s3:ListBucket pour arn:aws:s3:::delivery-attachments et limiter s3:prefix à attachments/2026/."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L'obtention de la liste étant une opération de lecture par objet, l'autorisation est accordée à l'ARN de l'objet."
+        },
+        {
+          "id": "r2",
+          "text": "ListObjectsV2 cible les compartiments et peut conditionner le préfixe de la requête."
+        },
+        {
+          "id": "r3",
+          "text": "Le s3:GetObject existant s'applique également à l'obtention de la liste."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Pour l'obtention de la liste, nous utilisons l'ARN du compartiment et la condition de préfixe. Dans la même tâche, vous vérifiez que la liste est renvoyée avec le préfixe spécifié et qu'elle ne peut pas être obtenue avec un autre préfixe."
+    },
+    {
+      "id": "kms-after-object-change",
+      "skillId": "authorization-diagnosis",
+      "scenario": "La personne responsable du service de distribution des pièces jointes a constaté qu’elle pouvait lire les anciennes pièces jointes dans le même compartiment S3, mais qu’un code HTTP 403 était renvoyé lorsqu’elle tentait de récupérer uniquement les nouvelles pièces jointes. L'autorisation s3:GetObject et le chemin réseau pour lire les deux sont les mêmes. Les nouvelles pièces jointes sont chiffrées par SSE-KMS avec une clé KMS gérée par le client. Que vérifiez-vous en premier ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Vérifier les autorisations du rôle et la politique de la clé afin de déterminer si le rôle de la tâche peut exécuter kms:Decrypt avec cette clé KMS."
+        },
+        {
+          "id": "a2",
+          "text": "Étendre la portée de s3:GetObject à tous les compartiments."
+        },
+        {
+          "id": "a3",
+          "text": "Assouplir la politique de confiance du rôle de tâche."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 détermine uniquement à l'aide de la politique de confiance du rôle si les objets chiffrés peuvent être lus."
+        },
+        {
+          "id": "r2",
+          "text": "Les objets SSE-KMS nécessitent une autorisation de déchiffrement avec la clé concernée, en plus de l'autorisation de lecture S3."
+        },
+        {
+          "id": "r3",
+          "text": "Pour lire des objets chiffrés, une connexion via une passerelle NAT est obligatoire."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Identifiez la clé utilisée par la nouvelle pièce jointe et vérifiez que le rôle concerné peut la déchiffrer avec cette clé. Si une autorisation supplémentaire est nécessaire, limitez-vous à la clé concernée et vérifiez à nouveau le comportement de la nouvelle pièce jointe et de l'élément non couvert par les exigences."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "application-overrides-identity",
+      "skillId": "workload-identity",
+      "scenario": "Le responsable du service de gestion des ventes a configuré un rôle de tâche autorisant la lecture S3 requise pour la définition de tâche Fargate. L'application initialise le SDK AWS en spécifiant les informations d'identification pour l'environnement de développement, et lorsque GetCallerIdentity de STS est appelé avec les mêmes informations d'identification, l'utilisateur IAM de développement s'affiche. Comment modifier les informations d'identification de l'application ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Autoriser l'utilisateur IAM de développement à lire le S3 de production."
+        },
+        {
+          "id": "a2",
+          "text": "Ajouter des autorisations S3 pour l'application au rôle d'exécution des tâches."
+        },
+        {
+          "id": "a3",
+          "text": "Supprimer la spécification explicite des informations d'identification de l'application et configurer le SDK pour qu'il obtienne les informations d'identification du rôle de tâche."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Tant que l'application indique explicitement les informations d'identification, même si un rôle de tâche est spécifié, l'application signera la requête avec ces informations d'identification."
+        },
+        {
+          "id": "r2",
+          "text": "Le rôle d'exécution des tâches remplace automatiquement les informations d'identification spécifiées."
+        },
+        {
+          "id": "r3",
+          "text": "Au sein d'un même VPC, les utilisateurs IAM et les rôles de tâche sont traités comme des entités identiques."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Réexécutez GetCallerIdentity avec les paramètres d'informations d'identification modifiés et vérifiez que vous êtes bien passé à la session de rôle. Essayez d'effectuer une lecture avec un client S3 utilisant les mêmes paramètres."
+    },
+    {
+      "id": "trust-restrict-region",
+      "skillId": "trust-policy",
+      "scenario": "La personne responsable du service de traitement d’images tente d’attribuer un rôle de lecture d’images à une tâche ECS s’exécutant dans le compte de son entreprise dans la région de Tokyo. Il souhaite conserver les restrictions relatives au compte et à la région dans la politique de confiance. Comment configurer ECS pour qu’il puisse assumer le rôle ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Remplacer le principal par n’importe quel utilisateur du compte AWS."
+        },
+        {
+          "id": "a2",
+          "text": "Autoriser sts:AssumeRole pour ecs-tasks.amazonaws.com et le limiter à aws:SourceAccount du même compte et à aws:SourceArn avec un caractère générique représentant les ressources ECS de la région de Tokyo et du même compte."
+        },
+        {
+          "id": "a3",
+          "text": "Faire en sorte que aws:SourceArn corresponde exactement à l’ARN d’un seul cluster ECS."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "En plaçant l'ARN de l'objet S3 dans les conditions de confiance, la région de la tâche utilisant le rôle est également déterminée."
+        },
+        {
+          "id": "r2",
+          "text": "Le rôle de tâche ECS permet de faire confiance au service et d'appliquer des restrictions au niveau du compte et de la région, mais il n'est pas possible de le limiter à un cluster spécifique avec aws:SourceArn."
+        },
+        {
+          "id": "r3",
+          "text": "Les conditions avec des caractères génériques annulent toutes les restrictions relatives aux entités et aux comptes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Spécifiez le service de tâches ECS en tant qu'entité qui transmet le rôle à la tâche. En suivant l'exemple d'AWS, définissez des conditions portant sur la région de Tokyo et la portée du compte, et vérifiez que la tâche concernée peut recevoir les informations d'identification."
+    },
+    {
+      "id": "weekly-report-prefix",
+      "skillId": "least-privilege",
+      "scenario": "La personne responsable des rapports hebdomadaires fait en sorte que la tâche Fargate ne lise que les fichiers situés dans le dossier weekly/ du reports-store de S3. L’application récupère les clés d’objet dans la base de données ; il n’est donc pas nécessaire d’obtenir une liste. L’accès au dossier monthly/ des rapports mensuels n’est pas autorisé. Quelle politique est appropriée ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Autoriser s3:GetObject pour arn:aws:s3:::reports-store/weekly/* dans le rôle de tâche."
+        },
+        {
+          "id": "a2",
+          "text": "Autoriser s3:ListBucket pour arn:aws:s3:::reports-store dans le rôle de tâche."
+        },
+        {
+          "id": "a3",
+          "text": "Autoriser s3:GetObject pour arn:aws:s3:::reports-store/* dans le rôle de tâche."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "En autorisant s3:ListBucket pour l'ARN du compartiment, il est également possible d'obtenir le contenu des clés connues."
+        },
+        {
+          "id": "r2",
+          "text": "Les autorisations d'objet S3 ne peuvent pas distinguer les préfixes au sein d'un compartiment."
+        },
+        {
+          "id": "r3",
+          "text": "GetObject cible les objets et ne peut autoriser que les ARN correspondant aux clés des rapports hebdomadaires."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Limitez l'autorisation de lire les rapports hebdomadaires à l'ARN de l'objet. Vérifiez que le rôle de la même tâche permet de lire les fichiers de weekly/ et que les fichiers de monthly/ sont refusés."
+    },
+    {
+      "id": "s3-endpoint-condition",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Le responsable du service de commande a déplacé la tâche Fargate vers un autre VPC approuvé. Le rôle de tâche utilisé par l'application, l'autorisation de lecture S3 et la clé de chiffrement sont les mêmes qu'auparavant. S3 est accessible, mais GetObject renvoie une erreur HTTP 403. La politique de bucket refuse explicitement les requêtes provenant d'autres points de terminaison VPC que celui d'avant la migration. Que doit vérifier la personne responsable ?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ajouter s3:* pour l'ensemble du compartiment au rôle de tâche."
+        },
+        {
+          "id": "a2",
+          "text": "Supprimer les conditions de refus et autoriser également les lectures qui ne passent pas par le point de terminaison VPC."
+        },
+        {
+          "id": "a3",
+          "text": "Comparer l'ID de l'endpoint utilisé depuis la destination de migration avec la condition de refus aws:SourceVpce et la modifier en une condition qui n'autorise que les sources de connexion approuvées."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Le refus explicite prévaut sur l'autorisation du côté du rôle, et si le point de terminaison par lequel la requête est passée ne remplit pas les conditions, S3 la refuse."
+        },
+        {
+          "id": "r2",
+          "text": "Si vous autorisez s3:* pour le rôle, le refus explicite dans la politique de compartiment ne s'applique pas."
+        },
+        {
+          "id": "r3",
+          "text": "Le code HTTP 403 de S3 indique l'absence d'une passerelle Internet."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Vérifiez que la source de connexion de destination est approuvée et assurez-vous que seuls les points de terminaison nécessaires remplissent les conditions. Vérifiez que la lecture est possible à partir des chemins autorisés et qu'elle est refusée à partir des chemins non autorisés."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "Conception d'une architecture sécurisée",
+      "skillId": "1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Attribuer des autorisations aux rôles dans la charge de travail et prendre en charge une conception qui limite les opérations sur les ressources à ce qui est nécessaire."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "Sécurité et conformité",
+      "skillId": "4.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Parmi les rôles IAM, les politiques de ressources et les conditions, nous traitons les paramètres liés à la lecture de S3 depuis l'application."
+    }
+  ]
+}

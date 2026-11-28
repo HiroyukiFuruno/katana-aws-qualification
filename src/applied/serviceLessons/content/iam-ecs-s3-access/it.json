@@ -1,0 +1,603 @@
+{
+  "id": "iam-ecs-s3-access",
+  "serviceId": "iam",
+  "title": "Progettare con AWS IAM l’accesso da ECS ad Amazon S3",
+  "objective": "Fornire credenziali temporanee all’applicazione e autorizzare solo le operazioni S3 necessarie. Distinguere un’attività che non riesce ad assumere il proprio ruolo da una richiesta rifiutata da S3 e spiegare quali impostazioni verificare.",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "Autenticazione e autorizzazione"
+    },
+    {
+      "slug": "data-protection",
+      "title": "Protezione dei dati"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Connettere un’applicazione privata ad Amazon S3"
+    }
+  ],
+  "glossaryTerms": [
+    "IAM",
+    "IAM role",
+    "ECS",
+    "Fargate",
+    "ECS task definition",
+    "ECS task role",
+    "ECS task execution role",
+    "Temporary security credentials",
+    "STS",
+    "STS AssumeRole",
+    "STS GetCallerIdentity",
+    "Principal",
+    "IAM role session",
+    "IAM role trust policy",
+    "IAM policy",
+    "Identity-based policy",
+    "Resource-based policy",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "IAM policy Condition",
+    "IAM policy evaluation",
+    "Explicit deny",
+    "Permissions boundary",
+    "SCP",
+    "RCP",
+    "Session policy",
+    "ARN",
+    "S3",
+    "Object key",
+    "S3 key prefix",
+    "GetObject",
+    "S3 ListBucket",
+    "S3 prefix condition",
+    "Bucket policy",
+    "VPC endpoint",
+    "Source VPC endpoint condition",
+    "KMS",
+    "AWS KMS key",
+    "Key policy",
+    "SSE-KMS",
+    "Control plane",
+    "aws:SourceAccount",
+    "aws:SourceArn",
+    "AWS SDK",
+    "HTTP status code",
+    "Long-term access key",
+    "VPC",
+    "NAT gateway"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "Limitare i file leggibili dall’applicazione di consegna",
+      "paragraphs": [
+        "Il responsabile di un servizio di consegna esegue l’applicazione in un’attività Fargate su Amazon ECS. L’applicazione recupera l’allegato indicato dall’utente con una chiave oggetto sotto attachments/ nel bucket S3 delivery-attachments. Non deve poter leggere i file di audit sotto private/.",
+        "Configurare AWS SDK per usare le credenziali temporanee dell’attività, senza conservare chiavi di accesso a lungo termine nell’applicazione."
+      ],
+      "sources": [
+        {
+          "label": "Ruolo IAM per le attività Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Autorizzazioni richieste per le operazioni API di Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "role-boundaries",
+      "title": "Separare i permessi dell’applicazione da quelli usati da ECS all’avvio",
+      "paragraphs": [
+        "Nella definizione dell’attività, indicare il ruolo che l’applicazione usa per chiamare le API AWS. Assegnare al ruolo di esecuzione dell’attività le autorizzazioni che ECS usa per scaricare l’immagine del container. Nel diagramma, seguire il percorso delle credenziali da ECS all’attività e quello della richiesta dall’applicazione a S3.",
+        "La policy di attendibilità del ruolo dell’attività consente a ecs-tasks.amazonaws.com di chiamare sts:AssumeRole. Per impostare condizioni sull’account e sulla regione, seguire l’esempio di AWS. Nei ruoli per le attività ECS, la condizione aws:SourceArn non supporta un ARN limitato a un singolo cluster."
+      ],
+      "sources": [
+        {
+          "label": "Ruolo IAM per le attività Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Ruolo IAM di esecuzione delle attività Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task_execution_IAM_role.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "object-scope",
+      "title": "Associare ogni operazione alla risorsa corretta",
+      "paragraphs": [
+        "Nella policy associata al ruolo dell’attività, consentire s3:GetObject su arn:aws:s3:::delivery-attachments/attachments/*. La policy concede permessi al ruolo a cui è associata, quindi non contiene Principal. In una policy del bucket è possibile usare Principal per indicare a quali chiamanti si applica.",
+        "Se occorre anche elencare gli oggetti, concedere s3:ListBucket sull’ARN del bucket. Usare s3:prefix per limitare il prefisso che l’applicazione può inviare nella richiesta di elenco. Mantenere separata l’autorizzazione alla lettura degli oggetti."
+      ],
+      "sources": [
+        {
+          "label": "Policy basate sull’identità e sulle risorse",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/access_policies_identity-vs-resource.html",
+          "language": "ja"
+        },
+        {
+          "label": "Autorizzazioni richieste per le operazioni API di Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "Limitare l’elenco a un prefisso specifico",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/amazon-s3-policy-keys.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "diagnose-access",
+      "title": "Individuare l’operazione fallita e le condizioni applicate",
+      "paragraphs": [
+        "Se all’avvio ECS segnala che non può assumere il ruolo, controllare l’ARN del ruolo nella definizione dell’attività e la relativa policy di attendibilità. Se S3 risponde HTTP 403 a GetObject, individuare chi ha inviato la richiesta, l’oggetto richiesto e le condizioni di accesso.",
+        "Un rifiuto esplicito applicabile prevale su un’autorizzazione. Verificare anche gli eventuali limiti delle autorizzazioni e le policy dell’organizzazione o della sessione."
+      ],
+      "sources": [
+        {
+          "label": "Ruolo IAM per le attività Amazon ECS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Logica di valutazione delle policy",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "policy-context",
+      "title": "Controllare la chiave di cifratura e l’origine della richiesta",
+      "paragraphs": [
+        "Per leggere un oggetto cifrato con SSE-KMS occorre, oltre all’accesso in lettura a S3, l’autorizzazione kms:Decrypt sulla chiave KMS usata per cifrarlo. Individuare la chiave e verificare la relativa policy.",
+        "Se la policy del bucket nega le richieste che non passano da un determinato endpoint VPC, verificare quale endpoint ha effettivamente usato l’applicazione. I controlli sono diversi a seconda che la richiesta non arrivi a S3 o che S3 la riceva e la neghi."
+      ],
+      "sources": [
+        {
+          "label": "Uso di SSE-KMS e autorizzazioni necessarie",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "Limitare l’accesso a S3 tramite endpoint VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "Provare un’operazione consentita e una che deve essere rifiutata",
+      "paragraphs": [
+        "All’interno dell’attività, usare GetCallerIdentity di AWS STS per verificare che la richiesta usi la sessione del ruolo previsto. Controllare che la lettura di un allegato riesca e che quella di un file di audit venga rifiutata.",
+        "Dopo la modifica, registrare l’operazione, la risorsa, il chiamante e il risultato. Annotare anche i casi che devono riuscire e quelli che devono essere rifiutati, così da poter ripetere la verifica."
+      ],
+      "sources": [
+        {
+          "label": "Verificare l’identità IAM corrente con AWS CLI",
+          "url": "https://docs.aws.amazon.com/ja_jp/cli/latest/userguide/cli_sts_code_examples.html",
+          "language": "ja"
+        },
+        {
+          "label": "Autorizzazioni richieste per le operazioni API di Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "workload-identity",
+      "outcome": "Scegliere il ruolo dell’attività per l’applicazione e il ruolo di esecuzione per ECS."
+    },
+    {
+      "id": "trust-policy",
+      "outcome": "Individuare il principal e le condizioni da verificare quando un’attività non riesce ad assumere il proprio ruolo."
+    },
+    {
+      "id": "least-privilege",
+      "outcome": "Associare le operazioni S3 all’ARN corretto e concedere solo i permessi necessari."
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "Quando S3 rifiuta una richiesta, identificare i permessi rilevanti e le condizioni sulla chiave di cifratura o sull’origine della richiesta."
+    }
+  ],
+  "practice": [
+    {
+      "id": "unexpected-audit-read",
+      "skillId": "least-privilege",
+      "scenario": "Il responsabile di un’applicazione di consegna vuole far leggere a un’attività Fargate gli allegati nel prefisso attachments/ del bucket delivery-attachments. Attualmente il ruolo dell’attività consente s3:GetObject su tutti gli oggetti del bucket. Nessun’altra policy concede questa autorizzazione. Come impedire la lettura dei file di audit?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Limitare la risorsa di s3:GetObject a arn:aws:s3:::delivery-attachments/attachments/*."
+        },
+        {
+          "id": "a2",
+          "text": "Aggiungere attachments/ alla policy di attendibilità del ruolo."
+        },
+        {
+          "id": "a3",
+          "text": "Concedere al ruolo solo s3:ListBucket."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Per leggere un allegato è necessario poter elencare l’intero bucket."
+        },
+        {
+          "id": "r2",
+          "text": "L’ARN degli oggetti consente di limitare la lettura alle chiavi note che corrispondono al modello."
+        },
+        {
+          "id": "r3",
+          "text": "La policy di attendibilità decide quali oggetti l’applicazione può leggere in S3."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Limitare s3:GetObject nel ruolo dell’attività all’ARN degli allegati. Verificare che l’applicazione recuperi un allegato necessario e che non possa leggere un file di audit."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "report-task-identity",
+      "skillId": "workload-identity",
+      "scenario": "Il responsabile di un servizio di reportistica elabora i report in un’attività Fargate su Amazon ECS. ECS riesce a scaricare l’immagine del container. Ora l’applicazione deve poter leggere report su S3 nello stesso account, senza conservare chiavi di accesso a lungo termine. Come va configurato l’accesso?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Consentire al ruolo di esecuzione dell’attività ECS di leggere i report."
+        },
+        {
+          "id": "a2",
+          "text": "Indicare nella definizione dell’attività un ruolo dell’attività autorizzato a leggere i report."
+        },
+        {
+          "id": "a3",
+          "text": "Creare un utente IAM per l’applicazione e impostarne la chiave di accesso nelle variabili d’ambiente del container."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L’applicazione può chiamare le API AWS con le credenziali temporanee del ruolo dell’attività."
+        },
+        {
+          "id": "r2",
+          "text": "L’applicazione usa automaticamente il ruolo di esecuzione che ha scaricato l’immagine."
+        },
+        {
+          "id": "r3",
+          "text": "Le attività Fargate richiedono chiavi di accesso a lungo termine per chiamare le API AWS."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ECS usa il ruolo di esecuzione per avviare l’attività. Assegnare all’applicazione il ruolo dell’attività, quindi verificare l’identità del chiamante e la lettura di un report dall’ambiente dell’applicazione."
+    },
+    {
+      "id": "trust-after-account-move",
+      "skillId": "trust-policy",
+      "scenario": "Il responsabile di un’applicazione di inventario ha spostato l’attività Fargate in un altro account AWS della stessa regione. La definizione indica il ruolo dell’attività di produzione, ma ECS non riesce ad assumerlo. La policy di attendibilità consente ecs-tasks.amazonaws.com, ma aws:SourceAccount indica ancora l’account precedente. Quale impostazione verificare per prima?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verificare che aws:SourceAccount e aws:SourceArn nella policy di attendibilità corrispondano all’account e alla regione in cui viene eseguita l’attività."
+        },
+        {
+          "id": "a2",
+          "text": "Estendere s3:GetObject nella policy di autorizzazione a tutto il bucket."
+        },
+        {
+          "id": "a3",
+          "text": "Aggiungere s3:GetObject al ruolo di esecuzione dell’attività."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "I permessi del bucket S3 consentono di assumere il ruolo anche prima dell’avvio dell’attività."
+        },
+        {
+          "id": "r2",
+          "text": "Le autorizzazioni S3 del ruolo di esecuzione prevalgono sulle condizioni di attendibilità del ruolo dell’attività."
+        },
+        {
+          "id": "r3",
+          "text": "Per assumere il ruolo, ECS deve soddisfare il principal e le condizioni della policy di attendibilità."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Aggiornare le condizioni di attendibilità per l’account di produzione e verificare che ECS possa assumere il ruolo nell’account e nella regione previsti. I permessi S3 si applicano alle chiamate effettuate dopo aver assunto il ruolo."
+    },
+    {
+      "id": "list-one-prefix",
+      "skillId": "least-privilege",
+      "scenario": "Il responsabile di un’applicazione di consegna vuole che un’attività Fargate elenchi gli allegati nel prefisso attachments/2026/ del bucket delivery-attachments. L’applicazione invia attachments/2026/ come Prefix in ListObjectsV2. La lettura degli allegati funziona già. Occorre aggiungere solo l’elenco per questo prefisso. Quale decisione è corretta?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aggiungere l’ARN del bucket a Resource dell’autorizzazione s3:GetObject."
+        },
+        {
+          "id": "a2",
+          "text": "Consentire s3:ListBucket su arn:aws:s3:::delivery-attachments/attachments/2026/*."
+        },
+        {
+          "id": "a3",
+          "text": "Consentire s3:ListBucket su arn:aws:s3:::delivery-attachments limitando s3:prefix ad attachments/2026/."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L’elenco legge i singoli oggetti, quindi si autorizza sull’ARN degli oggetti."
+        },
+        {
+          "id": "r2",
+          "text": "ListObjectsV2 riguarda un bucket e consente di usare il prefisso richiesto come condizione."
+        },
+        {
+          "id": "r3",
+          "text": "L’autorizzazione s3:GetObject esistente comprende anche l’elenco degli oggetti."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Per elencare gli oggetti, usare l’ARN del bucket e la condizione sul prefisso. Con la stessa attività, verificare che l’elenco per il prefisso previsto riesca e quello per un altro prefisso venga rifiutato."
+    },
+    {
+      "id": "kms-after-object-change",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Il responsabile di un servizio di allegati riesce a leggere gli allegati precedenti in un bucket S3, ma il recupero di un allegato nuovo restituisce HTTP 403. Entrambi sono coperti da s3:GetObject e usano lo stesso percorso di rete. Il nuovo allegato è cifrato con SSE-KMS e una chiave KMS gestita dal cliente. Quale verifica eseguire per prima?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Controllare le autorizzazioni del ruolo dell’attività e la policy della chiave per verificare che consentano kms:Decrypt su quella chiave KMS."
+        },
+        {
+          "id": "a2",
+          "text": "Estendere s3:GetObject a tutti i bucket."
+        },
+        {
+          "id": "a3",
+          "text": "Allentare la policy di attendibilità del ruolo dell’attività."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 si basa solo sulla policy di attendibilità del ruolo per decidere se si può leggere un oggetto cifrato."
+        },
+        {
+          "id": "r2",
+          "text": "La lettura con SSE-KMS richiede l’accesso in lettura a S3 e l’autorizzazione a decifrare con la chiave interessata."
+        },
+        {
+          "id": "r3",
+          "text": "La lettura degli oggetti cifrati richiede sempre un gateway NAT."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Individuare la chiave del nuovo allegato e verificare che il ruolo possa usarla per decifrarlo. Se serve una nuova autorizzazione, limitarla alla chiave e provare sia l’accesso necessario sia un accesso fuori dall’ambito previsto."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "application-overrides-identity",
+      "skillId": "workload-identity",
+      "scenario": "Il responsabile di un’applicazione di vendita ha configurato nella definizione Fargate un ruolo con i permessi di lettura S3 necessari. L’applicazione inizializza AWS SDK passando esplicitamente le credenziali di sviluppo. Con le stesse impostazioni di credenziali, STS GetCallerIdentity restituisce l’utente IAM di sviluppo. Come va modificata l’applicazione?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Concedere all’utente IAM di sviluppo la lettura del bucket S3 di produzione."
+        },
+        {
+          "id": "a2",
+          "text": "Aggiungere le autorizzazioni S3 dell’applicazione al ruolo di esecuzione dell’attività."
+        },
+        {
+          "id": "a3",
+          "text": "Rimuovere l’impostazione esplicita delle credenziali e lasciare che l’SDK ottenga le credenziali del ruolo dell’attività."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Se le credenziali sono specificate esplicitamente, l’applicazione le usa per firmare le richieste."
+        },
+        {
+          "id": "r2",
+          "text": "Il ruolo di esecuzione sostituisce automaticamente le credenziali passate esplicitamente."
+        },
+        {
+          "id": "r3",
+          "text": "Nella stessa VPC, l’utente IAM e il ruolo dell’attività sono considerati lo stesso principal."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Chiamare di nuovo GetCallerIdentity con la configurazione corretta e verificare che ora usi la sessione del ruolo. Provare la lettura con un client S3 configurato nello stesso modo."
+    },
+    {
+      "id": "trust-restrict-region",
+      "skillId": "trust-policy",
+      "scenario": "Il responsabile di un servizio di elaborazione di immagini vuole consentire alle attività ECS dell’account aziendale nella regione di Tokyo di assumere un ruolo per leggere le immagini. La policy di attendibilità deve mantenere le restrizioni su account e regione. Quale configurazione consente a ECS di assumere il ruolo?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Impostare Principal su un qualunque utente dell’account AWS."
+        },
+        {
+          "id": "a2",
+          "text": "Consentire a ecs-tasks.amazonaws.com di chiamare sts:AssumeRole, usare aws:SourceAccount per l’account aziendale e un aws:SourceArn con carattere jolly limitato alle risorse ECS di quell’account nella regione di Tokyo."
+        },
+        {
+          "id": "a3",
+          "text": "Impostare aws:SourceArn in modo che corrisponda esattamente all’ARN di un solo cluster ECS."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Inserire l’ARN di un oggetto S3 nelle condizioni di attendibilità determina la regione dell’attività."
+        },
+        {
+          "id": "r2",
+          "text": "Un ruolo dell’attività ECS può limitare le condizioni al servizio, all’account e alla regione, ma aws:SourceArn non può limitare a un singolo cluster."
+        },
+        {
+          "id": "r3",
+          "text": "Un carattere jolly nella condizione elimina tutte le restrizioni sul principal e sull’account."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Indicare il principal del servizio delle attività ECS. Seguire l’esempio AWS per limitare la condizione all’account e alla regione di Tokyo, quindi verificare che l’attività prevista riceva le credenziali."
+    },
+    {
+      "id": "weekly-report-prefix",
+      "skillId": "least-privilege",
+      "scenario": "Il responsabile dei report settimanali usa un’attività Fargate per leggere solo i file sotto weekly/ nel bucket S3 reports-store. L’applicazione ottiene le chiavi da un database, quindi non deve elencare gli oggetti, e non deve poter leggere i report mensili sotto monthly/. Quale policy è adatta?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Consentire al ruolo dell’attività s3:GetObject su arn:aws:s3:::reports-store/weekly/*."
+        },
+        {
+          "id": "a2",
+          "text": "Consentire al ruolo dell’attività s3:ListBucket su arn:aws:s3:::reports-store."
+        },
+        {
+          "id": "a3",
+          "text": "Consentire al ruolo dell’attività s3:GetObject su arn:aws:s3:::reports-store/*."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Concedere s3:ListBucket sull’ARN del bucket consente anche di leggere un oggetto con chiave nota."
+        },
+        {
+          "id": "r2",
+          "text": "Le autorizzazioni sugli oggetti S3 non distinguono i prefissi nello stesso bucket."
+        },
+        {
+          "id": "r3",
+          "text": "GetObject agisce su un oggetto, quindi si può limitare l’accesso agli ARN delle chiavi dei report settimanali."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Limitare le letture ai file settimanali con il relativo modello di ARN. Con lo stesso ruolo verificare che la lettura in weekly/ riesca e quella in monthly/ venga rifiutata."
+    },
+    {
+      "id": "s3-endpoint-condition",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Il responsabile di un servizio per gli ordini ha spostato l’attività Fargate in un’altra VPC approvata. Ruolo dell’attività, permessi S3 e chiave di cifratura sono invariati. La richiesta arriva a S3, ma GetObject restituisce HTTP 403. La policy del bucket nega esplicitamente le richieste che non attraversano il vecchio endpoint VPC. Quale controllo è più appropriato?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aggiungere s3:* per tutto il bucket al ruolo dell’attività."
+        },
+        {
+          "id": "a2",
+          "text": "Rimuovere la condizione di rifiuto per consentire letture anche senza attraversare un endpoint VPC."
+        },
+        {
+          "id": "a3",
+          "text": "Confrontare l’ID dell’endpoint usato dopo la migrazione con la condizione di rifiuto aws:SourceVpce e adattarla in modo che solo le origini approvate soddisfino la condizione."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un rifiuto esplicito prevale sull’autorizzazione del ruolo. Se l’endpoint non soddisfa la condizione, S3 rifiuta la richiesta."
+        },
+        {
+          "id": "r2",
+          "text": "L’autorizzazione s3:* del ruolo rende inefficace il rifiuto esplicito nel bucket."
+        },
+        {
+          "id": "r3",
+          "text": "HTTP 403 da S3 indica che nella VPC manca un internet gateway."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificare che l’origine dopo lo spostamento sia approvata. Fare in modo che solo gli endpoint necessari soddisfino la condizione, quindi verificare che una lettura dal percorso approvato riesca e che una da un percorso non approvato venga rifiutata."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "Progettazione di architetture sicure",
+      "skillId": "1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Progettare l’accesso alle risorse con ruoli assegnati ai carichi di lavoro e limitare le operazioni alle sole necessarie."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "Sicurezza e conformità",
+      "skillId": "4.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "Coprire ruoli IAM, policy di risorsa e condizioni utili a un’applicazione che legge oggetti da S3."
+    }
+  ]
+}

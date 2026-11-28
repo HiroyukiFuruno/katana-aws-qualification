@@ -1,0 +1,83 @@
+import { expect, type Page, test } from '@playwright/test';
+import { messages } from '../../src/messages';
+import { addMilestone, milestoneRows, openMemberMilestones } from './milestones.helpers';
+import { createSessions, type RealSession, setRealSession } from './sessions';
+
+const t = messages.ja;
+const planPath = '/ja/dashboard/plan/';
+const materialPath = /^\/ja\/study\/clf-c02\/learn\/.+\/slides\/$/;
+
+async function openPlan(page: Page, session: RealSession) {
+  await page.goto(planPath);
+  await setRealSession(page, session);
+  await page.reload();
+  const consent = page.getByRole('button', { name: t.cookieNecessary, exact: true });
+  if (await consent.isVisible()) await consent.click();
+  await expect(page.getByRole('heading', { name: t.learningPlanTitle, exact: true })).toBeVisible();
+}
+
+test('a saved plan survives another device, date edits and cancellation without changing manual schedules', async ({
+  browser,
+}) => {
+  const [member, other] = await createSessions();
+  const first = await browser.newContext({ timezoneId: 'UTC', viewport: { width: 390, height: 844 } });
+  const second = await browser.newContext({ timezoneId: 'Pacific/Kiritimati' });
+  try {
+    const page = await first.newPage();
+    await openPlan(page, member);
+    const start = await page.getByLabel(t.learningPlanStart).inputValue();
+    const panel = await openMemberMilestones(page, member);
+    await addMilestone(panel, 'ja', { title: '手入力の復習', kind: 'study', plannedOn: start });
+    const manual = await milestoneRows(member);
+
+    await page.goto(planPath);
+    await page
+      .getByRole('combobox', { name: t.learningPlanCertification, exact: true })
+      .selectOption('clf-c02');
+    await page.getByRole('button', { name: t.learningPlanCreate, exact: true }).click();
+    const result = page.locator('.learning-plan-result');
+    await result.getByRole('button', { name: t.learningPlanSave, exact: true }).click();
+    await expect(result.getByText(t.learningPlanSaved, { exact: true })).toBeVisible();
+    await expect(result.locator('a[href^="/ja/study/clf-c02/learn/"]').first()).toHaveAttribute(
+      'href',
+      materialPath,
+    );
+
+    const linked = await openMemberMilestones(page, member);
+    const generated = linked
+      .locator('.milestone-row')
+      .filter({ hasText: t.learningPlanAgendaGenerated })
+      .first();
+    await expect(generated.getByRole('link', { name: t.learningPlanAgendaOpen })).toHaveAttribute(
+      'href',
+      materialPath,
+    );
+    await expect(generated.getByRole('button', { name: t.milestoneDelete, exact: true })).toHaveCount(0);
+    await expect(linked.getByText('手入力の復習', { exact: true }).first()).toBeVisible();
+
+    const otherDevice = await second.newPage();
+    await openPlan(otherDevice, member);
+    const savedPanel = otherDevice.getByRole('region', { name: t.learningPlanSavedList });
+    await savedPanel.getByRole('button').click();
+    const savedResult = otherDevice.locator('.learning-plan-result');
+    await expect(savedResult.locator(`time[datetime="${start}"]`)).toBeVisible();
+    await savedResult.getByText(t.learningPlanChangeDate, { exact: true }).click();
+    const activity = savedResult.getByRole('combobox', { name: t.learningPlanActivity, exact: true });
+    await activity.selectOption({ index: 1 });
+    await savedResult.getByLabel(t.learningPlanNewDate).fill('2099-12-31');
+    await savedResult.getByRole('button', { name: t.learningPlanSaveDate, exact: true }).click();
+    await expect(savedResult.locator('time[datetime="2099-12-31"]')).toBeVisible();
+    await savedResult.getByRole('button', { name: t.learningPlanCancelSaved, exact: true }).click();
+    await expect(savedPanel.getByText(t.learningPlanCancelled, { exact: true })).toBeVisible();
+    await savedResult.getByRole('button', { name: t.learningPlanResumeSaved, exact: true }).click();
+    await expect(savedPanel.getByText(t.learningPlanCancelled, { exact: true })).toHaveCount(0);
+    expect(await milestoneRows(member)).toEqual(manual);
+
+    await setRealSession(otherDevice, other);
+    await expect(savedPanel).toHaveCount(0);
+    await expect(savedResult).toHaveCount(0);
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});

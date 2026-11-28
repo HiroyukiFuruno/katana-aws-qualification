@@ -56,7 +56,7 @@ export function createDashboardServices(input: Input) {
     };
     return {
       ...changes.observer,
-      milestones: createMilestoneService(input.client, ready, read),
+      milestones: createMilestoneService(input.client, ready, read, input.locale),
       async syncStatus() {
         const generation = await ready();
         if (!input.isCurrent()) throw new Error('Dashboard owner changed.');

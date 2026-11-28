@@ -2,7 +2,7 @@ import type { Locale } from '../locales';
 import { localePath } from '../locales';
 import { dateInTimezone } from '../milestones/dates';
 import { agendaRows } from '../milestones/presentationTypes';
-import type { Milestone } from '../milestones/types';
+import type { MilestoneRow } from '../milestones/types';
 import { dashboardCourseLink, dashboardLessonLink } from './learningLinks';
 import type { DashboardReview, DashboardSummary } from './summaryTypes';
 import type { DashboardViewProps } from './viewTypes';
@@ -101,7 +101,7 @@ export function dashboardRecentExam(summary: DashboardSummary) {
     .sort((a, b) => Date.parse(b.submittedAt ?? '') - Date.parse(a.submittedAt ?? ''))[0];
 }
 
-export function dashboardWeek(items: readonly Milestone[], asOf: string, timezone: string) {
+export function dashboardWeek(items: readonly MilestoneRow[], asOf: string, timezone: string) {
   const today = new Date(`${dateInTimezone(asOf, timezone)}T00:00:00Z`);
   const daysSinceMonday = (today.getUTCDay() + 6) % 7;
   const monday = new Date(today);

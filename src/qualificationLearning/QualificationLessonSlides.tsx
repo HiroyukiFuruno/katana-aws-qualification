@@ -3,8 +3,10 @@ import { LessonSlideShell } from '../fundamentals/learner/LessonSlideShell';
 import { GlossaryLinks } from '../GlossaryLinks';
 import { imageSlot } from '../images/catalog';
 import { ImageSlot } from '../images/ImageSlot';
+import { PlanCompletionNotice, usePlanCompletion } from '../learningPlan/PlanCompletionNotice';
 import { type Locale, localePath } from '../locales';
 import { usePreferences } from '../preferences';
+import { isCorrectAnswer } from '../questions';
 import { shuffle } from '../randomization';
 import studyCopy from './copy.json' with { type: 'json' };
 import type { LearningRoute } from './LearningViews';
@@ -37,6 +39,7 @@ export function QualificationLessonSlides({
     Object.fromEntries(unit.checkpoints.map((question) => [question.id, shuffle(question.choices)])),
   );
   const [responses, setResponses] = useState<Record<string, StudyCheckpointResponse>>({});
+  const completion = usePlanCompletion('lesson', unit.id, route.courseId);
   const position = qualificationSlideIndex(steps, requestedStep);
   const step = steps[position];
   const previous = steps[position - 1];
@@ -60,6 +63,19 @@ export function QualificationLessonSlides({
     else location.assign(qualificationExamHref(locale, route.courseId));
   }
 
+  function updateResponse(id: string, updated: StudyCheckpointResponse) {
+    const next = { ...responses, [id]: updated };
+    setResponses(next);
+    if (
+      updated.submitted &&
+      unit.checkpoints.every((question) => {
+        const answer = next[question.id];
+        return answer?.submitted && isCorrectAnswer(question, answer.selected);
+      })
+    )
+      completion.report();
+  }
+
   return (
     <LessonSlideShell
       step={{
@@ -74,9 +90,12 @@ export function QualificationLessonSlides({
       catalogHref={catalogHref}
       catalogLabel={copy.back}
       onCatalog={leave}
+      saving={completion.saving}
       previousHref={previous ? href(previous.id) : undefined}
       onPrevious={previous ? () => moveTo(previous.id) : undefined}
-      onNext={step.kind === 'checkpoint' && !response?.submitted ? undefined : advance}
+      onNext={
+        completion.saving || (step.kind === 'checkpoint' && !response?.submitted) ? undefined : advance
+      }
       nextLabel={next ? undefined : nextUnitId ? copy.nextUnit : t('exam')}
     >
       <div className="qualification-lesson qualification-slide">
@@ -110,9 +129,8 @@ export function QualificationLessonSlides({
               key={step.question.id}
               question={{ ...step.question, choices: choices[step.question.id] }}
               response={response}
-              onChange={(updated) =>
-                setResponses((current) => ({ ...current, [step.question.id]: updated }))
-              }
+              waiting={completion.waiting}
+              onChange={(updated) => updateResponse(step.question.id, updated)}
             />
             {response?.submitted && (
               <ImageSlot
@@ -124,6 +142,12 @@ export function QualificationLessonSlides({
           </>
         )}
         {position === 0 && <GlossaryLinks locale={locale} terms={unit.glossaryTerms} />}
+        <PlanCompletionNotice
+          retry={completion.retry}
+          retryLoad={completion.retryLoad}
+          scopeUnavailable={completion.scopeUnavailable}
+          restartHref={unit.checkpoints[0] && href(`check/${unit.checkpoints[0].id}`)}
+        />
       </div>
     </LessonSlideShell>
   );

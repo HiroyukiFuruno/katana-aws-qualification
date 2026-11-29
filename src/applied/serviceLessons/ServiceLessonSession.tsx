@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { LessonSlideShell } from '../../fundamentals/learner/LessonSlideShell';
 import { GlossaryLinks } from '../../GlossaryLinks';
+import { PlanCompletionNotice } from '../../learningPlan/PlanCompletionNotice';
 import { localePath } from '../../locales';
 import { usePreferences } from '../../preferences';
 import { ProgressConsent } from '../../progress/ProgressConsent';
@@ -8,6 +9,7 @@ import { appliedIndexPage, appliedSlideHref } from '../routes';
 import { appliedSlideCopy } from '../slideContent';
 import type { DecisionQuestion } from './assessment';
 import copy from './copy.json' with { type: 'json' };
+import { useServicePlanCompletion } from './planCompletion';
 import { ServiceLessonDecision } from './ServiceLessonDecision';
 import { ServiceLessonReading } from './ServiceLessonReading';
 import { ServiceLessonResult } from './ServiceLessonResult';
@@ -35,13 +37,10 @@ export function ServiceLessonSession({
   const labels = copy[locale];
   const steps = useMemo(() => serviceLessonSteps(lesson), [lesson]);
   const schema = useMemo(() => serviceLessonSchema(steps), [steps]);
-  const { record, failed, goTo, submit, consentChanged, restart, retry } = useServiceLessonRecord(
-    storageKey,
-    schema,
-    accountId,
-    requestedStep,
-  );
+  const { record, failed, goTo, submit, consentChanged, restart, restartAssessment, retry } =
+    useServiceLessonRecord(storageKey, schema, accountId, requestedStep);
   const result = serviceLessonResults(lesson, record.answers);
+  const completion = useServicePlanCompletion(lesson, submit);
   const review = useServiceRetention(
     storageKey,
     lesson.retention ?? noRetention,
@@ -75,6 +74,11 @@ export function ServiceLessonSession({
     action();
   }
 
+  function reassess() {
+    completion.refreshScope();
+    move(() => restartAssessment(lesson));
+  }
+
   return (
     <LessonSlideShell
       step={{
@@ -89,6 +93,7 @@ export function ServiceLessonSession({
       catalogHref={directory}
       catalogLabel={appliedSlideCopy(locale).contents}
       onCatalog={leave}
+      saving={completion.saving}
       previousHref={previousId ? appliedSlideHref(articleHref, previousId) : undefined}
       onPrevious={previousId ? () => move(() => goTo(previousId)) : undefined}
       nextLabel={nextId ? undefined : appliedSlideCopy(locale).contents}
@@ -112,7 +117,8 @@ export function ServiceLessonSession({
             actionLabel={labels.action}
             reasonLabel={labels.reason}
             submitted={submitted}
-            onSubmit={(answer) => submit(question.id, answer)}
+            waiting={completion.waiting && step.kind !== 'practice'}
+            onSubmit={(answer) => completion.submit(step.kind, question, answer)}
           />
         ) : (
           <ServiceLessonResult
@@ -123,8 +129,10 @@ export function ServiceLessonSession({
             review={review}
             onReassess={(id) => move(() => goTo(id))}
             onRestart={() => move(() => restart(lesson))}
+            onRestartAssessment={accountId ? reassess : undefined}
           />
         )}
+        <PlanCompletionNotice {...completion} />
         {step.kind !== 'result' && (
           <GlossaryLinks key={step.id} locale={locale} terms={lesson.glossaryTerms} openInNewTab />
         )}

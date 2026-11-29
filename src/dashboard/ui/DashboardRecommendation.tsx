@@ -1,8 +1,10 @@
+import type { savedPlanAlignment } from '../../learningPlan/savedPlanAlignment';
 import { dateInTimezone } from '../../milestones/dates';
 import { usePreferences } from '../../preferences';
 import { useDashboardDisplayLabels } from '../displayLabels';
 import { dashboardRecentExam, dashboardRecommendation } from '../recommendation';
 import type { DashboardViewProps } from '../viewTypes';
+import { DashboardPlanAction } from './DashboardPlanAction';
 
 type Props = Pick<
   DashboardViewProps,
@@ -12,7 +14,7 @@ type Props = Pick<
   | 'syncUnreadable'
   | 'onRefresh'
   | 'recommendationSyncing'
->;
+> & { planProgress?: ReturnType<typeof savedPlanAlignment> };
 
 export function DashboardRecommendation({
   recommendation,
@@ -21,6 +23,7 @@ export function DashboardRecommendation({
   syncUnreadable,
   recommendationSyncing,
   onRefresh,
+  planProgress,
 }: Props) {
   const { locale, t } = usePreferences();
   const display = useDashboardDisplayLabels(lessons.items);
@@ -43,6 +46,20 @@ export function DashboardRecommendation({
   const exam = recent ? dashboardRecentExam(recent) : undefined;
 
   function nextAction() {
+    if (planProgress?.recommendation) {
+      const planned = planProgress.recommendation;
+      return (
+        <DashboardPlanAction
+          planned={planned}
+          deadline={
+            planProgress.scheduleRisks.find(
+              ({ certificationId }) => certificationId === planned.certificationId,
+            )?.deadline
+          }
+          reviewHref={decision.kind === 'review' ? decision.followup.href : undefined}
+        />
+      );
+    }
     switch (decision.kind) {
       case 'loading':
         return <p role="status">{t('accountLoading')}</p>;

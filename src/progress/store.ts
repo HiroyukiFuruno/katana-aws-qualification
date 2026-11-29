@@ -1,6 +1,7 @@
 import { createMemberExamRepository } from './examRepository';
 import { canPersistGuestProgress, createGuestProgressRepository } from './guest';
 import { createMemberProgressRepository } from './member';
+import { preparePlanCompletion } from './planCompletion';
 import { MemberRetryQueue } from './retryQueue';
 import { createStoreActions } from './storeActions';
 import { createStoreExamOperations } from './storeExamOperations';
@@ -112,18 +113,19 @@ export function createProgressStore(input: ProgressStoreInput): ProgressStore {
     loadExam: (certificationId) => examOperations.load(certificationId),
     loadSubmittedExam: (certificationId) => examOperations.loadSubmitted(certificationId),
     notifyExamSessionsChanged,
-    readGuestExam(examKey) {
-      if (!guest) throw new Error('Member exams use cloud storage.');
-      return readGuestExamDraft(guest, examKey);
-    },
+    preparePlanCompletion: (completions) =>
+      preparePlanCompletion(
+        input.client,
+        operation,
+        () => (member && snapshot.state === 'ready' ? generation : undefined),
+        completions,
+        async () => (await actions.initialize()).error !== 'load',
+      ),
+    readGuestExam: (examKey) => readGuestExamDraft(guest, examKey),
     readExamClock: () => examOperations.readClock(),
-    async saveExamResponse(draft, position, key, response) {
-      return examOperations.save(draft, position, key, response);
-    },
-    removeGuestExam(examKey) {
-      if (!guest) throw new Error('Member exams use cloud storage.');
-      removeGuestExamDraft(guest, examKey);
-    },
+    saveExamResponse: (draft, position, key, response) =>
+      examOperations.save(draft, position, key, response),
+    removeGuestExam: (examKey) => removeGuestExamDraft(guest, examKey),
     async resolveGuestStorageConflict(key, choice) {
       if (!guest) throw new Error('Member storage conflicts cannot be resolved here.');
       await resolveGuestStorageConflict(
@@ -135,14 +137,10 @@ export function createProgressStore(input: ProgressStoreInput): ProgressStore {
         choice,
       );
     },
-    async saveGuestExam(examKey, draft) {
-      if (!guest) throw new Error('Member exams use cloud storage.');
-      saveGuestExamDraft(guest, examKey, draft);
-    },
-    async startExam(draft, certificationId, sourceVersion, durationMs) {
-      return examOperations.start(draft, certificationId, sourceVersion, durationMs);
-    },
-    subscribe(listener) {
+    saveGuestExam: async (examKey, draft) => saveGuestExamDraft(guest, examKey, draft),
+    startExam: (draft, certificationId, sourceVersion, durationMs) =>
+      examOperations.start(draft, certificationId, sourceVersion, durationMs),
+    subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },

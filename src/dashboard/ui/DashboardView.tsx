@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { savedPlanAlignment } from '../../learningPlan/savedPlanAlignment';
 import { localePath } from '../../locales';
 import { MilestonesPanel } from '../../milestones/MilestonesPanel';
 import { useMilestones } from '../../milestones/useMilestones';
@@ -28,6 +29,24 @@ export function DashboardView(props: DashboardViewProps) {
   const details = useRef<HTMLHeadingElement>(null);
   const allowed = props.owner === 'member' || props.consented;
   const milestones = useMilestones(allowed ? (props.milestoneApi ?? null) : null);
+  const timezone = props.preferences.filters.timezone;
+  const planProgress = milestones?.tracking
+    ? savedPlanAlignment(milestones.tracking, locale, new Date().toISOString(), timezone)
+    : undefined;
+  const completedPlanRows = new Set(
+    planProgress?.activities
+      .filter(({ status }) => status === 'completed')
+      .map(({ certificationId, id }) => `plan:${certificationId}:${id}`),
+  );
+  const planning =
+    milestones && completedPlanRows.size > 0
+      ? {
+          ...milestones,
+          items: milestones.items.map((row) =>
+            completedPlanRows.has(row.id) ? { ...row, completed: true } : row,
+          ),
+        }
+      : milestones;
   const hasPlanningWidget = props.preferences.widgets.some(
     ({ kind, visible }) => kind === 'milestones' && visible,
   );
@@ -83,11 +102,12 @@ export function DashboardView(props: DashboardViewProps) {
       )}
       {allowed && (
         <div className="dashboard-recommendations">
-          <DashboardRecommendation {...props} />
+          <DashboardRecommendation {...props} planProgress={planProgress} />
           <DashboardOverview recommendation={props.recommendation} lessons={props.lessons} />
           <DashboardWeek
             milestones={milestones}
-            timezone={props.preferences.filters.timezone}
+            timezone={timezone}
+            aligned={planProgress}
             onPlanning={showPlanning}
           />
         </div>
@@ -121,7 +141,7 @@ export function DashboardView(props: DashboardViewProps) {
           </h2>
           {showUnconfiguredPlans && !hasPlanningWidget && (
             <MilestonesPanel
-              model={milestones}
+              model={planning}
               timezone={props.preferences.filters.timezone}
               certificationIds={null}
               chart="table"
@@ -132,7 +152,7 @@ export function DashboardView(props: DashboardViewProps) {
             <DashboardSections
               {...props}
               density={density}
-              milestones={milestones}
+              milestones={planning}
               requestedSection={section}
               onSection={setSection}
             />

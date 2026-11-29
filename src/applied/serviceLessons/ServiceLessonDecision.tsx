@@ -41,12 +41,14 @@ export function ServiceLessonDecision({
   actionLabel,
   reasonLabel,
   submitted,
+  waiting = false,
   onSubmit,
 }: {
   question: DecisionQuestion;
   actionLabel: string;
   reasonLabel: string;
   submitted?: DecisionAnswer;
+  waiting?: boolean;
   onSubmit(answer: DecisionAnswer): void;
 }) {
   const { t } = usePreferences();
@@ -59,7 +61,7 @@ export function ServiceLessonDecision({
       className="card qualification-checkpoint"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!submitted && draft.actionId && draft.reasonId) onSubmit(draft);
+        if (!waiting && !submitted && draft.actionId && draft.reasonId) onSubmit(draft);
       }}
     >
       <p>{question.scenario}</p>
@@ -87,7 +89,11 @@ export function ServiceLessonDecision({
           <p>{question.explanation}</p>
         </>
       ) : (
-        <button type="submit" className="primary" disabled={!draft.actionId || !draft.reasonId}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={waiting || !draft.actionId || !draft.reasonId}
+        >
           {t('lessonCheckpointSubmit')}
         </button>
       )}

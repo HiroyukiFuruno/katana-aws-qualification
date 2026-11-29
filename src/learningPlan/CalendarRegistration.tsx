@@ -10,8 +10,6 @@ import type {
 } from './connectedCalendarClient';
 import { browserIanaTimeZone, validIanaTimeZone } from './connectedCalendarResponse';
 
-type Review = ReturnType<typeof previewPlanCalendar>;
-
 export function CalendarRegistration({
   client,
   destination,
@@ -28,12 +26,15 @@ export function CalendarRegistration({
   onBusy(value: boolean): void;
 }) {
   const { locale, t } = usePreferences();
-  const [review, setReview] = useState<Review>();
+  const [review, setReview] = useState<ReturnType<typeof previewPlanCalendar>>();
   const [results, setResults] = useState<CalendarDeliveryOutcome[]>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Message>();
   const [destinationTimeZone, setDestinationTimeZone] = useState(browserIanaTimeZone);
   const outlookAllDay = request.provider === 'outlook' && request.mode.kind === 'all-day';
+  const connectionChanged = problem === 'learningPlanCalendarConnectionChanged';
+  const unavailable = disabled || busy || connectionChanged;
+  const invalidTimeZone = outlookAllDay && !validIanaTimeZone(destinationTimeZone);
 
   async function preview() {
     onBusy(true);
@@ -56,8 +57,7 @@ export function CalendarRegistration({
   }
 
   async function confirm() {
-    if (!review || busy || disabled || (outlookAllDay && !validIanaTimeZone(destinationTimeZone)))
-      return;
+    if (!review || unavailable || invalidTimeZone) return;
     onBusy(true);
     setBusy(true);
     setProblem(undefined);
@@ -72,6 +72,7 @@ export function CalendarRegistration({
       else {
         const messages = {
           'stale-plan': 'learningPlanCalendarPlanChanged',
+          'stale-connection': 'learningPlanCalendarConnectionChanged',
           'invalid-event-time': 'learningPlanCalendarTimeInvalid',
           'provider-unavailable': 'learningPlanCalendarConnectionUnavailable',
         } as const;
@@ -108,7 +109,7 @@ export function CalendarRegistration({
       {!review || !schedule ? (
         <button
           type="button"
-          disabled={disabled || busy || !input.selected.size}
+          disabled={unavailable || !input.selected.size}
           onClick={() => void preview()}
         >
           {t('learningPlanCalendarPreview')}
@@ -126,7 +127,7 @@ export function CalendarRegistration({
                 type="text"
                 value={destinationTimeZone}
                 onChange={(event) => setDestinationTimeZone(event.target.value)}
-                aria-invalid={!validIanaTimeZone(destinationTimeZone)}
+                aria-invalid={invalidTimeZone}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -153,7 +154,7 @@ export function CalendarRegistration({
               <button
                 type="button"
                 className="primary"
-                disabled={disabled || busy || (outlookAllDay && !validIanaTimeZone(destinationTimeZone))}
+                disabled={unavailable || invalidTimeZone}
                 onClick={() => void confirm()}
               >
                 {t(results ? 'learningPlanCalendarDeliveryRetry' : 'learningPlanCalendarConfirm')}
@@ -165,7 +166,7 @@ export function CalendarRegistration({
               onClick={() => {
                 setReview(undefined);
                 setResults(undefined);
-                setProblem(undefined);
+                if (!connectionChanged) setProblem(undefined);
               }}
             >
               {t('back')}

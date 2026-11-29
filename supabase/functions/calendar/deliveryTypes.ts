@@ -1,4 +1,4 @@
-import type { CalendarPrincipal, CalendarProvider } from './authorization.ts';
+import type { CalendarProvider } from './authorization.ts';
 import type { CalendarEvent, CalendarProviderAdapter, ProviderFailure } from './provider.ts';
 import type { calendarRpc } from './server.ts';
 
@@ -20,12 +20,20 @@ export type CalendarDeliveryRequest = {
   provider: CalendarProvider;
   certificationId: string;
   learningPlanRevision: number;
+  connection: CalendarConnectionSelection;
   calendarId: string;
   activities: readonly CanonicalCalendarActivity[];
   mode: CalendarDeliveryMode;
 };
 
-export type CalendarConnection = { id: string; credentialRevision: number; revision: number };
+export type CalendarConnectionSelection = { connectionId: string; revision: number };
+
+export type CalendarConnection = {
+  id: string;
+  subjectHash: string;
+  credentialRevision: number;
+  revision: number;
+};
 export type CalendarAccess =
   | { kind: 'ok'; accessToken: string; connection: CalendarConnection }
   | { kind: 'not-connected' | 'reauthorization-required' | 'stale-connection' }
@@ -40,7 +48,7 @@ export type CalendarEventLookupResult =
 export type CalendarDeliveryDependencies = {
   rpc: ReturnType<typeof calendarRpc>;
   adapter: CalendarProviderAdapter;
-  getAccess(principal: CalendarPrincipal, provider: CalendarProvider): Promise<CalendarAccess>;
+  getAccess(expected: CalendarConnectionSelection): Promise<CalendarAccess>;
   lookupEvent?: (accessToken: string, event: CalendarEvent) => Promise<CalendarEventLookupResult>;
 };
 

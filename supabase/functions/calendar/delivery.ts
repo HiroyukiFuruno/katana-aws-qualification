@@ -12,6 +12,7 @@ import type {
   CalendarDeliveryResult,
 } from './deliveryTypes.ts';
 import { deliverCalendarActivity } from './deliveryWorker.ts';
+import { CalendarStorageError } from './server.ts';
 
 const activityId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const certificationId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -60,7 +61,8 @@ export async function deliverCalendarActivities(
 ): Promise<CalendarDeliveryResult[]> {
   assertRequest(input);
   const timings = calendarTimings(input.activities, input.mode);
-  const access = await dependencies.getAccess(principal, input.provider);
+  const access = await dependencies.getAccess(input.connection);
+  if (access.kind === 'stale-connection') throw new CalendarStorageError('PT412');
   if (access.kind !== 'ok') {
     const needsSignIn = access.kind === 'not-connected' || access.kind === 'reauthorization-required';
     return unavailable(

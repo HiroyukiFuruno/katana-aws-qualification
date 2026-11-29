@@ -4,6 +4,7 @@ import { usePreferences } from '../preferences';
 import { CalendarConnectionPrivacy } from './CalendarConnectionPrivacy';
 import { calendarConnectionMessage } from './calendarConnectionOutcome';
 import type { CalendarDestination } from './connectedCalendarClient';
+import type { CalendarConnectionRevision } from './connectedCalendarResponse';
 import { type CalendarDestinationChoice, useCalendarConnections } from './useCalendarConnections';
 
 const providerNames = {
@@ -63,6 +64,7 @@ export function CalendarProviderConnections({
   confirmation(input: {
     client: Client;
     provider: CalendarDestination;
+    connection: CalendarConnectionRevision;
     calendar: { id: string; name: string };
   }): ReactNode;
 }) {
@@ -130,8 +132,19 @@ export function CalendarProviderConnections({
         </>
       )}
       {choice.status === 'calendars' && (
-        <CalendarDestinationPicker key={choice.connectionId} choice={choice} disabled={working}>
-          {(calendar) => confirmation({ client, provider: choice.provider, calendar })}
+        <CalendarDestinationPicker
+          key={`${choice.connectionId}:${choice.revision}`}
+          choice={choice}
+          disabled={working}
+        >
+          {(calendar) =>
+            confirmation({
+              client,
+              provider: choice.provider,
+              connection: { connectionId: choice.connectionId, revision: choice.revision },
+              calendar,
+            })
+          }
         </CalendarDestinationPicker>
       )}
     </fieldset>

@@ -12,15 +12,16 @@ function base64Url(bytes: Uint8Array) {
 }
 
 export async function deliveryIdentity(
-  input: CalendarDeliveryRequest,
-  connection: CalendarConnection,
-  item: CanonicalCalendarActivity,
+  input: Pick<CalendarDeliveryRequest, 'provider' | 'calendarId' | 'certificationId'>,
+  connection: Pick<CalendarConnection, 'id' | 'subjectHash'>,
+  item: Pick<CanonicalCalendarActivity, 'kind' | 'id'>,
 ) {
   // 計画を保存し直しても同じ予定を特定できるよう、計画のリビジョンをキーに含めない。
   const source = JSON.stringify([
     'kaq-calendar-delivery-v1',
     input.provider,
     connection.id,
+    connection.subjectHash,
     input.calendarId,
     input.certificationId,
     item.kind,

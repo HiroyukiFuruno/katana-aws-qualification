@@ -42,6 +42,7 @@ export type CalendarChoices = CalendarConnectionRevision & {
 
 export type CalendarConfirmation = {
   provider: CalendarDestination;
+  connection: CalendarConnectionRevision;
   certificationId: string;
   learningPlanRevision: number;
   calendarId: string;

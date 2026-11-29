@@ -49,6 +49,7 @@ test('requires an accepted IANA zone for an Outlook all-day delivery and keeps G
           locale: 'ja',
           certificationId: 'saa-c03',
           learningPlanRevision: 1,
+          connection: { connectionId: 'dc81e479-1332-4e13-a38f-270861faac71', revision: 1 },
           calendarId: 'calendar-id',
           activityIds: ['s3-basics'],
           mode,

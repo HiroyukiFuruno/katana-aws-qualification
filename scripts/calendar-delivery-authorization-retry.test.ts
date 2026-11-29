@@ -14,6 +14,7 @@ const request = {
   provider: 'outlook',
   certificationId: 'saa-c03',
   learningPlanRevision: 1,
+  connection: { connectionId: 'same-connection', revision: 1 },
   calendarId: 'owner',
   mode: { kind: 'timed', time: '09:00', timeZone: 'Asia/Tokyo' },
   activities: [
@@ -79,18 +80,27 @@ for (const [failure, reason] of [
     const dependencies: CalendarDeliveryDependencies = {
       rpc,
       adapter,
-      getAccess: async () => ({
-        kind: 'ok',
-        accessToken: 'fixture-token',
-        connection: { id: 'same-connection', credentialRevision, revision: credentialRevision },
-      }),
+      getAccess: async (expected) => {
+        expect(expected.revision).toBe(credentialRevision);
+        return {
+          kind: 'ok',
+          accessToken: 'fixture-token',
+          connection: {
+            id: 'same-connection',
+            subjectHash: 'a'.repeat(43),
+            credentialRevision,
+            revision: credentialRevision,
+          },
+        };
+      },
     };
     await expect(deliverCalendarActivities(dependencies, principal, request)).resolves.toEqual([
       { activityId: 's3-basics', status: 'retryable', reason },
     ]);
     expect(state).toBe('retryable');
     credentialRevision += 1;
-    await expect(deliverCalendarActivities(dependencies, principal, request)).resolves.toEqual([
+    const confirmedAgain = { ...request, connection: { ...request.connection, revision: 2 } };
+    await expect(deliverCalendarActivities(dependencies, principal, confirmedAgain)).resolves.toEqual([
       { activityId: 's3-basics', status: 'created' },
     ]);
     expect(sent).toHaveLength(2);

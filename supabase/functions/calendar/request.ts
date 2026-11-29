@@ -1,7 +1,11 @@
 import type { Locale } from '../../../src/locales.ts';
 import type { CalendarProvider } from './authorization.ts';
 import { calendarLocale } from './canonicalDelivery.ts';
-import { type CalendarDeliverySelection, calendarDeliverySelection } from './requestDelivery.ts';
+import {
+  type CalendarDeliverySelection,
+  calendarConnectionSelection,
+  calendarDeliverySelection,
+} from './requestDelivery.ts';
 
 const maxBodyLength = 24576;
 export type CalendarRequest =
@@ -73,16 +77,8 @@ export async function calendarRequest(request: Request): Promise<CalendarRequest
       return { action, provider };
     case 'forget':
     case 'disconnect': {
-      const { connectionId, revision } = value;
-      if (
-        typeof connectionId !== 'string' ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(connectionId) ||
-        typeof revision !== 'number' ||
-        !Number.isSafeInteger(revision) ||
-        revision < 0
-      )
-        return undefined;
-      return { action, provider, connectionId, revision };
+      const connection = calendarConnectionSelection(value);
+      return connection && { action, provider, ...connection };
     }
     default:
       return undefined;

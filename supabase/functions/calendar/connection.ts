@@ -1,16 +1,12 @@
 import type { CalendarPrincipal, CalendarProvider } from './authorization.ts';
+import type { CalendarConnection, CalendarConnectionSelection } from './deliveryTypes.ts';
 import type { CalendarProviderAdapter } from './provider.ts';
 import type { createCalendarVault } from './secrets.ts';
 import type { calendarRpc } from './server.ts';
 
 type Rpc = ReturnType<typeof calendarRpc>;
 type Vault = Awaited<ReturnType<typeof createCalendarVault>>;
-type ActiveConnection = {
-  id: string;
-  sealedRefresh: string;
-  revision: number;
-  credentialRevision: number;
-};
+type ActiveConnection = CalendarConnection & { sealedRefresh: string };
 
 export async function readActiveConnection(
   rpc: Rpc,
@@ -30,6 +26,7 @@ export async function readActiveConnection(
   const {
     connection_id: id,
     provider: storedProvider,
+    external_subject_hash: subjectHash,
     refresh_token_sealed: sealedRefresh,
     credential_revision: credentialRevision,
     revision,
@@ -37,6 +34,8 @@ export async function readActiveConnection(
   if (
     typeof id !== 'string' ||
     storedProvider !== provider ||
+    typeof subjectHash !== 'string' ||
+    !/^[A-Za-z0-9_-]{43}$/u.test(subjectHash) ||
     typeof sealedRefresh !== 'string' ||
     typeof credentialRevision !== 'number' ||
     !Number.isSafeInteger(credentialRevision) ||
@@ -46,7 +45,7 @@ export async function readActiveConnection(
     revision < 0
   )
     throw new Error('Invalid connection fields.');
-  return { id, sealedRefresh, revision, credentialRevision };
+  return { id, sealedRefresh, revision, credentialRevision, subjectHash };
 }
 
 export async function disconnectCalendar(
@@ -71,8 +70,14 @@ export async function getCalendarAccess(
   { rpc, adapter, vault }: { rpc: Rpc; adapter: CalendarProviderAdapter; vault: Vault },
   principal: CalendarPrincipal,
   provider: CalendarProvider,
+  expected?: CalendarConnectionSelection,
 ) {
   const connection = await readActiveConnection(rpc, principal, provider);
+  if (
+    expected &&
+    (connection?.id !== expected.connectionId || connection.revision !== expected.revision)
+  )
+    return { kind: 'stale-connection' } as const;
   if (!connection) return { kind: 'not-connected' } as const;
   const scope = { owner: principal.owner, provider, purpose: 'refresh-token' } as const;
   const refreshToken = await vault.open(connection.sealedRefresh, scope);

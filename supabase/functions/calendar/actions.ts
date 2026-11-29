@@ -8,7 +8,7 @@ import { createCalendarAuthorizationStore } from './authorizationStore.ts';
 import { readCanonicalActivities } from './canonicalDelivery.ts';
 import { disconnectCalendar, getCalendarAccess } from './connection.ts';
 import { deliverCalendarActivities } from './delivery.ts';
-import type { CalendarDeliveryDependencies } from './deliveryTypes.ts';
+import type { CalendarConnectionSelection, CalendarDeliveryDependencies } from './deliveryTypes.ts';
 import { calendarAvailability, forgetCalendarLink } from './link.ts';
 import type { CalendarProviderAdapter } from './provider.ts';
 import type { CalendarRequest } from './request.ts';
@@ -66,7 +66,8 @@ export async function calendarAction(
     return respond(200, await finishCalendarAuthorization(dependencies, principal, input));
   }
 
-  const getAccess = () => getCalendarAccess({ adapter, rpc, vault: env.vault }, principal, provider);
+  const getAccess = (expected?: CalendarConnectionSelection) =>
+    getCalendarAccess({ adapter, rpc, vault: env.vault }, principal, provider, expected);
   if (input.action === 'deliver') {
     const activities = await readCanonicalActivities(rpc, principal, input);
     if (!activities) return respond(409, { status: 'stale-plan' });

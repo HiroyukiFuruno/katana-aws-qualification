@@ -36,6 +36,7 @@ export async function deliverCalendarActivity(
         p_user_id: principal.owner,
         p_session_id: principal.sessionId,
         p_connection_id: access.connection.id,
+        p_expected_connection_revision: access.connection.revision,
         p_external_calendar_id: input.calendarId,
         p_certification_id: input.certificationId,
         p_activity_id: item.id,

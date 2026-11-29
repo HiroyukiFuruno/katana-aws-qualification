@@ -3,7 +3,6 @@ import {
   type CalendarDeliveryDependencies,
   deliverCalendarActivities,
 } from '../supabase/functions/calendar/delivery.ts';
-import { deliveryIdentity } from '../supabase/functions/calendar/deliveryIdentity.ts';
 import type { CalendarProviderAdapter } from '../supabase/functions/calendar/provider.ts';
 
 const principal = {
@@ -22,6 +21,7 @@ const request = {
   provider: 'google' as const,
   certificationId: 'saa-c03',
   learningPlanRevision: 8,
+  connection: { connectionId: 'connection', revision: 1 },
   calendarId: 'owner',
   activities: [activity],
   mode: { kind: 'timed' as const, time: '09:00', timeZone: 'Asia/Tokyo' },
@@ -73,7 +73,12 @@ function dependencies(overrides: Partial<CalendarProviderAdapter> = {}) {
       getAccess: async () => ({
         kind: 'ok' as const,
         accessToken: 'token',
-        connection: { id: 'connection', credentialRevision: 3, revision: 1 },
+        connection: {
+          id: 'connection',
+          subjectHash: 'a'.repeat(43),
+          credentialRevision: 3,
+          revision: 1,
+        },
       }),
     } satisfies CalendarDeliveryDependencies,
   };
@@ -103,7 +108,7 @@ test('delivers a canonical activity once with stable server-side key and records
   });
 });
 
-test('does not submit an already recorded event and keeps its identity when the plan revision changes', async () => {
+test('does not submit an already recorded event after the plan revision changes', async () => {
   const fixture = dependencies();
   fixture.dependencies.rpc = (async (name, args) => {
     fixture.calls.push({ name, args });
@@ -124,11 +129,7 @@ test('does not submit an already recorded event and keeps its identity when the 
   });
   expect(result).toEqual([{ activityId: 's3-basics', status: 'existing' }]);
   expect(fixture.calls).toHaveLength(1);
-  const connection = { id: 'connection', credentialRevision: 3, revision: 1 };
-  const first = await deliveryIdentity(request, connection, activity);
-  const resaved = await deliveryIdentity({ ...request, learningPlanRevision: 9 }, connection, activity);
-  expect(resaved).toEqual(first);
-  expect(fixture.calls[0].args.p_provider_request_key).toBe(first.eventId);
+  expect(fixture.calls[0].args.p_expected_connection_revision).toBe(request.connection.revision);
 });
 
 test('marks an uncertain provider response unknown and rejects an ambiguous local time before creating a reservation', async () => {

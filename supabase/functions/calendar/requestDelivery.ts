@@ -2,9 +2,10 @@ import type { Locale } from '../../../src/locales.ts';
 import type { CalendarProvider } from './authorization.ts';
 import { calendarLocale } from './canonicalDelivery.ts';
 import { validCalendarTiming, validIanaTimeZone } from './deliveryTiming.ts';
-import type { CalendarDeliveryMode } from './deliveryTypes.ts';
+import type { CalendarConnectionSelection, CalendarDeliveryMode } from './deliveryTypes.ts';
 
 const stableId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 export type CalendarDeliverySelection = {
   action: 'deliver';
@@ -12,6 +13,7 @@ export type CalendarDeliverySelection = {
   locale: Locale;
   certificationId: string;
   learningPlanRevision: number;
+  connection: CalendarConnectionSelection;
   calendarId: string;
   activityIds: string[];
   mode: CalendarDeliveryMode;
@@ -19,6 +21,20 @@ export type CalendarDeliverySelection = {
 
 function validActivityId(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 96 && stableId.test(value);
+}
+
+export function calendarConnectionSelection(value: unknown): CalendarConnectionSelection | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { connectionId, revision } = value as Record<string, unknown>;
+  if (
+    typeof connectionId !== 'string' ||
+    !uuid.test(connectionId) ||
+    typeof revision !== 'number' ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0
+  )
+    return undefined;
+  return { connectionId, revision };
 }
 
 function eventTiming(value: unknown, provider: CalendarProvider): CalendarDeliveryMode | undefined {
@@ -47,6 +63,7 @@ export function calendarDeliverySelection(
   provider: CalendarProvider,
 ): CalendarDeliverySelection | undefined {
   const { locale, certificationId, learningPlanRevision, calendarId, activityIds } = value;
+  const connection = calendarConnectionSelection(value.connection);
   const mode = eventTiming(value.mode, provider);
   if (
     !calendarLocale(locale) ||
@@ -64,6 +81,7 @@ export function calendarDeliverySelection(
     activityIds.length > 150 ||
     new Set(activityIds).size !== activityIds.length ||
     !activityIds.every(validActivityId) ||
+    !connection ||
     !mode
   )
     return undefined;
@@ -73,6 +91,7 @@ export function calendarDeliverySelection(
     locale,
     certificationId,
     learningPlanRevision,
+    connection,
     calendarId,
     activityIds,
     mode,

@@ -15,6 +15,7 @@ const request = {
   provider: 'google' as const,
   certificationId: 'saa-c03',
   learningPlanRevision: 8,
+  connection: { connectionId: 'connection', revision: 1 },
   calendarId: 'owner',
   activities: [
     {
@@ -52,7 +53,7 @@ function setup(state: string, provider = adapter('unexpected')) {
     getAccess: async () => ({
       kind: 'ok',
       accessToken: 'token',
-      connection: { id: 'connection', credentialRevision: 3, revision: 1 },
+      connection: { id: 'connection', subjectHash: 'a'.repeat(43), credentialRevision: 3, revision: 1 },
     }),
     rpc: (async (name, args) => {
       calls.push({ name, args });

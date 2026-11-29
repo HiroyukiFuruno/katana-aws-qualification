@@ -106,15 +106,16 @@ export function SavedPlanCalendarExport({
             key={accountId}
             accountId={accountId}
             disabled={busy}
-            confirmation={({ client, provider, calendar }) => (
+            confirmation={({ client, provider, connection, calendar }) => (
               <CalendarRegistration
-                key={JSON.stringify([provider, calendar.id, [...selected], mode, locale])}
+                key={JSON.stringify([provider, connection, calendar.id, [...selected], mode, locale])}
                 client={client}
                 disabled={busy}
                 onBusy={setRegistering}
                 destination={calendar.name}
                 request={{
                   provider,
+                  connection,
                   certificationId,
                   learningPlanRevision: revision,
                   calendarId: calendar.id,

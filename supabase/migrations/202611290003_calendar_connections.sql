@@ -90,8 +90,8 @@ create table kaq_private.calendar_delivery_reservations (
   updated_at timestamptz not null default clock_timestamp(),
   completed_at timestamptz,
   foreign key (connection_id, user_id) references kaq_private.calendar_connections(id, user_id) on delete cascade,
-  unique (connection_id, source_key_hash),
-  unique (connection_id, provider_request_key),
+  unique (connection_id, connection_subject_hash, source_key_hash),
+  unique (connection_id, connection_subject_hash, provider_request_key),
   check ((state in ('created', 'existing')) = (provider_event_id is not null)),
   check (state = 'retryable' or retry_not_before is null),
   check (completed_at is null or completed_at >= reserved_at)
@@ -371,11 +371,13 @@ begin
       and state in ('started', 'exchanging');
   update calendar_delivery_reservations set state = 'abandoned', retry_not_before = null,
     delivery_revision = delivery_revision + 1, updated_at = v_now, completed_at = coalesce(completed_at, v_now)
-    where connection_id = v_connection.id and state in ('reserved', 'retryable');
+    where connection_id = v_connection.id and connection_subject_hash = v_connection.external_subject_hash
+      and state in ('reserved', 'retryable');
   update calendar_delivery_reservations set state = 'unknown', retry_not_before = null,
     last_error_code = 'connection_disconnected', delivery_revision = delivery_revision + 1,
     updated_at = v_now, completed_at = v_now
-    where connection_id = v_connection.id and state = 'submitting';
+    where connection_id = v_connection.id and connection_subject_hash = v_connection.external_subject_hash
+      and state = 'submitting';
 end
 $$;
 
@@ -439,6 +441,7 @@ create function public.calendar_read_connection(
 ) returns table (
   connection_id uuid,
   provider text,
+  external_subject_hash text,
   refresh_token_sealed text,
   credential_revision bigint,
   revision bigint
@@ -450,7 +453,7 @@ begin
     raise exception 'invalid calendar provider' using errcode = '22023';
   end if;
   return query
-    select connection.id, connection.provider, connection.refresh_token_sealed,
+    select connection.id, connection.provider, connection.external_subject_hash, connection.refresh_token_sealed,
       connection.credential_revision, connection.revision
     from calendar_connections connection
     where connection.user_id = p_user_id and connection.provider = p_provider and connection.status = 'active';
@@ -519,6 +522,7 @@ create function public.calendar_reserve_delivery(
   p_user_id uuid,
   p_session_id uuid,
   p_connection_id uuid,
+  p_expected_connection_revision bigint,
   p_external_calendar_id text,
   p_certification_id text,
   p_activity_id text,
@@ -539,13 +543,17 @@ begin
   if p_external_calendar_id is null or length(p_external_calendar_id) not between 1 and 1024
     or p_certification_id is null or length(p_certification_id) not between 1 and 96
     or p_activity_id is null or length(p_activity_id) not between 1 and 96
+    or p_expected_connection_revision is null or p_expected_connection_revision < 0
     or p_learning_plan_revision is null or p_learning_plan_revision < 0
     or p_source_key_hash is null or p_source_key_hash !~ '^[A-Za-z0-9_-]{43}$'
     or p_provider_request_key is null or length(p_provider_request_key) not between 1 and 255 then
     raise exception 'invalid calendar delivery reservation' using errcode = '22023';
   end if;
   select * into v_connection from calendar_connections where id = p_connection_id and user_id = p_user_id for key share;
-  if not found or v_connection.status <> 'active' or v_connection.refresh_token_sealed is null then
+  if not found or p_expected_connection_revision <> v_connection.revision then
+    raise exception 'stale calendar connection for delivery reservation' using errcode = 'PT412';
+  end if;
+  if v_connection.status <> 'active' or v_connection.refresh_token_sealed is null then
     raise exception 'calendar connection is not active' using errcode = 'PT409';
   end if;
   perform 1 from public.learning_plans
@@ -564,9 +572,10 @@ begin
     v_connection.user_id, v_connection.id, p_external_calendar_id, p_certification_id, p_activity_id,
     p_learning_plan_revision, p_source_key_hash, p_provider_request_key, v_connection.credential_revision,
     v_connection.external_subject_hash
-  ) on conflict (connection_id, source_key_hash) do nothing;
+  ) on conflict (connection_id, connection_subject_hash, source_key_hash) do nothing;
   select * into v_delivery from calendar_delivery_reservations
-    where connection_id = p_connection_id and source_key_hash = p_source_key_hash for update;
+    where connection_id = p_connection_id and connection_subject_hash = v_connection.external_subject_hash
+      and source_key_hash = p_source_key_hash for update;
   if v_delivery.external_calendar_id <> p_external_calendar_id
     or v_delivery.certification_id <> p_certification_id or v_delivery.activity_id <> p_activity_id
     or v_delivery.provider_request_key <> p_provider_request_key then
@@ -616,7 +625,8 @@ begin
     raise exception 'calendar delivery retry is not due' using errcode = 'PT429';
   end if;
   select * into v_connection from calendar_connections where id = v_delivery.connection_id for key share;
-  if not found or v_connection.status <> 'active' or v_connection.refresh_token_sealed is null then
+  if not found or v_connection.status <> 'active' or v_connection.refresh_token_sealed is null
+    or v_connection.external_subject_hash <> v_delivery.connection_subject_hash then
     raise exception 'calendar delivery credentials changed' using errcode = 'PT412';
   end if;
   perform 1 from public.learning_plans
@@ -671,7 +681,8 @@ begin
   end if;
   select * into v_connection from calendar_connections
     where id = v_delivery.connection_id and user_id = p_user_id for share;
-  if not found or v_connection.status <> 'active' then
+  if not found or v_connection.status <> 'active'
+    or v_connection.external_subject_hash <> v_delivery.connection_subject_hash then
     raise exception 'stale calendar delivery result' using errcode = 'PT412';
   end if;
   select * into v_delivery from calendar_delivery_reservations
@@ -763,7 +774,7 @@ revoke all on function public.calendar_begin_authorization(uuid,text,text,uuid,t
   public.calendar_read_connection(uuid,uuid,text),
   public.calendar_read_link(uuid,uuid,text),
   public.calendar_read_plan_items(uuid,uuid,text,bigint),
-  public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text),
+  public.calendar_reserve_delivery(uuid,uuid,uuid,bigint,text,text,text,bigint,text,text),
   public.calendar_claim_delivery(uuid,uuid,uuid,bigint),
   public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer),
   public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,bigint,text,text)
@@ -780,7 +791,7 @@ grant execute on function public.calendar_begin_authorization(uuid,text,text,uui
   public.calendar_read_connection(uuid,uuid,text),
   public.calendar_read_link(uuid,uuid,text),
   public.calendar_read_plan_items(uuid,uuid,text,bigint),
-  public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text),
+  public.calendar_reserve_delivery(uuid,uuid,uuid,bigint,text,text,text,bigint,text,text),
   public.calendar_claim_delivery(uuid,uuid,uuid,bigint),
   public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer),
   public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,bigint,text,text)

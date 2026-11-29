@@ -31,6 +31,7 @@ declare
   v_delivery uuid;
   v_read_connection uuid;
   v_read_provider text;
+  v_read_subject_hash text;
   v_read_token text;
   v_read_credential_revision bigint;
   v_read_revision bigint;
@@ -80,6 +81,8 @@ declare
   v_changed_subject_authorization uuid;
   v_changed_subject_consumed uuid;
   v_changed_subject_connection uuid;
+  v_reconnected_existing_delivery uuid;
+  v_reconnected_unknown_delivery uuid;
   v_disconnect_delivery uuid;
   v_disconnect_claim_revision bigint;
   v_failed boolean := false;
@@ -109,7 +112,7 @@ begin
     'public.calendar_read_connection(uuid,uuid,text)'::regprocedure,
     'public.calendar_read_link(uuid,uuid,text)'::regprocedure,
     'public.calendar_read_plan_items(uuid,uuid,text,bigint)'::regprocedure,
-    'public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text)'::regprocedure,
+    'public.calendar_reserve_delivery(uuid,uuid,uuid,bigint,text,text,text,bigint,text,text)'::regprocedure,
     'public.calendar_claim_delivery(uuid,uuid,uuid,bigint)'::regprocedure,
     'public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer)'::regprocedure,
     'public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,bigint,text,text)'::regprocedure
@@ -245,11 +248,11 @@ begin
   insert into kaq_private.calendar_connections(user_id, provider, external_subject_hash, refresh_token_sealed)
     values (v_user_a, 'google', repeat('a', 43), 'v1.abcdefghijklmnop.' || repeat('b', 22))
     returning id into v_connection_a;
-  select connection_id, provider, refresh_token_sealed, credential_revision, revision
-    into v_read_connection, v_read_provider, v_read_token, v_read_credential_revision, v_read_revision
+  select connection_id, provider, external_subject_hash, refresh_token_sealed, credential_revision, revision
+    into v_read_connection, v_read_provider, v_read_subject_hash, v_read_token, v_read_credential_revision, v_read_revision
     from public.calendar_read_connection(v_user_a, v_session_a, 'google');
   perform pg_temp.require_calendar_contract('active calendar read returns the current user connection',
-    v_read_connection = v_connection_a and v_read_provider = 'google'
+    v_read_connection = v_connection_a and v_read_provider = 'google' and v_read_subject_hash = repeat('a', 43)
       and v_read_token = 'v1.abcdefghijklmnop.' || repeat('b', 22)
       and v_read_credential_revision = 1 and v_read_revision = 0);
   perform pg_temp.require_calendar_contract('active calendar read returns no row for another provider', not exists (
@@ -266,7 +269,7 @@ begin
   perform pg_temp.require_calendar_contract('active calendar read rejects another session', v_failed);
   v_failed := false;
   select delivery_id into v_reserved_delivery from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 0,
+    v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 0,
     repeat('r', 43), 'google-event-reserved-lesson-1'
   );
   perform pg_temp.require_calendar_contract('calendar reserve accepts only the persisted plan activity',
@@ -283,7 +286,7 @@ begin
   perform pg_temp.require_calendar_contract('retryable delivery persists sanitized retry-after',
     v_retry_not_before is not null and v_retry_not_before > clock_timestamp() + interval '24 hours');
   select retry_not_before into v_reserved_retry_not_before from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 0,
+    v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 0,
     repeat('r', 43), 'google-event-reserved-lesson-1'
   );
   perform pg_temp.require_calendar_contract('reserve returns the persisted retry-not-before',
@@ -295,14 +298,14 @@ begin
   perform pg_temp.require_calendar_contract('retryable delivery cannot be claimed before retry-after', v_failed);
   v_failed := false;
   select delivery_id into v_rebind_reserved_delivery from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 0,
+    v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 0,
     repeat('b', 43), 'google-event-rebind-reserved-lesson-1'
   );
   select reserved_at into v_rebind_reserved_at from kaq_private.calendar_delivery_reservations
     where id = v_rebind_reserved_delivery;
 
   select delivery_id into v_unknown_delivery from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 0,
+    v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 0,
     repeat('u', 43), 'google-event-unknown-lesson-1'
   );
   select delivery_revision into v_unknown_claim_revision
@@ -314,7 +317,7 @@ begin
   select delivery_revision, retry_not_before
     into v_rebind_retry_returned_revision, v_rebind_retry_returned_not_before
     from public.calendar_reserve_delivery(
-      v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 1,
       repeat('r', 43), 'google-event-reserved-lesson-1'
     );
   perform pg_temp.require_calendar_contract('retryable no-event delivery rebinds to the active plan without losing retry-after',
@@ -328,7 +331,7 @@ begin
       ));
   select delivery_revision into v_rebind_reserved_returned_revision
     from public.calendar_reserve_delivery(
-      v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 1,
       repeat('b', 43), 'google-event-rebind-reserved-lesson-1'
     );
   perform pg_temp.require_calendar_contract('reserved no-event delivery rebinds and preserves its reservation timestamp',
@@ -342,7 +345,7 @@ begin
   select delivery_id, delivery_state, provider_request_key
     into v_returned_delivery, v_returned_state, v_returned_request_key
     from public.calendar_reserve_delivery(
-      v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 1,
       repeat('u', 43), 'google-event-unknown-lesson-1'
     );
   perform pg_temp.require_calendar_contract('resaving an immutable activity returns the persisted unknown delivery',
@@ -350,7 +353,7 @@ begin
       and v_returned_request_key = 'google-event-unknown-lesson-1'
       and (select learning_plan_revision = 0 from kaq_private.calendar_delivery_reservations where id = v_unknown_delivery));
   select delivery_id into v_stale_delivery from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+    v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 1,
     repeat('l', 43), 'google-event-stale-submitting-lesson-1'
   );
   select delivery_revision into v_stale_claim_revision
@@ -361,7 +364,7 @@ begin
   select delivery_state, delivery_revision, submission_lease_expires_at
     into v_stale_returned_state, v_stale_returned_revision, v_stale_lease_expires_at
     from public.calendar_reserve_delivery(
-      v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 1,
       repeat('l', 43), 'google-event-stale-submitting-lesson-1'
     );
   perform pg_temp.require_calendar_contract('expired submitting lease becomes one persisted unknown delivery without a resend',
@@ -373,7 +376,7 @@ begin
           and last_error_code = 'submission_lease_expired'));
 
   select delivery_id into v_active_delivery from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+    v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 1,
     repeat('m', 43), 'google-event-active-submitting-lesson-1'
   );
   select delivery_revision into v_active_claim_revision
@@ -381,7 +384,7 @@ begin
   select delivery_state, delivery_revision, submission_lease_expires_at
     into v_active_returned_state, v_active_returned_revision, v_active_lease_expires_at
     from public.calendar_reserve_delivery(
-      v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      v_user_a, v_session_a, v_connection_a, 0, 'calendar-a', 'clf-c02', 'lesson-1', 1,
       repeat('m', 43), 'google-event-active-submitting-lesson-1'
     );
   perform pg_temp.require_calendar_contract('active submitting lease remains untouched and reports its expiry',
@@ -430,7 +433,7 @@ begin
     ));
 
   select delivery_id into v_changed_unknown_delivery from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+    v_user_a, v_session_a, v_connection_a, 1, 'calendar-a', 'clf-c02', 'lesson-1', 1,
     repeat('o', 43), 'google-event-changed-subject-lesson-1'
   );
   select delivery_revision into v_changed_unknown_claim_revision
@@ -441,7 +444,7 @@ begin
   );
 
   select delivery_id into v_disconnect_delivery from public.calendar_reserve_delivery(
-    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+    v_user_a, v_session_a, v_connection_a, 1, 'calendar-a', 'clf-c02', 'lesson-1', 1,
     repeat('n', 43), 'google-event-disconnect-submitting-lesson-1'
   );
   select delivery_revision into v_disconnect_claim_revision
@@ -507,6 +510,44 @@ begin
     v_changed_subject_consumed, v_user_a, v_session_a, repeat('d', 43),
     'v1.abcdefghijklmnop.' || repeat('w', 22)
   );
+  begin
+    perform public.calendar_reserve_delivery(
+      v_user_a, v_session_a, v_connection_a, 2, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      repeat('u', 43), 'google-event-unknown-lesson-1'
+    );
+  exception when sqlstate 'PT412' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('stale connection revision cannot reserve a reconnected subject delivery', v_failed);
+  v_failed := false;
+  select delivery_id into v_reconnected_existing_delivery from public.calendar_reserve_delivery(
+    v_user_a, v_session_a, v_connection_a, 3, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+    repeat('u', 43), 'google-event-unknown-lesson-1'
+  );
+  select delivery_id into v_reconnected_unknown_delivery from public.calendar_reserve_delivery(
+    v_user_a, v_session_a, v_connection_a, 3, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+    repeat('o', 43), 'google-event-changed-subject-lesson-1'
+  );
+  select external_subject_hash into v_read_subject_hash
+    from public.calendar_read_connection(v_user_a, v_session_a, 'google');
+  perform pg_temp.require_calendar_contract('reconnected subject has separate reservations for prior created and unknown history',
+    v_read_subject_hash = repeat('d', 43)
+      and v_reconnected_existing_delivery <> v_unknown_delivery
+      and v_reconnected_unknown_delivery <> v_changed_unknown_delivery
+      and (select count(*) = 2 from kaq_private.calendar_delivery_reservations
+        where connection_id = v_connection_a and source_key_hash = repeat('u', 43))
+      and (select count(*) = 2 from kaq_private.calendar_delivery_reservations
+        where connection_id = v_connection_a and source_key_hash = repeat('o', 43))
+      and exists (
+        select 1 from kaq_private.calendar_delivery_reservations
+        where id = v_unknown_delivery and connection_subject_hash = repeat('a', 43) and state = 'existing'
+      ) and exists (
+        select 1 from kaq_private.calendar_delivery_reservations
+        where id = v_changed_unknown_delivery and connection_subject_hash = repeat('a', 43) and state = 'unknown'
+      ) and exists (
+        select 1 from kaq_private.calendar_delivery_reservations
+        where id in (v_reconnected_existing_delivery, v_reconnected_unknown_delivery)
+          and connection_subject_hash = repeat('d', 43) and state = 'reserved'
+      ));
   begin
     perform public.calendar_resolve_unknown_delivery(
       v_user_a, v_session_a, v_changed_unknown_delivery, v_changed_unknown_revision, 2,

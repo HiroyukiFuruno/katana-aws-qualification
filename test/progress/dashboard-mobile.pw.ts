@@ -23,6 +23,7 @@ test('mobile dashboard switches charts and keeps detailed data behind the chosen
   const table = trend.getByRole('table', { name: t.dashboardWidgetTrend });
   await expect(activity).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: t.dashboardOverviewDaily })).toBeVisible();
   await expect(page.getByRole('heading', { name: t.dashboardRecommendationTitle })).toBeInViewport();
   await trend.scrollIntoViewIfNeeded();
   await expect(trend.locator('.dashboard-viz-svg')).toBeInViewport({ ratio: 0.5 });

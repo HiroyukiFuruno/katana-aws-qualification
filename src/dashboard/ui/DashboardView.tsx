@@ -7,6 +7,7 @@ import { usePreferences } from '../../preferences';
 import type { DashboardViewProps } from '../viewTypes';
 import { DashboardDensityContext } from '../visual/DashboardDensity';
 import { DashboardControls } from './DashboardControls';
+import { DashboardOverview } from './DashboardOverview';
 import { DashboardRecommendation } from './DashboardRecommendation';
 import { DashboardSections } from './DashboardSections';
 import { dashboardDisplayFacets } from './dashboardDisplayFacets';
@@ -61,6 +62,7 @@ export function DashboardView(props: DashboardViewProps) {
           </div>
         </header>
       </PageIntro>
+      {allowed && <DashboardOverview recommendation={props.recommendation} lessons={props.lessons} />}
       {!props.consented && props.owner === 'guest' && (
         <section className="notice dashboard-consent">
           <p>{t('dashboardConsent')}</p>

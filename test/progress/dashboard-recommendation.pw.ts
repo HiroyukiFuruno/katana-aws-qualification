@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { dateInTimezone } from '../../src/milestones/dates';
 import {
   allowDashboardGuestStorage,
-  dashboardText as t,
   saveMemberDashboardAttempts,
   seedGuestDashboardAttempts,
+  dashboardText as t,
 } from './dashboard.helpers';
 import { addMilestone } from './milestones.helpers';
 import { activeUserId, createSessions, setRealSession } from './sessions';
@@ -16,9 +16,13 @@ test('next action respects guest consent and connects a real incorrect answer to
 }) => {
   await page.goto('/ja/dashboard/');
   const next = page.getByRole('region', { name: t.dashboardRecommendationTitle });
+  const overview = page.getByRole('region', { name: t.dashboardOverviewTitle });
   await expect(next).toHaveCount(0);
+  await expect(overview).toHaveCount(0);
   await allowDashboardGuestStorage(page);
   await expect(next.getByRole('link', { name: t.dashboardRecommendationStart })).toBeVisible();
+  await expect(overview.getByText(t.dashboardOverviewEmpty)).toBeVisible();
+  await expect(overview.getByRole('heading', { level: 3 })).toHaveCount(0);
   await seedGuestDashboardAttempts(page);
   await page.evaluate(async () => {
     const { loadQuestions } = await import('/src/questions.ts');
@@ -47,6 +51,14 @@ test('next action respects guest consent and connects a real incorrect answer to
     localStorage.setItem(key, JSON.stringify(history));
   });
   await page.reload();
+  const daily = overview.getByRole('region', { name: t.dashboardOverviewDaily });
+  const certifications = overview.getByRole('region', { name: t.dashboardOverviewCertifications });
+  const topics = overview.getByRole('region', { name: t.dashboardOverviewAccuracy });
+  await expect(daily.getByText('2問に回答')).toBeVisible();
+  await expect(certifications.getByText('2', { exact: true })).toBeVisible();
+  await expect(topics.locator('li')).not.toHaveCount(0);
+  await expect(topics.getByText(/問中[01]問正解/u).first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const review = next.getByRole('link', { name: t.review, exact: true });
   await expect(review).toHaveAttribute('href', '/ja/study/saa-c03/?mode=review');
   await expect(next.getByText('この集計期間の復習候補は1件です。')).toBeHidden();
@@ -94,10 +106,12 @@ test('this week and the next action stay scoped to the active account', async ({
   await seedGuestDashboardAttempts(page);
   await page.reload();
   const next = page.getByRole('region', { name: t.dashboardRecommendationTitle });
+  const overview = page.getByRole('region', { name: t.dashboardOverviewTitle });
   await expect(next.getByRole('link', { name: t.review, exact: true })).toBeVisible();
   await setRealSession(page, first);
   await expect.poll(() => activeUserId(page)).toBe(first.userId);
   await expect(next.getByRole('link', { name: t.dashboardRecommendationStart })).toBeVisible();
+  await expect(overview.getByText(t.dashboardOverviewEmpty)).toBeVisible();
   const necessary = page.getByRole('button', { name: t.cookieNecessary, exact: true });
   if (await necessary.isVisible()) await necessary.click();
   const week = page.getByRole('region', { name: t.dashboardRecommendationWeek });
@@ -124,6 +138,7 @@ test('this week and the next action stay scoped to the active account', async ({
   await expect.poll(() => activeUserId(page)).toBe(second.userId);
   await expect(week.getByText(t.dashboardRecommendationNoWeek)).toBeVisible();
   await expect(next.getByRole('link', { name: t.dashboardRecommendationStart })).toBeVisible();
+  await expect(overview.getByText(t.dashboardOverviewEmpty)).toBeVisible();
   await expect(week).not.toContainText('今週は VPC の経路を確認する');
 
   await setRealSession(page, first);

@@ -7,8 +7,10 @@ import { usePreferences } from '../../preferences';
 import type { DashboardViewProps } from '../viewTypes';
 import { DashboardDensityContext } from '../visual/DashboardDensity';
 import { DashboardControls } from './DashboardControls';
+import { DashboardOverview } from './DashboardOverview';
 import { DashboardRecommendation } from './DashboardRecommendation';
 import { DashboardSections } from './DashboardSections';
+import { DashboardWeek } from './DashboardWeek';
 import { dashboardDisplayFacets } from './dashboardDisplayFacets';
 import {
   type DashboardDensity,
@@ -80,12 +82,15 @@ export function DashboardView(props: DashboardViewProps) {
         </section>
       )}
       {allowed && (
-        <DashboardRecommendation
-          {...props}
-          milestones={milestones}
-          timezone={props.preferences.filters.timezone}
-          onPlanning={showPlanning}
-        />
+        <div className="dashboard-recommendations">
+          <DashboardRecommendation {...props} />
+          <DashboardOverview recommendation={props.recommendation} lessons={props.lessons} />
+          <DashboardWeek
+            milestones={milestones}
+            timezone={props.preferences.filters.timezone}
+            onPlanning={showPlanning}
+          />
+        </div>
       )}
       <div className="dashboard-toolbar">
         {props.storageControl}

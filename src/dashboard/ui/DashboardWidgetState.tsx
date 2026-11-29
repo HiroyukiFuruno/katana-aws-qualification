@@ -56,12 +56,12 @@ export function DashboardWidgetState({
         <p>{t('dashboardNoData')}</p>
       );
   else
-    content = (
-      <>
-        {state.summary.total.answered === 0 && <p>{t('dashboardNoData')}</p>}
+    content =
+      state.summary.total.answered === 0 && widget.kind !== 'durations' ? (
+        <p>{t('dashboardNoData')}</p>
+      ) : (
         <DashboardVisual widget={widget} summary={state.summary} lessons={items} />
-      </>
-    );
+      );
   return (
     <>
       {state.excludedRecords > 0 && (

@@ -5,6 +5,15 @@ const date = /^\d{4}-\d{2}-\d{2}$/u;
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/u;
 const zone = /^[A-Za-z_]+(?:\/[A-Za-z0-9_.+-]+)*$/u;
 
+export function validIanaTimeZone(value: string) {
+  if (!zone.test(value)) return false;
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone);
+  } catch {
+    return false;
+  }
+}
+
 export function validCalendarDate(value: string) {
   if (!date.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
@@ -23,7 +32,10 @@ export function validCalendarUrl(value: string) {
 }
 
 export function validCalendarTiming(mode: CalendarDeliveryMode) {
-  return mode.kind === 'all-day' || (clock.test(mode.time) && zone.test(mode.timeZone));
+  return (
+    (mode.kind === 'all-day' && (mode.timeZone === undefined || validIanaTimeZone(mode.timeZone))) ||
+    (mode.kind === 'timed' && clock.test(mode.time) && zone.test(mode.timeZone))
+  );
 }
 
 function parts(epoch: number, timeZone: string) {
@@ -99,6 +111,7 @@ export function calendarTimings(
       timings.set(item.id, {
         start: { date: item.date },
         end: { date: next.toISOString().slice(0, 10) },
+        ...(mode.timeZone ? { timeZone: mode.timeZone } : {}),
       });
     }
     return timings;

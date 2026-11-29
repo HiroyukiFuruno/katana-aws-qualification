@@ -70,9 +70,15 @@ async function relay() {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10_000),
     });
-    const completed = response.ok ? completeResponse(await response.json()) : undefined;
+    const completed = response.ok ? completeResponse(await response.json(), fallbackLocale) : undefined;
     if (!completed) return returnToPlan(response.ok ? 'provider-error' : 'unavailable');
-    location.replace(planDestination(completed.locale, completed.status));
+    location.replace(
+      planDestination(
+        completed.locale,
+        completed.status,
+        completed.status === 'reauthorization-required' ? payload.provider : undefined,
+      ),
+    );
   } catch {
     returnToPlan('unavailable');
   }

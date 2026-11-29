@@ -1,5 +1,9 @@
 import type { CalendarMode } from './calendarPreview';
 
+export type CalendarDeliveryMode =
+  | { kind: 'all-day'; timeZone?: string }
+  | Extract<CalendarMode, { kind: 'timed' }>;
+
 export type CalendarDestination = 'google' | 'outlook';
 export type CalendarStatus = { status: string };
 export type DestinationAvailability = {
@@ -7,6 +11,7 @@ export type DestinationAvailability = {
   available: boolean;
   connected: boolean;
   connection?: CalendarConnectionRevision;
+  retained?: CalendarConnectionRevision;
 };
 export type CalendarConnectionRevision = { connectionId: string; revision: number };
 const deliveryStatuses = [
@@ -40,8 +45,22 @@ export type CalendarConfirmation = {
   certificationId: string;
   learningPlanRevision: number;
   calendarId: string;
-  mode: CalendarMode;
+  mode: CalendarDeliveryMode;
 };
+
+export function validIanaTimeZone(value: string) {
+  if (!/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_.+-]+)+)$/u.test(value)) return false;
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone);
+  } catch {
+    return false;
+  }
+}
+
+export function browserIanaTimeZone() {
+  const value = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return validIanaTimeZone(value) ? value : '';
+}
 export function connectionRevision(value: unknown): CalendarConnectionRevision | undefined {
   const connection = record(value);
   if (

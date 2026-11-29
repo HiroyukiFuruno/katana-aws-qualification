@@ -97,27 +97,29 @@ export function useCalendarConnections(accountId: string, enabled: boolean) {
     }
   }
 
-  async function disconnect(provider: CalendarDestination) {
+  async function updateLink(provider: CalendarDestination, action: 'disconnect' | 'forget') {
+    const entry = providers?.find((entry) => entry.provider === provider);
     const connection =
-      choice.status === 'calendars' && choice.provider === provider
-        ? choice
-        : providers?.find((entry) => entry.provider === provider)?.connection;
+      action === 'forget'
+        ? entry?.retained
+        : choice.status === 'calendars' && choice.provider === provider
+          ? choice
+          : entry?.connection;
     if (!client || !connection) return;
     const { signal } = begin();
     try {
-      const result = await client.disconnect(provider, connection);
+      const result = await client.updateLink(action, provider, connection);
       if (signal.aborted) return;
+      if (result.status === 'disconnected' || result.status === 'forgotten') {
+        const latest = await client.availability(signal).catch(() => undefined);
+        if (signal.aborted) return;
+        setProviders(Array.isArray(latest) ? latest : undefined);
+      }
       setChoice({ status: 'failed', provider, reason: result.status });
-      if (result.status === 'disconnected')
-        setProviders((previous) =>
-          previous?.map((entry) =>
-            entry.provider === provider ? { ...entry, connected: false, connection: undefined } : entry,
-          ),
-        );
     } catch {
       if (!signal.aborted) setChoice({ status: 'failed', provider, reason: 'service-unavailable' });
     }
   }
 
-  return { client, providers, choice, list, connect, disconnect };
+  return { client, providers, choice, list, connect, updateLink };
 }

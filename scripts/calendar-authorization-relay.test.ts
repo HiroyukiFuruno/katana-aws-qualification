@@ -37,9 +37,22 @@ test('only allowlisted status and locale can form a token-free plan redirect', (
     status: 'connected',
     locale: 'en',
   });
+  expect(completeResponse({ status: 'invalid-attempt' }, 'ja')).toEqual({
+    status: 'invalid-attempt',
+    locale: 'ja',
+  });
   expect(completeResponse({ status: 'unexpected', locale: 'ja' })).toBeUndefined();
   expect(planDestination('ja', 'denied')).toBe('/ja/dashboard/plan/#calendar-denied');
   expect(planDestination('en', 'connected')).toBe('/dashboard/plan/#calendar-connected');
+  expect(planDestination('ja', 'reauthorization-required', 'google')).toBe(
+    '/ja/dashboard/plan/#calendar-reauthorization-required-google',
+  );
+  expect(planDestination('en', 'reauthorization-required', 'outlook')).toBe(
+    '/dashboard/plan/#calendar-reauthorization-required-outlook',
+  );
+  expect(planDestination('en', 'reauthorization-required')).toBe(
+    '/dashboard/plan/#calendar-reauthorization-required',
+  );
 });
 
 test('locale fallback reads only the dedicated allowlisted session key', () => {

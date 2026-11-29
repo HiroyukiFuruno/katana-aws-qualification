@@ -3,7 +3,7 @@ import type { CalendarEvent, CalendarProviderAdapter, ProviderFailure } from './
 import type { calendarRpc } from './server.ts';
 
 export type CalendarDeliveryMode =
-  | { kind: 'all-day' }
+  | { kind: 'all-day'; timeZone?: string }
   | { kind: 'timed'; time: string; timeZone: string };
 
 /** クライアントから件名やリンクを受け取らず、保存済みの計画と教材台帳から生成する。 */

@@ -8,6 +8,7 @@ import type {
   CalendarDeliveryOutcome,
   createConnectedCalendarClient,
 } from './connectedCalendarClient';
+import { browserIanaTimeZone, validIanaTimeZone } from './connectedCalendarResponse';
 
 type Review = ReturnType<typeof previewPlanCalendar>;
 
@@ -31,6 +32,8 @@ export function CalendarRegistration({
   const [results, setResults] = useState<CalendarDeliveryOutcome[]>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Message>();
+  const [destinationTimeZone, setDestinationTimeZone] = useState(browserIanaTimeZone);
+  const outlookAllDay = request.provider === 'outlook' && request.mode.kind === 'all-day';
 
   async function preview() {
     onBusy(true);
@@ -53,13 +56,15 @@ export function CalendarRegistration({
   }
 
   async function confirm() {
-    if (!review || busy || disabled) return;
+    if (!review || busy || disabled || (outlookAllDay && !validIanaTimeZone(destinationTimeZone)))
+      return;
     onBusy(true);
     setBusy(true);
     setProblem(undefined);
     try {
       const result = await client.deliver({
         ...request,
+        mode: outlookAllDay ? { kind: 'all-day', timeZone: destinationTimeZone } : request.mode,
         locale,
         activityIds: review.map(({ item }) => item.id),
       });
@@ -114,6 +119,19 @@ export function CalendarRegistration({
             <strong>{t('learningPlanCalendarReviewDestination', { destination })}</strong>
           </p>
           {request.mode.kind === 'timed' && <p>{request.mode.timeZone}</p>}
+          {outlookAllDay && (
+            <label>
+              {t('learningPlanCalendarTimeZone')}
+              <input
+                type="text"
+                value={destinationTimeZone}
+                onChange={(event) => setDestinationTimeZone(event.target.value)}
+                aria-invalid={!validIanaTimeZone(destinationTimeZone)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+          )}
           <ul className="plan-calendar-items">
             {review.map(({ item, interval }) => {
               const result = results?.find(({ activityId }) => activityId === item.id);
@@ -135,7 +153,7 @@ export function CalendarRegistration({
               <button
                 type="button"
                 className="primary"
-                disabled={disabled || busy}
+                disabled={disabled || busy || (outlookAllDay && !validIanaTimeZone(destinationTimeZone))}
                 onClick={() => void confirm()}
               >
                 {t(results ? 'learningPlanCalendarDeliveryRetry' : 'learningPlanCalendarConfirm')}

@@ -47,3 +47,10 @@ export type CalendarProviderAdapter = {
   listCalendars(accessToken: string): Promise<CalendarListResult>;
   registerEvent(accessToken: string, event: CalendarEvent): Promise<CalendarEventResult>;
 };
+
+export function readRetryAfter(header: string | null, now = Date.now()) {
+  const value = header?.trim();
+  if (!value) return undefined;
+  const seconds = /^\d+$/u.test(value) ? Number(value) : Math.ceil((Date.parse(value) - now) / 1000);
+  return Number.isNaN(seconds) ? undefined : Math.min(2_147_483_647, Math.max(1, seconds));
+}

@@ -71,7 +71,7 @@ export function deliveryResult(result: CalendarEventResult): Stored {
     return {
       state: 'retryable',
       error: 'throttled',
-      ...(result.retryAfterSeconds !== undefined ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
+      retryAfterSeconds: result.retryAfterSeconds ?? 30,
     };
   return { state: 'failed', error: result.kind };
 }

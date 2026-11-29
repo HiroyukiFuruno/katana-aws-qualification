@@ -3,7 +3,22 @@ import type { CalendarEnvironment } from './handler.ts';
 import { createOutlookAdapter } from './outlook.ts';
 import { createCalendarVault } from './secrets.ts';
 
-const allowedOrigin = 'https://kaq.katana-projects.org';
+const productionOrigin = 'https://kaq.katana-projects.org';
+
+function applicationOrigin(value: string | undefined) {
+  const url = new URL(value ?? productionOrigin);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (
+    (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  )
+    throw new Error('Invalid calendar application origin.');
+  return url.origin;
+}
 
 export async function calendarEnvironment(read: (name: string) => string | undefined) {
   const apiUrl = read('SUPABASE_URL');
@@ -11,6 +26,7 @@ export async function calendarEnvironment(read: (name: string) => string | undef
   const serviceRoleKey = read('SUPABASE_SERVICE_ROLE_KEY');
   const key = read('KAQ_CALENDAR_ENCRYPTION_KEY');
   if (!apiUrl || !publicKey || !serviceRoleKey || !key) return undefined;
+  const allowedOrigin = applicationOrigin(read('KAQ_CALENDAR_APP_ORIGIN'));
 
   const providers: CalendarEnvironment['providers'] = {};
   const googleId = read('KAQ_CALENDAR_GOOGLE_CLIENT_ID');

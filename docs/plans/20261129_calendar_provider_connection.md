@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 同意 | KAQにログインした状態で専用の同意を開始する。外部アカウントと登録先を確認してから接続する | 本人所有の予定表。`calendar.calendarlist.readonly` と `calendar.events.owned`、本人識別用の `openid` | 個人と組織のアカウントを候補に、実テナントで確認した種別を公開する。委任された `Calendars.ReadWrite` と `openid`、`offline_access` |
 | 登録先 | 使える予定表を取り直し、利用者が選択したIDを接続に紐付ける | 一覧から `accessRole: owner` を確認 | 対象の予定表が編集可能かを確認 |
-| イベント | 出席者、会議招待、学習履歴を付けず、タイトルと日時、教材へのリンクを登録する | 終日は `start.date`、翌日を `end.date` に設定。時刻付きは日時とタイムゾーンを指定 | 終日イベントの開始と終了は登録先の同じタイムゾーンの午前0時。時刻付きは予定表が受け付けるゾーンで登録 |
+| イベント | 出席者、会議招待、学習履歴を付けず、タイトルと日時、教材へのリンクを登録する | 終日は `start.date`、翌日を `end.date` に設定。時刻付きは日時とタイムゾーンを指定 | 終日イベントは、利用者が登録先の設定と照合したタイムゾーンの午前0時から翌日午前0時まで。確認画面の初期値は端末のタイムゾーン。時刻付きは予定表が受け付けるゾーンで登録 |
 
 Google の権限と予定作成は公式仕様で確認した。Microsoft は委任された権限で、ログインした外部アカウントの予定表を操作する。 [Google のスコープ](https://developers.google.com/workspace/calendar/api/auth?hl=ja) [Google の予定作成](https://developers.google.com/workspace/calendar/api/guides/create-events?hl=ja) [Microsoft の予定表一覧](https://learn.microsoft.com/ja-jp/graph/api/user-list-calendars?view=graph-rest-1.0) [Microsoft の予定作成](https://learn.microsoft.com/ja-jp/graph/api/user-post-events?view=graph-rest-1.0)
 

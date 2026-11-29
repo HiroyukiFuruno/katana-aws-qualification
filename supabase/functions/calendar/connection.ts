@@ -28,7 +28,7 @@ export async function readActiveConnection(
   const row: unknown = rows[0];
   if (!row || typeof row !== 'object') throw new Error('Invalid connection record.');
   const {
-    id,
+    connection_id: id,
     provider: storedProvider,
     refresh_token_sealed: sealedRefresh,
     credential_revision: credentialRevision,

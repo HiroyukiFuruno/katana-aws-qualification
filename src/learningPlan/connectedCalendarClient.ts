@@ -69,13 +69,15 @@ export function createConnectedCalendarClient(getToken: () => Promise<string>) {
         )
           throw new Error('Invalid provider availability.');
         const connection = connectionRevision(fields.connection);
-        if (fields.connected !== Boolean(connection))
+        const retained = connectionRevision(fields.retained);
+        if (fields.connected !== Boolean(connection) || (retained && connection))
           throw new Error('Invalid provider connection metadata.');
         return {
           provider: fields.provider,
           available: fields.available,
           connected: fields.connected,
           connection,
+          retained,
         };
       });
     },
@@ -122,11 +124,12 @@ export function createConnectedCalendarClient(getToken: () => Promise<string>) {
         return { status: status(response) };
       return readDeliveryOutcomes(response.results, request.activityIds);
     },
-    async disconnect(
+    async updateLink(
+      action: 'disconnect' | 'forget',
       provider: CalendarDestination,
       { connectionId, revision }: CalendarConnectionRevision,
     ) {
-      const response = await send({ action: 'disconnect', provider, connectionId, revision });
+      const response = await send({ action, provider, connectionId, revision });
       return { status: status(response) };
     },
   };

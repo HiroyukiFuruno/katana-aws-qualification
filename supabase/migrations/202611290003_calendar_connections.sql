@@ -48,7 +48,7 @@ create table kaq_private.calendar_authorization_states (
   failure_code text check (failure_code is null or failure_code in (
     'consent_denied', 'code_exchange_failed', 'identity_verification_failed', 'invalid_callback'
   )),
-  connection_id uuid references kaq_private.calendar_connections(id) on delete set null,
+  connection_id uuid references kaq_private.calendar_connections(id) on delete cascade,
   check (expires_at > issued_at and expires_at <= issued_at + interval '10 minutes'),
   check (consumed_at is null or (consumed_at >= issued_at and consumed_at <= expires_at)),
   check (completed_at is null or completed_at >= issued_at),
@@ -102,10 +102,21 @@ begin
     or new.external_calendar_id is distinct from old.external_calendar_id
     or new.certification_id is distinct from old.certification_id
     or new.activity_id is distinct from old.activity_id
-    or new.learning_plan_revision is distinct from old.learning_plan_revision
     or new.source_key_hash is distinct from old.source_key_hash
     or new.provider_request_key is distinct from old.provider_request_key then
     raise exception 'calendar delivery identity is immutable' using errcode = '22023';
+  end if;
+  if new.learning_plan_revision is distinct from old.learning_plan_revision and (
+    old.state not in ('reserved', 'retryable') or new.state is distinct from old.state
+    or not exists (
+      select 1 from public.learning_plans plan
+      join public.learning_plan_items item using (user_id, certification_id)
+      where plan.user_id = old.user_id and plan.certification_id = old.certification_id
+        and plan.revision = new.learning_plan_revision and plan.status = 'active'
+        and item.activity_id = old.activity_id
+    )
+  ) then
+    raise exception 'calendar delivery plan revision is immutable after submission' using errcode = '22023';
   end if;
   if old.provider_event_id is not null and new.provider_event_id is distinct from old.provider_event_id then
     raise exception 'calendar provider event id is immutable' using errcode = '23505';
@@ -128,6 +139,27 @@ begin
       and (session.not_after is null or session.not_after > v_now)
       and auth_user.deleted_at is null and (auth_user.banned_until is null or auth_user.banned_until <= v_now);
   if not found then raise exception 'calendar session is not current' using errcode = '42501'; end if;
+end
+$$;
+
+create procedure public.calendar_expire_authorizations(p_batch_size integer default 500)
+language plpgsql security definer set search_path = kaq_private, public as $$
+declare v_now timestamptz := clock_timestamp();
+begin
+  if p_batch_size is null or p_batch_size not between 1 and 1000 then
+    raise exception 'invalid calendar authorization expiry batch size' using errcode = '22023';
+  end if;
+  with due_authorizations as (
+    select id from calendar_authorization_states
+      where state in ('started', 'exchanging') and expires_at <= v_now
+      order by expires_at, id
+      limit p_batch_size
+      for update skip locked
+  )
+  update calendar_authorization_states as authorization_state
+    set state = 'expired', state_hash = null, pkce_verifier_sealed = null, nonce_sealed = null
+    from due_authorizations due
+    where authorization_state.id = due.id;
 end
 $$;
 
@@ -336,6 +368,34 @@ begin
   update calendar_delivery_reservations set state = 'abandoned', retry_not_before = null,
     delivery_revision = delivery_revision + 1, updated_at = v_now, completed_at = coalesce(completed_at, v_now)
     where connection_id = v_connection.id and state in ('reserved', 'retryable');
+  update calendar_delivery_reservations set state = 'unknown', retry_not_before = null,
+    last_error_code = 'connection_disconnected', delivery_revision = delivery_revision + 1,
+    updated_at = v_now, completed_at = v_now
+    where connection_id = v_connection.id and state = 'submitting';
+end
+$$;
+
+create function public.calendar_forget_connection(
+  p_user_id uuid,
+  p_session_id uuid,
+  p_connection_id uuid,
+  p_expected_revision bigint
+) returns void
+language plpgsql security definer set search_path = kaq_private, public as $$
+declare v_connection calendar_connections%rowtype;
+begin
+  perform kaq_private.require_calendar_session(p_user_id, p_session_id);
+  select * into v_connection from calendar_connections
+    where id = p_connection_id and user_id = p_user_id for update;
+  if not found or p_expected_revision is null or p_expected_revision <> v_connection.revision then
+    raise exception 'stale calendar connection' using errcode = 'PT412';
+  end if;
+  if v_connection.status <> 'disconnected' then
+    raise exception 'disconnect calendar connection before forgetting it' using errcode = 'PT409';
+  end if;
+  delete from calendar_authorization_states
+    where user_id = v_connection.user_id and provider = v_connection.provider;
+  delete from calendar_connections where id = v_connection.id and user_id = v_connection.user_id;
 end
 $$;
 
@@ -390,6 +450,28 @@ begin
       connection.credential_revision, connection.revision
     from calendar_connections connection
     where connection.user_id = p_user_id and connection.provider = p_provider and connection.status = 'active';
+end
+$$;
+
+create function public.calendar_read_link(
+  p_user_id uuid,
+  p_session_id uuid,
+  p_provider text
+) returns table (
+  connection_id uuid,
+  status text,
+  revision bigint
+)
+language plpgsql security definer set search_path = kaq_private, public as $$
+begin
+  perform kaq_private.require_calendar_session(p_user_id, p_session_id);
+  if p_provider is null or p_provider not in ('google', 'outlook') then
+    raise exception 'invalid calendar provider' using errcode = '22023';
+  end if;
+  return query
+    select connection.id, connection.status, connection.revision
+      from calendar_connections connection
+      where connection.user_id = p_user_id and connection.provider = p_provider;
 end
 $$;
 
@@ -485,6 +567,14 @@ begin
     or v_delivery.provider_request_key <> p_provider_request_key then
     raise exception 'calendar delivery source key was reused with another payload' using errcode = '23505';
   end if;
+  if v_delivery.learning_plan_revision <> p_learning_plan_revision
+    and v_delivery.state in ('reserved', 'retryable') then
+    update calendar_delivery_reservations as reservation
+      set learning_plan_revision = p_learning_plan_revision,
+        delivery_revision = reservation.delivery_revision + 1, updated_at = v_now
+      where reservation.id = v_delivery.id and reservation.state in ('reserved', 'retryable')
+      returning reservation.* into v_delivery;
+  end if;
   -- Provider POSTの期限より長いlease切れ後もrequest keyを保持し、再送ではなく照会へ移す。
   if v_delivery.state = 'submitting' and v_delivery.updated_at <= v_now - interval '60 seconds' then
     update calendar_delivery_reservations as reservation
@@ -555,18 +645,33 @@ create function public.calendar_record_delivery_result(
   p_retry_after_seconds integer default null
 ) returns bigint
 language plpgsql security definer set search_path = kaq_private, public as $$
-declare v_delivery calendar_delivery_reservations%rowtype; v_now timestamptz := clock_timestamp();
+declare
+  v_delivery calendar_delivery_reservations%rowtype;
+  v_connection calendar_connections%rowtype;
+  v_now timestamptz := clock_timestamp();
 begin
   perform kaq_private.require_calendar_session(p_user_id, p_session_id);
   if p_result_state is null or p_result_state not in ('created', 'existing', 'unknown', 'retryable', 'failed')
     or (p_result_state in ('created', 'existing') and (p_provider_event_id is null or length(p_provider_event_id) not between 1 and 1024))
     or (p_result_state not in ('created', 'existing') and p_provider_event_id is not null)
     or (p_error_code is not null and length(p_error_code) not between 1 and 96)
-    or (p_retry_after_seconds is not null and p_retry_after_seconds not between 1 and 86400)
+    or (p_retry_after_seconds is not null and p_retry_after_seconds < 1)
     or (p_retry_after_seconds is not null and p_result_state <> 'retryable') then
     raise exception 'invalid calendar delivery result' using errcode = '22023';
   end if;
-  select * into v_delivery from calendar_delivery_reservations where id = p_delivery_id and user_id = p_user_id for update;
+  select * into v_delivery from calendar_delivery_reservations
+    where id = p_delivery_id and user_id = p_user_id for key share;
+  if not found then
+    raise exception 'stale calendar delivery result' using errcode = 'PT412';
+  end if;
+  select * into v_connection from calendar_connections
+    where id = v_delivery.connection_id and user_id = p_user_id for share;
+  if not found or v_connection.status <> 'active'
+    or v_connection.credential_revision <> v_delivery.credential_revision then
+    raise exception 'stale calendar delivery result' using errcode = 'PT412';
+  end if;
+  select * into v_delivery from calendar_delivery_reservations
+    where id = p_delivery_id and user_id = p_user_id for update;
   if not found or v_delivery.state <> 'submitting' or p_expected_delivery_revision is null
     or p_expected_delivery_revision <> v_delivery.delivery_revision then
     raise exception 'stale calendar delivery result' using errcode = 'PT412';
@@ -638,24 +743,52 @@ revoke all on function public.calendar_begin_authorization(uuid,text,text,uuid,t
   public.calendar_fail_authorization(uuid,uuid,uuid,text),
   public.calendar_complete_authorization(uuid,uuid,uuid,text,text),
   public.calendar_disconnect(uuid,uuid,uuid,bigint),
+  public.calendar_forget_connection(uuid,uuid,uuid,bigint),
   public.calendar_rotate_refresh_token(uuid,uuid,uuid,bigint,text),
   public.calendar_read_connection(uuid,uuid,text),
+  public.calendar_read_link(uuid,uuid,text),
   public.calendar_read_plan_items(uuid,uuid,text,bigint),
   public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text),
   public.calendar_claim_delivery(uuid,uuid,uuid,bigint),
   public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer),
   public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,text,text)
   from public, anon, authenticated, service_role;
+revoke all on procedure public.calendar_expire_authorizations(integer)
+  from public, anon, authenticated, service_role;
 grant execute on function public.calendar_begin_authorization(uuid,text,text,uuid,text,text,text,timestamptz),
   public.calendar_consume_authorization(text,text,uuid,uuid),
   public.calendar_fail_authorization(uuid,uuid,uuid,text),
   public.calendar_complete_authorization(uuid,uuid,uuid,text,text),
   public.calendar_disconnect(uuid,uuid,uuid,bigint),
+  public.calendar_forget_connection(uuid,uuid,uuid,bigint),
   public.calendar_rotate_refresh_token(uuid,uuid,uuid,bigint,text),
   public.calendar_read_connection(uuid,uuid,text),
+  public.calendar_read_link(uuid,uuid,text),
   public.calendar_read_plan_items(uuid,uuid,text,bigint),
   public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text),
   public.calendar_claim_delivery(uuid,uuid,uuid,bigint),
   public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer),
   public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,text,text)
   to service_role;
+grant execute on procedure public.calendar_expire_authorizations(integer) to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron')
+    and position('pg_cron' in coalesce(current_setting('shared_preload_libraries', true), '')) > 0 then
+    execute 'create extension if not exists pg_cron with schema pg_catalog';
+    if to_regprocedure('cron.schedule(text,text,text)') is null then
+      raise exception 'pg_cron schedule function is unavailable';
+    end if;
+    perform cron.unschedule(jobid) from cron.job
+      where jobname = 'kaq-expire-calendar-authorizations';
+    perform cron.schedule(
+      'kaq-expire-calendar-authorizations',
+      '* * * * *',
+      'call public.calendar_expire_authorizations(500)'
+    );
+  else
+    raise notice 'pg_cron is unavailable; production must enable pg_cron and verify the calendar authorization expiry schedule';
+  end if;
+end
+$$;

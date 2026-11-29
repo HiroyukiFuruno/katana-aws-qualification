@@ -4,6 +4,7 @@ import {
   MicrosoftGraphError,
   type MicrosoftTokens,
 } from './microsoftTypes.ts';
+import { readRetryAfter } from './provider.ts';
 
 const graphOrigin = 'https://graph.microsoft.com';
 const graphBase = `${graphOrigin}/v1.0`;
@@ -72,11 +73,10 @@ export async function graphError(response: Response): Promise<MicrosoftGraphErro
               : response.status === 400 && (code === 'invalid_grant' || code === 'interaction_required')
                 ? 'consent_required'
                 : 'rejected';
-  const retry = response.headers.get('retry-after');
   return new MicrosoftGraphError(
     kind,
     response.status,
-    retry && /^\d+$/u.test(retry) ? Number(retry) : undefined,
+    response.status === 429 ? readRetryAfter(response.headers.get('Retry-After')) : undefined,
   );
 }
 

@@ -18,19 +18,25 @@ declare
   v_user_a uuid := current_setting('kaq.test.user_a')::uuid;
   v_user_b uuid := current_setting('kaq.test.user_b')::uuid;
   v_session_a uuid;
+  v_session_b uuid;
   v_authorization uuid;
+  v_expired_authorization uuid;
   v_consumed_authorization uuid;
   v_consumed_locale text;
   v_requested_locale text;
   v_locale_ordinal integer := 0;
   v_state_hash text;
   v_connection_a uuid;
+  v_connection_b uuid;
   v_delivery uuid;
   v_read_connection uuid;
   v_read_provider text;
   v_read_token text;
   v_read_credential_revision bigint;
   v_read_revision bigint;
+  v_link_connection uuid;
+  v_link_status text;
+  v_link_revision bigint;
   v_plan_activity_id text;
   v_plan_kind text;
   v_plan_date date;
@@ -41,6 +47,11 @@ declare
   v_retry_revision bigint;
   v_retry_not_before timestamptz;
   v_reserved_retry_not_before timestamptz;
+  v_rebind_reserved_delivery uuid;
+  v_rebind_reserved_at timestamptz;
+  v_rebind_reserved_returned_revision bigint;
+  v_rebind_retry_returned_revision bigint;
+  v_rebind_retry_returned_not_before timestamptz;
   v_unknown_delivery uuid;
   v_unknown_claim_revision bigint;
   v_unknown_revision bigint;
@@ -80,8 +91,10 @@ begin
     'public.calendar_fail_authorization(uuid,uuid,uuid,text)'::regprocedure,
     'public.calendar_complete_authorization(uuid,uuid,uuid,text,text)'::regprocedure,
     'public.calendar_disconnect(uuid,uuid,uuid,bigint)'::regprocedure,
+    'public.calendar_forget_connection(uuid,uuid,uuid,bigint)'::regprocedure,
     'public.calendar_rotate_refresh_token(uuid,uuid,uuid,bigint,text)'::regprocedure,
     'public.calendar_read_connection(uuid,uuid,text)'::regprocedure,
+    'public.calendar_read_link(uuid,uuid,text)'::regprocedure,
     'public.calendar_read_plan_items(uuid,uuid,text,bigint)'::regprocedure,
     'public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text)'::regprocedure,
     'public.calendar_claim_delivery(uuid,uuid,uuid,bigint)'::regprocedure,
@@ -95,6 +108,12 @@ begin
     perform pg_temp.require_calendar_contract(v_function::text || ' grants only server execution',
       has_function_privilege('service_role', v_function, 'execute'));
   end loop;
+  perform pg_temp.require_calendar_contract('authorization expiry procedure denies anonymous execution',
+    not has_function_privilege('anon', 'public.calendar_expire_authorizations(integer)'::regprocedure, 'execute'));
+  perform pg_temp.require_calendar_contract('authorization expiry procedure denies browser execution',
+    not has_function_privilege('authenticated', 'public.calendar_expire_authorizations(integer)'::regprocedure, 'execute'));
+  perform pg_temp.require_calendar_contract('authorization expiry procedure grants server execution',
+    has_function_privilege('service_role', 'public.calendar_expire_authorizations(integer)'::regprocedure, 'execute'));
 
   perform pg_temp.require_calendar_contract('only sealed refresh-token column exists', not exists (
     select 1 from information_schema.columns
@@ -139,7 +158,9 @@ begin
   ));
 
   select id into v_session_a from auth.sessions where user_id = v_user_a order by created_at desc limit 1;
+  select id into v_session_b from auth.sessions where user_id = v_user_b order by created_at desc limit 1;
   perform pg_temp.require_calendar_contract('test user has an auth session', v_session_a is not null);
+  perform pg_temp.require_calendar_contract('second test user has an auth session', v_session_b is not null);
   insert into public.learning_plans(
     user_id, certification_id, status, start_on, deadline, weekly_minutes, free_weekdays, days_off, payload_hash
   ) values (
@@ -193,6 +214,21 @@ begin
   end;
   perform pg_temp.require_calendar_contract('unknown authorization locale is rejected', v_failed);
   v_failed := false;
+  insert into kaq_private.calendar_authorization_states(
+    user_id, provider, locale, initiating_session_id, connection_revision_at_start,
+    state_hash, pkce_verifier_sealed, nonce_sealed, issued_at, expires_at
+  ) values (
+    v_user_a, 'outlook', 'ja', v_session_a, 0, repeat('e', 43),
+    'v1.abcdefghijklmnop.' || repeat('v', 22),
+    'v1.abcdefghijklmnop.' || repeat('w', 22),
+    clock_timestamp() - interval '2 minutes', clock_timestamp() - interval '1 minute'
+  ) returning id into v_expired_authorization;
+  call public.calendar_expire_authorizations(1);
+  perform pg_temp.require_calendar_contract('bounded expiry procedure clears abandoned sealed OAuth material', exists (
+    select 1 from kaq_private.calendar_authorization_states
+    where id = v_expired_authorization and state = 'expired' and state_hash is null
+      and pkce_verifier_sealed is null and nonce_sealed is null
+  ));
   insert into kaq_private.calendar_connections(user_id, provider, external_subject_hash, refresh_token_sealed)
     values (v_user_a, 'google', repeat('a', 43), 'v1.abcdefghijklmnop.' || repeat('b', 22))
     returning id into v_connection_a;
@@ -206,6 +242,10 @@ begin
   perform pg_temp.require_calendar_contract('active calendar read returns no row for another provider', not exists (
     select 1 from public.calendar_read_connection(v_user_a, v_session_a, 'outlook')
   ));
+  select connection_id, status, revision into v_link_connection, v_link_status, v_link_revision
+    from public.calendar_read_link(v_user_a, v_session_a, 'google');
+  perform pg_temp.require_calendar_contract('calendar link read returns active owner link without credentials',
+    v_link_connection = v_connection_a and v_link_status = 'active' and v_link_revision = 0);
   begin
     perform public.calendar_read_connection(v_user_a, gen_random_uuid(), 'google');
   exception when insufficient_privilege then v_failed := true;
@@ -223,12 +263,12 @@ begin
   perform pg_temp.require_calendar_contract('claim returns retry-not-before field for a due reservation',
     v_claim_retry_not_before is null);
   v_retry_revision := public.calendar_record_delivery_result(
-    v_user_a, v_session_a, v_reserved_delivery, v_claim_revision, 'retryable', null, 'throttled', 60
+    v_user_a, v_session_a, v_reserved_delivery, v_claim_revision, 'retryable', null, 'throttled', 90000
   );
   select retry_not_before into v_retry_not_before from kaq_private.calendar_delivery_reservations
     where id = v_reserved_delivery;
   perform pg_temp.require_calendar_contract('retryable delivery persists sanitized retry-after',
-    v_retry_not_before is not null and v_retry_not_before > clock_timestamp());
+    v_retry_not_before is not null and v_retry_not_before > clock_timestamp() + interval '24 hours');
   select retry_not_before into v_reserved_retry_not_before from public.calendar_reserve_delivery(
     v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 0,
     repeat('r', 43), 'google-event-reserved-lesson-1'
@@ -241,6 +281,12 @@ begin
   end;
   perform pg_temp.require_calendar_contract('retryable delivery cannot be claimed before retry-after', v_failed);
   v_failed := false;
+  select delivery_id into v_rebind_reserved_delivery from public.calendar_reserve_delivery(
+    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 0,
+    repeat('b', 43), 'google-event-rebind-reserved-lesson-1'
+  );
+  select reserved_at into v_rebind_reserved_at from kaq_private.calendar_delivery_reservations
+    where id = v_rebind_reserved_delivery;
 
   select delivery_id into v_unknown_delivery from public.calendar_reserve_delivery(
     v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 0,
@@ -252,6 +298,34 @@ begin
     v_user_a, v_session_a, v_unknown_delivery, v_unknown_claim_revision, 'unknown', null, 'response_lost', null
   );
   update public.learning_plans set revision = 1 where user_id = v_user_a and certification_id = 'clf-c02';
+  select delivery_revision, retry_not_before
+    into v_rebind_retry_returned_revision, v_rebind_retry_returned_not_before
+    from public.calendar_reserve_delivery(
+      v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      repeat('r', 43), 'google-event-reserved-lesson-1'
+    );
+  perform pg_temp.require_calendar_contract('retryable no-event delivery rebinds to the active plan without losing retry-after',
+    v_rebind_retry_returned_revision = v_retry_revision + 1 and v_rebind_retry_returned_not_before = v_retry_not_before
+      and exists (
+        select 1 from kaq_private.calendar_delivery_reservations
+        where id = v_reserved_delivery and state = 'retryable' and learning_plan_revision = 1
+          and provider_request_key = 'google-event-reserved-lesson-1'
+          and external_calendar_id = 'calendar-a' and source_key_hash = repeat('r', 43)
+          and retry_not_before = v_retry_not_before and completed_at is null
+      ));
+  select delivery_revision into v_rebind_reserved_returned_revision
+    from public.calendar_reserve_delivery(
+      v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+      repeat('b', 43), 'google-event-rebind-reserved-lesson-1'
+    );
+  perform pg_temp.require_calendar_contract('reserved no-event delivery rebinds and preserves its reservation timestamp',
+    v_rebind_reserved_returned_revision = 1 and exists (
+      select 1 from kaq_private.calendar_delivery_reservations
+      where id = v_rebind_reserved_delivery and state = 'reserved' and learning_plan_revision = 1
+        and provider_request_key = 'google-event-rebind-reserved-lesson-1'
+        and external_calendar_id = 'calendar-a' and source_key_hash = repeat('b', 43)
+        and retry_not_before is null and reserved_at = v_rebind_reserved_at and completed_at is null
+    ));
   select delivery_id, delivery_state, provider_request_key
     into v_returned_delivery, v_returned_state, v_returned_request_key
     from public.calendar_reserve_delivery(
@@ -312,6 +386,21 @@ begin
       and v_active_lease_expires_at > clock_timestamp());
 
   perform public.calendar_disconnect(v_user_a, v_session_a, v_connection_a, 0);
+  perform pg_temp.require_calendar_contract('disconnect changes in-flight submission to unknown without changing its stable key', exists (
+    select 1 from kaq_private.calendar_delivery_reservations
+    where id = v_active_delivery and state = 'unknown'
+      and delivery_revision = v_active_claim_revision + 1
+      and provider_request_key = 'google-event-active-submitting-lesson-1'
+  ));
+  begin
+    perform public.calendar_record_delivery_result(
+      v_user_a, v_session_a, v_active_delivery, v_active_claim_revision,
+      'created', 'google-event-after-disconnect-1', null, null
+    );
+  exception when sqlstate 'PT412' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('disconnect rejects delayed delivery completion', v_failed);
+  v_failed := false;
   begin
     perform public.calendar_resolve_unknown_delivery(
       v_user_a, v_session_a, v_stale_delivery, v_stale_returned_revision,
@@ -321,6 +410,10 @@ begin
   end;
   perform pg_temp.require_calendar_contract('disconnected connection blocks read-only unknown resolution', v_failed);
   v_failed := false;
+  select connection_id, status, revision into v_link_connection, v_link_status, v_link_revision
+    from public.calendar_read_link(v_user_a, v_session_a, 'google');
+  perform pg_temp.require_calendar_contract('calendar link read exposes the disconnected owner link without credentials',
+    v_link_connection = v_connection_a and v_link_status = 'disconnected' and v_link_revision = 1);
   update auth.sessions set not_after = clock_timestamp() - interval '1 second' where id = v_session_a;
   begin
     perform public.calendar_resolve_unknown_delivery(
@@ -355,11 +448,43 @@ begin
   perform pg_temp.require_calendar_contract('provider event id cannot be overwritten', v_failed);
 
   insert into kaq_private.calendar_connections(user_id, provider, external_subject_hash, refresh_token_sealed)
-    values (v_user_b, 'google', repeat('a', 43), 'v1.abcdefghijklmnop.' || repeat('d', 22));
+    values (v_user_b, 'google', repeat('a', 43), 'v1.abcdefghijklmnop.' || repeat('d', 22))
+    returning id into v_connection_b;
   perform pg_temp.require_calendar_contract('external identity may be separately consented by another user', exists (
     select 1 from kaq_private.calendar_connections
     where user_id = v_user_b and provider = 'google' and external_subject_hash = repeat('a', 43)
   ));
+  begin
+    perform public.calendar_forget_connection(v_user_b, v_session_b, v_connection_b, 0);
+  exception when sqlstate 'PT409' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('active calendar connection cannot be forgotten', v_failed);
+  v_failed := false;
+  insert into kaq_private.calendar_authorization_states(
+    user_id, provider, locale, initiating_session_id, connection_revision_at_start,
+    state, issued_at, expires_at, completed_at, connection_id
+  ) values (
+    v_user_b, 'google', 'ja', v_session_b, 0, 'completed',
+    clock_timestamp() - interval '1 minute', clock_timestamp() + interval '5 minutes',
+    clock_timestamp(), v_connection_b
+  );
+  delete from auth.users where id = v_user_b;
+  perform pg_temp.require_calendar_contract('account deletion cascades completed calendar authorization', not exists (
+    select 1 from kaq_private.calendar_authorization_states where user_id = v_user_b
+  ));
+  perform pg_temp.require_calendar_contract('account deletion cascades its calendar connection', not exists (
+    select 1 from kaq_private.calendar_connections where user_id = v_user_b
+  ));
+
+  update auth.sessions set not_after = null where id = v_session_a;
+  perform public.calendar_forget_connection(v_user_a, v_session_a, v_connection_a, 1);
+  perform pg_temp.require_calendar_contract('forget removes only the disconnected owner connection and cascaded local reservations',
+    not exists (select 1 from kaq_private.calendar_connections where id = v_connection_a)
+      and not exists (select 1 from kaq_private.calendar_delivery_reservations where connection_id = v_connection_a)
+      and not exists (
+        select 1 from kaq_private.calendar_authorization_states
+        where user_id = v_user_a and provider = 'google'
+      ));
 
   delete from auth.users where id = v_user_a;
   perform pg_temp.require_calendar_contract('user deletion cascades credentials', not exists (

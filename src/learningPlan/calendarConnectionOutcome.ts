@@ -1,8 +1,10 @@
+import type { CalendarAuthorizationProvider } from '../calendarAuthorization/relayContract';
 import type { CalendarDeliveryOutcome } from './connectedCalendarResponse';
 
 const outcomes = {
   connected: 'learningPlanCalendarConnected',
   disconnected: 'learningPlanCalendarDisconnected',
+  forgotten: 'learningPlanCalendarForgotten',
   denied: 'learningPlanCalendarConsentDenied',
   'different-account': 'learningPlanCalendarAccountMismatch',
   'reauthorization-required': 'learningPlanCalendarConnectionExpired',
@@ -23,9 +25,19 @@ export function calendarConnectionMessage(status: string) {
     : 'learningPlanCalendarConnectionError';
 }
 
+export function calendarCallbackOutcome(fragment: string) {
+  const reconnect = fragment.match(/^#calendar-reauthorization-required-(google|outlook)$/u);
+  if (reconnect)
+    return {
+      status: 'reauthorization-required' as const,
+      provider: reconnect[1] as CalendarAuthorizationProvider,
+    };
+  const status = fragment.match(/^#calendar-([a-z-]+)$/u)?.[1];
+  return status && Object.hasOwn(outcomes, status) ? { status } : undefined;
+}
+
 export function readCalendarCallbackOutcome() {
-  const status = window.location.hash.match(/^#calendar-([a-z-]+)$/u)?.[1];
-  return status && Object.hasOwn(outcomes, status) ? status : undefined;
+  return calendarCallbackOutcome(window.location.hash);
 }
 
 const outcomeMessages = {

@@ -1,3 +1,4 @@
+import { validIanaTimeZone } from './deliveryTiming.ts';
 import type { MicrosoftEvent } from './microsoftTypes.ts';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -26,6 +27,8 @@ export function microsoftEventBody(event: MicrosoftEvent) {
   if (!uuid.test(event.transactionId)) throw new TypeError('transactionId must be a UUID');
   if (!event.subject.trim() || !event.timeZone.trim())
     throw new TypeError('subject and timeZone are required');
+  if (event.timing.kind === 'all-day' && !validIanaTimeZone(event.timeZone))
+    throw new TypeError('all-day event timeZone must be an IANA time zone');
   const start =
     event.timing.kind === 'all-day' ? `${date(event.timing.date)}T00:00:00` : local(event.timing.start);
   const end =

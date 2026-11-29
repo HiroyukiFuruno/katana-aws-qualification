@@ -1,4 +1,4 @@
-import type { CalendarEvent, ProviderFailure } from './provider.ts';
+import { type CalendarEvent, type ProviderFailure, readRetryAfter } from './provider.ts';
 
 export type Json = Record<string, unknown>;
 export type RequestResult = { response: Response } | { failure: ProviderFailure };
@@ -12,10 +12,7 @@ export function providerFailure(response: Response): ProviderFailure {
   if (response.status === 403) return { kind: 'forbidden' };
   if (response.status === 404) return { kind: 'not-found' };
   if (response.status === 429) {
-    const seconds = Number(response.headers.get('Retry-After'));
-    return Number.isSafeInteger(seconds) && seconds >= 0
-      ? { kind: 'throttled', retryAfterSeconds: seconds }
-      : { kind: 'throttled' };
+    return { kind: 'throttled', retryAfterSeconds: readRetryAfter(response.headers.get('Retry-After')) };
   }
   return { kind: 'upstream' };
 }

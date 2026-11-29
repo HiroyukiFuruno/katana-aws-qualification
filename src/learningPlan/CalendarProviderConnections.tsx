@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import type { Message } from '../messages';
 import { usePreferences } from '../preferences';
+import { CalendarConnectionPrivacy } from './CalendarConnectionPrivacy';
 import { calendarConnectionMessage } from './calendarConnectionOutcome';
 import type { CalendarDestination } from './connectedCalendarClient';
 import { type CalendarDestinationChoice, useCalendarConnections } from './useCalendarConnections';
@@ -66,12 +67,14 @@ export function CalendarProviderConnections({
   }): ReactNode;
 }) {
   const { t, locale } = usePreferences();
-  const { client, providers, choice, list, connect, disconnect } = useCalendarConnections(
+  const { client, providers, choice, list, connect, updateLink } = useCalendarConnections(
     accountId,
     true,
   );
   if (!client) return null;
-  const available = providers?.filter(({ available }) => available);
+  const available = providers?.filter(
+    ({ available, connection, retained }) => available || connection || retained,
+  );
   const working = disabled || choice.status === 'pending';
   return (
     <fieldset className="layout-stack" disabled={working} aria-busy={choice.status === 'pending'}>
@@ -81,29 +84,39 @@ export function CalendarProviderConnections({
           {t(available ? 'learningPlanCalendarConnectionUnavailable' : 'accountLoading')}
         </p>
       )}
-      {available?.map(({ provider, connected }) => (
+      {available?.map(({ provider, connected, available, retained }) => (
         <div className="plan-calendar-selection" key={provider}>
-          <button
-            type="button"
-            onClick={() => {
-              if (connected) void list(provider);
-              else void connect(provider, locale);
-            }}
-          >
-            {t(connected ? 'learningPlanCalendarChooseProvider' : 'learningPlanCalendarConnect', {
-              provider: t(providerNames[provider]),
-            })}
-          </button>
+          {available && (
+            <button
+              type="button"
+              onClick={() => {
+                if (connected) void list(provider);
+                else void connect(provider, locale);
+              }}
+            >
+              {t(connected ? 'learningPlanCalendarChooseProvider' : 'learningPlanCalendarConnect', {
+                provider: t(providerNames[provider]),
+              })}
+            </button>
+          )}
           {connected && (
-            <button type="button" onClick={() => void disconnect(provider)}>
+            <button type="button" onClick={() => void updateLink(provider, 'disconnect')}>
               {t('learningPlanCalendarDisconnect', { provider: t(providerNames[provider]) })}
             </button>
+          )}
+          {retained && (
+            <CalendarConnectionPrivacy
+              provider={provider}
+              onForget={() => void updateLink(provider, 'forget')}
+            />
           )}
         </div>
       ))}
       {choice.status === 'failed' && (
         <>
-          <p role={choice.reason === 'disconnected' ? 'status' : 'alert'}>
+          <p
+            role={choice.reason === 'disconnected' || choice.reason === 'forgotten' ? 'status' : 'alert'}
+          >
             {t(calendarConnectionMessage(choice.reason))}
           </p>
           {choice.provider && choice.reason === 'reauthorization-required' && (

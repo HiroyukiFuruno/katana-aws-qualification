@@ -1,3 +1,4 @@
+import { validIanaTimeZone } from './deliveryTiming.ts';
 import { MicrosoftIdTokenVerificationError, MicrosoftIdTokenVerifier } from './microsoftOidcVerifier.ts';
 import {
   type MicrosoftAudience,
@@ -62,12 +63,13 @@ async function tokens(request: Promise<MicrosoftTokens>): Promise<TokenResult> {
 function timing(event: CalendarEvent) {
   const { start, end } = event;
   if ('date' in start && 'date' in end) {
+    if (!event.timeZone || !validIanaTimeZone(event.timeZone)) return undefined;
     const exclusiveEnd = new Date(`${start.date}T00:00:00Z`);
     exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
     if (!Number.isFinite(exclusiveEnd.getTime()) || exclusiveEnd.toISOString().slice(0, 10) !== end.date)
       return undefined;
     return {
-      timeZone: event.timeZone ?? 'UTC',
+      timeZone: event.timeZone,
       timing: { kind: 'all-day' as const, date: start.date },
     };
   }

@@ -53,17 +53,22 @@ export function callbackPayload(search: string, provider: CalendarAuthorizationP
   };
 }
 
-export function completeResponse(value: unknown) {
+export function completeResponse(value: unknown, fallback: Locale = 'en') {
   if (!value || typeof value !== 'object' || !('status' in value) || typeof value.status !== 'string')
     return undefined;
   if (!statuses.has(value.status as CalendarAuthorizationStatus)) return undefined;
   const locale =
     'locale' in value && typeof value.locale === 'string' && locales.includes(value.locale as Locale)
       ? (value.locale as Locale)
-      : 'en';
+      : fallback;
   return { status: value.status as CalendarAuthorizationStatus, locale };
 }
 
-export function planDestination(locale: Locale, status: CalendarAuthorizationStatus) {
-  return `${localePath(locale, 'dashboard/plan')}#calendar-${status}`;
+export function planDestination(
+  locale: Locale,
+  status: CalendarAuthorizationStatus,
+  provider?: CalendarAuthorizationProvider,
+) {
+  const reconnect = status === 'reauthorization-required' && provider ? `-${provider}` : '';
+  return `${localePath(locale, 'dashboard/plan')}#calendar-${status}${reconnect}`;
 }

@@ -38,6 +38,19 @@ test('rejects reverse plan order and carries an all-day year boundary', () => {
   ).toEqual({ date: '2028-01-01' });
 });
 
+test('keeps an explicit all-day destination zone on both local date boundaries', () => {
+  expect(
+    calendarTimings([{ ...activity, date: '2026-12-31' }], {
+      kind: 'all-day',
+      timeZone: 'Asia/Tokyo',
+    }).get('s3-basics'),
+  ).toEqual({
+    start: { date: '2026-12-31' },
+    end: { date: '2027-01-01' },
+    timeZone: 'Asia/Tokyo',
+  });
+});
+
 test('accepts named IANA zones with numeric offsets used in the file preview', () => {
   const timings = calendarTimings([activity], { ...mode, timeZone: 'Etc/GMT+5' });
   expect(timings.get(activity.id)?.start).toEqual({

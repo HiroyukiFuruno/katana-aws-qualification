@@ -82,22 +82,16 @@ test('availability exposes neither storage credentials nor capability for unconf
       expect(new Headers(options?.headers).get('authorization')).toBe(`Bearer ${fixtureToken}`);
       return Response.json({ id: userId });
     }
-    expect(path).toBe('/rest/v1/rpc/calendar_read_connection');
+    expect(path).toBe('/rest/v1/rpc/calendar_read_link');
     expect(new Headers(options?.headers).get('authorization')).toBe('Bearer service');
-    expect(JSON.parse(String(options?.body))).toEqual({
-      p_user_id: userId,
-      p_session_id: sessionId,
-      p_provider: 'google',
-    });
-    return Response.json([
-      {
-        id: connectionId,
-        provider: 'google',
-        refresh_token_sealed: 'opaque',
-        credential_revision: 1,
-        revision: 0,
-      },
-    ]);
+    const data = JSON.parse(String(options?.body));
+    expect(data.p_user_id).toBe(userId);
+    expect(data.p_session_id).toBe(sessionId);
+    return Response.json(
+      data.p_provider === 'google'
+        ? [{ connection_id: connectionId, status: 'active', revision: 0 }]
+        : [],
+    );
   };
   const response = await handleCalendar(request({ action: 'availability' }), env, fetcher);
   expect(response.status).toBe(200);
@@ -113,7 +107,11 @@ test('availability exposes neither storage credentials nor capability for unconf
       { provider: 'outlook', available: false, connected: false },
     ],
   });
-  expect(seen).toEqual(['/auth/v1/user', '/rest/v1/rpc/calendar_read_connection']);
+  expect(seen).toEqual([
+    '/auth/v1/user',
+    '/rest/v1/rpc/calendar_read_link',
+    '/rest/v1/rpc/calendar_read_link',
+  ]);
 });
 
 test('successful void storage operations do not turn the HTTP 204 response into a service error', async () => {

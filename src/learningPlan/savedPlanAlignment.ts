@@ -4,7 +4,7 @@ import { dateInTimezone } from '../milestones/dates';
 import { alignLearningPlans } from './planActualAlignment';
 import { planCompletionVersion } from './planCompletionSources';
 import type { PlanTracking } from './planTrackingRepository';
-import { presentSavedPlanItem } from './savedPlanPresentation';
+import { presentSavedPlanItem } from './presentPlanActivity';
 
 export function savedPlanAlignment(
   tracking: PlanTracking,

@@ -19,6 +19,8 @@ Google の権限と予定作成は公式仕様で確認した。Microsoft は委
 
 [Google のウェブサーバー認可](https://developers.google.com/identity/protocols/oauth2/web-server?hl=ja) [Microsoft の認可コードと PKCE](https://learn.microsoft.com/ja-jp/entra/identity-platform/v2-oauth2-auth-code-flow)
 
+Google の認可開始では `access_type=offline` を指定する。初回接続またはローカルの更新トークンを削除した後の再接続では `prompt=consent` を指定し、更新トークンを取得してから接続を確定する。Google 側に以前の許可が残っている場合も同じ条件で扱う。取得できなければ再認可が必要な状態を返す。 [Google の更新トークン](https://developers.google.com/identity/protocols/oauth2/web-server?hl=ja)
+
 Supabase Edge Function が認可の開始と戻り先、確定、予定表一覧、登録と解除を扱う。認可の一時情報、接続、予定ごとの登録結果を別のDBレコードに保存する。既存の会員認証で操作の所有者を確定し、接続情報と登録結果を参照できる範囲を会員自身に限定する。接続処理の共通部分が状態と再送を扱い、Google と Microsoft の実装にはプロバイダー固有のAPI操作を持たせる。
 
 ## 予定登録と再送

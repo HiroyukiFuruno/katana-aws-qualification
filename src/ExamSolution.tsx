@@ -45,7 +45,7 @@ export function ExamSolution({
           {answerLabels(choices, attempt.correct)}
         </p>
       )}
-      {item && <LearningNotes question={{ ...item, choices }} selected={attempt.selected} />}
+      {item && <LearningNotes question={{ ...item, choices }} selected={attempt.selected} showFigure={false} />}
       {item && !item.format && (
         <ul>
           {choices.map((choice) => (

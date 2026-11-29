@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePreferences } from '../preferences';
 import type { DomainEvidence } from './examEvidence';
 import { loadExamDomainEvidence } from './loadExamEvidence';
 
-type Result = { kind: 'idle' | 'loading' | 'failed' } | { kind: 'ready'; evidence: DomainEvidence };
+type Result = { kind: 'failed' } | { kind: 'ready'; evidence: DomainEvidence };
 
 export function StudyPlanDomainEvidence({
   certificationId,
@@ -15,43 +15,46 @@ export function StudyPlanDomainEvidence({
   showDate(value: string): string;
 }) {
   const { locale, t } = usePreferences();
-  const [state, setState] = useState<Result>({ kind: 'idle' });
+  const [open, setOpen] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [response, setResponse] = useState<{ key: string; result: Result }>();
+  const requestKey = `${certificationId}/${domain.id}/${locale}/${retry}`;
+  const result = response?.key === requestKey ? response.result : undefined;
   const percent = new Intl.NumberFormat(locale, { style: 'percent' });
   const title = locale === 'ja' ? domain.titleJa : t('learningPlanDomain', { id: domain.id });
 
-  async function load() {
-    if (state.kind === 'loading' || state.kind === 'ready') return;
-    setState({ kind: 'loading' });
-    try {
-      setState({
-        kind: 'ready',
-        evidence: await loadExamDomainEvidence(locale, certificationId, domain.id),
-      });
-    } catch {
-      setState({ kind: 'failed' });
-    }
-  }
+  useEffect(() => {
+    if (!open || result) return;
+    let active = true;
+    void loadExamDomainEvidence(locale, certificationId, domain.id).then(
+      (evidence) => {
+        if (active) setResponse({ key: requestKey, result: { kind: 'ready', evidence } });
+      },
+      () => {
+        if (active) setResponse({ key: requestKey, result: { kind: 'failed' } });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [open, result, requestKey, locale, certificationId, domain.id]);
 
   return (
     <li className="plan-evidence-domain">
-      <details
-        onToggle={(event) => {
-          if (event.currentTarget.open && state.kind === 'idle') void load();
-        }}
-      >
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary>
           {title} · {percent.format(domain.weight / 100)}
         </summary>
-        {state.kind === 'loading' && <p role="status">{t('learningPlanEvidenceLoading')}</p>}
-        {state.kind === 'failed' && (
+        {open && !result && <p role="status">{t('learningPlanEvidenceLoading')}</p>}
+        {result?.kind === 'failed' && (
           <div className="plan-evidence-retry">
             <p role="alert">{t('learningPlanEvidenceLoadFailed')}</p>
-            <button type="button" onClick={() => void load()}>
+            <button type="button" onClick={() => setRetry((previous) => previous + 1)}>
               {t('progressRetry')}
             </button>
           </div>
         )}
-        {state.kind === 'ready' && <DomainDetails evidence={state.evidence} showDate={showDate} />}
+        {result?.kind === 'ready' && <DomainDetails evidence={result.evidence} showDate={showDate} />}
       </details>
     </li>
   );

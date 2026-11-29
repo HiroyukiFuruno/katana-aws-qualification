@@ -44,6 +44,17 @@ test('opens a German domain on demand, with German material and the Japanese AWS
   );
   expect(requests.length).toBeGreaterThan(0);
   expect(requests.every((url) => url.includes('/de.json'))).toBe(true);
+  await page.getByRole('combobox', { name: 'Sprache', exact: true }).selectOption('ja');
+  await expect(page).toHaveURL(/\/ja\/dashboard\/plan\/$/u);
+  await expect(
+    verified.getByText(messages.ja.learningPlanEvidenceVerified, { exact: true }),
+  ).toBeVisible();
+  await expect(verified.locator('a[href*="vpc-private-egress/slides"]').first()).toHaveAttribute(
+    'href',
+    '/ja/study/applied/services/vpc-private-egress/slides/',
+  );
+  await expect(verified.locator('a[href^="/de/"]')).toHaveCount(0);
+  expect(requests.some((url) => url.includes('/ja.json'))).toBe(true);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 

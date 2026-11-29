@@ -40,6 +40,7 @@ export function useServicePlanCompletion(
   const version = planCompletions('applied', lesson.id)[0]?.completionVersion;
   return {
     retry: completion.retry,
+    saving: completion.saving,
     waiting: completion.waiting,
     scopeUnavailable: completion.scopeUnavailable,
     refreshScope: completion.refreshScope,

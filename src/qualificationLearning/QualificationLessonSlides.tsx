@@ -90,6 +90,7 @@ export function QualificationLessonSlides({
       catalogHref={catalogHref}
       catalogLabel={copy.back}
       onCatalog={leave}
+      saving={completion.saving}
       previousHref={previous ? href(previous.id) : undefined}
       onPrevious={previous ? () => moveTo(previous.id) : undefined}
       onNext={

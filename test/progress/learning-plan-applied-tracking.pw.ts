@@ -67,11 +67,33 @@ test('an applied lesson counts for the planned qualification after the independe
   await page.getByRole('button', { name: '別の設問で再確認する', exact: true }).click();
   const independent = lesson.reassessment.find((question) => question.skillId === recoverySkill);
   if (!independent) throw new Error('S3 must provide an independent recovery exercise.');
+  const network = await page.context().newCDPSession(page);
+  await network.send('Network.emulateNetworkConditionsByRule', {
+    matchedNetworkConditions: [
+      {
+        urlPattern: `${gatewayOrigin}/rest/v1/rpc/record_learning_plan_completion`,
+        latency: 1200,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      },
+    ],
+  });
   const saved = page.waitForResponse(
     (response) => response.url().endsWith('/rpc/record_learning_plan_completion') && response.ok(),
   );
   await selectAnswer(page, independent);
+  const footer = page.locator('.lesson-slide-actions');
+  await expect(footer.getByRole('status')).toHaveText(t.lessonSaving);
+  await expect(footer.getByRole('button', { name: t.lessonNext })).toBeDisabled();
+  await expect(footer.getByRole('button', { name: t.lessonExit })).toBeDisabled();
+  const catalog = page.locator('.lesson-slide-catalog');
+  await expect(catalog).toHaveAttribute('aria-disabled', 'true');
+  const before = page.url();
+  await catalog.dispatchEvent('click', { button: 0 });
+  await expect(page).toHaveURL(before);
   await saved;
+  await expect(footer.getByRole('button', { name: t.lessonNext })).toBeEnabled();
+  await network.detach();
   await expect
     .poll(async () => (await read()).observations)
     .toMatchObject([{ certificationId: certification, activityId: lesson.id, kind: 'applied' }]);

@@ -93,6 +93,7 @@ export function ServiceLessonSession({
       catalogHref={directory}
       catalogLabel={appliedSlideCopy(locale).contents}
       onCatalog={leave}
+      saving={completion.saving}
       previousHref={previousId ? appliedSlideHref(articleHref, previousId) : undefined}
       onPrevious={previousId ? () => move(() => goTo(previousId)) : undefined}
       nextLabel={nextId ? undefined : appliedSlideCopy(locale).contents}

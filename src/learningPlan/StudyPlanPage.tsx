@@ -3,6 +3,8 @@ import { localePath } from '../locales';
 import { dateInTimezone } from '../milestones/dates';
 import { usePreferences } from '../preferences';
 import { useContent } from '../useContent';
+import { CalendarAuthorizationNotice } from './CalendarAuthorizationNotice';
+import { connectedCalendarsEnabled } from './CalendarProviderConnections';
 import { loadPlanContent } from './loadPlanContent';
 import { PlanSaveActions } from './PlanSaveActions';
 import type { PlanContent } from './planData';
@@ -97,6 +99,7 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
         <p>{t('learningPlanIntro')}</p>
         <a href={localePath(locale, 'dashboard')}>{t('accountDashboard')}</a>
       </header>
+      {connectedCalendarsEnabled && <CalendarAuthorizationNotice />}
       <SavedPlansPanel
         model={model}
         disabled={busy}

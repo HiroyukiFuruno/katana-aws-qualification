@@ -1,73 +1,30 @@
-import { Temporal } from 'temporal-polyfill';
 import type { Locale } from '../locales';
-import { isPlainDate } from '../milestones/dates';
+import {
+  type CalendarInterval,
+  type CalendarPreviewInput,
+  calendarDate,
+  previewPlanCalendar,
+} from './calendarPreview';
 import type { PlannedActivity } from './planSchedule';
 
-export type CalendarMode = { kind: 'all-day' } | { kind: 'timed'; time: string; timeZone: string };
+export {
+  CalendarExportError,
+  type CalendarExportFailure,
+  type CalendarMode,
+} from './calendarPreview';
 
-type CalendarInput = {
+type CalendarInput = CalendarPreviewInput & {
   accountId: string;
   certificationId: string;
-  items: readonly PlannedActivity[];
-  selected: ReadonlySet<string>;
   locale: Locale;
-  mode: CalendarMode;
   generatedAt: Date;
 };
 
-export type CalendarExportFailure = 'selection' | 'date' | 'time' | 'overlap';
-
-export class CalendarExportError extends Error {
-  constructor(readonly cause: CalendarExportFailure) {
-    super(`Invalid calendar export: ${cause}`);
-  }
-}
-
 const site = 'https://kaq.katana-projects.org';
-
-function calendarDate(value: string) {
-  if (!isPlainDate(value)) throw new CalendarExportError('date');
-  return value.replaceAll('-', '');
-}
 
 function calendarInstant(value: Date) {
   const iso = value.toISOString();
   return `${calendarDate(iso.slice(0, 10))}T${iso.slice(11, 19).replaceAll(':', '')}Z`;
-}
-
-function localStart(date: string, time: string, timeZone: string) {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/u.test(time) || !timeZone || /^[+-]/u.test(timeZone))
-    throw new CalendarExportError('time');
-  try {
-    return Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(timeZone, {
-      disambiguation: 'reject',
-    }).epochMilliseconds;
-  } catch (error) {
-    if (error instanceof RangeError) throw new CalendarExportError('time');
-    throw error;
-  }
-}
-
-function calendarTimes(items: readonly PlannedActivity[], mode: CalendarMode) {
-  let previousDate = '';
-  let previousEnd = Number.NEGATIVE_INFINITY;
-  return items.map(({ date, minutes }) => {
-    const day = calendarDate(date);
-    if (mode.kind === 'all-day') {
-      const tomorrow = Temporal.PlainDate.from(date).add({ days: 1 }).toString();
-      return [`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${calendarDate(tomorrow)}`];
-    }
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440)
-      throw new CalendarExportError('time');
-    const start = previousDate === date ? previousEnd : localStart(date, mode.time, mode.timeZone);
-    if (start < previousEnd) throw new CalendarExportError('overlap');
-    previousDate = date;
-    previousEnd = start + minutes * 60_000;
-    return [
-      `DTSTART:${calendarInstant(new Date(start))}`,
-      `DTEND:${calendarInstant(new Date(previousEnd))}`,
-    ];
-  });
 }
 
 const encoder = new TextEncoder();
@@ -108,24 +65,24 @@ function lessonLink(href: string) {
   return url.origin === site ? [`URL:${url.href}`, `DESCRIPTION:${escapeText(url.href)}`] : [];
 }
 
+function calendarFields(interval: CalendarInterval) {
+  return interval.kind === 'all-day'
+    ? [
+        `DTSTART;VALUE=DATE:${calendarDate(interval.start)}`,
+        `DTEND;VALUE=DATE:${calendarDate(interval.end)}`,
+      ]
+    : [`DTSTART:${calendarInstant(interval.start)}`, `DTEND:${calendarInstant(interval.end)}`];
+}
+
 export async function exportPlanCalendar(input: CalendarInput): Promise<string> {
-  const items = input.items
-    .filter(({ id }) => input.selected.has(id))
-    .toSorted((first, second) => first.date.localeCompare(second.date));
-  if (
-    items.length === 0 ||
-    items.length !== input.selected.size ||
-    new Set(items.map(({ id }) => id)).size !== items.length
-  )
-    throw new CalendarExportError('selection');
-  const times = calendarTimes(items, input.mode);
+  const items = previewPlanCalendar(input);
   const created = calendarInstant(input.generatedAt);
   const events = await Promise.all(
-    items.map(async (item, index) => [
+    items.map(async ({ item, interval }) => [
       'BEGIN:VEVENT',
       `UID:${await eventUid(input.accountId, input.certificationId, item)}`,
       `DTSTAMP:${created}`,
-      ...times[index],
+      ...calendarFields(interval),
       `SUMMARY;LANGUAGE=${input.locale}:${escapeText(item.title)}`,
       ...lessonLink(item.href),
       'END:VEVENT',

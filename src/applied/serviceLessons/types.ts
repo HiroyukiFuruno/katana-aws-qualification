@@ -1,4 +1,4 @@
-import type { Locale } from '../../locales';
+import type { Locale } from '../../locales.ts';
 import type { AppliedSource } from '../types.ts';
 import type { DecisionQuestion } from './assessment.ts';
 

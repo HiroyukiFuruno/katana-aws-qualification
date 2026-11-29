@@ -53,18 +53,19 @@ for (const [id, revision] of [
   });
 }
 
-test('ANS-C01 practice displays a figure only after checking the answer', async ({ page }) => {
+test('ANS-C01 practice displays every infrastructure diagram only after answer review', async ({ page }) => {
   await page.goto('/ja/study/ans-c01/');
   await page.getByRole('button', { name: messages.ja.cookieNecessary, exact: true }).click();
   await page.getByRole('combobox', { name: messages.ja.selection, exact: true }).selectOption('0');
   await page.getByRole('button', { name: messages.ja.startStudy, exact: true }).click();
   const figure = page.locator('.question-figure');
-  const illustrated = new Set([
-    'ans-c01-practice-01',
-    'ans-c01-practice-04',
-    'ans-c01-practice-05',
-    'ans-c01-practice-06',
+  const diagramFiles = new Map([
+    ['ans-c01-practice-01', 'route53-resolver-hybrid.svg'],
+    ['ans-c01-practice-04', 'transit-gateway-appliance-mode.svg'],
+    ['ans-c01-practice-05', 'privatelink-overlapping-cidr.svg'],
+    ['ans-c01-practice-06', 's3-interface-endpoint-vpn.svg'],
   ]);
+  const reached = new Set<string>();
   const prompt = page.locator('.prompt');
   for (let index = 0; index < bank.length; index += 1) {
     await expect(prompt).toBeVisible();
@@ -78,13 +79,25 @@ test('ANS-C01 practice displays a figure only after checking the answer', async 
       else await page.locator(`input[name=answer][value="${id}"]`).check();
     }
     await page.getByRole('button', { name: messages.ja.grade, exact: true }).click();
-    if (illustrated.has(question.id)) {
+    const file = diagramFiles.get(question.id);
+    if (file) {
+      const image = figure.locator('img');
+      await expect(image).toBeVisible();
+      await expect(image).toHaveAttribute('src', new RegExp(file.replace('.', '\\.')));
+      await expect(image).toHaveAttribute('alt', /[A-Za-z]/);
       await expect(figure.locator('figcaption')).toBeVisible();
-      return;
+      await expect
+        .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+        .toBeGreaterThan(0);
+      const bounds = await image.boundingBox();
+      if (!bounds) throw new Error(`Missing rendered diagram bounds: ${question.id}`);
+      expect(bounds.width).toBeLessThanOrEqual(390);
+      reached.add(question.id);
+    } else {
+      await expect(figure).toHaveCount(0);
     }
-    await expect(figure).toHaveCount(0);
     await page.getByRole('button', { name: messages.ja.next, exact: true }).click();
     await expect(prompt).not.toHaveText(question.prompt);
   }
-  throw new Error('No illustrated ANS-C01 question was reached.');
+  expect([...reached].sort()).toEqual([...diagramFiles.keys()].sort());
 });

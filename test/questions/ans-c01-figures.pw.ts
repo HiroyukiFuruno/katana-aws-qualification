@@ -18,9 +18,7 @@ for (const [id, revision] of [
   ['ans-c01-practice-06', 3],
   ['ans-c01-practice-06', 1],
 ] as const) {
-  test(`ANS-C01 mock exam omits study diagrams for ${id} revision ${revision}`, async ({
-    page,
-  }) => {
+  test(`ANS-C01 mock exam omits study diagrams for ${id} revision ${revision}`, async ({ page }) => {
     const question = (revision === 1 ? archived : bank).find((item) => item.id === id);
     if (!question) throw new Error(`Missing ANS-C01 question: ${id}`);
     await page.goto('/ja/study/ans-c01/');

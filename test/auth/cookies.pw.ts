@@ -72,16 +72,26 @@ test('analytics choice opens global consent instead of showing an ineffective ch
 test('accept all reapplies analytics after a separate analytics opt-out', async ({ page }) => {
   await page.goto('/ja/privacy/');
   await page.getByRole('button', { name: 'アクセス解析・広告を許可', exact: true }).click();
-  const analyticsDisabled = () => page.evaluate(() => window['ga-disable-G-XS97G1267H' as keyof Window]);
+  const analyticsDisabled = () => page.evaluate(() => window['ga-disable-G-YR4RKMED5K' as keyof Window]);
   await expect.poll(analyticsDisabled).toBe(false);
   const analytics = page.getByRole('checkbox', {
     name: 'GA4 によるアクセス計測を許可する',
     exact: true,
   });
   await expect(analytics).toBeChecked();
+  await page
+    .context()
+    .addCookies([{ name: '_ga_YR4RKMED5K', value: 'test', url: 'http://127.0.0.1:5273' }]);
   await analytics.uncheck();
   await expect(analytics).not.toBeChecked();
   await expect.poll(analyticsDisabled).toBe(true);
+  await expect
+    .poll(async () =>
+      (await page.context().cookies('http://127.0.0.1:5273')).some(
+        ({ name }) => name === '_ga_YR4RKMED5K',
+      ),
+    )
+    .toBe(false);
   await page.getByRole('button', { name: 'Cookie設定', exact: true }).click();
   await page.getByRole('button', { name: 'アクセス解析・広告を許可', exact: true }).click();
   await expect(analytics).toBeChecked();

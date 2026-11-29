@@ -7,7 +7,7 @@ import {
 } from './CookieConsent';
 import { usePreferences } from './preferences';
 
-const measurementId = 'G-XS97G1267H';
+const measurementId = 'G-YR4RKMED5K';
 const tagManagerId = 'GTM-NZ5GFJT5';
 const preferenceKey = 'katana-aws:analytics-consent';
 const disableKey = `ga-disable-${measurementId}` as const;

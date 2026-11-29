@@ -32,7 +32,19 @@ export class MicrosoftIdTokenVerifier {
     if (!input.nonce) throw new MicrosoftIdTokenVerificationError('nonce');
     const token = parseMicrosoftIdToken(input.idToken);
     if (!validMicrosoftClaims(token.claims)) throw new MicrosoftIdTokenVerificationError('format');
-    const key = await microsoftSigningKey(input.audience, token.header.kid, fetcher);
+    if (!tenantId.test(token.claims.tid)) throw new MicrosoftIdTokenVerificationError('tenant');
+    const tenant = token.claims.tid.toLowerCase();
+    if (
+      (input.audience === 'consumers' && tenant !== consumerTenant) ||
+      (input.audience === 'organizations' && tenant === consumerTenant)
+    )
+      throw new MicrosoftIdTokenVerificationError('tenant');
+    const issuer = microsoftIssuer(tenant);
+    if (token.claims.iss !== issuer) throw new MicrosoftIdTokenVerificationError('issuer');
+    const key = await microsoftSigningKey(
+      { audience: input.audience, kid: token.header.kid, issuer },
+      fetcher,
+    );
     if (
       !(await crypto.subtle.verify(
         { name: 'RSASSA-PKCS1-v1_5' },
@@ -49,15 +61,6 @@ export class MicrosoftIdTokenVerifier {
       throw new MicrosoftIdTokenVerificationError('audience');
     if (!constantTimeEquals(token.claims.nonce, input.nonce))
       throw new MicrosoftIdTokenVerificationError('nonce');
-    if (!tenantId.test(token.claims.tid)) throw new MicrosoftIdTokenVerificationError('tenant');
-    const tenant = token.claims.tid.toLowerCase();
-    if (
-      (input.audience === 'consumers' && tenant !== consumerTenant) ||
-      (input.audience === 'organizations' && tenant === consumerTenant)
-    )
-      throw new MicrosoftIdTokenVerificationError('tenant');
-    if (token.claims.iss !== microsoftIssuer(tenant))
-      throw new MicrosoftIdTokenVerificationError('issuer');
-    return { issuer: token.claims.iss, subject: token.claims.sub };
+    return { issuer, subject: token.claims.sub };
   }
 }

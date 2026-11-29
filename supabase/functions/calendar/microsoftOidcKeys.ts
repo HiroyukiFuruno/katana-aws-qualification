@@ -7,7 +7,10 @@ export function microsoftIssuer(tenant: string) {
   return `${host}/${tenant}/v2.0`;
 }
 
-export async function microsoftSigningKey(audience: MicrosoftAudience, kid: string, fetcher: FetchLike) {
+export async function microsoftSigningKey(
+  { audience, kid, issuer }: { audience: MicrosoftAudience; kid: string; issuer: string },
+  fetcher: FetchLike,
+) {
   let response: Response;
   try {
     response = await fetcher(`${host}/${audience}/discovery/v2.0/keys`);
@@ -29,7 +32,7 @@ export async function microsoftSigningKey(audience: MicrosoftAudience, kid: stri
   )
     throw new MicrosoftIdTokenVerificationError('key_unavailable');
   const jwk = document.keys.find(
-    (key): key is JsonWebKey & { kid: string; use: string; alg: string } =>
+    (key): key is JsonWebKey =>
       typeof key === 'object' &&
       key !== null &&
       'kid' in key &&
@@ -38,8 +41,9 @@ export async function microsoftSigningKey(audience: MicrosoftAudience, kid: stri
       key.kty === 'RSA' &&
       'use' in key &&
       key.use === 'sig' &&
-      'alg' in key &&
-      key.alg === 'RS256',
+      (!('alg' in key) || key.alg === 'RS256') &&
+      'issuer' in key &&
+      (key.issuer === microsoftIssuer('{tenantid}') || key.issuer === issuer),
   );
   if (!jwk) throw new MicrosoftIdTokenVerificationError('signature');
   try {

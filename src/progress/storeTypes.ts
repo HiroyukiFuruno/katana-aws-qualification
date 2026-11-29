@@ -40,7 +40,9 @@ export type ProgressStore = {
   loadExam(certificationId: string): Promise<ExamDraft | undefined>;
   loadSubmittedExam(certificationId: string): Promise<SubmittedExamDraft | undefined>;
   notifyExamSessionsChanged(): void;
-  preparePlanCompletion(completions: readonly PlanCompletion[]): (() => Promise<void>) | undefined;
+  preparePlanCompletion(
+    completions: readonly PlanCompletion[],
+  ): Promise<(() => Promise<void>) | undefined>;
   readGuestExam(examKey: string): ExamDraft | undefined;
   readExamClock(): Promise<string>;
   removeGuestExam(examKey: string): void;

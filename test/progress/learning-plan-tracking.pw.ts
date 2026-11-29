@@ -73,6 +73,24 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
     const notice = page.getByRole('alert').filter({ hasText: t.progressCloudLoadFailed });
     await expect(notice).toBeVisible();
     await expect(submit).toBeDisabled();
+    await fault.send('Network.emulateNetworkConditionsByRule', {
+      matchedNetworkConditions: [
+        {
+          urlPattern: `${gatewayOrigin}/rest/v1/rpc/learning_plan_completion_scope`,
+          offline: true,
+          latency: 0,
+          downloadThroughput: -1,
+          uploadThroughput: -1,
+        },
+      ],
+    });
+    const scopeFailed = page.waitForEvent('requestfailed', (request) =>
+      request.url().endsWith('/rpc/learning_plan_completion_scope'),
+    );
+    await notice.locator('..').getByRole('button', { name: t.progressRetry }).click();
+    await scopeFailed;
+    await expect(notice).toBeVisible();
+    await expect(submit).toBeDisabled();
     await fault.send('Network.emulateNetworkConditionsByRule', { matchedNetworkConditions: [] });
     await notice.locator('..').getByRole('button', { name: t.progressRetry }).click();
     await expect(notice).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import lesson from '../../src/applied/serviceLessons/content/s3-protected-attachment-recovery/ja.json' with {
   type: 'json',
 };
@@ -11,6 +11,7 @@ import { fixtureKey, gatewayOrigin } from './settings';
 const t = messages.ja;
 const slides = `/ja/study/applied/services/${lesson.id}/slides/`;
 const certification = 'saa-c03';
+const recoverySkill = 'object-recovery';
 
 async function rpc(owner: RealSession, method: string, body: object) {
   const response = await fetch(`${gatewayOrigin}/rest/v1/rpc/${method}`, {
@@ -26,6 +27,45 @@ async function rpc(owner: RealSession, method: string, body: object) {
   return response.json();
 }
 
+function plan(certificationId: string, today: string, status: 'active' | 'cancelled' = 'active') {
+  return {
+    certificationId,
+    status,
+    startOn: today,
+    deadline: null,
+    weeklyMinutes: 120,
+    freeWeekdays: [0, 1, 2, 3, 4, 5, 6],
+    daysOff: [],
+    items: [{ id: lesson.id, date: today, kind: 'applied', minutes: 40 }],
+  };
+}
+
+async function reachIndependentRecovery(page: Page, member: RealSession, captureScope = false) {
+  await page.goto(slides);
+  const scope = captureScope
+    ? page.waitForResponse(
+        (response) => response.url().endsWith('/rpc/learning_plan_completion_scope') && response.ok(),
+      )
+    : undefined;
+  await setRealSession(page, member);
+  await scope;
+  const consent = page.getByRole('button', { name: t.cookieNecessary, exact: true });
+  if (await consent.isVisible()) await consent.click();
+  for (const question of lesson.assessment) {
+    await page.goto(`${slides}?${new URLSearchParams({ step: `check/${question.id}` })}`);
+    await selectAnswer(
+      page,
+      question,
+      question.skillId === recoverySkill ? { actionId: 'a1', reasonId: 'r2' } : undefined,
+    );
+  }
+  await page.getByRole('button', { name: t.lessonNext, exact: true }).click();
+  await page.getByRole('button', { name: '別の設問で再確認する', exact: true }).click();
+  const independent = lesson.reassessment.find((question) => question.skillId === recoverySkill);
+  if (!independent) throw new Error('S3 must provide an independent recovery exercise.');
+  return independent;
+}
+
 test.use({ timezoneId: 'UTC', viewport: { width: 320, height: 720 } });
 
 test('an applied lesson counts for the planned qualification after the independent recovery exercise', async ({
@@ -37,36 +77,11 @@ test('an applied lesson counts for the planned qualification after the independe
   await rpc(member, 'save_learning_plan', {
     p_expected_generation: generation,
     p_expected_revision: null,
-    p_plan: {
-      certificationId: certification,
-      status: 'active',
-      startOn: today,
-      deadline: null,
-      weeklyMinutes: 120,
-      freeWeekdays: [0, 1, 2, 3, 4, 5, 6],
-      daysOff: [],
-      items: [{ id: lesson.id, date: today, kind: 'applied', minutes: 40 }],
-    },
+    p_plan: plan(certification, today),
   });
   const read = () => rpc(member, 'list_learning_plan_tracking', { p_expected_generation: generation });
-  await page.goto(slides);
-  await setRealSession(page, member);
-  const consent = page.getByRole('button', { name: t.cookieNecessary, exact: true });
-  if (await consent.isVisible()) await consent.click();
-  const recoverySkill = 'object-recovery';
-  for (const question of lesson.assessment) {
-    await page.goto(`${slides}?${new URLSearchParams({ step: `check/${question.id}` })}`);
-    await selectAnswer(
-      page,
-      question,
-      question.skillId === recoverySkill ? { actionId: 'a1', reasonId: 'r2' } : undefined,
-    );
-  }
+  const independent = await reachIndependentRecovery(page, member);
   expect((await read()).observations).toEqual([]);
-  await page.getByRole('button', { name: t.lessonNext, exact: true }).click();
-  await page.getByRole('button', { name: '別の設問で再確認する', exact: true }).click();
-  const independent = lesson.reassessment.find((question) => question.skillId === recoverySkill);
-  if (!independent) throw new Error('S3 must provide an independent recovery exercise.');
   const network = await page.context().newCDPSession(page);
   await network.send('Network.emulateNetworkConditionsByRule', {
     matchedNetworkConditions: [

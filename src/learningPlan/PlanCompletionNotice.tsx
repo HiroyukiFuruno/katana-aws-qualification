@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAccount } from '../auth/AuthContext';
 import { usePreferences } from '../preferences';
 import { useProgress } from '../progress/ProgressProvider';
@@ -16,19 +16,39 @@ export function usePlanCompletion(kind: PlanCompletion['kind'], id: string, cert
   const { store, status, retry: retryProgress } = useProgress();
   const { state: auth } = useAccount();
   const [save, setSave] = useState<Save | null>(null);
-  const prepared = useRef<{ store: ProgressStore; run: Save['run'] | undefined } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const completions = useMemo(() => planCompletions(kind, id, certification), [kind, id, certification]);
+  const key = useMemo(
+    () => (store && status === 'ready' ? { store, completions, attempt } : null),
+    [store, status, completions, attempt],
+  );
+  const [prepared, setPrepared] = useState<{
+    key: NonNullable<typeof key>;
+    status: 'ready' | 'load-error';
+    run?: Save['run'];
+  } | null>(null);
+  const scope = prepared?.key === key ? prepared : null;
   const current = save?.store === store ? save : null;
-  const waiting =
-    status !== 'ready' &&
-    (auth.status === 'loading' || (auth.status === 'ready' && Boolean(auth.account))) &&
-    planCompletions(kind, id, certification).length > 0;
+  const member = auth.status === 'loading' || (auth.status === 'ready' && Boolean(auth.account));
+  const waiting = member && completions.length > 0 && scope?.status !== 'ready';
 
   useEffect(() => {
-    prepared.current =
-      store && status === 'ready'
-        ? { store, run: store.preparePlanCompletion(planCompletions(kind, id, certification)) }
-        : null;
-  }, [store, status, kind, id, certification]);
+    if (!key) return;
+    let active = true;
+    void key.store.preparePlanCompletion(key.completions).then(
+      (run) => {
+        if (active) setPrepared({ key, status: 'ready', run });
+      },
+      () => {
+        if (active) setPrepared({ key, status: 'load-error' });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [key]);
+
+  const retryScope = () => setAttempt((previous) => previous + 1);
 
   async function runSave(owner: ProgressStore, run: Save['run']) {
     setSave({ store: owner, run, status: 'saving' });
@@ -43,22 +63,20 @@ export function usePlanCompletion(kind: PlanCompletion['kind'], id: string, cert
 
   return {
     report() {
-      if (!store || current) return;
-      const command =
-        prepared.current?.store === store
-          ? prepared.current.run
-          : store.preparePlanCompletion(planCompletions(kind, id, certification));
-      if (command) void runSave(store, command);
+      if (store && scope?.run && !current) void runSave(store, scope.run);
     },
     refreshScope() {
       setSave(null);
-      prepared.current = store
-        ? { store, run: store.preparePlanCompletion(planCompletions(kind, id, certification)) }
-        : null;
+      retryScope();
     },
     saving: current?.status === 'saving',
     waiting,
-    retryLoad: waiting && status === 'error' ? retryProgress : undefined,
+    retryLoad:
+      waiting && status === 'error'
+        ? retryProgress
+        : scope?.status === 'load-error'
+          ? retryScope
+          : undefined,
     scopeUnavailable: current?.status === 'scope-unavailable',
     retry: current?.status === 'retryable' ? () => void runSave(current.store, current.run) : undefined,
   };

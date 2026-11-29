@@ -12,6 +12,10 @@ test('global cookie choice gates analytics, persists and can be revoked', async 
   await page.getByRole('button', { name: 'Cookie設定', exact: true }).click();
   await banner.getByRole('button', { name: 'アクセス解析・広告を許可', exact: true }).click();
   await expect(page.locator('#katana-analytics')).toHaveCount(1);
+  await expect(page.locator('#katana-analytics')).toHaveAttribute(
+    'src',
+    'https://www.googletagmanager.com/gtm.js?id=GTM-NZ5GFJT5',
+  );
   await page.goto('/ja/certifications/saa-c03/');
   await expect(banner).toHaveCount(0);
   await page.getByRole('button', { name: 'Cookie設定', exact: true }).click();
@@ -37,6 +41,10 @@ test('revocation in another tab stops tracking', async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto('/ja/');
   await expect(other.locator('#katana-analytics')).toHaveCount(1);
+  await expect(other.locator('#katana-analytics')).toHaveAttribute(
+    'src',
+    'https://www.googletagmanager.com/gtm.js?id=GTM-NZ5GFJT5',
+  );
   await page.getByRole('button', { name: 'Cookie設定', exact: true }).click();
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await expect(other.locator('#katana-analytics')).toHaveCount(0);

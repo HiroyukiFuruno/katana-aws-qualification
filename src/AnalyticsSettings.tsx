@@ -7,9 +7,10 @@ import {
 } from './CookieConsent';
 import { usePreferences } from './preferences';
 
-const analyticsId = 'G-XS97G1267H';
+const measurementId = 'G-XS97G1267H';
+const tagManagerId = 'GTM-NZ5GFJT5';
 const preferenceKey = 'katana-aws:analytics-consent';
-const disableKey = `ga-disable-${analyticsId}` as const;
+const disableKey = `ga-disable-${measurementId}` as const;
 const browser = window as Window & { [disableKey]?: boolean; dataLayer?: unknown[] };
 
 function readConsent() {
@@ -33,15 +34,10 @@ function applyConsent(consent: boolean) {
     dataLayer.push(arguments);
   }
   gtag('js', new Date());
-  gtag('config', analyticsId, {
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false,
-  });
-
   const script = document.createElement('script');
   script.id = 'katana-analytics';
   script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${analyticsId}`;
+  script.src = `https://www.googletagmanager.com/gtm.js?id=${tagManagerId}`;
   document.head.appendChild(script);
 }
 

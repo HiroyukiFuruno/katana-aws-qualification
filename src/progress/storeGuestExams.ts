@@ -21,19 +21,22 @@ function readyData(
   };
 }
 
-export function readGuestExamDraft(guest: GuestProgressRepository, key: string) {
+export function readGuestExamDraft(guest: GuestProgressRepository | undefined, key: string) {
+  if (!guest) throw new Error('Member exams use cloud storage.');
   return readGuestExam(guest, key);
 }
 
 export function saveGuestExamDraft(
-  guest: GuestProgressRepository,
+  guest: GuestProgressRepository | undefined,
   key: string,
   draft: Parameters<typeof saveGuestExam>[2],
 ) {
+  if (!guest) throw new Error('Member exams use cloud storage.');
   saveGuestExam(guest, key, draft);
 }
 
-export function removeGuestExamDraft(guest: GuestProgressRepository, key: string) {
+export function removeGuestExamDraft(guest: GuestProgressRepository | undefined, key: string) {
+  if (!guest) throw new Error('Member exams use cloud storage.');
   guest.purge(key);
 }
 

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { LessonSlideShell } from '../../fundamentals/learner/LessonSlideShell';
 import { GlossaryLinks } from '../../GlossaryLinks';
+import { PlanCompletionNotice } from '../../learningPlan/PlanCompletionNotice';
 import { localePath } from '../../locales';
 import { usePreferences } from '../../preferences';
 import { ProgressConsent } from '../../progress/ProgressConsent';
@@ -8,6 +9,7 @@ import { appliedIndexPage, appliedSlideHref } from '../routes';
 import { appliedSlideCopy } from '../slideContent';
 import type { DecisionQuestion } from './assessment';
 import copy from './copy.json' with { type: 'json' };
+import { useServicePlanCompletion } from './planCompletion';
 import { ServiceLessonDecision } from './ServiceLessonDecision';
 import { ServiceLessonReading } from './ServiceLessonReading';
 import { ServiceLessonResult } from './ServiceLessonResult';
@@ -42,6 +44,7 @@ export function ServiceLessonSession({
     requestedStep,
   );
   const result = serviceLessonResults(lesson, record.answers);
+  const completion = useServicePlanCompletion(lesson, submit);
   const review = useServiceRetention(
     storageKey,
     lesson.retention ?? noRetention,
@@ -112,7 +115,7 @@ export function ServiceLessonSession({
             actionLabel={labels.action}
             reasonLabel={labels.reason}
             submitted={submitted}
-            onSubmit={(answer) => submit(question.id, answer)}
+            onSubmit={(answer) => completion.submit(step.kind, question, answer)}
           />
         ) : (
           <ServiceLessonResult
@@ -125,6 +128,7 @@ export function ServiceLessonSession({
             onRestart={() => move(() => restart(lesson))}
           />
         )}
+        <PlanCompletionNotice retry={completion.retry} />
         {step.kind !== 'result' && (
           <GlossaryLinks key={step.id} locale={locale} terms={lesson.glossaryTerms} openInNewTab />
         )}

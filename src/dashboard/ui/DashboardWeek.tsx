@@ -1,25 +1,34 @@
+import type { savedPlanAlignment } from '../../learningPlan/savedPlanAlignment';
 import { localePath } from '../../locales';
 import type { MilestonesModel } from '../../milestones/modelTypes';
 import { usePreferences } from '../../preferences';
 import { useDashboardDisplayLabels } from '../displayLabels';
 import { dashboardWeek } from '../recommendation';
+import { DashboardPlanWeekRows } from './DashboardPlanWeekRows';
 
 export function DashboardWeek({
   milestones,
   timezone,
+  aligned,
   onPlanning,
 }: {
   milestones: MilestonesModel | null;
   timezone: string;
+  aligned?: ReturnType<typeof savedPlanAlignment>;
   onPlanning(): void;
 }) {
   const { locale, t } = usePreferences();
   const display = useDashboardDisplayLabels();
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format;
   const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: timezone }).format;
+  const now = new Date().toISOString();
   const upcoming =
     milestones && !milestones.loading && milestones.notice !== 'load-error'
-      ? dashboardWeek(milestones.items, new Date().toISOString(), timezone)
+      ? dashboardWeek(
+          milestones.items.filter(({ id }) => !aligned || !id.startsWith('plan:')),
+          now,
+          timezone,
+        )
       : [];
   return (
     <section className="card dashboard-week" aria-labelledby="dashboard-week-title">
@@ -45,6 +54,7 @@ export function DashboardWeek({
       ) : (
         <>
           {milestones.planLoadFailed && <p role="status">{t('learningPlanSavedLoadError')}</p>}
+          {aligned && <DashboardPlanWeekRows {...aligned} />}
           {upcoming.length ? (
             <ul>
               {upcoming.slice(0, 3).map((row) => (
@@ -71,7 +81,8 @@ export function DashboardWeek({
               ))}
             </ul>
           ) : (
-            !milestones.planLoadFailed && <p>{t('dashboardRecommendationNoWeek')}</p>
+            !milestones.planLoadFailed &&
+            !aligned?.week.length && <p>{t('dashboardRecommendationNoWeek')}</p>
           )}
           <div className="dashboard-action-links">
             <a className="dashboard-secondary-action" href={localePath(locale, 'dashboard/plan')}>

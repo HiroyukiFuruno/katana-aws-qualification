@@ -15,6 +15,7 @@ type Answers = Readonly<Record<string, AppliedServiceLessonAnswer>>;
 
 export type AppliedServiceLessonRecord = Readonly<{
   answers: Answers;
+  planAssessmentVersion?: string;
   pastAnswers?: readonly Answers[];
   stepId: string;
 }>;
@@ -93,11 +94,14 @@ function normalizedRecord(value: unknown, schema: AppliedServiceLessonSchema) {
   const saved = object(value);
   if (!saved) return undefined;
   const index = schemaIndex(schema);
+  const version = saved.planAssessmentVersion;
   const pastAnswers = (Array.isArray(saved.pastAnswers) ? saved.pastAnswers : [])
     .map((entry) => normalizedAnswers(entry, index.questions))
     .filter((entry) => Object.keys(entry).length > 0);
   return {
     answers: normalizedAnswers(saved.answers, index.questions),
+    planAssessmentVersion:
+      typeof version === 'string' && /^[a-f0-9]{64}$/.test(version) ? version : undefined,
     ...(pastAnswers.length ? { pastAnswers } : {}),
     stepId:
       typeof saved.stepId === 'string' && index.steps.has(saved.stepId)

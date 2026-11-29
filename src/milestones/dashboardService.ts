@@ -1,5 +1,5 @@
+import { listLearningPlanTracking } from '../learningPlan/planTrackingRepository';
 import { savedPlanAgendaRows } from '../learningPlan/savedPlanAgenda';
-import { listSavedPlans } from '../learningPlan/savedPlanRepository';
 import type { Locale } from '../locales';
 import { ProgressApiError } from '../progress/api';
 import type { ProgressRpcClient } from '../progress/types';
@@ -17,17 +17,18 @@ export function createMilestoneService(
     load: () =>
       read(async () => {
         const generation = await ready();
-        const [manual, saved] = await Promise.all([
+        const [manual, tracking] = await Promise.all([
           repository.list(generation),
-          listSavedPlans(client, generation).catch((error: unknown) => {
+          listLearningPlanTracking(client, generation).catch((error: unknown) => {
             if (error instanceof ProgressApiError && error.code === 'PT409') throw error;
-            return null;
+            return undefined;
           }),
         ]);
         return {
           generation,
-          items: saved ? [...manual, ...savedPlanAgendaRows(saved, locale)] : manual,
-          planLoadFailed: saved === null,
+          items: tracking ? [...manual, ...savedPlanAgendaRows(tracking.plans, locale)] : manual,
+          planLoadFailed: tracking === undefined,
+          tracking,
         };
       }),
     save: (input, revision, generation) => repository.save(input, revision, generation),

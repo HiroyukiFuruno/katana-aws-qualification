@@ -1,6 +1,12 @@
+import type { PlanTracking } from '../learningPlan/planTrackingRepository';
 import type { Milestone, MilestoneInput, MilestoneRow } from './types';
 
-export type MilestoneSnapshot = { items: MilestoneRow[]; generation: number; planLoadFailed?: boolean };
+export type MilestoneSnapshot = {
+  items: MilestoneRow[];
+  generation: number;
+  planLoadFailed?: boolean;
+  tracking?: PlanTracking;
+};
 export type MilestoneApi = {
   load(): Promise<MilestoneSnapshot>;
   save(input: MilestoneInput, revision: number | null, generation: number): Promise<Milestone>;
@@ -13,6 +19,7 @@ export type MilestonesModel = {
   disabled: boolean;
   notice: MilestonesNotice;
   planLoadFailed?: boolean;
+  tracking?: PlanTracking;
   reload(): void;
   save(input: MilestoneInput, revision: number | null): Promise<boolean>;
   remove(row: Milestone): Promise<boolean>;

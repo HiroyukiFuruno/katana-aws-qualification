@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { canStoreAppliedSlides } from '../slideRecord';
 import type { DecisionAnswer } from './assessment';
+import { recordServiceAnswer, type ServicePlanProof } from './planCompletion';
 import {
   type AppliedServiceLessonRecord,
   type AppliedServiceLessonSchema,
@@ -72,20 +73,27 @@ export function useServiceLessonRecord(
         if (!Object.hasOwn(record.answers, id)) delete answers[id];
       }
     }
-    return { stepId: record.stepId, answers, ...(pastAnswers.length ? { pastAnswers } : {}) };
+    const planAssessmentVersion =
+      record.planAssessmentVersion === persisted.planAssessmentVersion
+        ? record.planAssessmentVersion
+        : undefined;
+    return {
+      stepId: record.stepId,
+      answers,
+      planAssessmentVersion,
+      ...(pastAnswers.length ? { pastAnswers } : {}),
+    };
   }
 
   function goTo(stepId: string) {
     if (schema.stepIds.includes(stepId)) save({ ...current(), stepId });
   }
 
-  function submit(questionId: string, answer: DecisionAnswer) {
-    const latest = current();
-    save({
-      ...latest,
-      stepId: record.stepId,
-      answers: { ...latest.answers, [questionId]: latest.answers[questionId] ?? answer },
-    });
+  function submit(questionId: string, answer: DecisionAnswer, proof?: ServicePlanProof) {
+    const previous = current();
+    const next = recordServiceAnswer(previous, record.stepId, questionId, answer, proof);
+    save(next);
+    return { previous, next };
   }
 
   function restart(lesson: ServiceLesson) {
@@ -95,7 +103,12 @@ export function useServiceLessonRecord(
     const answers = { ...latest.answers };
     const past = Object.fromEntries(restartQuestionIds.map((id) => [id, answers[id]]));
     for (const id of restartQuestionIds) delete answers[id];
-    save({ stepId: schema.stepIds[0], answers, pastAnswers: [...(latest.pastAnswers ?? []), past] });
+    save({
+      ...latest,
+      stepId: schema.stepIds[0],
+      answers,
+      pastAnswers: [...(latest.pastAnswers ?? []), past],
+    });
   }
 
   function consentChanged() {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAccount } from '../auth/AuthContext';
 import { type Locale, localePath } from '../locales';
 import { messages } from '../messages';
 import studyCopy from './copy.json' with { type: 'json' };
@@ -12,6 +13,7 @@ type ScreenProps = { route: LearningRoute; locale: Locale; requestedStep?: strin
 type View = { mode: 'loading' | 'failed' } | { mode: 'ready'; unit: StudyUnit };
 
 function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
+  const { state: auth } = useAccount();
   const [view, setView] = useState<View>({ mode: 'loading' });
   const copy = messages[locale];
   const path = `./content/${route.courseId}/${locale}/${route.unitId}.json`;
@@ -36,6 +38,7 @@ function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
   if (view.mode === 'ready') {
     return route.slides ? (
       <QualificationLessonSlides
+        key={auth.status === 'ready' ? (auth.account?.id ?? 'guest') : auth.status}
         route={route}
         unit={view.unit}
         locale={locale}

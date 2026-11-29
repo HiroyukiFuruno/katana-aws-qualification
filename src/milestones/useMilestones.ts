@@ -76,6 +76,7 @@ export function useMilestones(api: MilestoneApi | null): MilestonesModel | null 
   return {
     items: visible?.snapshot?.items ?? [],
     planLoadFailed: visible?.snapshot?.planLoadFailed,
+    tracking: visible?.snapshot?.tracking,
     loading,
     disabled,
     notice,

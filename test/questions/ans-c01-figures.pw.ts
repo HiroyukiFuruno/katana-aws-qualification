@@ -11,14 +11,14 @@ const archived = parseQuestions(
   JSON.parse(readFileSync('public/courses/ans-c01/questions.json', 'utf8')),
 );
 
-for (const [id, routeCount, revision] of [
-  ['ans-c01-practice-01', 3, 3],
-  ['ans-c01-practice-04', 1, 3],
-  ['ans-c01-practice-05', 1, 3],
-  ['ans-c01-practice-06', 1, 3],
-  ['ans-c01-practice-06', 1, 1],
+for (const [id, revision] of [
+  ['ans-c01-practice-01', 3],
+  ['ans-c01-practice-04', 3],
+  ['ans-c01-practice-05', 3],
+  ['ans-c01-practice-06', 3],
+  ['ans-c01-practice-06', 1],
 ] as const) {
-  test(`ANS-C01 shows the relevant route figure after grading ${id} revision ${revision}`, async ({
+  test(`ANS-C01 mock exam omits study diagrams for ${id} revision ${revision}`, async ({
     page,
   }) => {
     const question = (revision === 1 ? archived : bank).find((item) => item.id === id);
@@ -51,28 +51,7 @@ for (const [id, routeCount, revision] of [
     await page.getByLabel(messages.ja.includeCorrect).check();
     const review = page.locator('.exam-solutions > details');
     await review.locator('summary').first().click();
-    const figure = review.locator('.question-figure');
-    await expect(figure.locator('ol')).toHaveCount(routeCount);
-    await expect(figure.locator('figcaption')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-    if (routeCount === 3) {
-      await page.setViewportSize({ width: 1280, height: 880 });
-      const nodes = figure.locator('ol').first().locator('li');
-      const bounds = await nodes.evaluateAll((items) =>
-        items.map((item) => item.getBoundingClientRect().x),
-      );
-      expect(bounds[1]).toBeGreaterThan(bounds[0]);
-      expect(bounds[2]).toBeGreaterThan(bounds[1]);
-    }
-    if (routeCount === 3) {
-      await page.setViewportSize({ width: 1280, height: 880 });
-      const nodes = figure.locator('ol').first().locator('li');
-      const bounds = await nodes.evaluateAll((items) =>
-        items.map((item) => item.getBoundingClientRect().x),
-      );
-      expect(bounds[1]).toBeGreaterThan(bounds[0]);
-      expect(bounds[2]).toBeGreaterThan(bounds[1]);
-    }
+    await expect(review.locator('.question-figure')).toHaveCount(0);
   });
 }
 

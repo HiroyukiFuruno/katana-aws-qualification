@@ -25,17 +25,29 @@ export async function preparePlanCompletion(
   operation: ProgressOperation,
   eligibleGeneration: () => number | undefined,
   completions: readonly PlanCompletion[],
+  refreshGeneration: () => Promise<boolean>,
 ) {
-  const expected = eligibleGeneration();
   const activity = completions[0];
-  if (!client || expected === undefined || !activity || !operation.isCurrent()) return undefined;
-  const scope = completionScopes(
-    await client.rpc<unknown>('learning_plan_completion_scope', {
-      p_kind: activity.kind,
-      p_activity_id: activity.activityId,
-      p_expected_generation: expected,
-    }),
-  );
+  if (!client || !activity) return undefined;
+  const capture = async () => {
+    const expected = eligibleGeneration();
+    if (expected === undefined || !operation.isCurrent()) return undefined;
+    const scope = completionScopes(
+      await client.rpc<unknown>('learning_plan_completion_scope', {
+        p_kind: activity.kind,
+        p_activity_id: activity.activityId,
+        p_expected_generation: expected,
+      }),
+    );
+    return { expected, scope };
+  };
+  const captured = await capture().catch(async (error: unknown) => {
+    if (!(error instanceof ProgressApiError) || error.code !== 'PT409' || !(await refreshGeneration()))
+      throw error;
+    return capture();
+  });
+  if (!captured) return undefined;
+  const { expected, scope } = captured;
   const pending = completions.flatMap((completion) => {
     const boundary = scope.get(completion.certificationId);
     return boundary ? [{ completion, boundary }] : [];

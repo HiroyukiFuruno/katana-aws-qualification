@@ -119,6 +119,7 @@ export function createProgressStore(input: ProgressStoreInput): ProgressStore {
         operation,
         () => (member && snapshot.state === 'ready' ? generation : undefined),
         completions,
+        async () => (await actions.initialize()).error !== 'load',
       ),
     readGuestExam: (examKey) => readGuestExamDraft(guest, examKey),
     readExamClock: () => examOperations.readClock(),

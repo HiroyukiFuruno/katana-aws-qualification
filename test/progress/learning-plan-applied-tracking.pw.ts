@@ -112,29 +112,38 @@ test('an applied lesson counts for the planned qualification after the independe
   await expect
     .poll(async () => (await read()).observations)
     .toMatchObject([{ certificationId: certification, activityId: lesson.id, kind: 'applied' }]);
-
   await page.goto('/ja/dashboard/');
   const week = page.getByRole('region', { name: t.dashboardRecommendationWeek });
   const activity = week.getByRole('listitem').filter({ hasText: lesson.title });
   await expect(activity.getByText(t.dashboardPlanCompleted, { exact: true })).toBeVisible();
-  await expect(week.getByText('1件のうち1件完了')).toBeVisible();
-
+  const initialScope = page.waitForResponse(
+    (response) => response.url().endsWith('/rpc/learning_plan_completion_scope') && response.ok(),
+  );
+  await page.goto(`${slides}?step=result`);
+  expect((await initialScope).request().postDataJSON().p_expected_generation).toBe(generation);
+  const documentHandle = await page.evaluateHandle(() => document);
   const newGeneration = await rpc(member, 'reset_my_learning_data', {
     p_expected_generation: generation,
   });
   const readAfterReset = () =>
     rpc(member, 'list_learning_plan_tracking', { p_expected_generation: newGeneration });
   expect((await readAfterReset()).observations).toEqual([]);
-  await page.goto(`${slides}?step=result`);
+  const stale = page.waitForResponse(
+    (response) =>
+      response.status() === 409 && response.url().endsWith('/rpc/learning_plan_completion_scope'),
+  );
+  const initialized = page.waitForResponse(
+    (response) => response.url().endsWith('/rpc/initialize_learning_state') && response.ok(),
+  );
   await page.getByRole('button', { name: appliedCopy.ja.restartAssessment, exact: true }).click();
-  await expect(page.getByText(lesson.assessment[0].scenario, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: t.lessonCheckpointSubmit })).toBeDisabled();
   for (const [index, question] of lesson.assessment.entries()) {
-    const last = index === lesson.assessment.length - 1;
-    if (index > 0) await page.goto(`${slides}?${new URLSearchParams({ step: `check/${question.id}` })}`);
-    if (!last) expect((await readAfterReset()).observations).toEqual([]);
     await selectAnswer(page, question);
+    if (index < lesson.assessment.length - 1)
+      await footer.getByRole('button', { name: t.lessonNext, exact: true }).click();
   }
+  await stale;
+  expect(await (await initialized).json()).toBe(newGeneration);
+  expect(await documentHandle.evaluate((value) => value === document)).toBe(true);
   await expect
     .poll(async () => (await readAfterReset()).observations)
     .toMatchObject([{ certificationId: certification, activityId: lesson.id, kind: 'applied' }]);

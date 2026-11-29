@@ -5,7 +5,15 @@ import { QuestionSources } from './QuestionSources';
 import { QuestionFigure } from './questionFigures/QuestionFigure';
 import type { Question } from './questions';
 
-export function LearningNotes({ question, selected }: { question: Question; selected: string[] }) {
+export function LearningNotes({
+  question,
+  selected,
+  showFigure = false,
+}: {
+  question: Question;
+  selected: string[];
+  showFigure?: boolean;
+}) {
   const { locale, t } = usePreferences();
   const heading = useId();
   const notes = question.learning;
@@ -51,7 +59,7 @@ export function LearningNotes({ question, selected }: { question: Question; sele
         <dt>{t('concept')}</dt>
         <dd lang={question.locale ?? locale}>{notes.concept}</dd>
       </dl>
-      <QuestionFigure question={question} />
+      {showFigure && <QuestionFigure question={question} />}
       {notes.check && (
         <details>
           <summary>{t('knowledgeCheck')}</summary>

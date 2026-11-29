@@ -13,11 +13,15 @@ type Save = {
 };
 
 export function usePlanCompletion(kind: PlanCompletion['kind'], id: string, certification?: string) {
-  const { store, status } = useProgress();
+  const { store, status, retry: retryProgress } = useProgress();
   const { state: auth } = useAccount();
   const [save, setSave] = useState<Save | null>(null);
   const prepared = useRef<{ store: ProgressStore; run: Save['run'] | undefined } | null>(null);
   const current = save?.store === store ? save : null;
+  const waiting =
+    status !== 'ready' &&
+    (auth.status === 'loading' || (auth.status === 'ready' && Boolean(auth.account))) &&
+    planCompletions(kind, id, certification).length > 0;
 
   useEffect(() => {
     prepared.current =
@@ -53,10 +57,8 @@ export function usePlanCompletion(kind: PlanCompletion['kind'], id: string, cert
         : null;
     },
     saving: current?.status === 'saving',
-    waiting:
-      status === 'loading' &&
-      (auth.status === 'loading' || (auth.status === 'ready' && Boolean(auth.account))) &&
-      planCompletions(kind, id, certification).length > 0,
+    waiting,
+    retryLoad: waiting && status === 'error' ? retryProgress : undefined,
     scopeUnavailable: current?.status === 'scope-unavailable',
     retry: current?.status === 'retryable' ? () => void runSave(current.store, current.run) : undefined,
   };
@@ -64,20 +66,23 @@ export function usePlanCompletion(kind: PlanCompletion['kind'], id: string, cert
 
 export function PlanCompletionNotice({
   retry,
+  retryLoad,
   scopeUnavailable = false,
   restartHref,
 }: {
   retry?: () => void;
+  retryLoad?: () => void;
   scopeUnavailable?: boolean;
   restartHref?: string;
 }) {
   const { t } = usePreferences();
-  if (!retry && !scopeUnavailable) return null;
+  if (!retry && !retryLoad && !scopeUnavailable) return null;
+  const retryAction = retryLoad ?? retry;
   return (
     <div className="notice layout-stack">
-      <p role="alert">{t('dashboardPlanCompletionSaveError')}</p>
-      {retry && (
-        <button type="button" onClick={retry}>
+      <p role="alert">{t(retryLoad ? 'progressCloudLoadFailed' : 'dashboardPlanCompletionSaveError')}</p>
+      {retryAction && (
+        <button type="button" onClick={retryAction}>
           {t('progressRetry')}
         </button>
       )}

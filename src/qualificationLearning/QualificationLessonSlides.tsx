@@ -144,6 +144,7 @@ export function QualificationLessonSlides({
         {position === 0 && <GlossaryLinks locale={locale} terms={unit.glossaryTerms} />}
         <PlanCompletionNotice
           retry={completion.retry}
+          retryLoad={completion.retryLoad}
           scopeUnavailable={completion.scopeUnavailable}
           restartHref={unit.checkpoints[0] && href(`check/${unit.checkpoints[0].id}`)}
         />

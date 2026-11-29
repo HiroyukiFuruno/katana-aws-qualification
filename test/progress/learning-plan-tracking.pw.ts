@@ -5,12 +5,18 @@ import unit from '../../src/qualificationLearning/content/clf-c02/ja/cloud-conce
 };
 import { qualificationSlideHref } from '../../src/qualificationLearning/routes';
 import { activeUserId, createSessions, setRealSession } from './sessions';
+import { gatewayOrigin } from './settings';
 
 const t = messages.ja;
 const dashboard = '/ja/dashboard/';
 const lesson = qualificationSlideHref('ja', 'clf-c02', unit.id, `check/${unit.checkpoints[0].id}`);
 
-async function answer(page: Page, question: (typeof unit.checkpoints)[number], correct: boolean) {
+async function answer(
+  page: Page,
+  question: (typeof unit.checkpoints)[number],
+  correct: boolean,
+  beforeSubmit?: () => Promise<void>,
+) {
   const form = page.locator('.qualification-checkpoint');
   await expect(form.locator('legend')).toHaveText(question.prompt);
   const selected = [...question.correct];
@@ -22,6 +28,7 @@ async function answer(page: Page, question: (typeof unit.checkpoints)[number], c
   for (const choice of selected) {
     await form.locator(`input[value="${choice}"]`).check();
   }
+  await beforeSubmit?.();
   await form.getByRole('button', { name: t.lessonCheckpointSubmit }).click();
   await expect(form.getByRole('status')).toHaveText(t[correct ? 'correct' : 'incorrect']);
 }
@@ -48,8 +55,30 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
   await expect(activity).toBeVisible();
   await expect(completion).toHaveCount(0);
 
+  const fault = await page.context().newCDPSession(page);
+  await fault.send('Network.emulateNetworkConditionsByRule', {
+    matchedNetworkConditions: [
+      {
+        urlPattern: `${gatewayOrigin}/rest/v1/rpc/initialize_learning_state`,
+        offline: true,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      },
+    ],
+  });
   await page.goto(lesson);
-  await answer(page, unit.checkpoints[0], false);
+  await answer(page, unit.checkpoints[0], false, async () => {
+    const submit = page.getByRole('button', { name: t.lessonCheckpointSubmit, exact: true });
+    const notice = page.getByRole('alert').filter({ hasText: t.progressCloudLoadFailed });
+    await expect(notice).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await fault.send('Network.emulateNetworkConditionsByRule', { matchedNetworkConditions: [] });
+    await notice.locator('..').getByRole('button', { name: t.progressRetry }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(submit).toBeEnabled();
+  });
+  await fault.detach();
   await page.goto(dashboard);
   await expect(activity).toBeVisible();
   await expect(completion).toHaveCount(0);

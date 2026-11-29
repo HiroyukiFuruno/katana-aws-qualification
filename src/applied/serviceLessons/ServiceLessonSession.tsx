@@ -132,7 +132,7 @@ export function ServiceLessonSession({
             onRestartAssessment={accountId ? reassess : undefined}
           />
         )}
-        <PlanCompletionNotice retry={completion.retry} scopeUnavailable={completion.scopeUnavailable} />
+        <PlanCompletionNotice {...completion} />
         {step.kind !== 'result' && (
           <GlossaryLinks key={step.id} locale={locale} terms={lesson.glossaryTerms} openInNewTab />
         )}

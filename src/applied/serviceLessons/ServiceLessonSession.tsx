@@ -37,12 +37,8 @@ export function ServiceLessonSession({
   const labels = copy[locale];
   const steps = useMemo(() => serviceLessonSteps(lesson), [lesson]);
   const schema = useMemo(() => serviceLessonSchema(steps), [steps]);
-  const { record, failed, goTo, submit, consentChanged, restart, retry } = useServiceLessonRecord(
-    storageKey,
-    schema,
-    accountId,
-    requestedStep,
-  );
+  const { record, failed, goTo, submit, consentChanged, restart, restartAssessment, retry } =
+    useServiceLessonRecord(storageKey, schema, accountId, requestedStep);
   const result = serviceLessonResults(lesson, record.answers);
   const completion = useServicePlanCompletion(lesson, submit);
   const review = useServiceRetention(
@@ -76,6 +72,11 @@ export function ServiceLessonSession({
       history.replaceState(history.state, '', url);
     }
     action();
+  }
+
+  function reassess() {
+    completion.refreshScope();
+    move(() => restartAssessment(lesson));
   }
 
   return (
@@ -115,6 +116,7 @@ export function ServiceLessonSession({
             actionLabel={labels.action}
             reasonLabel={labels.reason}
             submitted={submitted}
+            waiting={completion.waiting && step.kind !== 'practice'}
             onSubmit={(answer) => completion.submit(step.kind, question, answer)}
           />
         ) : (
@@ -126,9 +128,10 @@ export function ServiceLessonSession({
             review={review}
             onReassess={(id) => move(() => goTo(id))}
             onRestart={() => move(() => restart(lesson))}
+            onRestartAssessment={accountId ? reassess : undefined}
           />
         )}
-        <PlanCompletionNotice retry={completion.retry} />
+        <PlanCompletionNotice retry={completion.retry} scopeUnavailable={completion.scopeUnavailable} />
         {step.kind !== 'result' && (
           <GlossaryLinks key={step.id} locale={locale} terms={lesson.glossaryTerms} openInNewTab />
         )}

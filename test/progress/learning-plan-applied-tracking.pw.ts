@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import lesson from '../../src/applied/serviceLessons/content/s3-protected-attachment-recovery/ja.json' with {
   type: 'json',
 };
+import appliedCopy from '../../src/applied/serviceLessons/copy.json' with { type: 'json' };
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
 import { createSessions, type RealSession, setRealSession } from './sessions';
@@ -80,4 +81,24 @@ test('an applied lesson counts for the planned qualification after the independe
   const activity = week.getByRole('listitem').filter({ hasText: lesson.title });
   await expect(activity.getByText(t.dashboardPlanCompleted, { exact: true })).toBeVisible();
   await expect(week.getByText('1件のうち1件完了')).toBeVisible();
+
+  const newGeneration = await rpc(member, 'reset_my_learning_data', {
+    p_expected_generation: generation,
+  });
+  const readAfterReset = () =>
+    rpc(member, 'list_learning_plan_tracking', { p_expected_generation: newGeneration });
+  expect((await readAfterReset()).observations).toEqual([]);
+  await page.goto(`${slides}?step=result`);
+  await page.getByRole('button', { name: appliedCopy.ja.restartAssessment, exact: true }).click();
+  await expect(page.getByText(lesson.assessment[0].scenario, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t.lessonCheckpointSubmit })).toBeDisabled();
+  for (const [index, question] of lesson.assessment.entries()) {
+    const last = index === lesson.assessment.length - 1;
+    if (index > 0) await page.goto(`${slides}?${new URLSearchParams({ step: `check/${question.id}` })}`);
+    if (!last) expect((await readAfterReset()).observations).toEqual([]);
+    await selectAnswer(page, question);
+  }
+  await expect
+    .poll(async () => (await readAfterReset()).observations)
+    .toMatchObject([{ certificationId: certification, activityId: lesson.id, kind: 'applied' }]);
 });

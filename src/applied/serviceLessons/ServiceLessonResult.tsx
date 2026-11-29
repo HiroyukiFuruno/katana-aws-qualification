@@ -14,6 +14,7 @@ export function ServiceLessonResult({
   review,
   onReassess,
   onRestart,
+  onRestartAssessment,
 }: {
   lesson: ServiceLesson;
   locale: Locale;
@@ -22,6 +23,7 @@ export function ServiceLessonResult({
   review: ReturnType<typeof useServiceRetention>;
   onReassess(stepId: string): void;
   onRestart(): void;
+  onRestartAssessment?: () => void;
 }) {
   const labels = copy[locale];
   const nextQuestion = result.retryQuestions.find(({ id }) => !answers[id]);
@@ -56,6 +58,11 @@ export function ServiceLessonResult({
           {labels.restart}
         </button>
       ) : null}
+      {result.complete && onRestartAssessment && (
+        <button type="button" onClick={onRestartAssessment}>
+          {labels.restartAssessment}
+        </button>
+      )}
     </section>
   );
 }

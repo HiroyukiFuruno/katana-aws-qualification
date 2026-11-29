@@ -22,14 +22,30 @@ export async function verifyLearningPlanTrackingPostgrest() {
     p_kind: 'lesson',
     p_activity_id: 'aws-foundations',
     p_completion_version: 'a'.repeat(64),
+    p_expected_tracking_since: '2000-01-01T00:00:00Z',
     p_expected_generation: 0,
   };
-  const finish = (owner: AuthSession) => rpc(owner, 'record_learning_plan_completion', args);
+  async function scope(owner: AuthSession) {
+    const value = (await rpc(owner, 'learning_plan_completion_scope', {
+      p_kind: args.p_kind,
+      p_activity_id: args.p_activity_id,
+      p_expected_generation: args.p_expected_generation,
+    })) as Record<string, string>;
+    return value[args.p_certification_id];
+  }
+  const finish = (owner: AuthSession, since = args.p_expected_tracking_since) =>
+    rpc(owner, 'record_learning_plan_completion', { ...args, p_expected_tracking_since: since });
   assert.equal(await finish(member), false);
   const created = await save(member, candidate(), null);
-  assert.equal(await finish(other), false);
+  const originalScope = await scope(member);
+  assert(originalScope);
+  assert.equal(await scope(other), undefined);
+  assert.equal(await finish(other, originalScope), false);
   assert.deepEqual(await tracking(other), { plans: [], scopes: [], observations: [] });
-  assert.deepEqual(await Promise.all([finish(member), finish(member)]), [true, true]);
+  assert.deepEqual(await Promise.all([finish(member, originalScope), finish(member, originalScope)]), [
+    true,
+    true,
+  ]);
   const done = await tracking(member);
   assert.equal(done.plans.length, 1);
   assert.equal(done.scopes.length, 1);
@@ -64,9 +80,18 @@ export async function verifyLearningPlanTrackingPostgrest() {
     rescheduled.revision,
   );
   assert.equal((await tracking(member)).observations.length, 0);
-  assert.equal(await finish(member), true);
+  const newScope = await scope(member);
+  assert(newScope);
+  assert.notEqual(newScope, originalScope);
+  assert.equal(
+    await finish(member, originalScope),
+    false,
+    'Old requests cannot be retried into a new plan scope.',
+  );
+  assert.equal((await tracking(member)).observations.length, 0);
+  assert.equal(await finish(member, newScope), true);
   const cancelled = await save(member, changed(shifted, { status: 'cancelled' }), shifted.revision);
-  assert.equal(await finish(member), false);
+  assert.equal(await finish(member, newScope), false);
   assert.equal((await tracking(member)).observations.length, 0);
   await save(member, changed(cancelled, { status: 'active' }), cancelled.revision);
   assert.equal((await tracking(member)).observations.length, 1);

@@ -11,10 +11,12 @@ const unanswered: StudyCheckpointResponse = { selected: [], submitted: false };
 export function StudyCheckpointForm({
   question,
   response,
+  waiting = false,
   onChange,
 }: {
   question: StudyCheckpoint;
   response?: StudyCheckpointResponse;
+  waiting?: boolean;
   onChange?: (response: StudyCheckpointResponse) => void;
 }) {
   const { t } = usePreferences();
@@ -39,7 +41,7 @@ export function StudyCheckpointForm({
       className="card qualification-checkpoint"
       onSubmit={(event) => {
         event.preventDefault();
-        if (complete && !submitted) update({ selected, submitted: true });
+        if (!waiting && complete && !submitted) update({ selected, submitted: true });
       }}
     >
       <fieldset disabled={submitted}>
@@ -70,7 +72,7 @@ export function StudyCheckpointForm({
           {t(correct ? 'correct' : 'incorrect')}
         </p>
       ) : (
-        <button type="submit" className="primary" disabled={!complete}>
+        <button type="submit" className="primary" disabled={waiting || !complete}>
           {t('lessonCheckpointSubmit')}
         </button>
       )}

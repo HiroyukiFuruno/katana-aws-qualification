@@ -40,6 +40,9 @@ export function useServicePlanCompletion(
   const version = planCompletions('applied', lesson.id)[0]?.completionVersion;
   return {
     retry: completion.retry,
+    waiting: completion.waiting,
+    scopeUnavailable: completion.scopeUnavailable,
+    refreshScope: completion.refreshScope,
     submit(kind: ServiceLessonStep['kind'], question: DecisionQuestion, answer: DecisionAnswer) {
       const assessed = kind === 'checkpoint' || kind === 'reassessment';
       const proof =

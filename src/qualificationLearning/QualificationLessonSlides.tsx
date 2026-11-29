@@ -128,6 +128,7 @@ export function QualificationLessonSlides({
               key={step.question.id}
               question={{ ...step.question, choices: choices[step.question.id] }}
               response={response}
+              waiting={completion.waiting}
               onChange={(updated) => updateResponse(step.question.id, updated)}
             />
             {response?.submitted && (
@@ -140,7 +141,11 @@ export function QualificationLessonSlides({
           </>
         )}
         {position === 0 && <GlossaryLinks locale={locale} terms={unit.glossaryTerms} />}
-        <PlanCompletionNotice retry={completion.retry} />
+        <PlanCompletionNotice
+          retry={completion.retry}
+          scopeUnavailable={completion.scopeUnavailable}
+          restartHref={unit.checkpoints[0] && href(`check/${unit.checkpoints[0].id}`)}
+        />
       </div>
     </LessonSlideShell>
   );

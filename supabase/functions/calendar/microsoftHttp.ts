@@ -50,7 +50,8 @@ export async function graphError(response: Response): Promise<MicrosoftGraphErro
     const body: unknown = await response.json();
     if (typeof body === 'object' && body !== null && 'error' in body) {
       const error = body.error;
-      if (
+      if (typeof error === 'string') code = error;
+      else if (
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&

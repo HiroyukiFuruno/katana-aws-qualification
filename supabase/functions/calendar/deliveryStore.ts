@@ -67,6 +67,8 @@ export function deliveryResult(result: CalendarEventResult): Stored {
     return { state: 'failed', error: result.kind };
   if (result.kind === 'network' || result.kind === 'timeout' || result.kind === 'upstream')
     return { state: 'unknown', error: result.kind };
+  if (result.kind === 'unauthorized' || result.kind === 'forbidden')
+    return { state: 'retryable', error: result.kind };
   if (result.kind === 'throttled')
     return {
       state: 'retryable',
@@ -79,11 +81,16 @@ export function deliveryResult(result: CalendarEventResult): Stored {
 export function presentation(activityId: string, result: Stored): CalendarDeliveryResult {
   if (result.state === 'created' || result.state === 'existing')
     return { activityId, status: result.state };
-  if (result.state === 'retryable') return { activityId, status: 'retryable', reason: 'retry-later' };
   if (!('error' in result)) return { activityId, status: result.state };
-  if (result.error === 'unauthorized')
-    return { activityId, status: 'access-unavailable', reason: 'reauthorize' };
-  if (result.error === 'forbidden') return { activityId, status: 'failed', reason: 'permission' };
+  if (result.state === 'retryable') {
+    const reason =
+      result.error === 'unauthorized'
+        ? 'reauthorize'
+        : result.error === 'forbidden'
+          ? 'permission'
+          : 'retry-later';
+    return { activityId, status: 'retryable', reason };
+  }
   if (result.error === 'not-found')
     return { activityId, status: 'calendar-unavailable', reason: 'calendar-missing' };
   if (result.error === 'invalid-input')

@@ -666,8 +666,7 @@ begin
   end if;
   select * into v_connection from calendar_connections
     where id = v_delivery.connection_id and user_id = p_user_id for share;
-  if not found or v_connection.status <> 'active'
-    or v_connection.credential_revision <> v_delivery.credential_revision then
+  if not found or v_connection.status <> 'active' then
     raise exception 'stale calendar delivery result' using errcode = 'PT412';
   end if;
   select * into v_delivery from calendar_delivery_reservations

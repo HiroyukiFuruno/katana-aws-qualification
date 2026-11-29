@@ -1,6 +1,7 @@
 import { usePreferences } from '../preferences';
 import { studyEstimateMinutes } from './estimates';
 import type { PlanContent } from './planData';
+import { StudyPlanDomainEvidence } from './StudyPlanDomainEvidence';
 
 export function StudyPlanSources({
   content,
@@ -9,9 +10,8 @@ export function StudyPlanSources({
   content: PlanContent;
   showDate(value: string): string;
 }) {
-  const { locale, t } = usePreferences();
+  const { t } = usePreferences();
   const { guide, domains, hasAppliedLessons } = content;
-  const percent = new Intl.NumberFormat(locale, { style: 'percent' });
   const localSource = guide.availability?.find((entry) => entry.locale === 'ja');
   const jaRetirement = localSource?.lastExamOn;
   const englishSource = guide.availability?.find((entry) => entry.locale === 'en');
@@ -51,7 +51,6 @@ export function StudyPlanSources({
           </p>
         )}
       {!hasAppliedLessons && <p className="notice">{t('learningPlanNoApplied')}</p>}
-      {domains.some(({ coverage }) => !coverage) && <p role="status">{t('learningPlanUncovered')}</p>}
       <details>
         <summary>{t('learningPlanSources')}</summary>
         <p>
@@ -60,13 +59,14 @@ export function StudyPlanSources({
           </a>{' '}
           {t('learningPlanVerified', { date: showDate(guide.verifiedOn) })}
         </p>
-        <ul>
-          {domains.map(({ id, titleJa, weight, coverage }) => (
-            <li key={id}>
-              {locale === 'ja' ? titleJa : t('learningPlanDomain', { id })} ·{' '}
-              {percent.format(weight / 100)}
-              {!coverage && <> · {t('learningPlanMissing')}</>}
-            </li>
+        <ul className="plan-evidence-domain-list">
+          {domains.map((domain) => (
+            <StudyPlanDomainEvidence
+              key={`${content.certificationId}/${domain.id}`}
+              certificationId={content.certificationId}
+              domain={domain}
+              showDate={showDate}
+            />
           ))}
         </ul>
       </details>

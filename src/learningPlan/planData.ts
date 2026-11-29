@@ -36,6 +36,7 @@ export const planGuides = guides as Record<string, Guide>;
 export const planCourses = certifications.filter(({ id }) => Object.hasOwn(planGuides, id));
 
 export type PlanContent = {
+  certificationId: string;
   activities: Activity[];
   domains: { id: string; titleJa: string; weight: number; coverage: boolean }[];
   guide: Guide;
@@ -122,6 +123,7 @@ export function buildPlanContents(
     minutes: course.exam.minutes,
   });
   return {
+    certificationId: courseId,
     guide,
     activities,
     domains,

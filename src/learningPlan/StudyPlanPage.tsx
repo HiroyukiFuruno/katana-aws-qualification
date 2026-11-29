@@ -16,6 +16,7 @@ import { draftFromPlan } from './savedPlanDraft';
 import { presentSavedSchedule } from './savedPlanPresentation';
 import { useSavedLearningPlans } from './useSavedLearningPlans';
 import './study-plan.css';
+import './study-plan-evidence.css';
 import './saved-plan.css';
 
 type View =

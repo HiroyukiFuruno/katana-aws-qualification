@@ -1,4 +1,4 @@
--- Runs after the calendar connection migration.  It exercises only database contracts; no OAuth or calendar API is contacted.
+-- DB の認可境界と登録結果の遷移を、外部サービスの応答に依存せず検査する。
 begin;
 
 create function pg_temp.require_calendar_contract(p_label text, p_value boolean)

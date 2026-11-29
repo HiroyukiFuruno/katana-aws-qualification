@@ -16,7 +16,7 @@ export async function deliveryIdentity(
   connection: CalendarConnection,
   item: CanonicalCalendarActivity,
 ) {
-  // Re-saving a plan must address its existing calendar event, so revision is intentionally excluded.
+  // 計画を保存し直しても同じ予定を特定できるよう、計画のリビジョンをキーに含めない。
   const source = JSON.stringify([
     'kaq-calendar-delivery-v1',
     input.provider,

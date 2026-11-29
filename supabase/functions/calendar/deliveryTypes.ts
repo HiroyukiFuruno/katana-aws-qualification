@@ -6,7 +6,7 @@ export type CalendarDeliveryMode =
   | { kind: 'all-day' }
   | { kind: 'timed'; time: string; timeZone: string };
 
-/** These values must be reconstructed from the saved plan and the server catalog. */
+/** クライアントから件名やリンクを受け取らず、保存済みの計画と教材台帳から生成する。 */
 export type CanonicalCalendarActivity = {
   id: string;
   kind: 'lesson' | 'applied' | 'review' | 'mock';
@@ -31,7 +31,7 @@ export type CalendarAccess =
   | { kind: 'not-connected' | 'reauthorization-required' | 'stale-connection' }
   | ProviderFailure;
 
-/** A Google implementation must verify the stored private source key before reporting existing. */
+/** Google の予定は非公開の作成キーが一致した場合にのみ既存として扱う。 */
 export type CalendarEventLookupResult =
   | { kind: 'existing'; eventId: string }
   | { kind: 'id-collision' }

@@ -1,9 +1,9 @@
--- #168/#169: OAuth credential and event-delivery state is server-only.  No calendar API is called from SQL.
+-- OAuth の認可情報と予定の登録結果へのアクセスをサーバーに限る。
 create table kaq_private.calendar_connections (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   provider text not null check (provider in ('google', 'outlook')),
-  -- This is SHA-256(provider, issuer, subject), never an upstream subject value.
+  -- 外部アカウントを照合できるよう発行元と識別子のハッシュを保存する。
   external_subject_hash text not null check (external_subject_hash ~ '^[A-Za-z0-9_-]{43}$'),
   status text not null default 'active' check (status in ('active', 'disconnected')),
   refresh_token_sealed text check (

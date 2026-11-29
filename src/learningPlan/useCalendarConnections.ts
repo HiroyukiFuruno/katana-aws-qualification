@@ -108,12 +108,14 @@ export function useCalendarConnections(accountId: string, enabled: boolean) {
     if (!client || !connection) return;
     const { signal } = begin();
     try {
-      const result = await client.updateLink(action, provider, connection);
+      const result = await client.updateLink(action, provider, connection, signal);
       if (signal.aborted) return;
-      if (result.status === 'disconnected' || result.status === 'forgotten') {
+      const succeeded = result.status === 'disconnected' || result.status === 'forgotten';
+      if (succeeded || result.status === 'stale-connection') {
         const latest = await client.availability(signal).catch(() => undefined);
         if (signal.aborted) return;
-        setProviders(Array.isArray(latest) ? latest : undefined);
+        if (Array.isArray(latest)) setProviders(latest);
+        else if (succeeded) setProviders(undefined);
       }
       setChoice({ status: 'failed', provider, reason: result.status });
     } catch {

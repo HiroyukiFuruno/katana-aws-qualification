@@ -71,6 +71,15 @@ declare
   v_active_lease_expires_at timestamptz;
   v_rotated_credential_revision bigint;
   v_active_final_revision bigint;
+  v_same_subject_authorization uuid;
+  v_same_subject_consumed uuid;
+  v_same_subject_connection uuid;
+  v_changed_unknown_delivery uuid;
+  v_changed_unknown_claim_revision bigint;
+  v_changed_unknown_revision bigint;
+  v_changed_subject_authorization uuid;
+  v_changed_subject_consumed uuid;
+  v_changed_subject_connection uuid;
   v_disconnect_delivery uuid;
   v_disconnect_claim_revision bigint;
   v_failed boolean := false;
@@ -103,7 +112,7 @@ begin
     'public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text)'::regprocedure,
     'public.calendar_claim_delivery(uuid,uuid,uuid,bigint)'::regprocedure,
     'public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer)'::regprocedure,
-    'public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,text,text)'::regprocedure
+    'public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,bigint,text,text)'::regprocedure
   ] loop
     perform pg_temp.require_calendar_contract(v_function::text || ' denies anonymous execution',
       not has_function_privilege('anon', v_function, 'execute'));
@@ -340,16 +349,6 @@ begin
     v_returned_delivery = v_unknown_delivery and v_returned_state = 'unknown'
       and v_returned_request_key = 'google-event-unknown-lesson-1'
       and (select learning_plan_revision = 0 from kaq_private.calendar_delivery_reservations where id = v_unknown_delivery));
-  v_resolved_revision := public.calendar_resolve_unknown_delivery(
-    v_user_a, v_session_a, v_unknown_delivery, v_unknown_revision,
-    'google-event-unknown-lesson-1', 'google-event-found-1'
-  );
-  perform pg_temp.require_calendar_contract('google unknown recovery resolves the persisted event after a plan resave',
-    v_resolved_revision = v_unknown_revision + 1 and exists (
-      select 1 from kaq_private.calendar_delivery_reservations
-      where id = v_unknown_delivery and state = 'existing' and provider_event_id = 'google-event-found-1'
-    ));
-
   select delivery_id into v_stale_delivery from public.calendar_reserve_delivery(
     v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
     repeat('l', 43), 'google-event-stale-submitting-lesson-1'
@@ -404,6 +403,43 @@ begin
           and last_error_code = 'provider_429' and retry_not_before is not null
       ));
 
+  select connection_id, status, revision into v_link_connection, v_link_status, v_link_revision
+    from public.calendar_read_link(v_user_a, v_session_a, 'google');
+  perform pg_temp.require_calendar_contract('ordinary credential rotation preserves the connection revision',
+    v_link_connection = v_connection_a and v_link_status = 'active' and v_link_revision = 0);
+  v_same_subject_authorization := public.calendar_begin_authorization(
+    v_user_a, 'google', 'ja', v_session_a, repeat('g', 43),
+    'v1.abcdefghijklmnop.' || repeat('r', 22),
+    'v1.abcdefghijklmnop.' || repeat('s', 22), clock_timestamp() + interval '5 minutes'
+  );
+  select authorization_id into v_same_subject_consumed from public.calendar_consume_authorization(
+    'google', repeat('g', 43), v_user_a, v_session_a
+  );
+  v_same_subject_connection := public.calendar_complete_authorization(
+    v_same_subject_consumed, v_user_a, v_session_a, repeat('a', 43),
+    'v1.abcdefghijklmnop.' || repeat('t', 22)
+  );
+  v_resolved_revision := public.calendar_resolve_unknown_delivery(
+    v_user_a, v_session_a, v_unknown_delivery, v_unknown_revision, 1,
+    'google-event-unknown-lesson-1', 'google-event-found-1'
+  );
+  perform pg_temp.require_calendar_contract('same-subject reauthorization resolves the persisted unknown delivery',
+    v_same_subject_connection = v_connection_a and v_resolved_revision = v_unknown_revision + 1 and exists (
+      select 1 from kaq_private.calendar_delivery_reservations
+      where id = v_unknown_delivery and state = 'existing' and provider_event_id = 'google-event-found-1'
+    ));
+
+  select delivery_id into v_changed_unknown_delivery from public.calendar_reserve_delivery(
+    v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
+    repeat('o', 43), 'google-event-changed-subject-lesson-1'
+  );
+  select delivery_revision into v_changed_unknown_claim_revision
+    from public.calendar_claim_delivery(v_user_a, v_session_a, v_changed_unknown_delivery, 0);
+  v_changed_unknown_revision := public.calendar_record_delivery_result(
+    v_user_a, v_session_a, v_changed_unknown_delivery, v_changed_unknown_claim_revision,
+    'unknown', null, 'response_lost', null
+  );
+
   select delivery_id into v_disconnect_delivery from public.calendar_reserve_delivery(
     v_user_a, v_session_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 1,
     repeat('n', 43), 'google-event-disconnect-submitting-lesson-1'
@@ -428,12 +464,21 @@ begin
   v_failed := false;
   begin
     perform public.calendar_resolve_unknown_delivery(
-      v_user_a, v_session_a, v_stale_delivery, v_stale_returned_revision,
+      v_user_a, v_session_a, v_stale_delivery, v_stale_returned_revision, 1,
+      'google-event-stale-submitting-lesson-1', 'google-event-stale-found-1'
+    );
+  exception when sqlstate 'PT412' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('disconnect rejects unknown recovery from the previous connection revision', v_failed);
+  v_failed := false;
+  begin
+    perform public.calendar_resolve_unknown_delivery(
+      v_user_a, v_session_a, v_stale_delivery, v_stale_returned_revision, 2,
       'google-event-stale-submitting-lesson-1', 'google-event-stale-found-1'
     );
   exception when sqlstate 'PT409' then v_failed := true;
   end;
-  perform pg_temp.require_calendar_contract('disconnected connection blocks read-only unknown resolution', v_failed);
+  perform pg_temp.require_calendar_contract('disconnected connection blocks current-generation unknown resolution', v_failed);
   v_failed := false;
   select connection_id, status, revision into v_link_connection, v_link_status, v_link_revision
     from public.calendar_read_link(v_user_a, v_session_a, 'google');
@@ -442,13 +487,52 @@ begin
   update auth.sessions set not_after = clock_timestamp() - interval '1 second' where id = v_session_a;
   begin
     perform public.calendar_resolve_unknown_delivery(
-      v_user_a, v_session_a, v_stale_delivery, v_stale_returned_revision,
+      v_user_a, v_session_a, v_stale_delivery, v_stale_returned_revision, 2,
       'google-event-stale-submitting-lesson-1', 'google-event-stale-found-1'
     );
   exception when insufficient_privilege then v_failed := true;
   end;
   perform pg_temp.require_calendar_contract('expired session blocks read-only unknown resolution', v_failed);
   v_failed := false;
+  update auth.sessions set not_after = null where id = v_session_a;
+  v_changed_subject_authorization := public.calendar_begin_authorization(
+    v_user_a, 'google', 'ja', v_session_a, repeat('i', 43),
+    'v1.abcdefghijklmnop.' || repeat('u', 22),
+    'v1.abcdefghijklmnop.' || repeat('v', 22), clock_timestamp() + interval '5 minutes'
+  );
+  select authorization_id into v_changed_subject_consumed from public.calendar_consume_authorization(
+    'google', repeat('i', 43), v_user_a, v_session_a
+  );
+  v_changed_subject_connection := public.calendar_complete_authorization(
+    v_changed_subject_consumed, v_user_a, v_session_a, repeat('d', 43),
+    'v1.abcdefghijklmnop.' || repeat('w', 22)
+  );
+  begin
+    perform public.calendar_resolve_unknown_delivery(
+      v_user_a, v_session_a, v_changed_unknown_delivery, v_changed_unknown_revision, 2,
+      'google-event-changed-subject-lesson-1', 'google-event-changed-subject-found-1'
+    );
+  exception when sqlstate 'PT412' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('different-subject reconnection rejects the previous connection revision', v_failed);
+  v_failed := false;
+  begin
+    perform public.calendar_resolve_unknown_delivery(
+      v_user_a, v_session_a, v_changed_unknown_delivery, v_changed_unknown_revision, 3,
+      'google-event-changed-subject-lesson-1', 'google-event-changed-subject-found-1'
+    );
+  exception when sqlstate 'PT409' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('different-subject reconnection rejects unknown recovery at the new revision',
+    v_changed_subject_connection = v_connection_a and v_failed);
+  v_failed := false;
+  begin
+    perform public.calendar_disconnect(v_user_a, v_session_a, v_connection_a, 2);
+  exception when sqlstate 'PT412' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('old connection revision cannot disconnect a different-subject reconnection', v_failed);
+  v_failed := false;
+  perform public.calendar_disconnect(v_user_a, v_session_a, v_connection_a, 3);
   insert into kaq_private.calendar_authorization_states(
     user_id, provider, locale, initiating_session_id, connection_revision_at_start,
     state_hash, pkce_verifier_sealed, nonce_sealed, expires_at
@@ -459,10 +543,10 @@ begin
   );
   insert into kaq_private.calendar_delivery_reservations(
     user_id, connection_id, external_calendar_id, certification_id, activity_id, learning_plan_revision,
-    source_key_hash, provider_request_key, credential_revision
+    source_key_hash, provider_request_key, credential_revision, connection_subject_hash
   ) values (
     v_user_a, v_connection_a, 'calendar-a', 'clf-c02', 'lesson-1', 3,
-    repeat('c', 43), 'google-event-lesson-1', 1
+    repeat('c', 43), 'google-event-lesson-1', 1, repeat('a', 43)
   ) returning id into v_delivery;
   update kaq_private.calendar_delivery_reservations set provider_event_id = 'event-1', state = 'created', completed_at = clock_timestamp()
     where id = v_delivery;
@@ -485,6 +569,15 @@ begin
   end;
   perform pg_temp.require_calendar_contract('active calendar connection cannot be forgotten', v_failed);
   v_failed := false;
+  v_rotated_credential_revision := public.calendar_rotate_refresh_token(
+    v_user_b, v_session_b, v_connection_b, 1, 'v1.abcdefghijklmnop.' || repeat('y', 22)
+  );
+  perform public.calendar_disconnect(v_user_b, v_session_b, v_connection_b, 0);
+  perform pg_temp.require_calendar_contract('ordinary rotation leaves the original connection revision valid for disconnect',
+    v_rotated_credential_revision = 2 and exists (
+      select 1 from kaq_private.calendar_connections
+      where id = v_connection_b and status = 'disconnected' and revision = 1 and credential_revision = 3
+    ));
   insert into kaq_private.calendar_authorization_states(
     user_id, provider, locale, initiating_session_id, connection_revision_at_start,
     state, issued_at, expires_at, completed_at, connection_id
@@ -502,7 +595,7 @@ begin
   ));
 
   update auth.sessions set not_after = null where id = v_session_a;
-  perform public.calendar_forget_connection(v_user_a, v_session_a, v_connection_a, 2);
+  perform public.calendar_forget_connection(v_user_a, v_session_a, v_connection_a, 4);
   perform pg_temp.require_calendar_contract('forget removes only the disconnected owner connection and cascaded local reservations',
     not exists (select 1 from kaq_private.calendar_connections where id = v_connection_a)
       and not exists (select 1 from kaq_private.calendar_delivery_reservations where connection_id = v_connection_a)
@@ -510,6 +603,15 @@ begin
         select 1 from kaq_private.calendar_authorization_states
         where user_id = v_user_a and provider = 'google'
       ));
+  begin
+    perform public.calendar_resolve_unknown_delivery(
+      v_user_a, v_session_a, v_changed_unknown_delivery, v_changed_unknown_revision, 4,
+      'google-event-changed-subject-lesson-1', 'google-event-changed-subject-found-1'
+    );
+  exception when sqlstate 'PT412' then v_failed := true;
+  end;
+  perform pg_temp.require_calendar_contract('deleted connection and cascaded delivery reject unknown recovery', v_failed);
+  v_failed := false;
 
   delete from auth.users where id = v_user_a;
   perform pg_temp.require_calendar_contract('user deletion cascades credentials', not exists (

@@ -60,7 +60,7 @@ export async function deliverCalendarActivity(
           dependencies,
           principal,
           { id: pending.delivery_id, revision: pending.delivery_revision },
-          access.accessToken,
+          access,
           event,
         ));
       return {

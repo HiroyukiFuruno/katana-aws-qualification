@@ -76,7 +76,10 @@ create table kaq_private.calendar_delivery_reservations (
   learning_plan_revision bigint not null check (learning_plan_revision >= 0),
   source_key_hash text not null check (source_key_hash ~ '^[A-Za-z0-9_-]{43}$'),
   provider_request_key text not null check (length(provider_request_key) between 1 and 255),
+  -- 送信をclaimしたcredential世代。後続の通常refreshは結果確定を無効化しない。
   credential_revision bigint not null check (credential_revision > 0),
+  -- 送信元外部アカウントの同一性。再認可後の回復照会でも接続先を取り違えない。
+  connection_subject_hash text not null check (connection_subject_hash ~ '^[A-Za-z0-9_-]{43}$'),
   state text not null default 'reserved' check (state in ('reserved', 'submitting', 'retryable', 'created', 'existing', 'unknown', 'failed', 'abandoned')),
   delivery_revision bigint not null default 0 check (delivery_revision >= 0),
   attempt_count integer not null default 0 check (attempt_count >= 0),
@@ -102,6 +105,7 @@ begin
     or new.external_calendar_id is distinct from old.external_calendar_id
     or new.certification_id is distinct from old.certification_id
     or new.activity_id is distinct from old.activity_id
+    or new.connection_subject_hash is distinct from old.connection_subject_hash
     or new.source_key_hash is distinct from old.source_key_hash
     or new.provider_request_key is distinct from old.provider_request_key then
     raise exception 'calendar delivery identity is immutable' using errcode = '22023';
@@ -422,7 +426,7 @@ begin
   end if;
   if v_connection.refresh_token_sealed = p_refresh_token_sealed then return v_connection.credential_revision; end if;
   update calendar_connections set refresh_token_sealed = p_refresh_token_sealed,
-    credential_revision = credential_revision + 1, revision = revision + 1, updated_at = clock_timestamp()
+    credential_revision = credential_revision + 1, updated_at = clock_timestamp()
     where id = v_connection.id returning credential_revision into v_revision;
   return v_revision;
 end
@@ -555,10 +559,11 @@ begin
   if not found then raise exception 'calendar activity is not in the current learning plan' using errcode = 'PT412'; end if;
   insert into calendar_delivery_reservations(
     user_id, connection_id, external_calendar_id, certification_id, activity_id, learning_plan_revision,
-    source_key_hash, provider_request_key, credential_revision
+    source_key_hash, provider_request_key, credential_revision, connection_subject_hash
   ) values (
     v_connection.user_id, v_connection.id, p_external_calendar_id, p_certification_id, p_activity_id,
-    p_learning_plan_revision, p_source_key_hash, p_provider_request_key, v_connection.credential_revision
+    p_learning_plan_revision, p_source_key_hash, p_provider_request_key, v_connection.credential_revision,
+    v_connection.external_subject_hash
   ) on conflict (connection_id, source_key_hash) do nothing;
   select * into v_delivery from calendar_delivery_reservations
     where connection_id = p_connection_id and source_key_hash = p_source_key_hash for update;
@@ -660,7 +665,7 @@ begin
     raise exception 'invalid calendar delivery result' using errcode = '22023';
   end if;
   select * into v_delivery from calendar_delivery_reservations
-    where id = p_delivery_id and user_id = p_user_id for key share;
+    where id = p_delivery_id and user_id = p_user_id;
   if not found then
     raise exception 'stale calendar delivery result' using errcode = 'PT412';
   end if;
@@ -698,6 +703,7 @@ create function public.calendar_resolve_unknown_delivery(
   p_session_id uuid,
   p_delivery_id uuid,
   p_expected_delivery_revision bigint,
+  p_expected_connection_revision bigint,
   p_provider_request_key text,
   p_provider_event_id text
 ) returns bigint
@@ -708,9 +714,25 @@ declare
   v_now timestamptz := clock_timestamp();
 begin
   perform kaq_private.require_calendar_session(p_user_id, p_session_id);
-  if p_provider_request_key is null or length(p_provider_request_key) not between 1 and 255
+  if p_expected_connection_revision is null or p_expected_connection_revision < 0
+    or p_provider_request_key is null or length(p_provider_request_key) not between 1 and 255
     or p_provider_event_id is null or length(p_provider_event_id) not between 1 and 1024 then
     raise exception 'invalid calendar unknown-delivery resolution' using errcode = '22023';
+  end if;
+  select * into v_delivery from calendar_delivery_reservations
+    where id = p_delivery_id and user_id = p_user_id;
+  if not found then
+    raise exception 'stale calendar unknown-delivery resolution' using errcode = 'PT412';
+  end if;
+  select * into v_connection from calendar_connections
+    where id = v_delivery.connection_id and user_id = p_user_id for share;
+  -- 結果保存はdelivery revisionでCASし、同一アカウントのrefresh／再認可はsubject snapshotで照合する。
+  if not found or p_expected_connection_revision <> v_connection.revision then
+    raise exception 'stale calendar unknown-delivery connection' using errcode = 'PT412';
+  end if;
+  if v_connection.status <> 'active' or v_connection.provider <> 'google'
+    or v_connection.external_subject_hash <> v_delivery.connection_subject_hash then
+    raise exception 'calendar unknown-delivery recovery is unavailable' using errcode = 'PT409';
   end if;
   select * into v_delivery from calendar_delivery_reservations
     where id = p_delivery_id and user_id = p_user_id for update;
@@ -720,12 +742,6 @@ begin
   end if;
   if v_delivery.provider_request_key <> p_provider_request_key then
     raise exception 'calendar provider request key does not match delivery' using errcode = '23505';
-  end if;
-  select * into v_connection from calendar_connections
-    where id = v_delivery.connection_id and user_id = p_user_id for key share;
-  if not found or v_connection.status <> 'active' or v_connection.provider <> 'google'
-    or v_connection.credential_revision <> v_delivery.credential_revision then
-    raise exception 'calendar unknown-delivery recovery is unavailable' using errcode = 'PT409';
   end if;
   update calendar_delivery_reservations
     set state = 'existing', provider_event_id = coalesce(provider_event_id, p_provider_event_id),
@@ -750,7 +766,7 @@ revoke all on function public.calendar_begin_authorization(uuid,text,text,uuid,t
   public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text),
   public.calendar_claim_delivery(uuid,uuid,uuid,bigint),
   public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer),
-  public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,text,text)
+  public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,bigint,text,text)
   from public, anon, authenticated, service_role;
 revoke all on procedure public.calendar_expire_authorizations(integer)
   from public, anon, authenticated, service_role;
@@ -767,7 +783,7 @@ grant execute on function public.calendar_begin_authorization(uuid,text,text,uui
   public.calendar_reserve_delivery(uuid,uuid,uuid,text,text,text,bigint,text,text),
   public.calendar_claim_delivery(uuid,uuid,uuid,bigint),
   public.calendar_record_delivery_result(uuid,uuid,uuid,bigint,text,text,text,integer),
-  public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,text,text)
+  public.calendar_resolve_unknown_delivery(uuid,uuid,uuid,bigint,bigint,text,text)
   to service_role;
 grant execute on procedure public.calendar_expire_authorizations(integer) to service_role;
 

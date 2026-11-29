@@ -128,8 +128,9 @@ export function createConnectedCalendarClient(getToken: () => Promise<string>) {
       action: 'disconnect' | 'forget',
       provider: CalendarDestination,
       { connectionId, revision }: CalendarConnectionRevision,
+      signal: AbortSignal,
     ) {
-      const response = await send({ action, provider, connectionId, revision });
+      const response = await send({ action, provider, connectionId, revision }, signal);
       return { status: status(response) };
     },
   };

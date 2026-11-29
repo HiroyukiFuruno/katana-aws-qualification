@@ -44,7 +44,11 @@ export function CalendarAuthorizationNotice() {
         {t(calendarConnectionMessage(outcome.status))}
       </p>
       {outcome.provider && state.status === 'ready' && state.account && (
-        <CalendarReconnect accountId={state.account.id} provider={outcome.provider} />
+        <CalendarReconnect
+          key={state.account.id}
+          accountId={state.account.id}
+          provider={outcome.provider}
+        />
       )}
     </div>
   ) : null;

@@ -94,6 +94,10 @@ test('resolves a Google unknown result by a keyed lookup without another insert'
     'calendar_reserve_delivery',
     'calendar_resolve_unknown_delivery',
   ]);
+  expect(fixture.calls[1].args).toMatchObject({
+    p_expected_delivery_revision: 5,
+    p_expected_connection_revision: 1,
+  });
 });
 
 test('persists Retry-After for an explicit retryable result', async () => {

@@ -103,6 +103,7 @@ export function SavedPlanCalendarExport({
         {failure && <p role="alert">{t(failure)}</p>}
         {opened && connectedCalendarsEnabled && (
           <CalendarProviderConnections
+            key={accountId}
             accountId={accountId}
             disabled={busy}
             confirmation={({ client, provider, calendar }) => (

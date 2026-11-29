@@ -93,7 +93,7 @@ export async function getCalendarAccess(
 
   // 失効や解除と並行したリクエストでは、古い接続で予定表を読み出さない。
   const current = await readActiveConnection(rpc, principal, provider);
-  if (current?.id !== connection.id || current.revision < connection.revision)
+  if (current?.id !== connection.id || current.revision !== connection.revision)
     return { kind: 'stale-connection' } as const;
   if (current.credentialRevision !== connection.credentialRevision) {
     if (!result.refreshToken || result.refreshToken === refreshToken)

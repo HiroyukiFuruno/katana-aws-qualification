@@ -13,6 +13,7 @@ const outcomes = {
   'not-found': 'learningPlanCalendarDestinationMissing',
   'provider-unavailable': 'learningPlanCalendarConnectionUnavailable',
   'authorization-in-progress': 'learningPlanCalendarConsentInProgress',
+  'stale-connection': 'learningPlanCalendarConnectionChanged',
   'invalid-attempt': 'learningPlanCalendarConnectionError',
   'stale-attempt': 'learningPlanCalendarConnectionError',
   'provider-error': 'learningPlanCalendarConnectionError',

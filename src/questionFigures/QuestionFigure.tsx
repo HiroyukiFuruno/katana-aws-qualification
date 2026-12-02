@@ -18,23 +18,11 @@ const figureKeys = new Map<string, keyof typeof figures>([
   [questionKey({ id: 'ans-c01-practice-06', revision: 3 }), 's3SecurityGroup'],
 ]);
 
-const diagrams: Record<string, { src: string; alt: string }> = {
-  'route53-resolver-hybrid': {
-    src: resolverDiagram,
-    alt: 'On-premises DNS, Route 53 Resolver endpoints, a VPC, and a private hosted zone.',
-  },
-  'transit-gateway-appliance-mode': {
-    src: transitGatewayDiagram,
-    alt: 'Transit Gateway connected to an inspection VPC with stateful appliances in two availability zones.',
-  },
-  'privatelink-overlapping-cidr': {
-    src: privateLinkDiagram,
-    alt: 'Consumer and provider VPCs with overlapping CIDRs connected by AWS PrivateLink.',
-  },
-  's3-interface-endpoint-vpn': {
-    src: s3Diagram,
-    alt: 'An on-premises network reaches Amazon S3 through Site-to-Site VPN and an interface endpoint.',
-  },
+const diagrams: Record<string, string> = {
+  'route53-resolver-hybrid': resolverDiagram,
+  'transit-gateway-appliance-mode': transitGatewayDiagram,
+  'privatelink-overlapping-cidr': privateLinkDiagram,
+  's3-interface-endpoint-vpn': s3Diagram,
 };
 
 export function QuestionFigure({ question }: { question: Pick<Question, 'id' | 'revision'> }) {
@@ -47,8 +35,10 @@ export function QuestionFigure({ question }: { question: Pick<Question, 'id' | '
 
   return (
     <figure className="question-figure">
-      <img src={diagram.src} alt={diagram.alt} lang="en" />
-      <figcaption lang={locale}>{figure.caption[locale]}</figcaption>
+      <img src={diagram} alt={figure.caption[locale]} lang={locale} />
+      <figcaption lang={locale} aria-hidden="true">
+        {figure.caption[locale]}
+      </figcaption>
     </figure>
   );
 }

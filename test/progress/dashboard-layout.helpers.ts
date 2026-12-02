@@ -33,6 +33,16 @@ export async function setTheme(page: Page, locale: Locale, theme: 'light' | 'dar
 
 export async function expectLocalizedLayout(page: Page, locale: Locale, width: number) {
   const text = messages[locale];
+  const defaultCharts = page.getByRole('region', { name: text.dashboardOverviewTitle });
+  await expect(defaultCharts.getByRole('heading', { level: 2 })).toBeInViewport();
+  const daily = defaultCharts.getByRole('region', { name: text.dashboardOverviewDaily });
+  await expect(daily.getByText(text.dashboardOverviewAnswers.replace('{count}', '2'))).toBeVisible();
+  for (const title of [text.dashboardOverviewCertifications, text.dashboardOverviewAccuracy]) {
+    const heading = defaultCharts.getByRole('heading', { name: title, exact: true });
+    await expect(heading).toBeVisible();
+    if (width >= 768) await expect(heading).toBeInViewport();
+  }
+  await expect(page.getByRole('heading', { name: text.dashboardRecommendationTitle })).toBeInViewport();
   const overview = await showDashboardWidget(page, text.dashboardWidgetOverview, locale);
   await expect(page.getByText(text.progressGuestSource, { exact: true })).toBeVisible();
   const metric = (label: string) =>
@@ -56,10 +66,11 @@ export async function expectLocalizedLayout(page: Page, locale: Locale, width: n
   await expect(
     trend.getByText(`${text.dashboardDetailTable} · ${text.dashboardWidgetTrend}`, { exact: true }),
   ).toBeVisible();
-  await expect(page.locator('.dashboard-viz-svg').first()).toBeVisible();
+  const chart = trend.locator('.dashboard-viz-svg');
+  await expect(chart).toBeVisible();
   await expect(page.locator('.dashboard-controls[open]')).toHaveCount(0);
-  if (width >= 768)
-    await expect(page.locator('.dashboard-viz-svg').first()).toBeInViewport({ ratio: 0.5 });
+  await chart.scrollIntoViewIfNeeded();
+  await expect(chart).toBeInViewport({ ratio: 0.5 });
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(width);

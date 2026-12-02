@@ -1,0 +1,992 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "relatedServiceIds": ["ec2"],
+  "title": "Mantener un servicio web disponible ante fallos con EC2 y un ALB",
+  "objective": "Coloca un ALB público e instancias EC2 privadas en dos zonas de disponibilidad. Si un destino deja de estar operativo, conserva una ruta funcional, investiga la causa y elige un procedimiento que mantenga el servicio mientras sustituyes las instancias.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Servicios principales de AWS"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR y subredes"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Enrutamiento y conectividad"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Conectarse a S3 desde un entorno privado"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Revertir de forma segura un despliegue del proceso de pago"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Diseño de arquitecturas resilientes",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "La tarea 2.2 incluye el uso de ALB y EC2 en varias AZ para mantener destinos disponibles y elegir métricas de disponibilidad."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilidad y continuidad del negocio",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Comprende la configuración de las comprobaciones del ALB y el diagnóstico de tiempos de espera y códigos inesperados."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilidad y continuidad del negocio",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Comprende cómo diseñar y operar un sistema multizona que conserva los destinos operativos durante un fallo."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Fiabilidad y continuidad del negocio",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Comprende las comprobaciones del grupo de Auto Scaling y las condiciones para sustituir instancias en mal estado."
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "Diferenciar la conexión del usuario con el ALB de la conexión del ALB con EC2 y elegir el origen y el puerto que debe aceptar EC2."
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "Comprobar la conectividad desde el ALB y el puerto en el que escucha la aplicación si una comprobación de estado supera el tiempo de espera."
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "Determinar si hay que corregir la ruta o los códigos de éxito cuando una comprobación devuelve un código inesperado."
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "Mantener el servicio y la capacidad de la zona operativa cuando fallen solo los destinos de la otra zona."
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "Explicar cuándo el ALB puede enviar solicitudes a destinos en mal estado y comprobar cómo afecta a los usuarios que fallen todos los destinos."
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "Diferenciar la elección de destinos que toma el ALB de la decisión de sustituir instancias que toma el grupo de Auto Scaling."
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "Comprobar que la instancia nueva puede atender solicitudes y dejar que la antigua termine sus conexiones antes de detenerla."
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "Qué hacen Amazon EC2 y el ALB",
+      "paragraphs": [
+        "Amazon EC2 proporciona servidores virtuales para ejecutar aplicaciones. Un Application Load Balancer (ALB) recibe solicitudes HTTP y HTTPS y puede elegir el destino según el nombre de host o la ruta de la URL. Considera un Network Load Balancer (NLB) cuando necesites distribuir conexiones, como las TCP, sin interpretar HTTP.",
+        "El equipo de una empresa de reparto opera un servicio de seguimiento accesible desde Internet. Los clientes consultan el estado de sus envíos mediante HTTPS. Si la aplicación falla en una zona de disponibilidad (AZ), la otra debe poder atender el tráfico actual.",
+        "Un Application Load Balancer (ALB) es el punto de entrada público. Las instancias EC2 se ejecutan en subredes privadas de las dos AZ y no tienen direcciones IP públicas. La aplicación no guarda las sesiones en las instancias EC2, por lo que distintas instancias pueden atender una misma solicitud."
+      ],
+      "sources": [
+        {
+          "label": "Introducción a Application Load Balancer",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de destino de un ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Tipos de equilibradores en Elastic Load Balancing",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "Del usuario al ALB y del ALB a EC2",
+      "paragraphs": [
+        "El navegador se conecta al puerto 443 del agente de escucha HTTPS del ALB. Una regla reenvía la solicitud a un grupo de destino y el ALB abre otra conexión al puerto 8080 de una instancia EC2 registrada. En este ejemplo se usa HTTP en esa conexión según la política interna. Si también se exige cifrado en la red interna, considera usar HTTPS para los destinos.",
+        "En el grupo de seguridad de EC2, limita el acceso al puerto 8080 al grupo de seguridad del ALB. Permite también que el ALB envíe el tráfico de la aplicación y de las comprobaciones. Una conexión HTTPS correcta entre el navegador y el ALB no garantiza que el ALB pueda conectarse a EC2."
+      ],
+      "sources": [
+        {
+          "label": "Agentes de escucha del ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de destino del ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de seguridad del ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "Mantener el servicio desde la otra AZ",
+      "paragraphs": [
+        "Habilita subredes del ALB en dos AZ de la región de Tokio y registra instancias EC2 de las dos zonas en el grupo de destino. Este grupo tiene habilitado el equilibrio de carga entre zonas y mantiene el umbral predeterminado para enviar solicitudes a destinos en mal estado.",
+        "Si falla la aplicación en la AZ A y el destino de B sigue operativo, conserva ese destino mientras investigas. Comprueba que B puede gestionar el tráfico por sí sola y mide los tiempos de respuesta y la tasa de errores. Marcar A como operativa sin resolver el fallo puede devolverle solicitudes que seguirán fallando."
+      ],
+      "sources": [
+        {
+          "label": "Comprobaciones de estado del grupo de destino",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Atributos del grupo y demora de anulación del registro",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "Investigar a partir del código de motivo",
+      "paragraphs": [
+        "El ALB consulta /health mediante HTTP en el puerto 8080 de EC2. El código 200 indica éxito. Un destino recién registrado puede recibir tráfico en cuanto supera su primera comprobación.",
+        "Con Target.Timeout, verifica si el ALB llega al puerto, si la aplicación escucha en ese puerto y si responde a tiempo. Si aparece Target.ResponseCodeMismatch, contrasta el código devuelto con la ruta y los códigos de éxito del control. Si consideras válidos códigos de error, el ALB puede enviar solicitudes a destinos incapaces de responder con normalidad."
+      ],
+      "sources": [
+        {
+          "label": "Comprobaciones de estado del grupo de destino",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Grupos de seguridad del ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "Entender qué pasa si fallan todos los destinos",
+      "paragraphs": [
+        "Si todos los destinos de las AZ habilitadas están en mal estado, el ALB puede seguir enviándoles solicitudes mediante el modo abierto ante fallos (fail-open). En el diagrama, las dos zonas aparecen en rojo en este caso.",
+        "Compara HealthyHostCount, UnHealthyHostCount, los códigos 5xx que ven los usuarios, los códigos de motivo y los cambios recientes. Distingue los 5xx del ALB de los que devuelven los destinos. Si causó el fallo un despliegue, sigue el procedimiento autorizado para volver a la última configuración operativa y confirma las respuestas de los usuarios y los destinos en cada AZ."
+      ],
+      "sources": [
+        {
+          "label": "Comprobaciones de estado del grupo de destino",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Atributos del grupo y demora de anulación del registro",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "Métricas de CloudWatch para el ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "Elegir la señal que permite sustituir una instancia",
+      "paragraphs": [
+        "Un grupo de Auto Scaling mantiene instancias EC2 en varias AZ. Las comprobaciones de EC2 predeterminadas miran el estado de la instancia. Para sustituir también una instancia cuando el ALB detecta un fallo de la aplicación, habilita las comprobaciones de Elastic Load Balancing en el grupo de Auto Scaling asociado al grupo de destino.",
+        "El ALB decide si envía tráfico al destino. El grupo de Auto Scaling decide si sustituye la instancia. Ten en cuenta el período de gracia tras el arranque y verifica que la nueva instancia se registra y supera la comprobación."
+      ],
+      "sources": [
+        {
+          "label": "Comprobaciones de estado del grupo de Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja"
+        },
+        {
+          "label": "Comprobaciones de estado del grupo de destino",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "Cambiar de destino sin perder la capacidad operativa",
+      "paragraphs": [
+        "Registra la nueva instancia EC2 y verifica que está operativa y procesa solicitudes. Después anula el registro de la antigua. Si la nueva no supera las comprobaciones, conserva la antigua mientras corriges la causa.",
+        "Durante la anulación del registro, deja que terminen las conexiones en curso. Confirma que el estado cambia de draining a unused y que las operaciones terminan sin errores. Después detén la instancia."
+      ],
+      "sources": [
+        {
+          "label": "Atributos del grupo y demora de anulación del registro",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "Comprobaciones de estado del grupo de destino",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "La responsable de un servicio de seguimiento lo publica en Internet. Los usuarios acceden a un ALB público por el puerto HTTPS 443. La aplicación se ejecuta en el puerto HTTP 8080 de EC2 en una subred privada. ¿Cómo puede atender solicitudes sin permitir que los usuarios accedan directamente a EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir a los usuarios llegar al puerto 443 del ALB. En el puerto 8080 de EC2, aceptar solo tráfico del grupo de seguridad del ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Usar el puerto 8080 del ALB y permitir que Internet llegue al puerto 443 de EC2."
+        },
+        {
+          "id": "a3",
+          "text": "Asignar una IP pública a EC2 y permitir que todos los usuarios se conecten a su puerto 8080."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La conexión del usuario con el ALB continúa hasta EC2, sin que se pueda distinguir el origen de cada una."
+        },
+        {
+          "id": "r2",
+          "text": "El ALB abre otra conexión con EC2. Se pueden configurar de forma independiente el origen y el puerto que acepta EC2."
+        },
+        {
+          "id": "r3",
+          "text": "Un agente de escucha HTTPS de ALB solo puede reenviar al mismo número de puerto en EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "El ALB recibe las conexiones por el puerto 443 y abre otras conexiones a EC2. En el puerto 8080 de EC2, permite como origen el grupo de seguridad del ALB. Comprueba que el acceso funciona mediante el ALB y que el acceso directo queda bloqueado."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "El responsable de un portal de socios recibe HTTPS por el puerto 443 de un ALB público. La aplicación se ejecuta en EC2, dentro de una subred privada, y escucha por el puerto HTTP 9000. ¿Qué debe permitir el grupo de seguridad de EC2 para evitar el acceso directo de los usuarios?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir que Internet acceda al puerto 443 de EC2."
+        },
+        {
+          "id": "a2",
+          "text": "Permitir que el grupo de seguridad del ALB acceda al puerto 9000 de EC2."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir que el grupo de seguridad del ALB acceda al puerto 443 de EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "El ALB abre la conexión con EC2 y usa el puerto donde escucha la aplicación."
+        },
+        {
+          "id": "r2",
+          "text": "El puerto de EC2 debe tener el mismo número que el puerto de escucha del ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Para conexiones desde el ALB, no se aplica el grupo de seguridad de EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "El ALB recibe conexiones por el puerto 443 y las reenvía al puerto 9000 de EC2 a través del grupo de destino. Verifica que el ALB permite ese tráfico de salida y EC2 lo acepta desde el grupo de seguridad del ALB."
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "La responsable de un servicio de subtítulos hace que el ALB consulte /health de EC2 por el puerto 8080. Solo las instancias de la AZ A tienen Target.Timeout. Las de B siguen operativas y atienden a los usuarios. ¿Qué debe comprobar primero para aislar la causa en A?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Comprobar si el ALB llega al puerto 8080 de EC2 y si la aplicación escucha en ese puerto."
+        },
+        {
+          "id": "a2",
+          "text": "Añadir 404 a los códigos de éxito de la comprobación."
+        },
+        {
+          "id": "a3",
+          "text": "Considerar operativos los destinos de A si los usuarios pueden conectar al puerto 443 del ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un tiempo de espera agotado indica que se recibió una respuesta HTTP con un código fuera de los permitidos."
+        },
+        {
+          "id": "r2",
+          "text": "Un tiempo de espera agotado indica que la respuesta no llegó dentro del tiempo configurado."
+        },
+        {
+          "id": "r3",
+          "text": "Si el usuario llega al ALB, también funciona la conexión del ALB con el destino de A."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Revisa los grupos de seguridad y el camino entre el ALB y el puerto de EC2. Consulta los registros y el tiempo de respuesta de la aplicación. Puede funcionar el acceso de los usuarios al ALB aunque falle el enlace con EC2 en A."
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "El responsable de un servicio de entradas detecta Target.ResponseCodeMismatch. La comprobación del ALB consulta /health, que responde 301 en lugar de 200. El nuevo punto /ready devuelve HTTP 200 solo cuando la aplicación está lista. ¿Cómo puede identificar únicamente los destinos capaces de procesar solicitudes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aceptar 301 de /health como éxito sin hacer más cambios."
+        },
+        {
+          "id": "a2",
+          "text": "Verificar que /ready devuelve 200 cuando la aplicación funciona y otro resultado si falla, y usar esta ruta en la comprobación del ALB."
+        },
+        {
+          "id": "a3",
+          "text": "Autorizar todo el tráfico entre el ALB y EC2, sin cambiar la ruta."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Un 301 demuestra que la aplicación puede procesar solicitudes de usuarios."
+        },
+        {
+          "id": "r2",
+          "text": "Un código inesperado indica que la solicitud HTTP nunca llegó a EC2."
+        },
+        {
+          "id": "r3",
+          "text": "La respuesta HTTP ha llegado. Hay que elegir una ruta y unos códigos de éxito que reflejen si la aplicación puede procesar solicitudes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Configura /ready y verifica ambos resultados. Comprueba que los destinos operativos reciben solicitudes y que un destino de prueba con un fallo controlado no aparece como operativo."
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Un servicio de búsqueda de productos registra instancias EC2 de las AZ A y B en un grupo de destino del ALB con equilibrio de carga entre zonas. Todos los destinos de A están en mal estado, mientras que los de B están operativos y pueden atender el tráfico habitual. ¿Cómo puede el responsable investigar el fallo y mantener el servicio?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Anular el registro de los destinos de las dos AZ y volver a registrarlos cuando se conozca la causa."
+        },
+        {
+          "id": "a2",
+          "text": "Ampliar los códigos de éxito para devolver el tráfico a los destinos de A."
+        },
+        {
+          "id": "a3",
+          "text": "Conservar los destinos operativos de B y observar las latencias y los errores de los usuarios mientras investiga A."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "En esta configuración el ALB puede seguir usando los destinos operativos de B. Anular su registro elimina esa ruta funcional."
+        },
+        {
+          "id": "r2",
+          "text": "Si falla A, también hay que retirar los destinos de B para proteger el servicio."
+        },
+        {
+          "id": "r3",
+          "text": "Añadir códigos de éxito mejora el estado de la aplicación en A."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verifica el estado de los destinos de B, que las operaciones se completen y que las latencias y los errores permanezcan dentro de los límites. Mantén B en servicio y examina los códigos de motivo y los cambios recientes en A."
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "Una responsable de reservas observa que hay 0 destinos EC2 operativos en las dos AZ habilitadas del ALB. El grupo usa el equilibrio de carga entre zonas y el umbral de enrutamiento predeterminado. No ha habido un despliegue reciente. ¿Qué debe hacer primero para saber cómo afecta esto a los usuarios?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Anotar que, como no hay destinos operativos, ninguna solicitud puede llegar a EC2."
+        },
+        {
+          "id": "a2",
+          "text": "Anular el registro de todos los destinos y esperar a que desaparezcan los errores."
+        },
+        {
+          "id": "a3",
+          "text": "Contar con que las solicitudes pueden llegar a instancias en mal estado. Revisar las respuestas a los usuarios, los 5xx del ALB y de los destinos y los códigos de motivo."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Con el umbral predeterminado, cuando todos los destinos registrados fallan, el ALB permite el paso de solicitudes hacia destinos en mal estado."
+        },
+        {
+          "id": "r2",
+          "text": "Si todos los destinos fallan, el ALB bloquea todas las conexiones."
+        },
+        {
+          "id": "r3",
+          "text": "El equilibrio entre zonas hace que el ALB aumente por sí solo el número de destinos operativos."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Observa las solicitudes y las respuestas de los usuarios. Distingue el origen de los 5xx y examina los códigos de motivo y las dependencias comunes. Elige una acción de recuperación aprobada en función del impacto."
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "Un servicio de reservas asocia a un grupo de destino las instancias EC2 de un grupo de Auto Scaling. EC2 está en ejecución y supera sus comprobaciones de estado, pero la aplicación falla en las comprobaciones del ALB. El grupo solo usa las comprobaciones de EC2 predeterminadas. ¿Cómo se puede incorporar el resultado del ALB a la decisión de sustituir instancias?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir el envío a destinos en mal estado en el agente de escucha del ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Habilitar las comprobaciones de Elastic Load Balancing en el grupo de Auto Scaling correspondiente."
+        },
+        {
+          "id": "a3",
+          "text": "Conservar solo las comprobaciones de EC2 y retirar el grupo de destino del ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Si el ALB marca una instancia como no operativa, el grupo siempre la sustituye de inmediato."
+        },
+        {
+          "id": "r2",
+          "text": "La comprobación de estado de EC2 devuelve el mismo resultado que la comprobación HTTP del ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Para que el grupo considere los resultados del ALB al sustituir instancias, hay que habilitarlo en el grupo de Auto Scaling."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Verifica la asociación con el grupo de destino y que las comprobaciones de ELB están activadas. Ten en cuenta el período de gracia y verifica que la instancia de reemplazo está registrada, se declara operativa y atiende solicitudes."
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "Un servicio de carga de imágenes tiene cargas en curso en una instancia EC2 antigua. La nueva superó la comprobación del ALB y una carga de prueba. El grupo de destino permite terminar las conexiones abiertas cuando comienza la anulación del registro. ¿En qué orden debe cambiar el responsable de instancia?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Anular el registro de la instancia antigua, comprobar que las cargas pendientes terminan y detenerla después."
+        },
+        {
+          "id": "a2",
+          "text": "Detener primero la instancia antigua, anular su registro y revisar luego las cargas."
+        },
+        {
+          "id": "a3",
+          "text": "Anular el registro de la nueva instancia y después detener la antigua."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Al iniciar la anulación del registro se interrumpen de inmediato todas las cargas en curso."
+        },
+        {
+          "id": "r2",
+          "text": "Si se detiene la instancia antigua, el ALB mueve las conexiones que mantiene abiertas a la nueva."
+        },
+        {
+          "id": "r3",
+          "text": "Al anular el registro se dejan de enviar nuevas solicitudes al destino y se da tiempo a las conexiones abiertas para terminar."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Verifica que la instancia nueva atiende solicitudes y anula el registro de la antigua. Detén la antigua cuando hayan terminado las cargas en curso y la anulación del registro."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "La responsable de un servicio de pedidos cambia el puerto del agente de escucha HTTPS del ALB público de 443 a 8443. EC2 está en una subred privada y seguirá usando HTTP por el puerto 8080 para recibir solo conexiones del ALB. ¿Cómo debe ajustar el acceso?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Permitir las conexiones de los usuarios al puerto 8443 del ALB. Mantener el puerto 8080 de EC2 accesible solo para el grupo de seguridad del ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Cambiar primero el puerto de escucha y el grupo de seguridad de EC2 a 8443."
+        },
+        {
+          "id": "a3",
+          "text": "Permitir que los usuarios se conecten directamente al puerto 8080 de EC2 y dejar el ALB tal como está."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Al cambiar el puerto público del ALB, se cambia automáticamente el puerto de los destinos."
+        },
+        {
+          "id": "r2",
+          "text": "Las conexiones usuario–ALB y ALB–aplicación son distintas. El cambio en el puerto público no requiere otro puerto para EC2."
+        },
+        {
+          "id": "r3",
+          "text": "Al cambiar el agente de escucha del ALB, el grupo de seguridad de EC2 deja de aplicarse."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Comprueba que los usuarios alcanzan el puerto 8443 y reciben respuestas desde EC2 a través del ALB. Tanto el puerto del grupo de destino como el origen permitido en EC2 permanecen iguales."
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "El responsable de un servicio de historial mueve el servidor de comprobaciones de EC2 al puerto 9000. El ALB registra Target.Timeout, pero la aplicación funciona por el puerto 8080. ¿Qué debe comprobar para usar el puerto nuevo en la comprobación?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cambiar a 9000 el puerto del agente de escucha público del ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Revisar el puerto de la comprobación y las reglas que permiten el tráfico del ALB a EC2 por 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Cambiar el código de éxito de 200 a 404."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "El tráfico de la aplicación y las comprobaciones pueden usar puertos distintos. El punto de comprobación nuevo no respondió dentro del tiempo."
+        },
+        {
+          "id": "r2",
+          "text": "El agente de escucha público siempre utiliza el puerto de la comprobación."
+        },
+        {
+          "id": "r3",
+          "text": "El tiempo de espera agotado significa que ya se recibió una respuesta 404."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Comprueba el puerto de la comprobación, la salida del ALB y la entrada de EC2 por 9000. Prueba el resultado en una instancia de prueba y verifica que las solicitudes habituales siguen funcionando."
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "Un equipo cambia la ruta de comprobación de su servicio de informes de /health a /ready. El ALB sigue consultando /health. EC2 devuelve 404 y el ALB muestra Target.ResponseCodeMismatch. ¿Qué debe verificar y cambiar el equipo para que solo reciban solicitudes las instancias operativas?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Añadir 404 a los códigos de éxito."
+        },
+        {
+          "id": "a2",
+          "text": "Aumentar el tiempo de espera de la conexión."
+        },
+        {
+          "id": "a3",
+          "text": "Probar que /ready devuelve éxito cuando la aplicación funciona y un fallo cuando no funciona. Cambiar la ruta a /ready."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La respuesta HTTP ha llegado, pero el código recibido con la ruta actual no cumple la condición de éxito."
+        },
+        {
+          "id": "r2",
+          "text": "Si se alarga el tiempo de espera, el código 404 cambia a 200."
+        },
+        {
+          "id": "r3",
+          "text": "Si todos los códigos se tratan como éxitos, la comprobación seguirá detectando fallos."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "La conexión funciona. Compara la ruta y los códigos de éxito. En un destino de prueba verifica /ready con la aplicación operativa y con un fallo provocado antes de actualizar el ALB."
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Un servicio de búsqueda registra instancias EC2 de dos AZ en un grupo de destino con equilibrio de carga entre zonas. Todos los destinos de B fallan. A sigue operativa, pero no tiene capacidad frente al aumento del tráfico. Se pueden añadir instancias EC2 en A. ¿Qué conviene hacer?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Mantener los destinos operativos de A y verificar que las instancias añadidas en A pasan a estar operativas."
+        },
+        {
+          "id": "a2",
+          "text": "Retirar primero los destinos operativos de A para atender el fallo de B."
+        },
+        {
+          "id": "a3",
+          "text": "Marcar los destinos de B como operativos para aumentar la capacidad."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Aumentar la capacidad operativa permite absorber la carga sin reenviar tráfico a destinos que siguen fallando."
+        },
+        {
+          "id": "r2",
+          "text": "Si se quitan los destinos de las dos zonas, el ALB proporciona la capacidad de la aplicación que falta."
+        },
+        {
+          "id": "r3",
+          "text": "Cambiar la comprobación hace que la aplicación de B vuelva a atender solicitudes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Conserva los destinos actuales de A, comprueba que las nuevas instancias quedan operativas en el mismo grupo y mide el tiempo de respuesta y la tasa de errores para confirmar la capacidad."
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "Tras un despliegue en un servicio de pedidos, la responsable ve que todas las instancias EC2 de las dos AZ habilitadas del grupo del ALB están en mal estado. El equilibrio entre zonas está activo y el umbral para enviar tráfico a destinos en mal estado es el predeterminado. Los usuarios siguen recibiendo 5xx y el retorno a la última configuración operativa está aprobado. ¿Cómo debe actuar?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Suponer que el ALB bloqueó todas las solicitudes y esperar solo al reemplazo automático."
+        },
+        {
+          "id": "a2",
+          "text": "Contar con que las solicitudes pueden llegar a instancias en mal estado. Revisar los motivos y los cambios, aplicar el retorno aprobado y verificar los 5xx y los destinos."
+        },
+        {
+          "id": "a3",
+          "text": "Tratar cualquier respuesta de la comprobación como un éxito para evitar esperas a los usuarios."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Si todos los destinos registrados fallan, el modo abierto ante fallos permite al ALB enviarles solicitudes pese al resultado de las comprobaciones."
+        },
+        {
+          "id": "r2",
+          "text": "Las instancias en mal estado solo reciben solicitudes si B tiene destinos operativos."
+        },
+        {
+          "id": "r3",
+          "text": "Al fallar todos los destinos, el ALB detiene por completo las conexiones de red."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Sigue el procedimiento de emergencia. Separa los 5xx del ALB de los de los destinos y contrasta las causas con el despliegue. Tras recuperar la configuración, verifica las operaciones de los usuarios y los destinos de cada AZ."
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "Un servicio de contenidos usa comprobaciones de ELB en su grupo de Auto Scaling. Una instancia EC2 recién iniciada aún no supera la comprobación del ALB y está dentro del período de gracia. Otros destinos operativos siguen atendiendo solicitudes. ¿Qué debe verificar el responsable antes de pensar que el reemplazo está mal configurado?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Anular el registro de todos los destinos operativos por el fallo inicial."
+        },
+        {
+          "id": "a2",
+          "text": "Comprobar el período de gracia, el inicio y los resultados en la instancia nueva. Verificar por separado cuándo puede recibir tráfico y cuándo puede comenzar la sustitución."
+        },
+        {
+          "id": "a3",
+          "text": "Eliminar el grupo de Auto Scaling porque el ALB tendría que haber sustituido la instancia tras el primer fallo."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La gracia inicial determina si el agente de escucha del ALB acepta solicitudes."
+        },
+        {
+          "id": "r2",
+          "text": "El ALB elige si envía tráfico y el grupo de Auto Scaling decide por separado si sustituye la instancia, teniendo en cuenta el período de gracia."
+        },
+        {
+          "id": "r3",
+          "text": "Habilitar las comprobaciones de ELB desactiva siempre el período de gracia en caso de fallo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Comprueba que la aplicación responde en el tiempo de inicio previsto. Revisa por separado el estado del destino del ALB y la actividad de sustitución en el grupo de Auto Scaling."
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "Un servicio de búsqueda de documentos registra una instancia EC2 nueva en el grupo del ALB. La antigua puede procesar las búsquedas, pero la nueva falla en las comprobaciones de estado. ¿Cómo debe continuar el responsable para cambiar de instancia sin cortar el servicio?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Detener la antigua al instante para dar prioridad a la nueva."
+        },
+        {
+          "id": "a2",
+          "text": "Enviar todas las consultas a la instancia nueva que falla y medir el resultado con solicitudes de usuarios."
+        },
+        {
+          "id": "a3",
+          "text": "Mantener la antigua operativa y corregir la nueva. Comprobar su estado y una búsqueda real antes de retirar y detener la antigua."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Una nueva instancia registrada puede recibir tráfico como destino operativo antes de pasar una comprobación."
+        },
+        {
+          "id": "r2",
+          "text": "Durante el cambio debe quedar un destino operativo y las conexiones abiertas deben terminar antes de detener la instancia antigua."
+        },
+        {
+          "id": "r3",
+          "text": "Detener la instancia antigua hace que la nueva supere por sí sola la comprobación."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Mientras la antigua sigue atendiendo solicitudes, revisa los códigos de motivo y las respuestas de la nueva. Cuando funcione, retira la antigua, verifica las operaciones en curso y detén la instancia al terminar."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "Para prepararse para un aumento de la demanda, el equipo registró la EC2 en AZ C en el Grupo de Destino ALB existente. La regla de escucha existente ya redirige a ese grupo de destino, pero solo las subredes de AZ A y AZ B están activas en el ALB. El objetivo de AZ C está en estado 'unused', pero la EC2 está activa y responde a las comprobaciones de salud. ¿Qué más verificaría?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Habilitar la subred de AZ C en el ALB para que esa AZ pueda ser utilizada por el Balanceador de Carga."
+        },
+        {
+          "id": "a2",
+          "text": "Desregistrar el objetivo (target) de AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Asignar una IP Elástica a la EC2 de AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "'unused' siempre indica HTTP 500 de la aplicación."
+        },
+        {
+          "id": "r1",
+          "text": "Incluso si una regla de escucha utiliza un grupo de destino, la AZ debe estar activa para el balanceador de carga para que el objetivo reciba la solicitud."
+        },
+        {
+          "id": "r3",
+          "text": "Para activar la AZ del ALB, se requieren IPs públicas IPv4 para cada objetivo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "No solo verificamos la salud del objetivo, sino también la activación de la AZ en el ALB. Después de habilitar AZ C, verificamos que el objetivo esté saludable y que esté incluido en el destino de reenvío."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "Vamos a dar de baja el objetivo antiguo que procesa la API de carga de imágenes. Las cargas tienen hasta 20 minutos y el nuevo objetivo está saludable. El retardo de desregistro actual es de 5 minutos, y la restricción es no interrumpir las solicitudes de los usuarios en curso. ¿Qué hago?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Desregistrar el nuevo objetivo y fijar solo el objetivo antiguo."
+        },
+        {
+          "id": "a2",
+          "text": "Terminar inmediatamente el objetivo antiguo, garantizando que el ALB reintente las solicitudes de los usuarios."
+        },
+        {
+          "id": "a1",
+          "text": "Desregistrar el objetivo antiguo después de establecer un retardo de desregistro superior al tiempo máximo de carga, y finalizarlo tras confirmar que las conexiones en proceso de drenado han finalizado."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Cuando se retira un nuevo objetivo saludable, comienza el proceso de drenado de las conexiones existentes."
+        },
+        {
+          "id": "r1",
+          "text": "Los objetivos en desregistro aparecen como 'draining', pero dado que las conexiones pueden cerrarse después del vencimiento del retardo de desregistro, es necesario establecer un retardo más largo que la solicitud."
+        },
+        {
+          "id": "r2",
+          "text": "ALB siempre retransmite el cuerpo de la carga interrumpida al nuevo objetivo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificamos que el nuevo objetivo esté saludable y lo ponemos en estado de drenado con un retardo de desregistro que excede el tiempo máximo de carga. Después de completarlo, lo terminamos y verificamos la tasa de fallos de carga."
+    }
+  ]
+}

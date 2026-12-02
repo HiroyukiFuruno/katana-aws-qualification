@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { DashboardPage } from '../dashboard/DashboardPage';
 import { localePath } from '../locales';
 import { PageIntro } from '../PageIntro';
@@ -9,6 +9,8 @@ import { AccountSettings } from './AccountSettings';
 import { useAccount } from './AuthContext';
 import { accountSettingsPath, dashboardPath } from './navigation';
 import { ProviderButtons } from './ProviderButtons';
+
+const StudyPlanPage = lazy(() => import('../learningPlan/StudyPlanPage'));
 
 export function AccountPages({ page, hash }: { page: string; hash: string }) {
   const { state, service } = useAccount();
@@ -27,6 +29,18 @@ export function AccountPages({ page, hash }: { page: string; hash: string }) {
   }, [legacySettings, page, loggedIn, locale]);
 
   if (page === 'account/settings' || legacySettings) return <AccountSettings />;
+  if (page === 'dashboard/plan')
+    return (
+      <Suspense
+        fallback={
+          <main id="main" className="shell">
+            <p role="status">{t('accountLoading')}</p>
+          </main>
+        }
+      >
+        <StudyPlanPage />
+      </Suspense>
+    );
 
   if (
     page === 'dashboard' &&

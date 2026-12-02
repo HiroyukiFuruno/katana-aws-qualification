@@ -1,0 +1,992 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "relatedServiceIds": ["ec2"],
+  "title": "EC2 と ALB で、障害時も Web サービスの配信を続ける",
+  "objective": "公開 ALB と非公開 EC2 を二つの AZ に配置します。ターゲットが異常なときは正常な配信経路を確保して原因を調べ、EC2 の入れ替えでもサービスを続けられる手順を選びます。",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "主要な AWS サービス"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR とサブネット"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "ルーティングと接続"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "プライベートな環境から S3 に接続する"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "チェックアウトのデプロイを安全に戻す"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "レジリエントなアーキテクチャの設計",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "タスク2.2のうち、AZ をまたいだ ALB と EC2 の構成で配信先を確保し、可用性を測るメトリクスを選ぶ設計に関係します。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "信頼性と事業の継続性",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "ALB のヘルスチェックの設定と、接続のタイムアウト・応答コードの不一致を区別する調査に関係します。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "信頼性と事業の継続性",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "正常な AZ のターゲットを残しながら、別の AZ の異常を調査する構成と運用に関係します。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "信頼性と事業の継続性",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Auto Scaling グループのヘルスチェックと、異常になったインスタンスの置換条件に関係します。"
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "利用者から ALB への接続と ALB から EC2 への接続を分けて、EC2 の受信元とポートを選べる。"
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "応答が時間内に届かない状況で、ALB から EC2 への到達性やアプリの待ち受けを調べられる。"
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "ヘルスチェックの応答コードが成功条件と合わない場合に、パスと成功条件のどちらを直すか判断できる。"
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "片方の AZ のターゲットだけが異常な場合に、正常な AZ の配信と処理容量を確保できる。"
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "全ターゲットが異常な場合も ALB が配信する場合を説明し、利用者への影響を調べられる。"
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "ALB が配信先を選ぶ判定と Auto Scaling グループが EC2 を置き換える判定を区別できる。"
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "新しい EC2 で正常な処理を確認し、古い EC2 の処理中の接続を守って切り替えられる。"
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "Amazon EC2 と ALB が担う役割",
+      "paragraphs": [
+        "Amazon EC2 はアプリを動かす仮想サーバーです。Application Load Balancer（ALB）は HTTP・HTTPS を受け、ホスト名や URL のパスで転送先を選べます。HTTP を解釈せず TCP などの接続を分散したい場合は Network Load Balancer（NLB）を検討します。",
+        "配送会社の運用担当者が、インターネットから利用する配送状況サービスを管理します。利用者は HTTPS で最新の配送状況を閲覧します。片方のアベイラビリティーゾーン（AZ）のアプリに問題が起きても、もう一方の AZ で現在のリクエスト量を処理できる構成にします。",
+        "公開する入口は Application Load Balancer（ALB）です。EC2 は両方の AZ のプライベートサブネットに置き、どちらのインスタンスにもパブリック IP アドレスを付けません。アプリはログイン状態などのセッション情報を各 EC2 に保存せず、どのインスタンスでも後続のリクエストを処理できます。"
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancer の概要",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のターゲットグループ",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Elastic Load Balancing で利用できるロードバランサー",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "利用者から ALB、ALB から EC2 へ",
+      "paragraphs": [
+        "利用者のブラウザーは ALB の HTTPS リスナーの 443 番ポートに接続します。リスナーのルールがリクエストをターゲットグループへ転送し、ALB は登録された EC2 の 8080 番ポートへ別の接続を開きます。この教材の例では、社内の方針に従って ALB から EC2 へは HTTP を使います。通信の暗号化を内部まで求める場合は、ターゲット側も HTTPS にする構成を検討します。",
+        "EC2 のセキュリティグループで、8080 番ポートへの接続元を ALB のセキュリティグループに絞ります。ALB 側でも、EC2 のアプリとヘルスチェックに必要な送信を許可します。ブラウザーから ALB まで HTTPS が確立できても、ALB から EC2 に接続できるとは限りません。"
+      ],
+      "sources": [
+        {
+          "label": "ALB のリスナー",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のターゲットグループ",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のセキュリティグループ",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "別の AZ で処理を続ける",
+      "paragraphs": [
+        "東京リージョンの二つの AZ に ALB のサブネットを設定し、ターゲットグループに両 AZ の EC2 を登録します。この例では、ターゲットグループのクロスゾーン負荷分散を有効とし、異常なターゲットにも送信を始めるしきい値は変更しません。",
+        "AZ A のアプリが異常で AZ B のターゲットが正常なら、正常なターゲットを残して調査します。B だけでリクエストを処理できるかを確かめ、利用者への応答時間とエラー率を確認します。A のターゲットを監視上だけ正常扱いにして戻すと、利用者のリクエストも失敗するおそれがあります。"
+      ],
+      "sources": [
+        {
+          "label": "ALB のターゲットグループのヘルスチェック",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "ターゲットグループの属性と登録解除の遅延",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "理由コードから調査を始める",
+      "paragraphs": [
+        "この構成では ALB が EC2 の 8080 番ポートの /health に HTTP で接続し、ステータスコード 200 を正常と判定します。新たに登録したターゲットは、最初のヘルスチェックに合格すると配信を受けられます。",
+        "Target.Timeout なら、ALB から EC2 のポートまで通れるか、そのポートでアプリが待ち受けているか、時間内に応答したかを確認します。Target.ResponseCodeMismatch なら、アプリが応答したコードと ALB のヘルスチェックのパス・成功コードを照合します。エラーを成功コードに加えると、正常に応答できないターゲットにも利用者のリクエストが届きます。"
+      ],
+      "sources": [
+        {
+          "label": "ALB のターゲットグループのヘルスチェック",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のセキュリティグループ",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "全ターゲットが異常なときの違い",
+      "paragraphs": [
+        "有効な AZ の全ターゲットが同時に異常と判定された場合、ALB は全ターゲットへの配信を一律に止めるとは限りません。フェイルオープンにより、異常なターゲットにもリクエストを送ります。両方の AZ が赤になった状態を図で確認します。",
+        "HealthyHostCount と UnHealthyHostCount、利用者の 5xx 応答、理由コード、直前の変更を照合します。ALB 自身が返した 5xx と、ターゲットが返した 5xx は区別します。直前のデプロイが原因なら、事前に承認された復旧手順に沿って最後に正常だった構成へ戻し、利用者の接続と AZ ごとのターゲットの応答を確かめます。"
+      ],
+      "sources": [
+        {
+          "label": "ALB のターゲットグループのヘルスチェック",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "ターゲットグループの属性と登録解除の遅延",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB の CloudWatch メトリクス",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "EC2 の入れ替えに使う判定を選ぶ",
+      "paragraphs": [
+        "Auto Scaling グループは複数の AZ に EC2 を維持します。既定の EC2 ヘルスチェックでは、インスタンスの状態などを確認します。ALB がアプリを異常と判定したことも入れ替えの判断に使うには、ターゲットグループを関連付けた Auto Scaling グループで Elastic Load Balancing ヘルスチェックを有効にします。",
+        "ALB が対象を配信から外す判定と、Auto Scaling グループが EC2 を入れ替える判定は別です。起動直後のチェック猶予を考慮し、入れ替わった EC2 がターゲットに登録され、正常判定を受けたところまで確認します。"
+      ],
+      "sources": [
+        {
+          "label": "Auto Scaling グループのヘルスチェック",
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のターゲットグループのヘルスチェック",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "正常な処理先を残して切り替える",
+      "paragraphs": [
+        "担当者は新しい EC2 を先に登録し、ヘルスチェックに合格し、利用者の操作も成功することを確認してから、古い正常な EC2 の登録を解除します。新しいターゲットが異常なら古いターゲットを残し、原因を直します。",
+        "登録解除時は、処理中の接続が終了できるように猶予を設けます。対象が draining から unused になり、処理中だったリクエストがエラーなく完了したことを確かめてから停止します。"
+      ],
+      "sources": [
+        {
+          "label": "ターゲットグループの属性と登録解除の遅延",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のターゲットグループのヘルスチェック",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "配送会社の運用担当者は、配送状況サービスをインターネットに公開します。利用者は公開 ALB の HTTPS 443 番ポートを使い、アプリはプライベートサブネットにある EC2 の HTTP 8080 番ポートで動いています。利用者から EC2 への直接接続を許可せずに配信するには、どの設定が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB の 443 番ポートに利用者の接続を許可し、EC2 の 8080 番ポートには ALB のセキュリティグループからだけ接続を許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "利用者の接続は ALB の 8080 番ポートで受け、EC2 には 443 番ポートへのインターネットからの接続を許可する。"
+        },
+        {
+          "id": "a3",
+          "text": "EC2 にパブリック IP アドレスを割り当て、全利用者に EC2 の 8080 番ポートへの接続を許可する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "利用者と ALB の接続は、そのまま EC2 まで延長されるので受信元を分けられない。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB は EC2 へ別の接続を開くため、EC2 が許可する接続元とポートを利用者側とは別に設定できる。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB の HTTPS リスナーは、同じ番号のポートで待ち受ける EC2 にしか転送できない。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "ALB は 443 番ポートで利用者の接続を受け、EC2 に別の接続を開きます。EC2 の 8080 番ポートは ALB のセキュリティグループを接続元に指定します。利用者が ALB を経由して接続でき、EC2 へ直接接続できないことを確かめます。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "会員向け Web サービスの担当者は、公開 ALB で HTTPS 443 番ポートへの接続を受けます。アプリはプライベートサブネットの EC2 で動き、HTTP の 9000 番ポートで待ち受けます。利用者が EC2 へ直接接続できないようにするには、EC2 のセキュリティグループに何を設定しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "インターネットから 443 番ポートに接続できるようにする。"
+        },
+        {
+          "id": "a2",
+          "text": "ALB のセキュリティグループから 9000 番ポートに接続できるようにする。"
+        },
+        {
+          "id": "a3",
+          "text": "ALB のセキュリティグループから 443 番ポートに接続できるようにする。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "EC2 へ接続するのは ALB であり、接続先にはアプリが待ち受けるポートを使う。"
+        },
+        {
+          "id": "r2",
+          "text": "EC2 が受信するポートは ALB のリスナーと同じ番号でなければならない。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB が EC2 に接続するときは、EC2 のセキュリティグループを評価しない。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ALB のリスナーは 443 番ポートで受け付け、ターゲットグループを通じて EC2 の 9000 番ポートに転送します。ALB のセキュリティグループで対象への送信を、EC2 側で ALB からの受信を確認します。"
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "字幕配信サービスの運用担当者は、ALB が EC2 の 8080 番ポートの /health を確認するよう設定しています。AZ A の EC2 だけが Target.Timeout になり、AZ B は正常です。利用者は引き続き AZ B で処理できます。A の原因を切り分けるには、最初に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "A の EC2 まで 8080 番ポートの通信が通るかと、そのポートでアプリが待ち受けているかを確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "ヘルスチェックの成功条件に 404 を追加する。"
+        },
+        {
+          "id": "a3",
+          "text": "利用者が公開 ALB の 443 番ポートと接続できれば、A のヘルスチェックも正常と判定する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "タイムアウト時は、成功条件に合わない HTTP 応答がすでに届いている。"
+        },
+        {
+          "id": "r2",
+          "text": "タイムアウトは、ヘルスチェックの応答が設定時間内に得られなかったことを示す。"
+        },
+        {
+          "id": "r3",
+          "text": "利用者と ALB の接続が正常なら、ALB から A の EC2 への接続も正常と分かる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "セキュリティグループと経路で ALB から EC2 のポートまで届くかを確認し、アプリ側のログと応答時間を調べます。利用者が接続できていても、ALB と A の EC2 の間には問題が残ることがあります。"
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "チケット発券サービスの担当者は、ALB のチェック先 /health が 301 で応答し、成功条件の 200 に合わないため Target.ResponseCodeMismatch になったことを確認しました。新しい /ready は、正常なときにのみ HTTP 200 を返します。実際に処理できる EC2 だけを正常と判定するにはどうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "/health が返す 301 を正常とするだけで終える。"
+        },
+        {
+          "id": "a2",
+          "text": "ALB のチェック対象を /ready に変更し、正常時に 200、異常時に異なる結果になることを確認する。"
+        },
+        {
+          "id": "a3",
+          "text": "ALB と EC2 の通信をすべて許可し、チェック対象を変えない。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "301 を受け取った時点で、アプリが利用者の処理も正常に行えると分かる。"
+        },
+        {
+          "id": "r2",
+          "text": "応答コードの不一致は、EC2 へ HTTP リクエストがまったく届いていないことを示す。"
+        },
+        {
+          "id": "r3",
+          "text": "HTTP 応答が届いているため、実際の処理可能性を表すパスと成功条件を合わせる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "チェック対象を /ready に合わせ、正常なターゲットが配信対象になることと、異常を起こした試験ターゲットに正常判定が付かないことを確かめます。"
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "商品検索サービスは、ALB に AZ A と AZ B の EC2 を登録し、ターゲットグループのクロスゾーン負荷分散を有効にしています。AZ A の全ターゲットが異常で、AZ B のターゲットは正常です。B には通常時のリクエストを処理できる容量があります。運用担当者が配信を続けながら原因を調べるには、どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "両 AZ の登録を解除し、原因が分かってから再登録する。"
+        },
+        {
+          "id": "a2",
+          "text": "ヘルスチェックの成功コードを広げて A を配信に戻す。"
+        },
+        {
+          "id": "a3",
+          "text": "B の正常なターゲットを残し、利用者の応答時間とエラーを確認しながら A を調べる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "この構成では ALB が B の正常なターゲットで配信を続けられ、B の登録を解除すると正常な処理先を失う。"
+        },
+        {
+          "id": "r2",
+          "text": "A に異常が出た時点で、B も一緒に登録を解除しないと配信先を保護できない。"
+        },
+        {
+          "id": "r3",
+          "text": "A のヘルスチェックに合格するコードを増やせばアプリの状態も改善する。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "B のターゲットが正常であることに加え、B で利用者の操作が成功し、応答時間とエラー率が許容範囲かを確かめます。B を稼働させたまま A の理由コードと直前の変更を調べます。"
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "予約受付の運用担当者は、ALB の有効な二つの AZ で、登録済みの EC2 の正常な台数が 0 になったことを見つけました。ターゲットグループのクロスゾーン負荷分散は有効で、異常時の配信しきい値は既定です。直前のデプロイはありません。利用者への影響を判断する最初の行動はどれですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "正常な台数が 0 なので、利用者のリクエストは EC2 に届かないと記録する。"
+        },
+        {
+          "id": "a2",
+          "text": "全ターゲットの登録を解除し、利用者のエラーが止まるまで待つ。"
+        },
+        {
+          "id": "a3",
+          "text": "異常な EC2 にも要求が届く前提で、利用者の応答、ALB とターゲットそれぞれの 5xx、異常の理由を調べる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "すべての登録済みターゲットが異常な場合、既定のしきい値では ALB がフェイルオープンし、異常なターゲットも配信先になる。"
+        },
+        {
+          "id": "r2",
+          "text": "全ターゲットが異常になると、ALB はすべての接続を遮断する。"
+        },
+        {
+          "id": "r3",
+          "text": "クロスゾーンが有効なら、ALB が正常な台数を自動で増やす。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "利用者の要求と応答を観測し、どこが 5xx を返したかを分けます。ヘルスチェックの理由や共通の依存先も調べ、利用者への影響に応じて承認済みの復旧策を選びます。"
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "予約サービスでは、Auto Scaling グループの EC2 を ALB のターゲットグループに関連付けています。EC2 は実行中で、EC2 のステータスチェックにも合格していますが、アプリは ALB のヘルスチェックに失敗しています。グループは既定の EC2 ヘルスチェックだけを使っています。アプリの異常も EC2 の置換の判断に使うには、何を設定しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB のリスナーで、異常なターゲットへの転送を許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "対象の Auto Scaling グループで Elastic Load Balancing ヘルスチェックを有効にする。"
+        },
+        {
+          "id": "a3",
+          "text": "EC2 のヘルスチェックだけを維持して、ALB のターゲットグループを外す。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB が異常と判定すると、グループには常に置換の指示が送られる。"
+        },
+        {
+          "id": "r2",
+          "text": "EC2 のステータスチェックは、ALB が行う HTTP のヘルスチェックと同じ結果を返す。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB が異常として報告したターゲットも置換対象にするには、その判定を Auto Scaling グループで有効にする必要がある。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Auto Scaling グループにターゲットグループが関連付けられていることと、ELB ヘルスチェックを有効にしたことを確認します。新しい EC2 のチェック猶予を考慮し、登録されたターゲットが正常になって利用者の要求を処理できることを確かめます。"
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "画像登録サービスでは、ALB の古い EC2 に処理中のアップロードがあります。新しい EC2 はヘルスチェックと試験用のアップロードに成功しました。古い EC2 を登録解除した後に既存の接続を完了させる設定もあります。担当者はどの順で切り替えますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "古い EC2 を登録解除し、処理中のアップロードの完了を確認してから停止する。"
+        },
+        {
+          "id": "a2",
+          "text": "まず古い EC2 を停止してから登録解除し、あとからアップロードの結果を確認する。"
+        },
+        {
+          "id": "a3",
+          "text": "新しい EC2 の登録を解除してから、古い EC2 を停止する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "登録解除の開始時点で処理中のアップロードもすぐに消える。"
+        },
+        {
+          "id": "r2",
+          "text": "古い EC2 を停止すると ALB が新しい EC2 に処理中の接続そのものを移す。"
+        },
+        {
+          "id": "r3",
+          "text": "登録解除は新規の配信を止め、処理中の接続に完了の猶予を与えられる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "新しい EC2 への配信を確認してから古い EC2 を登録解除します。古い EC2 が処理中のアップロードを終え、登録解除が完了したことを確認して停止します。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "受注管理サービスの担当者は、利用者が接続する公開 ALB の HTTPS リスナーを 443 番から 8443 番に変更します。プライベートサブネットにある EC2 は引き続き HTTP の 8080 番ポートを使い、ALB からだけ接続を受けます。アクセス制御をどのように調整しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB に利用者の 8443 番ポートへの接続を許可する。EC2 には従来どおり ALB のセキュリティグループからの 8080 番ポートだけを許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "EC2 の待ち受けとセキュリティグループを先に 8443 番へ変更する。"
+        },
+        {
+          "id": "a3",
+          "text": "EC2 の 8080 番ポートに利用者の接続を直接許可し、ALB 側は変更しない。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB の公開ポートが変わると、ターゲットグループへの転送先ポートも自動的に変わる。"
+        },
+        {
+          "id": "r2",
+          "text": "利用者と ALB の接続、ALB とアプリの接続は別なので、公開側のリスナー変更は EC2 のポート変更を必要としない。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB のリスナーを変更すると、EC2 のセキュリティグループは適用されなくなる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "新しい 8443 番ポートで利用者が ALB に接続できることと、ALB 経由で EC2 が応答することを確かめます。ターゲットグループのポートと EC2 の受信元は従来どおりです。"
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "保管履歴サービスの運用担当者が EC2 上の正常性チェック用サーバーを 9000 番ポートへ移したところ、既存 ALB のチェックが Target.Timeout になりました。アプリ本体は引き続き 8080 番ポートで正常に処理しています。新しいチェック用ポートへの設定として、何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB の公開リスナーを 9000 番に変更する。"
+        },
+        {
+          "id": "a2",
+          "text": "ALB のチェック先と、ALB から EC2 の 9000 番ポートへの送受信許可を確認する。"
+        },
+        {
+          "id": "a3",
+          "text": "チェックの成功コードを 200 から 404 に変更する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アプリの配信とヘルスチェックでは別のポートを使える。タイムアウト時は新しいチェック先から時間内の応答を得られていない。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB の公開リスナーは常にヘルスチェックと同じポートで動く。"
+        },
+        {
+          "id": "r3",
+          "text": "タイムアウトはすでに 404 が返ったことを意味する。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ターゲットグループのチェック先ポートと、ALB の送信・EC2 の受信の許可を 9000 番ポートで照合します。試験用の EC2 で正常性を確認した後、通常のアプリ通信も引き続き成功することを確認します。"
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "帳票サービスの運用担当者は、アプリのヘルスチェック用 URL を /health から /ready に変更しました。ALB は引き続き /health を確認し、対象の EC2 が 404 を返して Target.ResponseCodeMismatch になっています。正常なアプリだけを配信先にするには、何を確認して変更しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "404 をヘルスチェックの成功コードに追加する。"
+        },
+        {
+          "id": "a2",
+          "text": "接続タイムアウトの時間を長くする。"
+        },
+        {
+          "id": "a3",
+          "text": "/ready が正常時に成功、異常時に失敗を返すことを確かめ、ALB のチェック対象を /ready に合わせる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アプリの HTTP 応答は届いており、現在のパスで返るコードが成功条件と一致していない。"
+        },
+        {
+          "id": "r2",
+          "text": "タイムアウトを長くすれば、404 が正常を示す 200 に変わる。"
+        },
+        {
+          "id": "r3",
+          "text": "ヘルスチェックへのすべての応答を成功と扱えば、アプリの異常も引き続き検知できる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "疎通は確認できているため、チェックするパスと成功コードを照合します。試験用のターゲットで /ready の正常・異常時の結果を確かめてから、ALB の設定を更新します。"
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "検索サービスでは、両方の AZ の EC2 が一つの ALB ターゲットグループに登録され、クロスゾーン負荷分散は有効です。AZ B のターゲットはすべて異常で、A は正常ですが、アクセスの増加に対して A の処理容量が不足しています。追加の EC2 を A に用意できます。運用担当者は何をしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "正常な A のターゲットを残し、A に追加した EC2 が正常になることを確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "B の異常を放置せず、まず A の正常なターゲットも登録解除する。"
+        },
+        {
+          "id": "a3",
+          "text": "B のターゲットを正常扱いに変更するだけで処理容量を増やす。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "正常なターゲットの容量を確保すると、異常なターゲットに配信を戻さずに負荷を受けられる。"
+        },
+        {
+          "id": "r2",
+          "text": "両方の AZ のターゲットを外せば、ALB が処理容量を補う。"
+        },
+        {
+          "id": "r3",
+          "text": "ヘルスチェックの結果を変えると、B のアプリが処理を再開する。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "現在の A を稼働させておき、同じターゲットグループの新しい EC2 が正常と判定されたことを確認します。応答時間とエラー率で、必要な処理容量が確保できたか確かめます。"
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "注文サービスの運用担当者は、リリース直後に ALB のターゲットグループで有効な二つの AZ の全 EC2 が異常になったことを確認しました。クロスゾーン負荷分散は有効で、異常なターゲットへの配信を始めるしきい値は既定です。利用者の操作でも 5xx が続いています。最後に正常だった構成へ戻す手順は承認されています。どの対応が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB が利用者の要求をすべて止めたと判断し、グループの自動置換だけを待つ。"
+        },
+        {
+          "id": "a2",
+          "text": "要求が異常な EC2 にも届き得ると判断する。理由コードと直近の変更を確認し、承認済みの手順で正常版に戻して 5xx とターゲット状態を検証する。"
+        },
+        {
+          "id": "a3",
+          "text": "利用者が待たずに済むよう、ヘルスチェックのすべての応答を成功扱いにする。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "全登録ターゲットが異常な状態では、ALB がフェイルオープンし、正常性の判定にかかわらず要求を送る。"
+        },
+        {
+          "id": "r2",
+          "text": "異常なターゲットへの配信は、B の正常なターゲットがあるときにだけ起こる。"
+        },
+        {
+          "id": "r3",
+          "text": "全ターゲットが異常になると、ALB はネットワーク接続そのものをすべて停止する。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "利用者の失敗が継続しているため、緊急時の手順で影響を減らします。ALB とターゲットが返した 5xx を分け、異常の理由とリリースの変更点を確認します。復旧後は、利用者の操作と各 AZ の正常なターゲットの復帰を確かめます。"
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "媒体配信サービスの Auto Scaling グループには ELB ヘルスチェックが設定されています。起動したばかりの EC2 は ALB のチェックをまだ通過しておらず、グループで設定した起動時の猶予期間内です。別の正常なターゲットで利用者への配信は続いています。自動置換の設定を疑う前に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "起動直後の失敗を理由に、すべての正常なターゲットを登録解除する。"
+        },
+        {
+          "id": "a2",
+          "text": "猶予期間と新しい EC2 の起動・チェック結果を確認し、通常の配信先に入る条件と置換が始まる条件をそれぞれ確かめる。"
+        },
+        {
+          "id": "a3",
+          "text": "ALB は最初のチェックが失敗した EC2 を直ちに置き換えるはずなので、グループを削除する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "起動直後の猶予は、ALB のリスナーが利用者の要求を受けるかどうかを決める。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB の配信判定と、猶予期間を考慮する Auto Scaling グループの置換判定は別に行われる。"
+        },
+        {
+          "id": "r3",
+          "text": "ELB ヘルスチェックを有効にすると、悪化したチェックへの猶予期間は常に無効になる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "起動時の所定時間内にアプリが応答するかを確認します。ALB のターゲットの状態と、Auto Scaling グループの置換記録を別々に確認します。"
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "文書検索サービスの担当者は、ALB のターゲットグループに新しい EC2 を登録しました。古い EC2 は検索の要求を正常に処理していますが、新しい EC2 はヘルスチェックに失敗しています。検索サービスを止めずに入れ替えるには、次にどうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "古い EC2 をすぐに停止し、新しい EC2 への配信を優先する。"
+        },
+        {
+          "id": "a2",
+          "text": "異常な新しい EC2 だけに配信するよう変更し、実際の利用者の要求で直ったか調べる。"
+        },
+        {
+          "id": "a3",
+          "text": "古い正常な EC2 を残して新しい EC2 の問題を直す。新しい EC2 で正常判定と実際の検索を確認してから、古い EC2 の登録解除と停止を行う。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "新しい EC2 を登録すると、ヘルスチェックに合格する前から正常なターゲットとして利用できる。"
+        },
+        {
+          "id": "r2",
+          "text": "切り替え中も正常なターゲットを確保し、古い EC2 は処理中の接続を完了できるようにしてから停止する。"
+        },
+        {
+          "id": "r3",
+          "text": "古い EC2 を停止すると、新しい EC2 は自動的にヘルスチェックに合格する。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "古い EC2 が処理できる間に、新しい EC2 の理由コードとアプリの応答を調べます。新しい EC2 が正常になってから、古い EC2 の登録を解除します。処理中の接続と登録解除の状態を確認し、終了後に停止します。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "需要増に備え、チームは AZ C の EC2 を既存 ALB ターゲットグループへ登録しました。既存のリスナールールはそのターゲットグループへ転送済みですが、ALB では AZ A と AZ B のサブネットだけが有効です。AZ C のターゲットは unused で、EC2 は起動済みでヘルスチェックにも応答します。追加で何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB で AZ C のサブネットを有効化し、その AZ がロードバランサーで使用できるようにする。"
+        },
+        {
+          "id": "a2",
+          "text": "AZ A のターゲットを登録解除する。"
+        },
+        {
+          "id": "a3",
+          "text": "AZ C の EC2 に Elastic IP を付与する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "unused は必ずアプリの HTTP 500 を示す。"
+        },
+        {
+          "id": "r1",
+          "text": "リスナールールがターゲットグループを使っていても、ターゲットがリクエストを受けるには、その AZ がロードバランサーに対して有効でなければならない。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB の AZ を有効にするには、各ターゲットへパブリック IPv4 が必要である。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ターゲットの健全性だけでなく ALB の AZ 有効化を確認します。AZ C を有効化後、ターゲットが healthy となり転送先に含まれることを確認します。"
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "配信チームは、画像アップロード API の古いターゲットを新しいものに入れ替えます。アップロードには最長20分かかり、すでに処理中のリクエストがあります。新しいターゲットは正常（healthy）ですが、登録解除の遅延は5分です。利用者のアップロードを途中で切らずに入れ替えるにはどうしますか。",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "新ターゲットを登録解除して、旧ターゲットだけに固定する。"
+        },
+        {
+          "id": "a2",
+          "text": "旧ターゲットを直ちに終了し、ALB が利用者の再試行を必ず保証する。"
+        },
+        {
+          "id": "a1",
+          "text": "登録解除遅延を最大アップロード時間以上に設定してから旧ターゲットを登録解除し、draining 中の接続完了を確認して終了する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "healthy な新ターゲットを外すと、既存接続の draining が開始する。"
+        },
+        {
+          "id": "r1",
+          "text": "登録解除中のターゲットは draining と表示されるが、登録解除遅延の期限後は接続が閉じられ得るため、長時間要求より長い遅延を設ける必要がある。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB は切断されたアップロード本体を常に新ターゲットへ引き継ぐ。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "新しいターゲットが正常であることを確認し、アップロードが完了するのに十分な時間を確保してから、古いターゲットの登録を解除します。処理中のリクエストが終わってから停止し、アップロードの失敗率が増えていないことを確認します。"
+    }
+  ]
+}

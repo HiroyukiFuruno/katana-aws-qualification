@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "使用 Amazon RDS for PostgreSQL 从错误更新中恢复",
+  "objective": "使用 RDS 自动备份把错误更新前的状态恢复到独立数据库，找出缺失订单，说明何时可以切换写入以及切换后出现问题时如何应对。",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "数据保护"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "部署与恢复"
+    },
+    {
+      "slug": "observability",
+      "title": "监控与改进"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "排查订单 API 延迟"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "安全回退结账服务的部署"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "按故障类型选择 RDS 功能",
+      "paragraphs": [
+        "Amazon RDS for PostgreSQL 由 AWS 管理基础设施维护、自动备份等工作。订单应用程序的负责人仍需决定保存哪些数据、谁有写入权限，以及服务恢复前必须达到的标准。",
+        "配送公司的操作人员运行每日批处理时误改了订单状态，数据库仍可响应。多可用区故障转移用于维持数据库可用性。要清除已提交的错误更新，应选择先前的正确时间点，并恢复到另一个数据库。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 多可用区数据库实例",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "将 RDS 数据库实例恢复到指定时间",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "选择误更新前可恢复的时间点",
+      "paragraphs": [
+        "第一次误更新在 10:12 UTC 提交。审计记录确认 10:11 UTC 的数据正确，并且该时间点在自动备份的可恢复范围内。即使可恢复到 10:18 UTC，那个状态也已经包含误更新。",
+        "本例选择 10:11 UTC 并创建新的数据库实例。查看 RDS 自动备份了解可恢复范围，以 LatestRestorableTime 为上限。若自动备份不可用，查找可用快照等来源，并核对之后哪些数据可能缺失。"
+      ],
+      "sources": [
+        {
+          "label": "将 RDS 数据库实例恢复到指定时间",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 自动备份保留期",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 备份与恢复",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "区分数据恢复时间点和服务恢复期限",
+      "paragraphs": [
+        "团队在 10:20 UTC 停止订单接收和后台写入。恢复到 10:11 UTC 后，停止写入前 9 分钟内接收的订单不会自动进入新数据库。业务只允许最多 5 分钟的数据损失，因此要查找有效订单的独立记录。",
+        "本次中断从 10:20 UTC 开始，目标是在 10:45 UTC 前恢复服务。25 分钟的估算要考虑数据库恢复、连接和实际数据核验、订单核对及切换。如果预计无法按期完成，应与业务负责人确认。"
+      ],
+      "sources": [
+        {
+          "label": "恢复时间与数据损失目标",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 备份与恢复",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "保留原库，单独核验恢复后的数据库",
+      "paragraphs": [
+        "恢复后的数据库使用独立的终端节点。通过测试应用程序检查子网、安全组、身份验证和 TLS。如果恢复时没有指定参数组，应把默认配置与原库配置核对。在验证结束之前，保留生产应用程序和后台任务的连接设置。",
+        "核对代表性订单的状态、必要的数据库角色、表以及应用程序依赖的 PostgreSQL 扩展。RDS 即使显示 available，存储初始化也可能影响性能。检查实际操作结果与响应时间，并确保测试订单不会发送外部通知或发起扣款。"
+      ],
+      "sources": [
+        {
+          "label": "将 RDS 数据库实例恢复到指定时间",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "在 VPC 中使用 RDS 实例",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "通过 TLS 连接 RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "找回恢复时间点之后接收的有效订单",
+      "paragraphs": [
+        "用独立的订单接收记录与恢复后的数据库核对订单 ID 和事件顺序。若只因变更存在于原库就整体复制，可能把恢复时间点之后的误更新一并带回。",
+        "只重新处理核验过的订单。用接收 ID 识别订单创建操作，使用事件 ID 识别状态变更，避免重复应用。核对订单状态和支付结果，不能只比较数量。将无法确认的订单数量与影响报告给决定是否恢复服务的负责人。"
+      ],
+      "sources": [
+        {
+          "label": "RDS 备份与恢复",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "通过幂等性避免重复处理",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "确认原库停止写入后再切换",
+      "paragraphs": [
+        "只暂停订单 API 并不能阻止队列工作进程和定时作业写入。运维人员应找出并暂停所有写入来源，确认进行中的事务已结束，核实原库不能再接受写入。",
+        "更新应用程序和工作进程的连接目标，关闭旧连接池并连接新数据库。分阶段恢复写入，检查订单没有被重复处理，错误率和响应时间仍在可接受范围内。"
+      ],
+      "sources": [
+        {
+          "label": "RDS 备份与恢复",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "在 VPC 中使用 RDS 实例",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "切回原库前检查切换后的数据差异",
+      "paragraphs": [
+        "新数据库恢复接单后如果再次出现问题，先暂停新写入。若不检查新库中已经接收的订单和原库中残留的误更新就切回，已受理的订单可能不再可见。",
+        "保留原连接目标用于调查和恢复。重新开放原库写入之前，确认原库数据可用，决定如何处理切换后的变更，测试恢复方案后再判断是否恢复服务。"
+      ],
+      "sources": [
+        {
+          "label": "RDS 备份与恢复",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "制定灾难恢复计划",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "区分基础设施故障与数据误更新，判断使用多可用区故障转移还是时间点恢复。"
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "结合误更新发生时间和可恢复范围，选择安全的恢复时间点。"
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "分别估算恢复后需要核对的数据范围和恢复服务所需时间。"
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "隔离恢复后的数据库，根据连接、配置、数据和响应的核验结果判断能否切换。"
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "根据可信记录识别有效变更，防止在恢复后的数据库中重复应用。"
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "停止全部写入来源并关闭旧连接后，再在新数据库恢复写入。"
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "切换后出现问题时，保留新写入，再决定下一步如何恢复。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "设计弹性架构",
+      "skillId": "2.2",
+      "reason": "对应根据恢复目标选择备份与恢复方式，以及区分 RPO 和 RTO 的部分。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性与业务连续性",
+      "skillId": "2.3.2",
+      "reason": "对应考虑恢复点和恢复时间要求，进行数据库时间点恢复的部分。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "配送公司的批处理在 10:12 UTC 错误更新了订单状态。多可用区 RDS for PostgreSQL 仍可响应。自动备份可以恢复到 10:11 UTC 的正常状态。要保留原库用于调查，应选择什么操作？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "指定 10:11 UTC，通过时间点恢复创建独立数据库实例。"
+        },
+        {
+          "id": "a2",
+          "text": "将同一个数据库故障转移至另一个可用区。"
+        },
+        {
+          "id": "a3",
+          "text": "在误更新后为原库创建快照，再从这个快照恢复。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "备用实例不会继承主实例已提交的变更。"
+        },
+        {
+          "id": "r2",
+          "text": "时间点恢复可以保留原库，同时创建处于指定时间状态的新库。"
+        },
+        {
+          "id": "r3",
+          "text": "误更新后的快照可以直接恢复到过去任意时间点。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "使用自动备份将误更新前的状态恢复到独立数据库，保留原库调查，核验恢复后的数据库再切换。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "库存运维人员确认，应用程序配置错误覆盖了部分商品的库存量。RDS for PostgreSQL 多可用区部署正常，自动备份可恢复误更新之前的状态。要恢复数据应选择什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "切换到同一个数据库的备用实例。"
+        },
+        {
+          "id": "a2",
+          "text": "选择误更新前的时间点，恢复到独立数据库实例。"
+        },
+        {
+          "id": "a3",
+          "text": "重启同一个主数据库实例。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "重启会撤销已提交的库存更新。"
+        },
+        {
+          "id": "r2",
+          "text": "数据同步会排除对库存的错误更新。"
+        },
+        {
+          "id": "r3",
+          "text": "用于维持可用性的功能无法撤销已提交的逻辑错误。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "故障转移用于恢复可连接的实例。要去除错误写入，需要通过时间点恢复等方法取出提交前的数据。"
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "售票系统的批处理使用了错误单价，在 08:40 UTC 覆盖 RDS for PostgreSQL 中的票价。可恢复范围是 07:55 至 08:45 UTC，已确认 08:39 UTC 的数据仍正确。要尽量缩小数据差异并避开误更新，运维人员应指定哪个时间点？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "指定 08:39 UTC。"
+        },
+        {
+          "id": "a2",
+          "text": "指定最新的 08:45 UTC。"
+        },
+        {
+          "id": "a3",
+          "text": "指定保留范围之外的 07:50 UTC。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "08:45 UTC 的状态不含误更新，且有效数据最多。"
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTC 在可恢复范围内，并且已确认早于误更新。"
+        },
+        {
+          "id": "r3",
+          "text": "只要原库可响应，就能恢复到备份保留范围之外的时间点。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "同时检查审计结果与自动备份范围。最新可恢复时间表示上限，并不保证早于误更新。"
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "住宿预订运维人员在 13:40 UTC 暂停写入。误更新前确认可恢复的时间点是 13:33 UTC。允许的数据损失为 3 分钟，服务需在停止后 15 分钟内恢复。预计恢复需 11 分钟，核验和核对需 5 分钟，切换需 4 分钟。应如何判断？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "恢复只要 11 分钟，因此两个目标都满足，可以继续。"
+        },
+        {
+          "id": "a2",
+          "text": "只检查数据差异，不估算恢复服务的时间。"
+        },
+        {
+          "id": "a3",
+          "text": "向业务负责人报告核对前的数据差异为 7 分钟、预计恢复需 20 分钟，并确认核对方式与恢复决定。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只需数据库恢复所花费的时间，就能判断是否满足恢复时间目标。"
+        },
+        {
+          "id": "r2",
+          "text": "数据差异和包括核验、切换在内的停机时间是不同的要求。"
+        },
+        {
+          "id": "r3",
+          "text": "恢复点目标为 3 分钟时，7 分钟的数据差异会自动缩小到 3 分钟。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "数据差异为 13:33 至 13:40 的 7 分钟。根据独立记录核对有效预订。预计恢复总时间为 11 + 5 + 4，即 20 分钟，不能以一定在 15 分钟内恢复为前提继续。"
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "账单服务的运维人员把 RDS for PostgreSQL 恢复为独立数据库。状态显示 available，但原库使用自定义参数组，恢复后的数据库仍使用默认组。恢复生产账单写入之前应做什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "只要能连接恢复后的数据库，就立即更改生产连接。"
+        },
+        {
+          "id": "a2",
+          "text": "检查网络、身份验证和参数，并在隔离测试环境中核验账单数据和响应时间。"
+        },
+        {
+          "id": "a3",
+          "text": "删除原库并重命名恢复后的数据库，沿用应用程序原有配置。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available 本身无法证明生产所需的配置正确，也无法验证实际数据。"
+        },
+        {
+          "id": "r2",
+          "text": "恢复结束时，初始化和原库参数的应用必定也已结束。"
+        },
+        {
+          "id": "r3",
+          "text": "只要数据库名称与原库相同，数据和权限就会恢复。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "把访问限制在核验环境，检查参数、数据库角色、代表性数据和处理时间。在所需配置和性能达标之前，保留生产写入目标。"
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "支付运维人员将数据库恢复到 09:20 UTC。09:20 到 09:29 UTC 暂停写入这段时间，既有正常支付，也有错误的调整。可查看支付网关受理记录和变更审计记录。如何只恢复有效结果并避免重复扣款？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "应用原库从 09:20 开始的全部变更，包括错误调整。"
+        },
+        {
+          "id": "a2",
+          "text": "按支付 ID 对照受理记录与恢复后的数据库，只恢复已核验且尚未反映的结果，并检查是否有重复扣款。"
+        },
+        {
+          "id": "a3",
+          "text": "只增加缺少的记录，让原库和恢复后的数据库行数一致。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要进行了审计，原库后续变更都可以视为有效。"
+        },
+        {
+          "id": "r2",
+          "text": "记录数量一样，就能保证结果一致且没有重复扣款。"
+        },
+        {
+          "id": "r3",
+          "text": "独立记录可识别有效支付，稳定的处理 ID 可防止重复应用。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "若扣款已成功，应恢复支付结果，而不是再次扣款。核对处理 ID 和结果，不能只比较数量。"
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "订单服务的运维人员已验证恢复后的数据库。Web 已停止接收订单，但队列工作进程仍在使用旧连接池。要确保只写入恢复后的数据库，应执行什么操作？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "停止 Web、工作进程等全部写入方，确认已有事务和旧连接处理完毕。更新连接后，确认只有恢复后的数据库可写入，再恢复服务。"
+        },
+        {
+          "id": "a2",
+          "text": "只更新 Web 的连接，并让工作进程继续向原库写入，直到队列清空。"
+        },
+        {
+          "id": "a3",
+          "text": "只修改 DNS，等待已打开的连接自动迁移。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "DNS 变更后，现有数据库连接会自动转移。"
+        },
+        {
+          "id": "r2",
+          "text": "后台作业和已有连接可能继续向原库写入。"
+        },
+        {
+          "id": "r3",
+          "text": "恢复时会自动合并对两库的写入。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "队列工作进程和定时作业也应暂停。关闭旧连接，分别核对写入方的连接目标，并确认它们无法写入原库。"
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "订单 API 的运维人员在切换 5 分钟后发现数据错误。新库已接收切换后的订单，原库仍包含起因所涉及的错误更新。下一步怎么做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "立即切回原库以显示已有订单。"
+        },
+        {
+          "id": "a2",
+          "text": "暂停新写入，保留新库的订单，对照两库状态与差异，再决定恢复方案。"
+        },
+        {
+          "id": "a3",
+          "text": "删除原库，等待新库的数据错误自行消失。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "仅切回无法处理只存在于恢复后数据库的订单，也无法消除原库的误更新。"
+        },
+        {
+          "id": "r2",
+          "text": "切换后新库的订单会自动传到原库。"
+        },
+        {
+          "id": "r3",
+          "text": "删除原库会撤销新库的错误变更。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "暂停写入以避免进一步分歧。保留已受理订单，核对数据情况，验证所选恢复方式后再接单。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "商品目录的运维人员发现，主数据库所在可用区故障，RDS for PostgreSQL 的连接因此中断。未发现数据误更新。RDS 已开始切换到多可用区备用实例。若要在 15 分钟内恢复服务，应检查什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "选择故障前 5 分钟，等待独立数据库完成时间点恢复再重连。"
+        },
+        {
+          "id": "a2",
+          "text": "把原数据库的 IP 地址直接写入应用程序配置。"
+        },
+        {
+          "id": "a3",
+          "text": "检查故障转移状态，使用现有数据库终端节点重新连接，并验证商品目录可以读取。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "对于主实例的基础设施故障，可通过切换到一致的备用实例并重新连接来恢复服务。"
+        },
+        {
+          "id": "r2",
+          "text": "多可用区备用实例的数据总是和上次备份一样旧。"
+        },
+        {
+          "id": "r3",
+          "text": "故障转移时，新主实例总会接管旧主实例的 IP 地址。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "观察 RDS 的故障转移和应用程序的重连，确认目录操作恢复。如果发现还需要恢复数据，再另行评估备份恢复。"
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "账单运维人员确认，首次误更新发生于 02:42 UTC。自动备份最早可恢复到 02:55 UTC。另有一个手动快照，已确认 02:30 UTC 的数据正确。如何为误更新前的状态创建恢复库？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "用自动备份指定 02:41 UTC。"
+        },
+        {
+          "id": "a2",
+          "text": "把已核验的 02:30 UTC 快照恢复到独立数据库，并找出其后缺失的有效操作。"
+        },
+        {
+          "id": "a3",
+          "text": "将自动备份恢复到最早的 02:55 UTC，并假定误更新已被去除。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "自动备份范围内没有安全时间点，但还保留着数据正确的快照。"
+        },
+        {
+          "id": "r2",
+          "text": "只要原库仍运行，自动备份就能恢复到保留范围之外。"
+        },
+        {
+          "id": "r3",
+          "text": "最早可恢复状态一定不包含已经提交的错误更新。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "选择不含误更新且可以恢复的状态。本例需要核对快照之后的有效操作，并重新估算数据差异与恢复所需时间。"
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "配送路线登记的负责人于 17:15 UTC 停止写入。安全的恢复时间是 17:05 UTC，允许的数据损失为 5 分钟，服务需在停写后 30 分钟内恢复。预计恢复、核验和切换共需 22 分钟，但核对受理记录的时间未知。该怎么判断？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在 22 分钟之外还要考虑核对时间，并调查 10 分钟的数据差异；在完成评估前不承诺达标。"
+        },
+        {
+          "id": "a2",
+          "text": "22 分钟低于 30 分钟，因此数据损失目标也已达到。"
+        },
+        {
+          "id": "a3",
+          "text": "将 10 分钟内的操作全部视为未发生，并报告两个目标均已达到。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "数据差异和完成所有恢复工作所需的时间都会影响恢复服务的决定。"
+        },
+        {
+          "id": "r2",
+          "text": "在 30 分钟内恢复服务，数据损失就会自动控制在 5 分钟以内。"
+        },
+        {
+          "id": "r3",
+          "text": "不用查看恢复时间点后的受理记录，也总能确定原始结果。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "恢复时间点到停止写入有 10 分钟。评估核对和重放有效操作所需的工作，并重新判断能否满足两个目标。"
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "商品目录的运维人员执行了时间点恢复。新库显示 available，安全组和身份验证设置符合预期。StorageOperationStatus 是 Initializing，测试搜索的 p95 超过 100 ms 的目标。是否按计划切换生产？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "虽然响应慢，但状态是 available，应立即切换。"
+        },
+        {
+          "id": "a2",
+          "text": "由于正在初始化，可以省略性能验证，只检查数据库架构便切换。"
+        },
+        {
+          "id": "a3",
+          "text": "暂不切换生产，观察初始化并验证代表性操作是否达到性能目标。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available 保证已经达到响应时间目标。"
+        },
+        {
+          "id": "r2",
+          "text": "即使数据库可用，后台初始化也可能继续，仍需实测用户操作的性能。"
+        },
+        {
+          "id": "r3",
+          "text": "数据架构一致时，处理速度总相同，与存储状态无关。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "查看初始化进度并测量应用程序的表现。切换生产写入前，判断性能与数据是否符合验收标准。"
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "订单配送负责人通过独立事件记录核实，恢复时间点之后，同一订单发生了“接收订单”和“发货”两项事件。恢复后的数据库已经记录接收，但尚未记录发货。重放可能中断后再运行。应如何应用这些事件？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "订单 ID 已存在，跳过包括发货在内的所有事件。"
+        },
+        {
+          "id": "a2",
+          "text": "按时间顺序始终重新应用接收和发货，不检查是否重复。"
+        },
+        {
+          "id": "a3",
+          "text": "核对顺序与事件 ID，跳过已经应用的接收，只应用缺失的发货并核实状态。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要订单 ID 相同，发生时间不同的事件也属于同一项操作。"
+        },
+        {
+          "id": "r2",
+          "text": "接收和发货是同一订单的两个不同事件，识别已应用的事件能在重试时避免重复。"
+        },
+        {
+          "id": "r3",
+          "text": "只看应用事件的数量就能验证订单状态。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "区分订单与单个订单事件的身份。按顺序只应用缺失的事件，核实最终订单状态。"
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "销售统计的运维人员暂停写入，把 Web 和夜间批处理的连接设置改为新库。但批处理进程仍保留指向原库的连接。在恢复写入前优先核对什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "关闭批处理旧连接，用新设置重新连接。确认 Web 和批处理的写入目标。"
+        },
+        {
+          "id": "a2",
+          "text": "配置文件已更新，因此使用现有连接启动批处理。"
+        },
+        {
+          "id": "a3",
+          "text": "允许批处理写到原库，第二天再把记录数量对齐。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "更改连接设置会把所有已打开的连接自动迁移到新库。"
+        },
+        {
+          "id": "r2",
+          "text": "旧连接在配置变更后仍指向原库，必须重新连接才能安全写入。"
+        },
+        {
+          "id": "r3",
+          "text": "即使写入目标不同，只要行数相同，数据就会自动恢复一致。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "排空旧连接，按进程验证新终端节点。继续限制向原库写入，通过运行检查后再恢复写入。"
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "库存运维人员把应用程序连接改到恢复后的数据库，但 TLS 验证失败。自更改以来，新旧库均未接收生产更新。原库的误更新已修正，数据与连接也已经验证。如何缩短服务中断？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "继续暂停所有写入，确认没有数据分歧，再切回原库。测试通过后恢复服务。"
+        },
+        {
+          "id": "a2",
+          "text": "停用恢复后的数据库的 TLS，并立即恢复写入。"
+        },
+        {
+          "id": "a3",
+          "text": "因为原库已经验证，先解除写入暂停，之后再切回连接。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "省略 TLS 后就无须验证身份或传输中的加密。"
+        },
+        {
+          "id": "r2",
+          "text": "所有切换都可通过重新连接撤销，无须在恢复前验证。"
+        },
+        {
+          "id": "r3",
+          "text": "两库都没有新写入，且原库已重新验证，因此可在停止写入时确认状态并切回。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "只有在确认没有新写入且原库状态正确后才切回。如果有已受理订单只存在于恢复后的数据库，应先决定如何保留这些数据。"
+    }
+  ]
+}

@@ -1,4 +1,7 @@
+import { imageForSlot, imagePlacementsFor } from '../src/images/catalog.ts';
 import { access, readFile } from 'node:fs/promises';
+import type { DeliveryUnitAsset } from '../src/fundamentals/delivery/artifactTypes';
+import { lessonPath } from '../src/fundamentals/delivery/navigation';
 import {
   privateLessonPageNames,
   publicLessonPageNames,
@@ -29,6 +32,29 @@ if (publicLessonPageNames.length !== new Set(publicLessonPageNames).size)
   throw new Error('Duplicate public lesson pages.');
 if (privateLessonPageNames.length !== new Set(privateLessonPageNames).size)
   throw new Error('Duplicate private lesson pages.');
+
+for (const slot of imagePlacementsFor('fundamentals')) {
+  const stepId = slot.slice('fundamentals/'.length);
+  const unitId = stepId.split(':')[0];
+  const slug = unitId.split('.')[1];
+  const asset: DeliveryUnitAsset = JSON.parse(
+    await readFile(`public/fundamentals/delivery/${slug}.json`, 'utf8'),
+  );
+  const step = asset.steps.find(({ id }) => id === stepId);
+  if (step?.kind !== 'reading') throw new Error(`Missing reading step for figure: ${stepId}`);
+  for (const locale of locales) {
+    const figure = imageForSlot(slot, locale);
+    if (!figure) throw new Error(`Missing lesson diagram: ${slot}/${locale}`);
+    const path = lessonPath({ locale, unitId, stage: 'slides', position: step.position });
+    const html = await readFile(`dist${path}index.html`, 'utf8');
+    if (
+      !html.includes(`<figure class="lesson-figure" lang="${figure.language}">`) ||
+      !html.includes(`src="${figure.src}"`) ||
+      !html.includes(`href="${figure.src}"`)
+    )
+      throw new Error(`Missing figure or expansion link in static reading: ${path}`);
+  }
+}
 
 const sitemap = `${root}/dist/sitemap.xml`;
 if (

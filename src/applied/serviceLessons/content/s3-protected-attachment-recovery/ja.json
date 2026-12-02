@@ -1,0 +1,910 @@
+{
+  "id": "s3-protected-attachment-recovery",
+  "serviceId": "s3",
+  "title": "Amazon S3 で非公開の業務ファイルを保護し、復旧する",
+  "objective": "業務ファイルを非公開のまま保存・取得できる構成を選びます。暗号化キーに関するアクセス拒否や、誤削除・誤上書きからの復旧で、何を確認するか説明できるようになります。",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "認証と認可"
+    },
+    {
+      "slug": "data-protection",
+      "title": "データ保護"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "ルーティングと接続"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "プライベートな環境から S3 に接続する"
+    }
+  ],
+  "glossaryTerms": [
+    "S3",
+    "Bucket",
+    "Object key",
+    "S3 key prefix",
+    "S3 Block Public Access",
+    "IAM role",
+    "Temporary security credentials",
+    "Bucket policy",
+    "GetObject",
+    "PutObject",
+    "CopyObject",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "VPC",
+    "Private subnet",
+    "EC2",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "VPC endpoint policy",
+    "SSE-S3",
+    "SSE-KMS",
+    "AWS KMS key",
+    "Key policy",
+    "KMS GenerateDataKey",
+    "KMS Decrypt",
+    "HTTP status code",
+    "Explicit deny",
+    "CloudTrail",
+    "CloudTrail data event",
+    "S3 Versioning",
+    "Object version ID",
+    "Delete marker",
+    "DeleteObject",
+    "DeleteObjectVersion",
+    "ListBucketVersions",
+    "S3 Lifecycle",
+    "Noncurrent version",
+    "S3 Object Lock",
+    "Legal hold",
+    "ARN",
+    "HTTPS",
+    "Backup",
+    "KMS customer managed key",
+    "S3 Object Lock compliance mode"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "Amazon S3 の役割とファイルの保護",
+      "paragraphs": [
+        "Amazon S3 は、バケット内でキーを指定してオブジェクトを保存・取得するサービスです。公開範囲、暗号化、上書きや削除に備えた履歴を、用途に応じて設定できます。",
+        "配送会社のアプリは、東支店の顧客の配送伝票を保存し、本人確認と配送記録の照合を済ませてから返します。東支店の添付は S3 の shipment-files-prod にある branches/east/attachments/ 配下に置きます。",
+        "東支店用のアプリはプライベートサブネットで実行します。別支店のファイルと、監査用の audit/ 配下にはアクセスさせません。"
+      ],
+      "sources": [
+        {
+          "label": "S3 のパブリックアクセスブロック",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API オペレーションに必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "private-architecture",
+      "title": "公開範囲とアプリの権限を決める",
+      "paragraphs": [
+        "利用者への認可はアプリが行います。アプリが同じリージョンの S3 へ送る要求には、インスタンスの IAM ロールの一時的な認証情報を使用します。図で、利用者からアプリに届く通信と、アプリから S3 に届く通信を確認します。",
+        "S3 のパブリックアクセスブロックを有効に保ち、ロールの s3:GetObject と s3:PutObject を東支店の添付の ARN に絞ります。支店内でどの配送記録を閲覧できるかは、アプリが利用者ごとに確認します。"
+      ],
+      "sources": [
+        {
+          "label": "S3 のパブリックアクセスブロック",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/access-control-block-public-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API オペレーションに必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 のゲートウェイエンドポイント",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "暗号化の要件に合わせてキーを選ぶ",
+      "paragraphs": [
+        "新規のアップロードは S3 が既定で SSE-S3 により暗号化します。キーの管理と利用の監査を自社で行う要件がある場合は、バケットと同じリージョンの対称カスタマーマネージド KMS キーを使う SSE-KMS を選びます。",
+        "SSE-KMS の単一リクエストでの保存には対象キーの kms:GenerateDataKey、読み取りには kms:Decrypt が必要です。既定の暗号化を変更した場合は、変更前のオブジェクトと新しいオブジェクトの設定をそれぞれ確認します。"
+      ],
+      "sources": [
+        {
+          "label": "S3 バケットのデフォルト暗号化",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/bucket-encryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "SSE-KMS と必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "denied-request",
+      "title": "アクセス拒否が発生した場所を確かめる",
+      "paragraphs": [
+        "S3 が応答しないときは、接続経路を調べます。S3 がアクセスを拒否したときは、失敗した操作、呼び出したロール、対象のキー、通過したエンドポイントを特定し、ロール、バケット、エンドポイントのポリシーと照らします。",
+        "SSE-KMS のオブジェクトなら、KMS キーの許可とキーポリシーも確かめます。CloudTrail を使う場合は、対象バケットのオブジェクト操作がデータイベントの記録対象になっているか確認します。"
+      ],
+      "sources": [
+        {
+          "label": "S3 のアクセス拒否を調べる",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/troubleshoot-403-errors.html",
+          "language": "ja"
+        },
+        {
+          "label": "SSE-KMS と必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudTrail で S3 の操作を記録する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/enable-cloudtrail-logging-for-s3.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "versioned-recovery",
+      "title": "誤削除から戻すためにバージョンを確認する",
+      "paragraphs": [
+        "バージョニングが有効なバケットで、バージョン ID を付けずに DeleteObject を実行すると、S3 は削除マーカーを現行版にします。通常の GetObject では読めなくなりますが、削除前のオブジェクトのバージョンは残ります。",
+        "復旧担当者は版を一覧にし、対象キーに付いたマーカーの ID と、直前に保存されたオブジェクトのバージョンが残っていることを確認します。そのマーカーの ID を指定して削除すると、直前のデータを通常の GetObject で取得できます。",
+        "削除マーカーがいくつも続くときは、一番上のマーカーを外しても次のマーカーが現行になることがあります。対象キーのバージョンを新しい順に確かめます。"
+      ],
+      "sources": [
+        {
+          "label": "バージョニングによる複数バージョンの保持",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "削除マーカーの管理",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/ManagingDelMarkers.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API オペレーションに必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "バージョニングが有効なバケットからの削除",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "overwrite-recovery",
+      "title": "上書きや特定バージョンの削除を見分ける",
+      "paragraphs": [
+        "誤った内容で上書きした場合は、必要な旧バージョンの内容と ID を確かめます。CopyObject でそのバージョンを同じキーにコピーすると、新しい現行バージョンを作れます。必要なバージョンが完全に削除されていたら、バックアップなど別の保存先を調べます。",
+        "復旧担当者のロールで、版の一覧には s3:ListBucketVersions、削除マーカーの削除には対象キーの s3:DeleteObjectVersion を使います。作業後はアプリの通常の読み取りで内容を確認し、操作した版の ID と結果を記録します。"
+      ],
+      "sources": [
+        {
+          "label": "以前のバージョンの復元",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/RestoringPreviousVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "バージョニングが有効なバケットからの削除",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/DeletingObjectVersions.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 API オペレーションに必要なアクセス許可",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "title": "復旧できる期間と、版を削除させない条件を決める",
+      "paragraphs": [
+        "非現行版の有効期限をライフサイクルで設定すると、期限を過ぎた版は完全に削除されます。誤削除に気づくまでの時間、求める復旧可能期間、各版の保存費用を踏まえて期限を決めます。",
+        "削除や変更から特定の版を守る要件があれば、Object Lock の保持期間やリーガルホールドを検討します。保護の対象は指定した版です。新しい版や削除マーカーが追加されることがあるため、復旧時は版の一覧も確認します。",
+        "管理者でも保持期限を短縮したり、その前に対象バージョンを削除したりできない要件には、コンプライアンスモードを選びます。"
+      ],
+      "sources": [
+        {
+          "label": "バージョニングによる複数バージョンの保持",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/Versioning.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 ライフサイクルの有効期限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html",
+          "language": "ja"
+        },
+        {
+          "label": "S3 Object Lock",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/object-lock.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "private-access",
+      "outcome": "利用者、アプリ、S3 の権限の境界を示し、対象の業務ファイルだけを保存・取得できる。"
+    },
+    {
+      "id": "encryption-access",
+      "outcome": "保存時暗号化の要件に合う方式を選び、KMS キーで確認する許可を操作ごとに説明できる。"
+    },
+    {
+      "id": "object-recovery",
+      "outcome": "削除マーカーによって取得できなくなったファイルを見分け、対象のバージョンを確かめて復旧できる。"
+    },
+    {
+      "id": "overwritten-content-recovery",
+      "outcome": "誤って上書きしたファイルを、保存されている旧バージョンから復旧できる。"
+    },
+    {
+      "id": "deleted-content-recovery",
+      "outcome": "必要なバージョンが完全に削除されたことを見分け、別の保存先から復旧できるか判断できる。"
+    },
+    {
+      "id": "retention-protection",
+      "outcome": "復旧可能期間と削除禁止の要件に合わせて、バージョニング、ライフサイクル、Object Lock の役割を区別できる。"
+    }
+  ],
+  "practice": [
+    {
+      "id": "public-read-practice",
+      "skillId": "private-access",
+      "scenario": "配送会社の東支店では、利用者がアプリで自分の配送伝票を開きます。アプリは閲覧権限を確認し、S3 バケット shipment-files-prod の branches/east/attachments/ 配下から添付を取得します。S3 のパブリックアクセスブロックを維持したまま、運用担当者はアプリにどの権限を付けますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "アプリの IAM ロールに、東支店の添付オブジェクトだけを対象とする s3:GetObject を許可する。"
+        },
+        {
+          "id": "a2",
+          "text": "バケット名を利用者に渡し、匿名でその範囲のファイルを読み取るようにする。"
+        },
+        {
+          "id": "a3",
+          "text": "東支店からの要求を取り扱うため、S3 バケット内の全オブジェクトの読み取りを許可する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "署名された要求でも、S3 を公開しなければ S3 はアクセスを評価できない。"
+        },
+        {
+          "id": "r2",
+          "text": "アクセス許可は添付のキーに対応する ARN で範囲を絞れ、S3 ではアプリのロールが評価される。"
+        },
+        {
+          "id": "r3",
+          "text": "利用者をアプリで認可した場合は、必ずバケット全体に権限を与える必要がある。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "東支店の添付のキーに一致する ARN だけを、アプリのロールの許可対象に設定します。アプリはその利用者が配送伝票を閲覧できるか確認します。S3 に対しては、他支店の添付をアプリのロールで取得できないことを確認します。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-import-and-read",
+      "skillId": "private-access",
+      "scenario": "給与明細アプリの担当者は、東営業部専用の EC2 インスタンスから、非公開 S3 バケット payroll-docs の offices/east/ 配下に明細を保存・取得します。利用者の認可はアプリで行い、西営業部の offices/west/ と専用の監査ファイルへのアクセスは不要です。どの構成が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "EC2 のロールにバケット全体の s3:* を与え、アプリだけでアクセス先に制限をかける。"
+        },
+        {
+          "id": "a2",
+          "text": "パブリックアクセスブロックを維持し、EC2 のロールに offices/east/ のオブジェクトを対象とする s3:PutObject と s3:GetObject を許可する。"
+        },
+        {
+          "id": "a3",
+          "text": "バケットのパブリックアクセスブロックを外し、明細だけを匿名で取得できるようにする。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 では要求に署名したロールのアクセスを評価するため、操作と対象オブジェクトの ARN を絞れる。"
+        },
+        {
+          "id": "r2",
+          "text": "部門ごとの制御は S3 の公開範囲を設定することで、アプリ側の認可も自動的に行われる。"
+        },
+        {
+          "id": "r3",
+          "text": "EC2 のロールは、保存と取得を別々の操作に制限できない。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "許可対象を東営業部のオブジェクトに絞り、アプリが対象への保存・取得に成功すること、別営業部へのアクセスと匿名アクセスが拒否されることを確かめます。"
+    },
+    {
+      "id": "kms-single-request-upload",
+      "skillId": "encryption-access",
+      "scenario": "保険書類を保存するアプリの担当者は、自社管理の KMS キーを使う SSE-KMS へ切り替えました。小さなファイルを一度の PutObject で保存すると、S3 の書き込み範囲に変更がないのにアクセスが拒否されます。アプリに許可する KMS 操作を確認するには、何を調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "KMS キーのリージョンと、アプリのロールが対象キーで kms:GenerateDataKey を使えるかを確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "保存は取得と同じなので、対象キーの kms:Decrypt だけを付ける。"
+        },
+        {
+          "id": "a3",
+          "text": "バケットの全オブジェクトに暗号化なしの保存を許可する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 にデフォルトの暗号化を設定すると、ロールの KMS 許可も自動で付く。"
+        },
+        {
+          "id": "r2",
+          "text": "SSE-KMS では S3 への書き込み許可に加え、保存時に暗号化用のデータキーを生成する許可が必要になる。"
+        },
+        {
+          "id": "r3",
+          "text": "S3 バケットと KMS キーが別リージョンなら、KMS 操作の許可は不要になる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "バケットと同じリージョンの対象キーを確認し、ロールの許可とキーポリシーを照合します。必要なデータキー生成を対象キーに絞り、保存したオブジェクトの暗号化を確認します。"
+    },
+    {
+      "id": "recover-specific-delete-marker",
+      "skillId": "object-recovery",
+      "scenario": "経費精算アプリの復旧担当者は、receipt.pdf が開けない原因を調べています。保存先はバージョニングを有効にした S3 バケットです。前日にバージョン ID を付けない削除が1回行われ、バージョンの一覧では削除マーカー m1 が現行で、その直前に正しいファイルのバージョン v3 が残っています。アプリの通常の読み取りで v3 を取得できる状態に戻すには、どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "バージョン ID を省略して DeleteObject をもう一度実行する。"
+        },
+        {
+          "id": "a2",
+          "text": "v3 のバージョン ID を指定して DeleteObject を実行する。"
+        },
+        {
+          "id": "a3",
+          "text": "対象キーの削除マーカー m1 をバージョン ID に指定して削除する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "削除マーカーを取り除くと、その直前のオブジェクトのバージョンが通常の取得で読める現行版になる。"
+        },
+        {
+          "id": "r2",
+          "text": "バージョン ID を省略すると、現在の削除マーカーが取り除かれる。"
+        },
+        {
+          "id": "r3",
+          "text": "オブジェクトのバージョン v3 を削除すると、削除済みの v3 が自動で復元される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "対象のキーを照合し、m1 が削除マーカーであることを確認します。復旧用のロールで m1 を削除し、アプリから通常どおり読み取ります。取得できたファイルの内容とバージョン ID が v3 と一致すれば復旧できています。"
+    },
+    {
+      "id": "overwrite-stock-list",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "在庫管理サービスの担当者は、バージョニングが有効な S3 バケットで、同じキー stock.csv に誤った内容を書き込んだと気づきました。現行の v4 は誤った内容で、直前の v3 は確認済みの正しい内容です。調査用に v4 も残したまま、アプリの通常の読み取りで正しい内容を返すには、どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "v3 を元に CopyObject で同じキーへコピーし、新しい現行バージョンを作る。"
+        },
+        {
+          "id": "a2",
+          "text": "v3 のバージョン ID を指定して DeleteObject を実行する。"
+        },
+        {
+          "id": "a3",
+          "text": "バージョン ID を付けずに DeleteObject を実行し、v3 が現行になるのを待つ。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "バージョン ID を指定しない削除は、直前のファイルをすぐに現行にする。"
+        },
+        {
+          "id": "r2",
+          "text": "旧バージョンの内容で新しい現行バージョンを作れば、現在の v4 も履歴に残せる。"
+        },
+        {
+          "id": "r3",
+          "text": "旧バージョンを完全に削除すると、その内容が現行バージョンに書き戻される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "v3 の内容と ID を確認してコピーします。通常の GetObject で正しい内容を取得できることと、v4 が調査用に残っていることを確かめます。"
+    },
+    {
+      "id": "recover-audited-backup",
+      "skillId": "deleted-content-recovery",
+      "scenario": "請求書サービスの復旧担当者は、バージョニングが有効な S3 バケットから請求書 invoice.pdf の v9 を戻す必要があります。作業記録では、保守担当者が v9 を指定した DeleteObject に成功し、バージョンの一覧にも v9 がありません。別のバックアップには、v9 と照合済みのコピーが残っています。何をしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "同じキーに削除マーカーがないか探し、見つけたマーカーをすべて外す。"
+        },
+        {
+          "id": "a2",
+          "text": "バージョニングを一度停止し、再度有効にする。"
+        },
+        {
+          "id": "a3",
+          "text": "バックアップのコピーを復旧先に戻し、アプリの通常の取得で内容を確認する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "バージョン ID を指定して完全に削除したデータは、同じバケットのバージョン一覧から取り戻せない。"
+        },
+        {
+          "id": "r2",
+          "text": "指定したバージョンを完全に削除しても、その実体は削除マーカーの下に残る。"
+        },
+        {
+          "id": "r3",
+          "text": "バージョニングを再度有効にすると、削除済みのバージョンが再作成される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "照合済みのコピーを使い、復旧先のキーとデータの内容を確認します。復旧後はアプリから読み取り、作業記録を残します。"
+    },
+    {
+      "id": "delete-protection-period",
+      "skillId": "retention-protection",
+      "scenario": "契約書サービスは、署名済みの契約書をバージョニングが有効な S3 バケットに保存しています。運用担当者は、指定した契約書のバージョンを1年間、管理者でも削除や期限の短縮ができない状態にします。同じキーに新しいバージョンを保存することは認められています。どの設定が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "バージョニングだけを有効にし、オブジェクトのバージョンを指定して削除できる権限をそのままにする。"
+        },
+        {
+          "id": "a2",
+          "text": "S3 Object Lock のコンプライアンスモードで、対象の版を1年間保持する。"
+        },
+        {
+          "id": "a3",
+          "text": "非現行版を1日で完全削除するライフサイクルルールを設定する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "バージョニングで旧版が作られると、特定版を指定する削除もすべて拒否される。"
+        },
+        {
+          "id": "r2",
+          "text": "ライフサイクルの有効期限は、期限までオブジェクト版を削除できないようロックする。"
+        },
+        {
+          "id": "r3",
+          "text": "Object Lock で指定したバージョンを保持期間中の削除から保護し、同じキーには別のバージョンを作成できる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "保護対象の版と満了日時を確認します。事前に試験用オブジェクトで、設定した期間中は保護した版の削除や期限の短縮が拒否されることを確かめます。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "partner-request-role",
+      "skillId": "private-access",
+      "scenario": "配送連携サービスの担当者は、B社専用アプリから同一アカウントの非公開 S3 バケット partner-docs の partners/b/ だけを読み取らせます。アプリが H社のファイルを要求すると拒否する必要があります。B社の従業員はアプリにログインしており、S3 に直接接続する要件はありません。どの設定が適切ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "B社のアプリのロールに partners/b/ 配下の s3:GetObject を許可し、パブリックアクセスブロックを維持する。"
+        },
+        {
+          "id": "a2",
+          "text": "バケットに匿名の GetObject を許可し、リンクを知っている利用者なら直接開けるようにする。"
+        },
+        {
+          "id": "a3",
+          "text": "アプリを動かすロールに全てのパートナーのオブジェクト読み取りを許可する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アプリで本人確認すると S3 のアクセス許可が自動的に利用者単位に変わる。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 に届くのはアプリのロールで署名した要求なので、そのロールの読み取り対象を B社のオブジェクトだけに限定できる。"
+        },
+        {
+          "id": "r3",
+          "text": "別企業のオブジェクトを拒否するには、必ず S3 をパブリックにする必要がある。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "アプリによる B社の取得を成功させ、権限外のオブジェクトと匿名アクセスが拒否されることを確かめます。"
+    },
+    {
+      "id": "find-read-key-permission",
+      "skillId": "encryption-access",
+      "scenario": "帳票サービスの担当者は、SSE-S3 で暗号化された古い帳票を引き続き取得できています。S3 の読み取り権限と接続経路は変えていませんが、新しい帳票を取得しようとすると拒否されます。新しい帳票は、同じリージョンのカスタマーマネージド KMS キーを使う SSE-KMS で暗号化されています。最初に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "対象キーへの kms:GenerateDataKey の許可だけを調べる。"
+        },
+        {
+          "id": "a2",
+          "text": "S3 バケットの公開設定を変更できるか調べる。"
+        },
+        {
+          "id": "a3",
+          "text": "帳票を取得するロールが、対象キーで kms:Decrypt を行えるか調べる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "SSE-KMS の読み取りでは、暗号化に使用したキーでデータを復号する許可が必要になる。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 は読み取り時にも、復号ではなくデータキー生成の許可だけを確認する。"
+        },
+        {
+          "id": "r3",
+          "text": "オブジェクトの保存時暗号化は、S3 の匿名読み取りを許可すれば復号できる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "実際のキーと呼び出し元を照合し、ロールの許可とキーポリシーを確認します。修正したロールで必要な帳票を読み取り、権限外のキーで暗号化されたファイルが拒否されることを確かめます。"
+    },
+    {
+      "id": "stacked-delete-markers",
+      "skillId": "object-recovery",
+      "scenario": "配送サービスの復旧担当者が、バージョニングを有効にした S3 バケットで delivery.csv を調べています。削除はバージョン ID を指定せずに2回行われました。一覧の新しい順に、現行の削除マーカー m2、削除マーカー m1、正しいデータのバージョン v5 が並んでいます。m2 と m1 の削除は承認済みです。通常どおり v5 を取得できる状態に戻すには、どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "m2 と m1 が対象キーの削除マーカーであることを確かめ、それぞれの ID を指定して削除する。"
+        },
+        {
+          "id": "a2",
+          "text": "現行の m2 だけを ID 指定で削除する。"
+        },
+        {
+          "id": "a3",
+          "text": "バージョン ID を指定せずに DeleteObject をもう一度実行する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "バージョン ID を付けない削除は、残った削除マーカーを除去する。"
+        },
+        {
+          "id": "r2",
+          "text": "一番上の削除マーカーを外すと、下にある削除マーカーも自動で消える。"
+        },
+        {
+          "id": "r3",
+          "text": "m2 だけを外しても m1 が現行になり、通常の GetObject ではデータを取得できない。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "対象キーとマーカーの ID を照合し、承認されたマーカーだけを削除します。データのバージョン v5 を削除せず、作業後に通常の GetObject で取得できることを確認します。"
+    },
+    {
+      "id": "restore-matching-contract-version",
+      "skillId": "overwritten-content-recovery",
+      "scenario": "契約書サービスの担当者は、バージョニングが有効な S3 バケットで、誤って差し替えた contract.pdf を復旧します。現行は誤った v8 です。その直前の v7 も承認前の案で、復旧すべき承認済みのファイルは v6 です。監査のため v7 と v8 を残し、同じキーで承認済みの内容を返すには、どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "最も新しい旧バージョンの v7 を選び、同じキーへコピーする。"
+        },
+        {
+          "id": "a2",
+          "text": "v6 の ID と内容を確認して、CopyObject で同じキーに新しい現行バージョンを作る。"
+        },
+        {
+          "id": "a3",
+          "text": "v7 と v8 をバージョン ID 指定で完全に削除する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "必要な内容を持つ v6 を選べば、監査用の v7 と v8 を削除せずに同じキーを復旧できる。"
+        },
+        {
+          "id": "r2",
+          "text": "最も新しい旧バージョンは常に承認済みの内容を持つ。"
+        },
+        {
+          "id": "r3",
+          "text": "同じキーの内容を戻すには、v6 より新しいバージョンをすべて削除しなければならない。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "v6 が承認された内容であることを照合します。同じキーにコピーしてから、アプリの通常の取得でその内容が返り、v7 と v8 も一覧に残ることを確認します。"
+    },
+    {
+      "id": "restore-from-other-copy",
+      "skillId": "deleted-content-recovery",
+      "scenario": "物流サービスの復旧担当者は、請求データ invoice.csv のバージョン v2 を探しています。保存先の S3 バケットではバージョニングを有効にしています。操作記録では、保守担当者が v2 のバージョン ID を指定して実行した DeleteObject が成功しており、バージョンの一覧からも v2 が消えています。v2 の内容を取り戻すには、次に何をしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "別の削除マーカーを削除すれば v2 が必ず戻るため、マーカーを全て削除する。"
+        },
+        {
+          "id": "a2",
+          "text": "バックアップなど別の保存先に v2 に相当するデータが残っているか確認し、内容を照合してから復元する。"
+        },
+        {
+          "id": "a3",
+          "text": "バケットのバージョニングを一度停止し、再度有効にすると v2 が戻る。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "削除されたオブジェクトのバージョンは、常に同じキーの削除マーカーの裏に残る。"
+        },
+        {
+          "id": "r2",
+          "text": "特定のオブジェクトのバージョンの ID を指定した削除はその版を完全に削除するため、バージョニング自体でその版を戻せない。"
+        },
+        {
+          "id": "r3",
+          "text": "バージョニングの設定を変更するたびに過去に削除したオブジェクトのバージョンが再作成される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "バックアップなど別の保存先に必要な内容が残っているか調べます。コピーがあれば、データの内容と復旧先のキーを確認してから復元します。アプリの通常の操作で読めることを確かめ、確認した内容と結果を記録します。"
+    },
+    {
+      "id": "adjust-version-expiration",
+      "skillId": "retention-protection",
+      "scenario": "見積書サービスの運用担当者は、誤上書きが発生してから30日以内なら旧版に戻せるようにします。現在、S3 の非現行版を7日で完全削除するライフサイクルルールがあります。変更できない保管の要件はありません。最初に見直す設定はどれですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "非現行版の有効期限と適用範囲を確認し、必要な旧版が復旧可能期間中は削除されないようライフサイクルルールを変更する。"
+        },
+        {
+          "id": "a2",
+          "text": "パブリックアクセスブロックを有効にすることで、非現行版の完全削除も止める。"
+        },
+        {
+          "id": "a3",
+          "text": "削除済みの版を再作成するため、全てのオブジェクトにリーガルホールドを設定する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "非現行版の期限切れでオブジェクトのバージョンが完全削除されると、その版は復元の候補から外れる。"
+        },
+        {
+          "id": "r2",
+          "text": "バージョニングが有効なら、ライフサイクルは旧版を完全には削除しない。"
+        },
+        {
+          "id": "r3",
+          "text": "リーガルホールドを設定すると、すでに完全削除された版が戻る。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "復旧対象のキーに適用される有効期限を見直し、求める期間と保存費用に合う設定にします。試験用の旧版を用いて期限と復旧手順を確かめます。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "セキュアなアーキテクチャの設計",
+      "skillId": "1.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "保存時暗号化、キーのアクセス許可、S3 のデータ保持と復旧の設計に対応する。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "信頼性と事業の継続性",
+      "skillId": "2.3.3",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "S3 バージョニングを使って、誤削除や上書きに対応する。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "セキュリティとコンプライアンス",
+      "skillId": "4.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "S3 の保存時暗号化を設定し、要求に必要な KMS キー権限を調べる。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-delete-marker-restore",
+      "skillId": "object-recovery",
+      "scenario": "広報担当者は、バージョニングが有効な S3 バケットで logo.png を二度誤って削除しました。最後にアップロードしたバージョンの後に削除マーカーが2件あり、バージョン ID を指定しない GET リクエストは HTTP 404 を返します。画像の中身や過去のバージョンを残したまま、最後にアップロードした画像を再び表示するにはどうしますか。",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "バケットのバージョニングを無効にしてから復元する。"
+        },
+        {
+          "id": "a3",
+          "text": "残っている以前のバージョンを完全削除して同名で再アップロードする。"
+        },
+        {
+          "id": "a1",
+          "text": "このキーのバージョン一覧で削除マーカー2件のバージョン ID を確認し、ID を指定して2件とも削除する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "バージョニングを無効に戻すと削除マーカーだけが復元される。"
+        },
+        {
+          "id": "r3",
+          "text": "以前のバージョンを完全削除しても元の内容は自動復元される。"
+        },
+        {
+          "id": "r1",
+          "text": "削除マーカーが最新の場合、バージョン ID を指定しない GET では画像を取得できない。画像より新しい削除マーカーを2件とも取り除くと、最後にアップロードした画像が現行バージョンに戻る。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "バージョン一覧で、最後にアップロードした画像と、その後に作成された削除マーカー2件を区別します。削除マーカーだけをバージョン ID 指定で削除し、バージョン ID を指定しない GET で目的の画像が戻ることを確認します。"
+    },
+    {
+      "id": "retention-lifecycle-versus-recovery",
+      "skillId": "deleted-content-recovery",
+      "scenario": "バックアップ担当は、90日前の帳票を復旧しようとしましたが、バージョニング有効バケットの非現行バージョンがライフサイクルで 30 日後に完全削除されていました。今後は 180 日間復旧可能とし、90 日後に低コスト階層へ移行しても 24 時間以内に取得・復旧できる必要があります。何を直しますか。",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "現行バージョンの GetObject 権限を全員に許可する。"
+        },
+        {
+          "id": "a1",
+          "text": "非現行バージョンの有効期限を 180 日以上にし、90 日後の移行先は 24 時間以内の取得・復旧要件を満たすストレージクラスにする。"
+        },
+        {
+          "id": "a3",
+          "text": "削除済みバージョンは S3 が無期限に保持するため、ライフサイクルは変えない。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "GetObject の許可は、完全削除されたバージョンを復元する。"
+        },
+        {
+          "id": "r1",
+          "text": "バージョニングは復旧を助けるが、ライフサイクルで完全削除された版は取得できない。保持期間だけでなく移行先の取得・復旧時間も要件に合わせる必要がある。"
+        },
+        {
+          "id": "r3",
+          "text": "バージョニングを有効にすると、ライフサイクルによる期限切れは適用されない。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "保持期間と移行先の復旧時間を別々に確認します。テストオブジェクトで、90 日後の移行後も 24 時間以内に取得でき、180 日までは版が残ることを確認します。"
+    }
+  ]
+}

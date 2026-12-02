@@ -1,0 +1,686 @@
+{
+  "id": "iam-ecs-s3-access",
+  "serviceId": "iam",
+  "title": "使用 AWS IAM 设计 ECS 任务对 S3 的访问",
+  "objective": "为应用程序提供临时凭证，只授予必要的 S3 操作权限。区分任务无法代入角色和 S3 拒绝请求两种情况，并说明应检查的设置。",
+  "prerequisites": [
+    {
+      "slug": "identity-access",
+      "title": "身份验证与授权"
+    },
+    {
+      "slug": "data-protection",
+      "title": "数据保护"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "从私有环境连接到 S3"
+    }
+  ],
+  "glossaryTerms": [
+    "IAM",
+    "IAM role",
+    "ECS",
+    "Fargate",
+    "ECS task definition",
+    "ECS task role",
+    "ECS task execution role",
+    "Temporary security credentials",
+    "STS",
+    "STS AssumeRole",
+    "STS GetCallerIdentity",
+    "Principal",
+    "IAM role session",
+    "IAM role trust policy",
+    "IAM policy",
+    "Identity-based policy",
+    "Resource-based policy",
+    "IAM policy Action",
+    "IAM policy Resource",
+    "IAM policy Condition",
+    "IAM policy evaluation",
+    "Explicit deny",
+    "Permissions boundary",
+    "SCP",
+    "RCP",
+    "Session policy",
+    "ARN",
+    "S3",
+    "Object key",
+    "S3 key prefix",
+    "GetObject",
+    "S3 ListBucket",
+    "S3 prefix condition",
+    "Bucket policy",
+    "VPC endpoint",
+    "Source VPC endpoint condition",
+    "KMS",
+    "AWS KMS key",
+    "Key policy",
+    "SSE-KMS",
+    "Control plane",
+    "aws:SourceAccount",
+    "aws:SourceArn",
+    "AWS SDK",
+    "HTTP status code",
+    "Long-term access key",
+    "VPC",
+    "NAT gateway"
+  ],
+  "sections": [
+    {
+      "id": "case",
+      "title": "AWS IAM 的用途与访问范围",
+      "paragraphs": [
+        "AWS IAM 控制谁可以执行哪些 AWS 操作。对于 IAM 角色，由不同的策略分别指定谁可以代入角色，以及代入后可以执行哪些操作。",
+        "配送服务负责人在 Amazon ECS 的 Fargate 任务中运行配送应用程序。应用程序根据用户指定的对象键，从 S3 存储桶 delivery-attachments 的 attachments/ 前缀下获取附件。应用程序不能访问 private/ 下的审计文件。",
+        "应用程序中不保存长期访问密钥，而是让 AWS SDK 使用任务的临时凭证。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon ECS 任务 IAM 角色",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 API 操作所需的权限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "role-boundaries",
+      "title": "区分应用程序权限与 ECS 启动任务所需的权限",
+      "paragraphs": [
+        "在任务定义中指定供应用程序调用 AWS API 的任务角色。将拉取容器镜像所需的权限授予 ECS 的任务执行角色。对照图中两条路径，观察 ECS 如何向任务交付凭证，以及应用程序如何向 S3 发送请求。",
+        "任务角色的信任策略允许 ecs-tasks.amazonaws.com 调用 sts:AssumeRole。需要设置条件时，可参照 AWS 示例指定账户和区域。ECS 任务角色的 aws:SourceArn 条件不支持限定到单个集群的 ARN。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon ECS 任务 IAM 角色",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon ECS 任务执行 IAM 角色",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task_execution_IAM_role.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "object-scope",
+      "title": "为操作指定对应的资源",
+      "paragraphs": [
+        "在附加到任务角色的策略中，允许对 arn:aws:s3:::delivery-attachments/attachments/* 执行 s3:GetObject。该策略把权限授予所附加的角色，因此不写 Principal。存储桶策略可以使用 Principal 指定策略适用于哪些主体发出的请求。",
+        "如果还需要列出对象，应对存储桶 ARN 授予 s3:ListBucket 权限，通过 s3:prefix 限制应用程序可在列表请求中提交的前缀。对象读取权限单独设置。"
+      ],
+      "sources": [
+        {
+          "label": "基于身份和基于资源的策略",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/access_policies_identity-vs-resource.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 API 操作所需的权限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        },
+        {
+          "label": "将对象列表限制在特定前缀",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/amazon-s3-policy-keys.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "diagnose-access",
+      "title": "先确定失败的操作和条件",
+      "paragraphs": [
+        "任务启动时，如果 ECS 提示无法代入角色，应检查任务定义中的角色 ARN 和信任策略。如果 S3 的 GetObject 操作返回 HTTP 403，应确认实际调用主体、目标对象和访问条件。",
+        "适用的显式拒绝优先于允许。还应检查是否存在适用的权限边界、组织策略或会话策略。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon ECS 任务 IAM 角色",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/task-iam-roles.html",
+          "language": "ja"
+        },
+        {
+          "label": "策略评估逻辑",
+          "url": "https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "policy-context",
+      "title": "核对加密密钥和请求来源",
+      "paragraphs": [
+        "读取经 SSE-KMS 加密的对象，除了 S3 读取权限，还需要对加密所用 KMS 密钥的 kms:Decrypt 权限。先确定具体密钥，再检查密钥策略。",
+        "如果存储桶策略拒绝未经过指定 VPC 终端节点的请求，应核对应用程序实际经过的终端节点。无法到达 S3 和到达后被策略拒绝，需要检查的设置不同。"
+      ],
+      "sources": [
+        {
+          "label": "使用 SSE-KMS 所需的权限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+          "language": "ja"
+        },
+        {
+          "label": "限制通过 VPC 终端节点访问 S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "验证应当允许和应当拒绝的操作",
+      "paragraphs": [
+        "在任务中调用 AWS STS 的 GetCallerIdentity，确认使用的是预期的任务角色会话。再检查是否能读取附件，以及读取审计文件时是否会被拒绝。",
+        "记录变更后执行的操作、目标、调用主体和结果，并记录预期成功和拒绝的情况，便于日后用同样的方法验证。"
+      ],
+      "sources": [
+        {
+          "label": "使用 AWS CLI 核对当前 IAM 身份",
+          "url": "https://docs.aws.amazon.com/ja_jp/cli/latest/userguide/cli_sts_code_examples.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 API 操作所需的权限",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/using-with-s3-policy-actions.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "workload-identity",
+      "outcome": "能为应用程序和 ECS 选择用途对应的任务角色与任务执行角色。"
+    },
+    {
+      "id": "trust-policy",
+      "outcome": "能判断任务无法代入角色时应检查的信任策略主体和条件。"
+    },
+    {
+      "id": "least-privilege",
+      "outcome": "能将 S3 操作与正确的资源 ARN 对应起来，只允许业务需要的访问。"
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "S3 拒绝请求时，能核对相关权限以及加密密钥或请求来源条件。"
+    }
+  ],
+  "practice": [
+    {
+      "id": "unexpected-audit-read",
+      "skillId": "least-privilege",
+      "scenario": "配送应用程序负责人希望让 Fargate 任务读取 delivery-attachments 存储桶中 attachments/ 下的附件。任务角色目前可以对该存储桶中的所有对象执行 s3:GetObject，没有其他策略授予此权限。要让应用程序不能读取审计文件，应如何调整？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "将 s3:GetObject 的资源限定为 arn:aws:s3:::delivery-attachments/attachments/*。"
+        },
+        {
+          "id": "a2",
+          "text": "将 attachments/ 添加到角色的信任策略。"
+        },
+        {
+          "id": "a3",
+          "text": "只向角色授予 s3:ListBucket 权限。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "要读取附件，必须先获得列出整个存储桶的权限。"
+        },
+        {
+          "id": "r2",
+          "text": "可以用对象 ARN 限定对已知对象键的读取范围。"
+        },
+        {
+          "id": "r3",
+          "text": "信任策略决定 S3 允许应用程序读取哪些对象。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "将任务角色的 s3:GetObject 权限限定在附件的对象 ARN 范围内。验证应用程序可以读取必要的附件，读取审计文件则被拒绝。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "report-task-identity",
+      "skillId": "workload-identity",
+      "scenario": "报表服务负责人在 Amazon ECS 的 Fargate 任务中处理报表。ECS 已能拉取容器镜像，但应用程序还需要权限读取同一账户中的 S3 报表。若不在应用程序中保存长期访问密钥，应怎样授予访问权限？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "授予 ECS 任务执行角色读取报表的权限。"
+        },
+        {
+          "id": "a2",
+          "text": "在任务定义中指定具备报表读取权限的任务角色。"
+        },
+        {
+          "id": "a3",
+          "text": "为应用程序创建 IAM 用户，并将访问密钥放入容器环境变量。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "应用程序可以用任务角色的临时凭证调用 AWS API。"
+        },
+        {
+          "id": "r2",
+          "text": "应用程序自动使用拉取容器镜像的任务执行角色。"
+        },
+        {
+          "id": "r3",
+          "text": "Fargate 任务必须使用长期访问密钥调用 AWS API。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ECS 启动任务时使用任务执行角色。应为应用程序指定任务角色，再从应用程序环境中确认实际调用主体和读取报表的结果。"
+    },
+    {
+      "id": "trust-after-account-move",
+      "skillId": "trust-policy",
+      "scenario": "库存应用程序负责人将 Fargate 任务迁移到同一区域的另一个 AWS 账户。任务定义中指定了生产任务角色，但 ECS 无法代入该角色。其信任策略允许 ecs-tasks.amazonaws.com，而 aws:SourceAccount 仍指定迁移前的账户。首先应检查哪项设置？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "核对信任策略中的 aws:SourceAccount 和 aws:SourceArn 是否符合实际运行任务的账户和区域。"
+        },
+        {
+          "id": "a2",
+          "text": "将权限策略中 s3:GetObject 的范围扩大到整个存储桶。"
+        },
+        {
+          "id": "a3",
+          "text": "向任务执行角色添加 s3:GetObject 权限。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "即使任务还未启动，S3 存储桶权限也能允许 ECS 代入角色。"
+        },
+        {
+          "id": "r2",
+          "text": "任务执行角色的 S3 权限会覆盖任务角色的信任条件。"
+        },
+        {
+          "id": "r3",
+          "text": "ECS 要代入该角色，必须符合信任策略中指定的主体和条件。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "让信任条件匹配生产账户，并验证 ECS 在预期账户和区域中能代入角色。S3 权限用于代入角色之后发出的调用。"
+    },
+    {
+      "id": "list-one-prefix",
+      "skillId": "least-privilege",
+      "scenario": "配送应用程序负责人要让 Fargate 任务从 delivery-attachments 中列出位于 attachments/2026/ 下的附件。应用程序将 attachments/2026/ 作为 ListObjectsV2 的 Prefix。现有读取操作已成功，新增需求仅是列出这一前缀下的对象。应增加哪项权限？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在 s3:GetObject 的 Resource 中增加存储桶 ARN。"
+        },
+        {
+          "id": "a2",
+          "text": "在 arn:aws:s3:::delivery-attachments/attachments/2026/* 上允许 s3:ListBucket。"
+        },
+        {
+          "id": "a3",
+          "text": "在 arn:aws:s3:::delivery-attachments 上允许 s3:ListBucket，并将 s3:prefix 限定为 attachments/2026/。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "列出对象属于对象读取操作，应对对象 ARN 授权。"
+        },
+        {
+          "id": "r2",
+          "text": "ListObjectsV2 以存储桶为目标，可把请求提交的前缀作为授权条件。"
+        },
+        {
+          "id": "r3",
+          "text": "现有 s3:GetObject 权限也适用于列出对象。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "列出对象使用存储桶 ARN 和前缀条件。用同一个任务验证允许的前缀能返回列表，其他前缀则不能。"
+    },
+    {
+      "id": "kms-after-object-change",
+      "skillId": "authorization-diagnosis",
+      "scenario": "附件交付服务负责人发现，同一个 S3 存储桶中的旧附件可以读取，但读取新附件时返回 HTTP 403。两者的 s3:GetObject 权限与网络路径相同。新附件使用客户管理型 KMS 密钥进行 SSE-KMS 加密。应首先检查什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "检查任务角色的权限和密钥策略，确认角色可以使用该 KMS 密钥执行 kms:Decrypt。"
+        },
+        {
+          "id": "a2",
+          "text": "将 s3:GetObject 的资源扩大到所有存储桶。"
+        },
+        {
+          "id": "a3",
+          "text": "放宽任务角色的信任策略。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 仅读取角色信任策略来判断是否可以读取加密对象。"
+        },
+        {
+          "id": "r2",
+          "text": "读取 SSE-KMS 对象既需要 S3 读取权限，也需要使用该密钥解密的权限。"
+        },
+        {
+          "id": "r3",
+          "text": "读取加密对象时必须经过 NAT 网关。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "先确定新附件实际使用的密钥，确认任务角色有权用它解密。需要补充权限时，只授予对这一密钥的权限，并验证必要读取和范围外访问的结果。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "application-overrides-identity",
+      "skillId": "workload-identity",
+      "scenario": "销售管理服务负责人在 Fargate 任务定义中指定了具备所需 S3 读取权限的任务角色。应用程序初始化 AWS SDK 时显式传入开发环境凭证。使用相同的凭证设置调用 STS GetCallerIdentity，返回的是开发 IAM 用户。应怎样修改应用程序？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "授权开发 IAM 用户读取生产 S3 存储桶。"
+        },
+        {
+          "id": "a2",
+          "text": "向任务执行角色添加应用程序所需的 S3 权限。"
+        },
+        {
+          "id": "a3",
+          "text": "移除显式指定的凭证，让 SDK 取得任务角色凭证。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "显式指定凭证时，应用程序会使用该凭证对请求签名。"
+        },
+        {
+          "id": "r2",
+          "text": "任务执行角色会自动替换显式提供的凭证。"
+        },
+        {
+          "id": "r3",
+          "text": "在同一个 VPC 内，IAM 用户和任务角色被视为同一主体。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "按修正后的凭证设置重新调用 GetCallerIdentity，确认已切换到任务角色会话。使用同一设置的 S3 客户端尝试读取对象。"
+    },
+    {
+      "id": "trust-restrict-region",
+      "skillId": "trust-policy",
+      "scenario": "图像处理服务负责人希望让公司 AWS 账户中东京区域的 ECS 任务代入图像读取角色。信任策略需要保留账户和区域限制。为了让 ECS 可以代入角色，应如何设置？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "将 Principal 改成 AWS 账户中的任意用户。"
+        },
+        {
+          "id": "a2",
+          "text": "允许 ecs-tasks.amazonaws.com 调用 sts:AssumeRole，用 aws:SourceAccount 限定同一账户，并通过含通配符的 aws:SourceArn 将范围限定在该账户东京区域的 ECS 资源。"
+        },
+        {
+          "id": "a3",
+          "text": "让 aws:SourceArn 与某个 ECS 集群的 ARN 完全匹配。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要在信任条件中填入 S3 对象 ARN，就可指定任务的区域。"
+        },
+        {
+          "id": "r2",
+          "text": "ECS 任务角色可指定服务主体并限制账户和区域，但 aws:SourceArn 无法限定到某个集群。"
+        },
+        {
+          "id": "r3",
+          "text": "在条件中使用通配符会取消主体和账户限制。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "在信任策略中指定 ECS 任务服务主体。按 AWS 的示例限定账户和东京区域，然后验证目标任务可以获得凭证。"
+    },
+    {
+      "id": "weekly-report-prefix",
+      "skillId": "least-privilege",
+      "scenario": "周报负责人要求 Fargate 任务只读取 S3 存储桶 reports-store 中 weekly/ 下的文件。应用程序从数据库获得对象键，无需列出对象，也不能访问 monthly/ 下的月报。哪种策略合适？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "授予任务角色在 arn:aws:s3:::reports-store/weekly/* 上执行 s3:GetObject 的权限。"
+        },
+        {
+          "id": "a2",
+          "text": "授予任务角色在 arn:aws:s3:::reports-store 上执行 s3:ListBucket 的权限。"
+        },
+        {
+          "id": "a3",
+          "text": "授予任务角色在 arn:aws:s3:::reports-store/* 上执行 s3:GetObject 的权限。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "在存储桶 ARN 上允许 s3:ListBucket，也能读取已知对象键的内容。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 对象权限无法区分同一存储桶中的不同前缀。"
+        },
+        {
+          "id": "r3",
+          "text": "GetObject 以对象为目标，可以只允许与周报对象键匹配的 ARN。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "用对象 ARN 限定周报的读取范围。用同一任务角色检查 weekly/ 下的文件可读，monthly/ 下的文件则被拒绝。"
+    },
+    {
+      "id": "s3-endpoint-condition",
+      "skillId": "authorization-diagnosis",
+      "scenario": "订单服务负责人将 Fargate 任务迁移到另一个经批准的 VPC。应用程序的任务角色、S3 读取权限和加密密钥均未变化。请求能到达 S3，但 GetObject 返回 HTTP 403。存储桶策略显式拒绝未经过旧 VPC 终端节点的请求。负责人应检查什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "向任务角色增加整个存储桶的 s3:* 权限。"
+        },
+        {
+          "id": "a2",
+          "text": "删除拒绝条件，以便不经过 VPC 终端节点也能读取。"
+        },
+        {
+          "id": "a3",
+          "text": "对照迁移后使用的终端节点 ID 和 aws:SourceVpce 拒绝条件，把条件改为只允许经过批准的请求来源。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "显式拒绝优先于角色中的允许。如果终端节点不满足条件，S3 就会拒绝请求。"
+        },
+        {
+          "id": "r2",
+          "text": "授予角色 s3:* 后，存储桶策略中的显式拒绝不再生效。"
+        },
+        {
+          "id": "r3",
+          "text": "S3 返回 HTTP 403 表明 VPC 缺少互联网网关。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "先确认迁移后的请求来源经过批准，让条件只接受所需的终端节点。验证批准的路径可以读取，未经批准的路径仍被拒绝。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "1",
+      "domain": "设计安全架构",
+      "skillId": "1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain1.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "通过工作负载角色访问 AWS 资源，并将权限限制在业务所需的操作。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "4",
+      "domain": "安全性和合规性",
+      "skillId": "4.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain4.html",
+      "verifiedOn": "2026-11-28",
+      "reason": "学习应用程序读取 S3 对象时涉及的 IAM 角色、资源策略和条件。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-task-role-batch-isolation",
+      "skillId": "workload-identity",
+      "scenario": "财务团队在同一个 Fargate 集群中运行读取发票的汇总任务和仅发送通知的任务。只有汇总任务可以读取特定前缀的 S3 对象，并且不能放置长期密钥。应如何配置？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在汇总任务定义中指定一个仅能读取该前缀的任务角色。"
+        },
+        {
+          "id": "a2",
+          "text": "在两个任务共用的任务执行角色中添加 S3 读取权限。"
+        },
+        {
+          "id": "a3",
+          "text": "在汇总容器的环境变量中设置 IAM 用户的访问密钥。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "容器使用任务角色的临时凭证，因此可以只授予每项任务所需的 AWS API 权限。"
+        },
+        {
+          "id": "r2",
+          "text": "任务执行角色会统一授予应用程序代码调用 AWS API 的权限。"
+        },
+        {
+          "id": "r3",
+          "text": "Fargate 容器需要长期访问密钥。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "应用程序使用的是任务角色。分别确认汇总任务可以读取获准的前缀，而通知任务不能读取它。"
+    },
+    {
+      "id": "retention-task-role-trust-principal",
+      "skillId": "trust-policy",
+      "scenario": "另一个账户的 CI 部署角色需要承担一个不是 ECS 任务角色的部署角色，以更新 ECS 任务定义。CI 部署角色已经获准对目标部署角色执行 sts:AssumeRole。约束是最小化目标角色的信任策略，不允许同一账户中的其他角色承担它。应指定什么？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "将 sts:AssumeRole 添加到 ECS 任务角色的权限策略中。"
+        },
+        {
+          "id": "a1",
+          "text": "在部署角色的信任策略 Principal 中指定另一个账户的 CI 部署角色 ARN，并在需要时添加只限定该角色的条件。"
+        },
+        {
+          "id": "a3",
+          "text": "将信任策略的 Principal 设为 *，再用 S3 权限加以限制。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "跨账户时，谁可以承担部署角色，要由该角色的基于资源的信任策略指定 CI 部署角色来决定。"
+        },
+        {
+          "id": "r2",
+          "text": "只通过 ECS 任务角色的权限策略，就能限定承担目标部署角色的主体。"
+        },
+        {
+          "id": "r3",
+          "text": "只要指定了 S3 资源，即使允许所有主体承担角色，也符合最小权限。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "同时确认 CI 侧的 sts:AssumeRole 权限和目标部署角色一侧的信任策略。确认 CI 部署角色可以成功更新，而未获准的角色会被拒绝承担。"
+    }
+  ]
+}

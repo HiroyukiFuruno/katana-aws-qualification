@@ -1,0 +1,549 @@
+{
+  "id": "vpc-private-egress",
+  "serviceId": "vpc",
+  "title": "Kommunikation von Amazon VPC zu S3 und externen APIs entwerfen",
+  "objective": "Routen von EC2-Instances in privaten Subnetzen zu S3 und externen APIs trennen und bei Fehlern die zu prüfenden Einstellungen mit Begründung erläutern.",
+  "prerequisites": [
+    {
+      "slug": "networking-basics",
+      "title": "Grundlagen der Netzwerkkommunikation"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR und Subnetze"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Routing und Konnektivität"
+    },
+    {
+      "slug": "identity-access",
+      "title": "Authentifizierung und Autorisierung"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "S3 aus einer privaten Umgebung erreichen"
+    }
+  ],
+  "glossaryTerms": [
+    "VPC",
+    "AWS Region",
+    "EC2",
+    "S3",
+    "IP address",
+    "IPv4",
+    "CIDR",
+    "Subnet",
+    "AZ",
+    "Private subnet",
+    "Public subnet",
+    "Route table",
+    "Prefix list",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "NAT gateway",
+    "IGW",
+    "Elastic IP address",
+    "Security group",
+    "NACL",
+    "DNS",
+    "Ephemeral port",
+    "IAM role",
+    "VPC endpoint policy",
+    "Bucket policy"
+  ],
+  "sections": [
+    {
+      "id": "two-destinations",
+      "title": "Aufgabe von Amazon VPC und Ziele des Datenverkehrs",
+      "paragraphs": [
+        "Mit Amazon VPC bauen Sie ein Netzwerk in AWS auf. Die Routingtabelle eines Subnetzes leitet den Datenverkehr je nach Ziel etwa an einen VPC-Endpunkt oder ein NAT-Gateway weiter.",
+        "Das Team eines Zustelldienstes stellt die Anwendung in zwei Availability Zones (AZs) der Region Tokio bereit. Die EC2-Instances jeder AZ laufen in privaten Subnetzen und besitzen keine öffentlichen IPv4-Adressen.",
+        "Die Anwendung liest Lieferscheine aus einem privaten S3-Bucket derselben Region und ruft die HTTPS-API eines Versandunternehmens im Internet auf. Sie wählt getrennte Routen für S3 und die externe API."
+      ],
+      "sources": [
+        {
+          "label": "Was ist Amazon VPC?",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/what-is-amazon-vpc.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gateway-Endpunkte für Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT-Gateways",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "routing-diagram",
+      "title": "Datenverkehr über zwei AZs im Architekturdiagramm verfolgen",
+      "paragraphs": [
+        "Vergleichen Sie im Diagramm die Pfade von EC2 in einem privaten Subnetz zu S3 und zu externen IPv4-Zielen. Gepunktete Linien zeigen die Route Table jedes Subnetzes.",
+        "Der S3-Gateway-Endpunkt gehört zur VPC. Der S3-Bucket befindet sich in derselben AWS-Region, aber außerhalb der VPC. Für Verbindungen zu externen APIs verwendet diese Lektion ein zonales NAT-Gateway im öffentlichen Subnetz jeder AZ."
+      ],
+      "sources": [
+        {
+          "label": "Gateway-Endpunkte für Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT-Gateways",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "s3-route",
+      "title": "Für S3 einen Gateway-Endpunkt verwenden",
+      "paragraphs": [
+        "Verknüpfen Sie die von beiden privaten Subnetzen verwendeten Route Tables mit dem S3-Gateway-Endpunkt. Jede verknüpfte Route Table enthält eine Präfixliste für S3 in der Region und den Endpunkt als Ziel.",
+        "Wenn S3 derselben Region das Ziel ist, hat diese S3-Route Vorrang vor der IPv4-Standardroute. Die Anwendung erreicht S3 ohne NAT-Gateway oder Internet-Gateway."
+      ],
+      "sources": [
+        {
+          "label": "Gateway-Endpunkte für Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "Routing von Gateway-Endpunkten",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/gateway-endpoints.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-egress",
+      "title": "Externe IPv4-APIs über NAT erreichen",
+      "paragraphs": [
+        "Richten Sie die IPv4-Standardroute im privaten Subnetz auf das öffentliche NAT-Gateway derselben AZ. Das öffentliche Subnetz mit diesem NAT-Gateway benötigt eine Route zum Internet-Gateway.",
+        "Die API des Versandunternehmens sieht die Elastic-IP-Adresse des NAT-Gateways als Quelle der Anfrage. Antworten kehren über die von der Anwendung gestartete Verbindung zurück. Dieses Design veröffentlicht keinen Pfad für neue eingehende Verbindungen zu EC2."
+      ],
+      "sources": [
+        {
+          "label": "NAT-Gateways",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "connectivity-and-permissions",
+      "title": "Verbindungsfehler von S3-Zugriffsverweigerungen unterscheiden",
+      "paragraphs": [
+        "Lesen Sie dasselbe Objekt von beiden EC2-Instances und protokollieren Sie Erfolg, Timeout und HTTP-Antworten von S3. Prüfen Sie bei einem Timeout Ziel und DNS, die Route Table des Subnetzes sowie Anfrage- und Antwortberechtigungen in Security Groups und Netzwerk-ACLs.",
+        "Ein S3-HTTP-403 bedeutet, dass mindestens eine Antwort von S3 eingegangen ist. Prüfen Sie den erwarteten Endpunkt und vergleichen Sie Ausführungsrolle, Endpunkt-Policy und Bucket-Policy für dieselbe Ressource und Aktion. HTTP 403 allein benennt nicht die Policy, die abgelehnt hat."
+      ],
+      "sources": [
+        {
+          "label": "Gateway-Endpunkte für Amazon S3",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC-Endpunkt-Policies",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "Zugriff von VPC-Endpunkten steuern",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "s3-routing",
+      "outcome": "Das Subnetz und die Route Table für eine Verbindung zu S3 derselben Region bestimmen."
+    },
+    {
+      "id": "external-egress",
+      "outcome": "Den Pfad über NAT-Gateway und Internet-Gateway für externe IPv4-Ziele prüfen."
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "Anhand der S3-Antwort die Untersuchung von Route und Berechtigung trennen."
+    }
+  ],
+  "practice": [
+    {
+      "id": "private-storage-practice",
+      "skillId": "s3-routing",
+      "scenario": "Sie bauen einen neuen Zustelldienst. EC2-Instances in privaten Subnetzen A und B einer VPC verbinden sich nur mit einem S3-Bucket derselben Region. Sie verwenden unterschiedliche Route Tables und es gibt kein NAT-Gateway. Wählen Sie die Konfiguration, mit der beide S3 erreichen.",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Einen S3-Gateway-Endpunkt erstellen und die von A und B verwendeten Route Tables verknüpfen."
+        },
+        {
+          "id": "a2",
+          "text": "Nur die Route Table von A verknüpfen und B dieselbe IAM-Rolle wie A geben."
+        },
+        {
+          "id": "a3",
+          "text": "Beiden EC2-Instances öffentliche IPv4-Adressen zuweisen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Bei gleichen IAM-Rollen wählen die beiden Subnetze dieselbe Route."
+        },
+        {
+          "id": "r2",
+          "text": "Eine S3-Route wird durch die mit dem Endpunkt verknüpfte Route Table ausgewählt."
+        },
+        {
+          "id": "r3",
+          "text": "Eine öffentliche IPv4-Adresse auf EC2 fügt einem privaten Subnetz eine S3-Route hinzu."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verknüpfen Sie die von jedem Subnetz verwendete Route Table. Eine IAM-Rolle konfiguriert die Autorisierung; sie fügt die Route von A nicht zur Route Table von B hinzu. Lesen Sie dasselbe Objekt von beiden Instances und prüfen Sie die Antwort."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "one-az-storage-timeout",
+      "skillId": "s3-routing",
+      "scenario": "Ein Betreiber liest dasselbe S3-Objekt derselben Region von EC2-Instances in AZ A und B einer VPC. IAM-Rolle und Security Group sind gleich. Beide erreichen die externe API des Versandunternehmens, und A liest S3 erfolgreich. Nur die S3-Verbindung von B läuft in ein Timeout. Wo wird die Konfigurationsdifferenz der S3-Route zuerst verglichen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Die IAM-Rollen beider EC2-Instances vergleichen und die Berechtigungen von B erweitern."
+        },
+        {
+          "id": "a2",
+          "text": "Die von beiden privaten Subnetzen verwendeten Route Tables vergleichen und prüfen, ob B eine S3-Route besitzt."
+        },
+        {
+          "id": "a3",
+          "text": "Das NAT-Gateway von A stoppen und testen, ob B die externe API erreicht."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Eine S3-Route wird von der Route Table des Subnetzes ausgewählt; die externe API zu erreichen beweist nicht, dass diese Route existiert."
+        },
+        {
+          "id": "r2",
+          "text": "Ein TCP-Timeout allein beweist einen Fehler in der S3-Autorisierung."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn B die externe API erreicht, ist auch die Verbindung zum S3-Endpunkt bewiesen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Vergleichen Sie die von A und B verwendeten Route Tables, einschließlich der Zeile mit der S3-Präfixliste und ihrem Ziel. Der Erfolg der externen API beweist nur deren Pfad. Finden Sie keinen Routenunterschied, vergleichen Sie auch ausgehende und Rückgabe-Berechtigungen sowie die DNS-Auflösung."
+    },
+    {
+      "id": "external-ipv4-egress-change",
+      "skillId": "external-egress",
+      "scenario": "Nach einer Änderung der Konfiguration in zwei AZs kann EC2 in B S3 derselben Region lesen, aber die externe IPv4-API des Versandunternehmens nicht erreichen. In A funktionieren beide Pfade. Der Pfad und die Berechtigungen vom Anwendungssubnetz bis zum zonalen NAT-Gateway in B sind bestätigt. Was wird zuerst in der Route Table des NAT-Subnetzes geprüft?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Das API-Ziel auf den S3-Gateway-Endpunkt richten."
+        },
+        {
+          "id": "a2",
+          "text": "Der Anwendungs-EC2 direkt eine Elastic IP zuweisen."
+        },
+        {
+          "id": "a3",
+          "text": "Prüfen, ob das Subnetz mit dem öffentlichen NAT eine Internet-Gateway-Route besitzt, die auf die Ziel-IPv4-Adresse zutrifft."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein S3-Gateway-Endpunkt kann auch IPv4-Verkehr externer APIs weiterleiten."
+        },
+        {
+          "id": "r2",
+          "text": "S3- und externe API-Pfade sind verschieden; das öffentliche NAT benötigt ebenfalls einen Pfad ins Internet."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn S3 gelesen werden kann, funktioniert auch die Internetroute des NAT-Subnetzes."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Prüfen Sie in der Route Table des NAT-Subnetzes von B die Route, die auf die IPv4-Adresse der externen API zutrifft. Ein funktionierender S3-Gateway-Endpunkt bestätigt nicht den Pfad hinter NAT. Vergleichen Sie danach die HTTPS-Antwort aus B mit der in der Allowlist registrierten Quell-IP."
+    },
+    {
+      "id": "storage-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Ein Betreiber änderte die Policy des S3-Gateway-Endpunkts. Direkt danach erhalten EC2-Instances in beiden AZs beim Lesen desselben Objekts S3 HTTP 403. Beide verwenden den erwarteten Endpunkt. Wo beginnt die Untersuchung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Mit der geänderten Endpunkt-Policy beginnen und Aktion, Ausführungsrolle sowie Bedingungen für Bucket und Objekt prüfen."
+        },
+        {
+          "id": "a2",
+          "text": "Die S3-Routen der privaten Subnetze löschen und sämtlichen Verkehr an NAT senden."
+        },
+        {
+          "id": "a3",
+          "text": "Das NAT-Gateway einer AZ austauschen, ohne auf eine S3-Antwort zu warten."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "HTTP 403 zeigt einen NAT-Fehler innerhalb der VPC an."
+        },
+        {
+          "id": "r2",
+          "text": "HTTP 403 tritt nur auf, wenn eine Route Table keinerlei Ziel hat."
+        },
+        {
+          "id": "r3",
+          "text": "Eine Antwort von S3 wurde empfangen und die Autorisierungsbedingungen änderten sich unmittelbar vor dem Fehler. Policies für die fehlgeschlagene Aktion können verglichen werden."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Der verwendete Endpunkt und die S3-Antwort sind bekannt. Vergleichen Sie Aktion, Ressource und Ausführungsprinzipal der geänderten Endpunkt-Policy mit Allow und Deny in Ausführungsrollen- und Bucket-Policies. Bei einer Berechtigungsänderung ist getrennt zu prüfen, dass erforderliche Objekte lesbar bleiben und Objekte außerhalb des Bereichs nicht zugänglich sind."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "associate-new-worker-subnet",
+      "skillId": "s3-routing",
+      "scenario": "Ein Team für die Berichtsverarbeitung hat dem bestehenden VPC ein privates Subnetz C hinzugefügt. Die EC2-Instances in C sollen nur auf S3 in derselben Region zugreifen. C verwendet eine eigene Route Table; dem vorhandenen S3-Gateway-Endpunkt sind nur die Route Tables der anderen Subnetze zugeordnet. Wie wird eine Route von C zu S3 eingerichtet, ohne die bestehenden Routen zu ändern?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Die Route Table von C zusätzlich dem vorhandenen S3-Gateway-Endpunkt zuordnen."
+        },
+        {
+          "id": "a2",
+          "text": "Die Zuordnungen der vorhandenen Subnetze entfernen und nur die Route Table von C zuordnen."
+        },
+        {
+          "id": "a3",
+          "text": "Die IPv4-Standardroute der Route Table von C auf den S3-Gateway-Endpunkt richten."
+        }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "Einem Endpunkt kann immer nur eine Route Table zugeordnet werden." },
+        {
+          "id": "r2",
+          "text": "Ein S3-Gateway-Endpunkt kann Verkehr zu allen IPv4-Zielen weiterleiten."
+        },
+        {
+          "id": "r3",
+          "text": "Jeder zugeordneten Route Table wird eine Route mit der S3-Präfixliste als Ziel hinzugefügt."
+        }
+      ],
+      "accepted": [{ "actionId": "a1", "reasonId": "r3" }],
+      "explanation": "Wenn die Route Table von C zusätzlich zugeordnet wird, erhalten die EC2-Instances in C ebenfalls eine Route zu S3. Die Zuordnungen der anderen Subnetze bleiben bestehen. Prüfen Sie die S3-Route in der von C verwendeten Route Table und rufen Sie ein Objekt ab, für das Leseberechtigung besteht."
+    },
+    {
+      "id": "supplier-api-new-private-subnet",
+      "skillId": "external-egress",
+      "scenario": "Ein Team hat seine EC2-Instances für Aggregationen in ein neues privates Subnetz verschoben. Das neue Subnetz besitzt nur eine Route zum S3-Gateway-Endpunkt. Im selben VPC gibt es ein verfügbares öffentliches NAT-Gateway; dessen Subnetz hat nachweislich eine Route zum Internet Gateway. Welche Route wird hinzugefügt, damit die EC2-Instances ohne öffentliche IPv4-Adresse eine externe IPv4-API erreichen können?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Das Ziel der S3-Route durch die IPv4-Adresse der externen API ersetzen."
+        },
+        {
+          "id": "a2",
+          "text": "In der Route Table des neuen privaten Subnetzes eine Route zur externen API hinzufügen und sie auf das öffentliche NAT-Gateway richten."
+        },
+        {
+          "id": "a3",
+          "text": "In der Route Table des neuen privaten Subnetzes eine Route zur externen API hinzufügen und sie direkt auf das Internet Gateway richten."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Über ein öffentliches NAT-Gateway kann eine EC2-Instance ohne öffentliche IPv4-Adresse Verbindungen ins Internet beginnen."
+        },
+        {
+          "id": "r2",
+          "text": "Ein S3-Gateway-Endpunkt leitet beliebigen Verkehr zu externen APIs weiter."
+        },
+        {
+          "id": "r3",
+          "text": "Bei einer Route zum Internet Gateway benötigt die EC2-Instance keine öffentliche IPv4-Adresse."
+        }
+      ],
+      "accepted": [{ "actionId": "a2", "reasonId": "r1" }],
+      "explanation": "Richten Sie in der Route Table des Subnetzes mit den EC2-Instances das IPv4-Ziel der externen API auf das öffentliche NAT-Gateway. Das Subnetz des NAT verwendet dann das Internet Gateway. Prüfen Sie eine API-Antwort von der EC2-Instance und vergewissern Sie sich, dass der Abruf über die vorhandene S3-Route weiterhin funktioniert."
+    },
+    {
+      "id": "report-bucket-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "Ein Betreiber einer Berichtsanwendung ist auf einen neuen S3-Bucket umgestiegen. Die EC2-Instance kann Objekte aus dem alten Bucket über denselben Gateway-Endpunkt abrufen und erreicht den neuen Bucket ebenfalls über den erwarteten Endpunkt. Beim Abruf eines Objekts aus dem neuen Bucket gibt S3 HTTP 403 zurück. Was wird vor einer Änderung der Routen untersucht?",
+      "actions": [
+        { "id": "a1", "text": "Die S3-Route im Subnetz der EC2-Instance entfernen." },
+        { "id": "a2", "text": "Auch den Zugriff auf den alten Bucket über das NAT-Gateway leiten." },
+        {
+          "id": "a3",
+          "text": "Die Abrufaktion für den neuen Bucket und das Objekt mit den Richtlinien der Ausführungsrolle, des Buckets und des Endpunkts abgleichen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Bei einem anderen Ziel-Bucket ist selbst für S3 derselben Region immer eine andere Route Table erforderlich."
+        },
+        {
+          "id": "r2",
+          "text": "S3 hat geantwortet und das Ziel hat sich geändert; daher müssen die für die neue Ressource geltenden Allow- und Deny-Regeln geprüft werden."
+        },
+        { "id": "r3", "text": "HTTP 403 zeigt, dass dem NAT-Gateway eine IPv4-Standardroute fehlt." }
+      ],
+      "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
+      "explanation": "Nutzen Sie die Abrufaktion sowie den neuen Bucket und das Objekt als Anhaltspunkte, um festzustellen, welche Richtlinie erlaubt oder verweigert. Prüfen Sie nach der Korrektur, dass notwendige Objekte abrufbar sind und Objekte außerhalb der Berechtigung nicht abgerufen werden können."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Netzwerke und Inhaltsbereitstellung",
+      "skillId": "5.1.1",
+      "reason": "Subnetze, Route Tables, NAT-Gateways und Internet-Gateways verbinden.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Netzwerke und Inhaltsbereitstellung",
+      "skillId": "5.1.2",
+      "reason": "Einen S3-Gateway-Endpunkt mit Route Tables verknüpfen.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "Netzwerke und Inhaltsbereitstellung",
+      "skillId": "5.3.1",
+      "reason": "Bei einem auf eine AZ begrenzten Fehler VPC-Konfiguration und Beobachtungen vergleichen.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "Ein Betreiber eines Logistikunternehmens möchte Berichte von einem Lagerterminal vor Ort (On-Premises) über Direct Connect und VPC auf ein S3-Bucket in derselben Region abrufen. EC2 in der VPC kann dies über einen S3 Gateway Endpoint tun, aber das Lagerterminal kann es nicht. Die Nutzung des Internets ist ausgeschlossen. Was sollte als Erstes neu entworfen werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aufgeben, den bestehenden S3 Gateway Endpoint für die Kommunikation des Lagerterminals zu verwenden, und stattdessen einen S3 Interface Endpoint in Betracht ziehen, der von On-Premises erreichbar ist."
+        },
+        {
+          "id": "a3",
+          "text": "Die S3-Route für EC2 ersetzen durch ein NAT Gateway."
+        },
+        {
+          "id": "a2",
+          "text": "Die Quell-CIDR des Lagerterminals zur S3-Routingtabelle für EC2 in der VPC hinzufügen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Der S3 Gateway Endpoint kann die Verbindung nicht außerhalb der VPC verlängern, und Ressourcen auf der anderen Seite von Direct Connect sind nicht zugänglich."
+        },
+        {
+          "id": "r3",
+          "text": "Durch die Nutzung von NAT wird auch der Quellpfad des On-Premises-Terminals automatisch abgedeckt."
+        },
+        {
+          "id": "r2",
+          "text": "In derselben Region ist der Gateway Endpoint für beliebige Quellen zugänglich."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Der Erfolg von EC2 innerhalb der VPC zeigt nur den Gateway Endpoint Pfad aus diesem Subnetz. Für die Anforderungen vor Ort muss eine Endpunktsmethode gewählt werden, die den Erreichbarkeitspfad und die Zugriffskontrolle separat erfüllt, und es muss überprüft werden, dass das Terminal nur die benötigten Objekte abrufen kann."
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "Ein Zahlungsdienstleister ruft von privaten Subnetzen in AZ A und AZ B eine externe API zur Steuerberechnung über IPv4 auf. Beide Subnetze nutzen das öffentliche zonale NAT-Gateway in AZ A. Das Netzwerkteam muss zonale NAT-Gateways beibehalten und den API-Zugriff aus AZ B auch bei einem Ausfall von AZ A gewährleisten. Welche Änderung ist dafür geeignet?",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "Nur die EC2 in AZ B mit einer öffentlichen IPv4 versehen und NAT nicht verwenden."
+        },
+        {
+          "id": "a1",
+          "text": "In AZ B ein öffentliches zonales NAT-Gateway erstellen und den externen IPv4-Verkehr aus dem privaten Subnetz von AZ B dorthin leiten."
+        },
+        {
+          "id": "a3",
+          "text": "Das S3 Gateway Endpoint zur Route Table in B hinzufügen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Ein S3 Endpoint kann als Proxy für beliebige Internet IPv4 APIs dienen."
+        },
+        {
+          "id": "r2",
+          "text": "Da NAT von einer anderen AZ aus redundant verwendet werden kann, ist keine Routingänderung erforderlich."
+        },
+        {
+          "id": "r1",
+          "text": "Jede AZ verwendet ihr eigenes NAT-Gateway. Der Ausfall des Gateways in AZ A unterbricht daher den externen Zugriff aus AZ B nicht."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Zonale NAT-Gateways arbeiten jeweils in einer AZ. Leiten Sie die privaten Subnetze über das Gateway ihrer jeweiligen AZ. Prüfen Sie bei einem simulierten Ausfall von AZ A, ob die API aus AZ B weiterhin antwortet."
+    }
+  ]
+}

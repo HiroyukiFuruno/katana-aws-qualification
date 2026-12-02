@@ -33,7 +33,6 @@ export function LessonResultQuestion({
     <details className="card lesson-result-question">
       <summary>
         {t('questionNumber', { number: position })}: {question.title}
-        {question.title}
       </summary>
       <p>{question.prompt}</p>
       <QuestionClarifications question={question} />

@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { appliedDirectory, appliedIndexPage } from '../src/applied/routes.ts';
+import { studyCourses } from '../src/certifications.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
+import {
+  qualificationExamHref,
+  qualificationLearningPath,
+} from '../src/qualificationLearning/routes.ts';
 
 function escapeHtml(value: string) {
   return value
@@ -25,6 +31,38 @@ for (const locale of locales) {
   }
   for (const page of ['study', 'assessment', 'certifications/overview']) {
     assert(html.includes(`href="${localePath(locale, page)}"`), `${locale}: link to ${page}`);
+  }
+  const study = await readFile(join('dist', localePath(locale, 'study'), 'index.html'), 'utf8');
+  const copy = messages[locale];
+  const applied = appliedDirectory(locale);
+  for (const [page, title, description] of [
+    ['study/fundamentals', copy.learnFundamentals, copy.fundamentalsEntry],
+    [appliedIndexPage, applied.title, applied.description],
+    ['study/questions', copy.qualificationStudy, copy.qualificationStudyEntry],
+    ['study/exams', copy.exam, copy.mockStudyEntry],
+  ]) {
+    const href = localePath(locale, page);
+    for (const document of [html, study]) {
+      assert(document.includes(`href="${href}"`), `${locale}: study entry to ${page}`);
+      for (const text of [title, description])
+        assert(
+          document.includes(escapeHtml(text).replaceAll("'", '&#x27;')),
+          `${locale}: describe ${page}`,
+        );
+    }
+  }
+  const [learningDirectory, examDirectory] = await Promise.all(
+    ['study/questions', 'study/exams'].map((page) =>
+      readFile(join('dist', localePath(locale, page), 'index.html'), 'utf8'),
+    ),
+  );
+  for (const { id } of studyCourses) {
+    const learning = qualificationLearningPath(locale, id);
+    assert(learning && learningDirectory.includes(`href="${learning}"`), `${locale}/${id}: learning`);
+    assert(
+      examDirectory.includes(`href="${qualificationExamHref(locale, id)}"`),
+      `${locale}/${id}: exam setup`,
+    );
   }
   assert(
     html.includes(`href="https://katana-series.katana-projects.org${localePath(locale)}"`),
@@ -50,4 +88,4 @@ assert(messages.ja.landingUsesTitle.includes('AWS認定資格'));
 assert(messages.ja.landingSearchTitle.includes('AWS認定資格'));
 assert(messages.ja.landingConceptUses.includes('AWS認定資格の試験対策'));
 assert(messages.ja.landingDescription.includes('AWS認定資格の試験対策'));
-console.log(`Validated the learning concept and search metadata for ${locales.length} landing pages`);
+console.log(`Validated landing metadata and study entry links in ${locales.length} languages`);

@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { appliedDirectory, appliedIndexPage } from './applied/routes';
 import { AccountNavigation, useHomePath } from './auth/AccountNavigation';
+import { ImageSlot } from './images/ImageSlot';
 import { localePath } from './locales';
 import { SiteControls, usePreferences } from './preferences';
 import { useDismissiblePopover } from './useDismissiblePopover';
@@ -8,9 +10,12 @@ function StudyNavigation({ active, subpage }: { active: boolean; subpage?: strin
   const { locale, t } = usePreferences();
   const [open, setOpen] = useState(false);
   const { group, button } = useDismissiblePopover(open, setOpen);
-
   const currentQuestions =
-    subpage === 'questions' ? 'page' : subpage && subpage !== 'fundamentals' ? 'location' : undefined;
+    subpage === 'questions'
+      ? 'page'
+      : subpage && subpage !== 'fundamentals' && subpage !== 'applied' && subpage !== 'exams'
+        ? 'location'
+        : undefined;
 
   return (
     <div className="study-navigation" ref={group}>
@@ -28,6 +33,15 @@ function StudyNavigation({ active, subpage }: { active: boolean; subpage?: strin
       <ul className="study-navigation-links" hidden={!open} id="study-navigation-links">
         <li>
           <a
+            href={localePath(locale, 'study')}
+            aria-current={active && !subpage ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            {t('study')}
+          </a>
+        </li>
+        <li>
+          <a
             href={localePath(locale, 'study/fundamentals')}
             aria-current={subpage === 'fundamentals' ? 'page' : undefined}
             onClick={() => setOpen(false)}
@@ -37,11 +51,29 @@ function StudyNavigation({ active, subpage }: { active: boolean; subpage?: strin
         </li>
         <li>
           <a
+            href={localePath(locale, appliedIndexPage)}
+            aria-current={subpage === 'applied' ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            {appliedDirectory(locale).title}
+          </a>
+        </li>
+        <li>
+          <a
             href={localePath(locale, 'study/questions')}
             aria-current={currentQuestions}
             onClick={() => setOpen(false)}
           >
-            {t('learnFromQuestions')}
+            {t('qualificationStudy')}
+          </a>
+        </li>
+        <li>
+          <a
+            href={localePath(locale, 'study/exams')}
+            aria-current={subpage === 'exams' ? 'page' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            {t('exam')}
           </a>
         </li>
       </ul>
@@ -59,7 +91,7 @@ export function SiteHeader({ section, subpage }: { section: string; subpage?: st
       </a>
       <div className="shell topbar">
         <a className="brand" href={homePath} aria-label={t('siteName')} translate="no">
-          <img src="/katana-icon-128.png" width="40" height="40" alt="" />
+          <ImageSlot id="site/header/logo" />
           <span className="brand-name">
             {t('brandName')} <span>{t('brandDescriptor')}</span>
           </span>

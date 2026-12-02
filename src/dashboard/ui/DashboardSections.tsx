@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMilestones } from '../../milestones/useMilestones';
+import type { MilestonesModel } from '../../milestones/modelTypes';
 import { usePreferences } from '../../preferences';
 import type { DashboardViewProps } from '../viewTypes';
 import { DashboardTabs } from './DashboardTabs';
@@ -12,17 +12,18 @@ export function DashboardSections({
   data,
   lessons,
   density,
-  milestoneApi = null,
-}: Pick<DashboardViewProps, 'preferences' | 'data' | 'lessons' | 'milestoneApi'> & {
+  milestones,
+  requestedSection,
+  onSection,
+}: Pick<DashboardViewProps, 'preferences' | 'data' | 'lessons'> & {
   density: DashboardDensity;
+  milestones: MilestonesModel | null;
+  requestedSection: string;
+  onSection(id: string): void;
 }) {
   const { t } = usePreferences();
-  const [requestedSection, setSection] = useState('activity');
   const [selectedWidgets, setSelectedWidgets] = useState<Record<string, string>>({});
   const visible = preferences.widgets.filter((widget) => widget.visible);
-  const milestones = useMilestones(
-    visible.some((widget) => widget.kind === 'milestones') ? milestoneApi : null,
-  );
   const sections = dashboardSections
     .map((section) => ({
       ...section,
@@ -61,7 +62,7 @@ export function DashboardSections({
       label={t('dashboardSectionTabs')}
       tabs={sections.map(({ id, label }) => ({ id, label: t(label) }))}
       selected={section.id}
-      onSelect={setSection}
+      onSelect={onSection}
     >
       <div className={density === 'full' ? 'dashboard-grid' : 'dashboard-grid dashboard-grid-single'}>
         {widgets.map((widget) => (

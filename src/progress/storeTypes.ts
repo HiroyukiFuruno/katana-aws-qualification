@@ -1,5 +1,6 @@
 import type { Attempt } from '../attempts';
 import type { ExamDraft, ExamResponse } from '../exam';
+import type { PlanCompletion } from '../learningPlan/planCompletionSources';
 import type { ExamFinalizationEvent } from './examFinalization';
 import type { SubmittedExamDraft } from './examRepositoryRead';
 import type { BrowserStorage } from './guest';
@@ -39,6 +40,9 @@ export type ProgressStore = {
   loadExam(certificationId: string): Promise<ExamDraft | undefined>;
   loadSubmittedExam(certificationId: string): Promise<SubmittedExamDraft | undefined>;
   notifyExamSessionsChanged(): void;
+  preparePlanCompletion(
+    completions: readonly PlanCompletion[],
+  ): Promise<(() => Promise<void>) | undefined>;
   readGuestExam(examKey: string): ExamDraft | undefined;
   readExamClock(): Promise<string>;
   removeGuestExam(examKey: string): void;

@@ -1,0 +1,992 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "relatedServiceIds": ["ec2"],
+  "title": "Continua a distribuire un servizio web durante i guasti con EC2 e un ALB",
+  "objective": "Colloca un ALB pubblico e istanze EC2 private in due AZ. Quando un target non è integro, mantieni un percorso di distribuzione integro, indaga la causa e scegli una procedura che mantenga il servizio attivo durante la sostituzione delle istanze EC2.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Servizi AWS principali"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR e subnet"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Routing e connettività"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Connettersi a S3 da un ambiente privato"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Ripristinare in sicurezza il deployment del checkout"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Progettazione di architetture resilienti",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Riguarda l'attività 2.2: progettare ALB ed EC2 tra AZ per mantenere le destinazioni di distribuzione e selezionare metriche che misurano la disponibilità."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Affidabilità e continuità operativa",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Riguarda la configurazione dei controlli di integrità dell'ALB e la distinzione tra timeout di connessione e mancata corrispondenza del codice di risposta."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Affidabilità e continuità operativa",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Riguarda la configurazione e l'operatività che indaga una AZ non integra mantenendo i target in una AZ integra."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Affidabilità e continuità operativa",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Riguarda i controlli di integrità del gruppo Auto Scaling e le condizioni per sostituire un'istanza non integra."
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "Distinguere la connessione dall'utente all'ALB da quella dall'ALB a EC2 e scegliere origine e porta per EC2."
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "Verificare la connettività dall'ALB a EC2 e dove l'applicazione è in ascolto quando un controllo di integrità scade."
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "Decidere se correggere il percorso o il matcher di successo quando un controllo di integrità riceve un codice di risposta inatteso."
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "Mantenere il flusso delle richieste e capacità sufficiente nella zona di disponibilità integra quando i target falliscono in una sola zona."
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "Spiegare quando l'ALB può instradare richieste verso target non integri e verificare l'impatto sugli utenti quando tutti i target falliscono."
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "Distinguere la decisione dell'ALB sull'instradamento dalla decisione del gruppo Auto Scaling sulla sostituzione dell'istanza."
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "Verificare che il nuovo target EC2 possa servire il traffico e consentire al vecchio target di terminare le connessioni in corso prima di arrestarlo."
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "Cosa fanno Amazon EC2 e ALB",
+      "paragraphs": [
+        "Amazon EC2 fornisce server virtuali che eseguono applicazioni. Un Application Load Balancer (ALB) riceve richieste HTTP e HTTPS e può scegliere una destinazione in base al nome host o al percorso URL. Valuta un Network Load Balancer (NLB) quando devi distribuire connessioni come TCP senza interpretare HTTP.",
+        "Un ingegnere operativo di un'azienda di consegne gestisce un servizio di stato delle consegne esposto a Internet. Gli utenti visualizzano lo stato aggiornato delle consegne tramite HTTPS. L'architettura deve continuare a gestire il traffico corrente nell'altra zona di disponibilità (AZ) se l'applicazione in una AZ presenta un problema.",
+        "Il punto di ingresso pubblico è un Application Load Balancer (ALB). Le istanze EC2 sono in subnet private in entrambe le AZ e nessuna ha un indirizzo IP pubblico. L'applicazione non conserva sessioni su EC2, quindi istanze diverse possono elaborare la stessa richiesta."
+      ],
+      "sources": [
+        {
+          "label": "Panoramica di Application Load Balancer",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gruppi target dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Tipi di bilanciatore del carico in Elastic Load Balancing",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "Dagli utenti all'ALB, poi dall'ALB a EC2",
+      "paragraphs": [
+        "Il browser di un utente si connette alla porta 443 del listener HTTPS dell'ALB. Una regola del listener inoltra la richiesta a un gruppo target e l'ALB apre una connessione separata alla porta 8080 delle istanze EC2 registrate. In questa lezione, HTTP è usato dall'ALB a EC2 secondo la policy interna. Se la crittografia è richiesta fino all'interno, considera HTTPS anche per i target.",
+        "Nel gruppo di sicurezza di EC2, limita le connessioni alla porta 8080 al gruppo di sicurezza dell'ALB. Consenti inoltre il traffico in uscita dall'ALB necessario all'applicazione EC2 e ai controlli di integrità. Stabilire HTTPS dal browser all'ALB non implica necessariamente che l'ALB possa connettersi a EC2."
+      ],
+      "sources": [
+        {
+          "label": "Listener dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gruppi target dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gruppi di sicurezza dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "Continua l'elaborazione nell'altra AZ",
+      "paragraphs": [
+        "Configura subnet dell'ALB in due AZ nella regione di Tokyo e registra nel gruppo target istanze EC2 di entrambe le AZ. In questo esempio, il bilanciamento del carico cross-zone del gruppo target è abilitato e la soglia che riavvia l'instradamento verso target non integri non viene modificata.",
+        "Se l'applicazione nella AZ A non è integra e il target nella AZ B è integro, indaga mantenendo il target integro. Verifica se B può sostenere da sola il traffico e controlla tempo di risposta ed errore per gli utenti. Contrassegnare A come integra solo per il monitoraggio può reinviare richieste utente a un target che continua a fallire."
+      ],
+      "sources": [
+        {
+          "label": "Controlli di integrità dei gruppi target dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Attributi del gruppo target e ritardo di annullamento della registrazione",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "Avvia l'indagine dal codice motivo",
+      "paragraphs": [
+        "In questa architettura, l'ALB si connette tramite HTTP a /health sulla porta 8080 di EC2 e considera integro il codice di stato 200. Un target appena registrato può ricevere traffico dopo aver superato il primo controllo di integrità.",
+        "Per Target.Timeout, verifica che l'ALB possa raggiungere la porta EC2, che l'applicazione sia in ascolto su quella porta e che abbia risposto in tempo. Per Target.ResponseCodeMismatch, confronta il codice di risposta dell'applicazione con il percorso del controllo di integrità dell'ALB e il codice di successo. Aggiungere errori ai codici di successo invia richieste utente a target che non possono rispondere normalmente."
+      ],
+      "sources": [
+        {
+          "label": "Controlli di integrità dei gruppi target dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Gruppi di sicurezza dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "Come differisce la condizione con tutti i target non integri",
+      "paragraphs": [
+        "Quando tutti i target nelle AZ abilitate risultano contemporaneamente non integri, l'ALB non interrompe necessariamente la distribuzione a ogni target. Con l'instradamento fail-open invia richieste ai target non integri. Usa il diagramma per confermare lo stato in cui entrambe le AZ sono rosse.",
+        "Confronta HealthyHostCount e UnHealthyHostCount, le risposte 5xx visibili agli utenti, i codici motivo e le modifiche recenti. Distingui le risposte 5xx restituite dall'ALB dalle risposte 5xx restituite dai target. Se il problema è stato causato dal deployment, torna all'ultima configurazione nota come funzionante secondo la procedura di ripristino preapprovata, quindi verifica le connessioni degli utenti e le risposte dei target in ogni AZ."
+      ],
+      "sources": [
+        {
+          "label": "Controlli di integrità dei gruppi target dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Attributi del gruppo target e ritardo di annullamento della registrazione",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "Metriche CloudWatch dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "Scegli il segnale usato per sostituire EC2",
+      "paragraphs": [
+        "Un gruppo Auto Scaling mantiene istanze EC2 in più AZ. I suoi controlli di integrità EC2 predefiniti esaminano lo stato dell'istanza e segnali simili. Per usare anche un risultato dell'applicazione non integra dall'ALB per la sostituzione, abilita i controlli di integrità Elastic Load Balancing nel gruppo Auto Scaling associato al gruppo target.",
+        "La decisione di rimuovere un target dalla distribuzione dell'ALB e la decisione di un gruppo Auto Scaling di sostituire EC2 sono distinte. Considera il periodo di tolleranza del controllo di integrità dopo l'avvio e conferma che EC2 sostitutiva sia stata registrata come target e sia diventata integra."
+      ],
+      "sources": [
+        {
+          "label": "Controlli di integrità del gruppo Auto Scaling",
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja"
+        },
+        {
+          "label": "Controlli di integrità dei gruppi target dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "Effettua il passaggio mantenendo una destinazione di elaborazione integra",
+      "paragraphs": [
+        "Registra prima la nuova EC2 e conferma che sia integra e che l'elaborazione utente riesca, quindi annulla la registrazione della vecchia EC2 integra. Se il nuovo target non è integro, mantieni quello vecchio e correggi la causa.",
+        "Durante l'annullamento della registrazione, lascia tempo alle connessioni in corso per terminare. Arresta l'istanza solo dopo che passa da draining a unused e dopo aver confermato che l'elaborazione completata non abbia prodotto errori."
+      ],
+      "sources": [
+        {
+          "label": "Attributi del gruppo target e ritardo di annullamento della registrazione",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "Controlli di integrità dei gruppi target dell'ALB",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "Un ingegnere operativo di un'azienda di consegne pubblica su Internet un servizio di stato delle consegne. Gli utenti usano HTTPS sulla porta 443 di un ALB pubblico e l'applicazione è in esecuzione su HTTP porta 8080 su EC2 in una subnet privata. Quale impostazione distribuisce il traffico senza consentire agli utenti di connettersi direttamente a EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Consenti le connessioni degli utenti alla porta 443 dell'ALB e consenti le connessioni alla porta 8080 di EC2 solo dal gruppo di sicurezza dell'ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Accetta le connessioni degli utenti sulla porta 8080 dell'ALB e consenti connessioni Internet alla porta 443 di EC2."
+        },
+        {
+          "id": "a3",
+          "text": "Assegna un indirizzo IP pubblico a EC2 e consenti a tutti gli utenti di connettersi alla porta 8080 di EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La connessione dall'utente all'ALB viene estesa invariata a EC2, quindi non è possibile separarne l'origine."
+        },
+        {
+          "id": "r2",
+          "text": "Poiché l'ALB apre una connessione separata a EC2, l'origine e la porta consentite da EC2 possono essere configurate separatamente dal lato utente."
+        },
+        {
+          "id": "r3",
+          "text": "Un listener HTTPS dell'ALB può inoltrare solo a istanze EC2 in ascolto sulla porta con lo stesso numero."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "L'ALB accetta le connessioni utente sulla porta 443 e apre una connessione separata a EC2. Specifica il gruppo di sicurezza dell'ALB come origine per la porta 8080 di EC2. Verifica che gli utenti si connettano tramite l'ALB e non possano connettersi direttamente a EC2."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "Il responsabile di un servizio web per soci accetta connessioni HTTPS sulla porta 443 presso un ALB pubblico. L'applicazione è in esecuzione su EC2 in una subnet privata e ascolta su HTTP porta 9000. Cosa va configurato nel gruppo di sicurezza di EC2 affinché gli utenti non possano connettersi direttamente a EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Consenti connessioni Internet alla porta 443."
+        },
+        {
+          "id": "a2",
+          "text": "Consenti connessioni dal gruppo di sicurezza dell'ALB alla porta 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Consenti connessioni dal gruppo di sicurezza dell'ALB alla porta 443."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L'ALB si connette a EC2 e la destinazione usa la porta sulla quale l'applicazione è in ascolto."
+        },
+        {
+          "id": "r2",
+          "text": "La porta ricevuta da EC2 deve avere lo stesso numero del listener dell'ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Quando l'ALB si connette a EC2, non valuta il gruppo di sicurezza di EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Il listener dell'ALB accetta sulla porta 443 e inoltra tramite il gruppo target alla porta 9000 di EC2. Verifica il traffico in uscita dell'ALB verso il target e il traffico in entrata su EC2 dall'ALB."
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "Un operatore di un servizio di distribuzione sottotitoli ha configurato l'ALB per controllare /health sulla porta 8080 di EC2. Solo EC2 nella AZ A presenta Target.Timeout; la AZ B è integra e può continuare a servire gli utenti. Cosa va verificato per prima cosa per isolare la causa in A?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Verifica che il traffico possa raggiungere la porta 8080 su EC2 A e che l'applicazione sia in ascolto su quella porta."
+        },
+        {
+          "id": "a2",
+          "text": "Aggiungi 404 alla condizione di successo del controllo di integrità."
+        },
+        {
+          "id": "a3",
+          "text": "Se gli utenti possono connettersi alla porta 443 dell'ALB pubblico, considera integro il controllo di integrità di A."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Al timeout è già arrivata una risposta HTTP che non soddisfa la condizione di successo."
+        },
+        {
+          "id": "r2",
+          "text": "Un timeout indica che la risposta al controllo di integrità non è stata ottenuta entro il tempo configurato."
+        },
+        {
+          "id": "r3",
+          "text": "Se la connessione dall'utente all'ALB è integra, è noto che anche la connessione dall'ALB a EC2 A è integra."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifica che gruppi di sicurezza e routing consentano all'ALB di raggiungere la porta EC2, quindi esamina i log dell'applicazione e il tempo di risposta. Un problema può rimanere tra l'ALB e EC2 A anche quando gli utenti possono connettersi."
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "Un operatore di un servizio di biglietteria rileva Target.ResponseCodeMismatch. Il controllo di integrità dell'ALB richiede /health, che risponde con 301 anziché con il previsto 200. Il nuovo endpoint /ready restituisce HTTP 200 solo quando l'applicazione è pronta. Come deve operare per assicurare che siano considerati integri solo i target capaci di elaborare richieste?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Accetta come integro il 301 restituito da /health e non apportare altre modifiche."
+        },
+        {
+          "id": "a2",
+          "text": "Imposta il percorso del controllo di integrità su /ready, quindi verifica che restituisca 200 quando è integro e un risultato diverso quando non è integro."
+        },
+        {
+          "id": "a3",
+          "text": "Consenti tutto il traffico tra ALB e EC2 e lascia invariato il percorso del controllo di integrità."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Una risposta 301 dimostra che l'applicazione può elaborare le richieste degli utenti."
+        },
+        {
+          "id": "r2",
+          "text": "Una mancata corrispondenza del codice di risposta indica che la richiesta HTTP non ha mai raggiunto EC2."
+        },
+        {
+          "id": "r3",
+          "text": "È arrivata una risposta HTTP, quindi il percorso del controllo di integrità e il matcher di successo devono riflettere se l'applicazione può elaborare richieste."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Usa /ready e prova entrambe le condizioni. Conferma che i target integri ricevano richieste applicative e che il target di prova reso intenzionalmente non integro non sia contrassegnato come integro."
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Un servizio di ricerca prodotti registra istanze EC2 nelle AZ A e B presso il suo ALB e abilita il bilanciamento del carico cross-zone del gruppo target. Tutti i target nella AZ A non sono integri, quelli nella AZ B sono integri e B ha capacità per il traffico normale. Come deve indagare l'operatore continuando la distribuzione?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Annulla la registrazione di entrambe le AZ e registrale di nuovo dopo aver individuato la causa."
+        },
+        {
+          "id": "a2",
+          "text": "Amplia i codici di successo del controllo di integrità e riporta A nella distribuzione."
+        },
+        {
+          "id": "a3",
+          "text": "Mantieni i target integri di B e indaga A controllando il tempo di risposta e gli errori degli utenti."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "In questa architettura l'ALB può continuare a distribuire tramite i target integri in B, e annullare la registrazione di B elimina una destinazione di elaborazione integra."
+        },
+        {
+          "id": "r2",
+          "text": "Quando A non è integra, anche B deve essere annullata dalla registrazione per proteggere la destinazione di distribuzione."
+        },
+        {
+          "id": "r3",
+          "text": "Aggiungere codici che fanno superare ad A il controllo di integrità migliora anche lo stato dell'applicazione."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Oltre a confermare che i target di B sono integri, verifica che le operazioni degli utenti riescano in B e che tempo di risposta e tasso di errore siano accettabili. Mantieni B in esecuzione mentre controlli i codici motivo e le modifiche recenti di A."
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "Un operatore di un servizio di prenotazioni osserva zero target EC2 integri nelle due zone di disponibilità abilitate. Il gruppo target dell'ALB usa il bilanciamento del carico cross-zone e la soglia predefinita per l'instradamento verso target non integri. Non è avvenuto alcun deployment di recente. Cosa deve fare prima per comprendere l'effetto sugli utenti?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Registra che nessuna richiesta utente può raggiungere EC2 perché non esistono target integri."
+        },
+        {
+          "id": "a2",
+          "text": "Annulla la registrazione di tutti i target e attendi che gli errori degli utenti cessino."
+        },
+        {
+          "id": "a3",
+          "text": "Presumi che le richieste possano raggiungere target EC2 non integri, poi controlla separatamente le risposte degli utenti, le risposte 5xx dell'ALB e dei target e i codici motivo di integrità."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Quando tutti i target registrati non sono integri alla soglia predefinita, l'ALB esegue il fail-open e può instradare richieste verso target non integri."
+        },
+        {
+          "id": "r2",
+          "text": "Quando tutti i target non sono integri, l'ALB blocca ogni connessione."
+        },
+        {
+          "id": "r3",
+          "text": "Con l'instradamento cross-zone abilitato, l'ALB aumenta automaticamente il numero di target integri."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Osserva richieste e risposte degli utenti e distingui dove hanno avuto origine le risposte 5xx. Controlla i codici motivo di integrità e le dipendenze condivise, poi scegli un'azione di ripristino approvata in base all'impatto sugli utenti."
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "Un servizio di prenotazioni associa istanze EC2 di un gruppo Auto Scaling a un gruppo target dell'ALB. EC2 è in esecuzione e supera i controlli di stato EC2, ma l'applicazione fallisce i controlli di integrità dell'ALB. Il gruppo usa solo i controlli di integrità EC2 predefiniti. Cosa deve essere configurato per usare anche il risultato dell'applicazione non integra per la sostituzione di EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Consenti al listener dell'ALB di inoltrare verso target non integri."
+        },
+        {
+          "id": "a2",
+          "text": "Abilita i controlli di integrità Elastic Load Balancing nel gruppo Auto Scaling."
+        },
+        {
+          "id": "a3",
+          "text": "Mantieni solo i controlli di integrità EC2 e rimuovi il gruppo target dell'ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Quando l'ALB giudica un target non integro, istruisce sempre il gruppo a sostituirlo."
+        },
+        {
+          "id": "r2",
+          "text": "I controlli di stato EC2 restituiscono lo stesso risultato dei controlli di integrità HTTP dell'ALB."
+        },
+        {
+          "id": "r3",
+          "text": "Per rendere idoneo alla sostituzione un target segnalato come non integro dall'ALB, quel segnale deve essere abilitato nel gruppo Auto Scaling."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Verifica che il gruppo target sia associato al gruppo Auto Scaling e che i controlli di integrità ELB siano abilitati. Considera il periodo di tolleranza del controllo di integrità della nuova EC2, quindi conferma che il target registrato diventi integro e gestisca le richieste degli utenti."
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "Un servizio di caricamento immagini ha upload in corso su un vecchio target EC2. Il target sostitutivo ha superato il controllo di integrità dell'ALB e un caricamento di prova. Il gruppo target è configurato per consentire alle connessioni esistenti di terminare dopo l'avvio dell'annullamento della registrazione. In quale ordine l'operatore deve passare da un target all'altro?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Annulla la registrazione del vecchio target, verifica che gli upload in corso siano terminati e poi arrestalo."
+        },
+        {
+          "id": "a2",
+          "text": "Arresta prima la vecchia istanza EC2, annullane la registrazione e controlla in seguito i risultati degli upload."
+        },
+        {
+          "id": "a3",
+          "text": "Annulla la registrazione della nuova istanza, quindi arresta quella vecchia."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "L'avvio dell'annullamento della registrazione cancella immediatamente tutti gli upload in corso."
+        },
+        {
+          "id": "r2",
+          "text": "Quando la vecchia istanza si arresta, l'ALB sposta le sue connessioni esistenti alla nuova."
+        },
+        {
+          "id": "r3",
+          "text": "L'annullamento della registrazione interrompe le nuove richieste verso quel target e può concedere alle connessioni esistenti il tempo di terminare."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Verifica che le richieste raggiungano la nuova istanza e annulla la registrazione di quella vecchia. Arrestala dopo aver verificato che gli upload in corso e l'annullamento della registrazione siano stati completati."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "Un servizio di gestione ordini modifica il listener HTTPS dell'ALB pubblico usato dagli utenti dalla porta 443 alla 8443. EC2 in una subnet privata continua a usare HTTP porta 8080 e accetta connessioni solo dall'ALB. Come va adeguato il controllo degli accessi?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Consenti le connessioni degli utenti alla porta 8443 dell'ALB. Continua a consentire la porta 8080 di EC2 solo dal gruppo di sicurezza dell'ALB."
+        },
+        {
+          "id": "a2",
+          "text": "Modifica prima il listener e il gruppo di sicurezza di EC2 alla porta 8443."
+        },
+        {
+          "id": "a3",
+          "text": "Consenti le connessioni dirette degli utenti alla porta 8080 di EC2 e non apportare modifiche all'ALB."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La modifica della porta pubblica dell'ALB modifica automaticamente la porta di inoltro del gruppo target."
+        },
+        {
+          "id": "r2",
+          "text": "Le connessioni utente-ALB e ALB-applicazione sono separate, quindi la modifica del listener pubblico non richiede di modificare la porta EC2."
+        },
+        {
+          "id": "r3",
+          "text": "La modifica del listener dell'ALB fa smettere di applicare il gruppo di sicurezza di EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifica che gli utenti possano connettersi all'ALB sulla nuova porta 8443 e che EC2 risponda tramite l'ALB. La porta del gruppo target e l'origine per EC2 restano invariate."
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "L'operatore di un servizio di cronologia archivio ha spostato un server per controlli di integrità su EC2 alla porta 9000. Il controllo di integrità ALB esistente ora segnala Target.Timeout. L'applicazione continua a gestire normalmente le richieste sulla porta 8080. Cosa deve controllare per usare la nuova porta del controllo di integrità?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Modifica il listener ALB pubblico alla porta 9000."
+        },
+        {
+          "id": "a2",
+          "text": "Controlla la porta del controllo di integrità dell'ALB e le regole in entrata e in uscita per il traffico dall'ALB a EC2 sulla porta 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Modifica il codice di successo del controllo di integrità da 200 a 404."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Il traffico dell'applicazione e i controlli di integrità possono usare porte diverse. Un timeout indica che non è arrivata una risposta tempestiva dal nuovo endpoint del controllo di integrità."
+        },
+        {
+          "id": "r2",
+          "text": "Il listener pubblico usa sempre la stessa porta del controllo di integrità."
+        },
+        {
+          "id": "r3",
+          "text": "Un timeout indica che il target ha già restituito una risposta 404."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Controlla la porta del controllo di integrità del gruppo target e le autorizzazioni di uscita dell'ALB e di ingresso di EC2 per la porta 9000. Conferma l'integrità con un'istanza di prova, poi verifica che le normali richieste applicative continuino a riuscire."
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "Un operatore ha modificato l'URL del controllo di integrità di un'applicazione da /health a /ready. L'ALB controlla ancora /health e EC2 target restituisce 404 con Target.ResponseCodeMismatch. Cosa va controllato e modificato affinché solo le applicazioni integre siano destinazioni di distribuzione?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aggiungi 404 ai codici di successo del controllo di integrità."
+        },
+        {
+          "id": "a2",
+          "text": "Aumenta il timeout di connessione."
+        },
+        {
+          "id": "a3",
+          "text": "Conferma che /ready riesca quando l'applicazione è integra e fallisca quando non lo è, quindi modifica il target del controllo dell'ALB in /ready."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "È arrivata una risposta HTTP dell'applicazione, ma il codice restituito dal percorso corrente non corrisponde alla condizione di successo."
+        },
+        {
+          "id": "r2",
+          "text": "Aumentare il timeout trasforma un 404 nella risposta 200 che indica integrità."
+        },
+        {
+          "id": "r3",
+          "text": "Considerare ogni risposta del controllo di integrità come riuscita rileva comunque gli errori dell'applicazione."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Poiché la connettività è confermata, confronta il percorso controllato con il codice di successo. Su un target di prova, verifica il comportamento di /ready quando l'applicazione è integra e non integra prima di aggiornare la configurazione dell'ALB."
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "Un servizio di ricerca registra istanze EC2 in due zone di disponibilità in un unico gruppo target ALB con bilanciamento del carico cross-zone abilitato. Tutti i target nella AZ B non sono integri. La AZ A è integra ma non ha capacità sufficiente per l'attuale aumento di traffico. In A sono disponibili ulteriori istanze EC2. Cosa deve fare l'operatore?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Mantieni i target integri in A e verifica che le istanze EC2 aggiuntive in A diventino integre."
+        },
+        {
+          "id": "a2",
+          "text": "Annulla prima la registrazione dei target integri in A affinché il team possa occuparsi di quelli non integri in B."
+        },
+        {
+          "id": "a3",
+          "text": "Contrassegna come integri i target in B affinché l'applicazione ottenga capacità di elaborazione."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Aggiungere capacità di target integri gestisce più carico senza riattivare il traffico verso target non integri."
+        },
+        {
+          "id": "r2",
+          "text": "Rimuovere i target in entrambe le zone consente al bilanciatore del carico di fornire la capacità applicativa mancante."
+        },
+        {
+          "id": "r3",
+          "text": "Modificare l'esito del controllo di integrità fa riprendere l'elaborazione delle richieste all'applicazione in B."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Mantieni in servizio gli attuali target in A. Verifica che le nuove istanze nello stesso gruppo target diventino integre, quindi usa latenza e tassi di errore per confermare che il servizio disponga di capacità sufficiente."
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "Subito dopo un rilascio, un operatore conferma che tutte le EC2 nelle due AZ abilitate di un gruppo target ALB non sono integre. Il bilanciamento del carico cross-zone è abilitato e la soglia per avviare la distribuzione a target non integri è quella predefinita. Gli utenti continuano a ricevere errori 5xx. È approvata la procedura per tornare all'ultima configurazione nota come funzionante. Quale risposta è appropriata?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Presumi che l'ALB abbia interrotto tutte le richieste degli utenti e attendi solo la sostituzione automatica del gruppo."
+        },
+        {
+          "id": "a2",
+          "text": "Presumi che le richieste possano ancora raggiungere EC2 non integre. Controlla codici motivo e modifiche recenti, torna alla versione nota come funzionante secondo la procedura approvata e convalida i 5xx e lo stato dei target."
+        },
+        {
+          "id": "a3",
+          "text": "Considera riuscita ogni risposta del controllo di integrità affinché gli utenti non attendano."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Quando tutti i target registrati non sono integri, l'ALB esegue il fail-open e invia richieste indipendentemente dal giudizio di integrità."
+        },
+        {
+          "id": "r2",
+          "text": "La distribuzione a target non integri avviene solo quando esiste un target integro in B."
+        },
+        {
+          "id": "r3",
+          "text": "Quando tutti i target non sono integri, l'ALB interrompe da sé tutta la connettività di rete."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Poiché gli errori degli utenti continuano, riduci l'impatto secondo la procedura di emergenza. Separa i 5xx restituiti dall'ALB e dai target e controlla la causa dell'errore e le modifiche del rilascio. Dopo il ripristino, verifica le operazioni degli utenti e il recupero dei target integri in ogni AZ."
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "Un servizio multimediale usa controlli di integrità ELB nel proprio gruppo Auto Scaling. Un'istanza EC2 appena avviata non ha superato un controllo di integrità ALB ed è ancora nel periodo di tolleranza configurato. Altri target integri continuano a servire gli utenti. Cosa deve verificare l'operatore prima di supporre che la sostituzione dell'istanza sia configurata in modo errato?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Annulla la registrazione di tutti i target integri perché il controllo iniziale non è riuscito."
+        },
+        {
+          "id": "a2",
+          "text": "Controlla il periodo di tolleranza e i risultati di avvio e di integrità della nuova istanza. Verifica separatamente quando il target può ricevere traffico e quando può iniziare la sostituzione dell'istanza."
+        },
+        {
+          "id": "a3",
+          "text": "Elimina il gruppo Auto Scaling perché l'ALB avrebbe dovuto sostituire l'istanza EC2 subito dopo il primo controllo non riuscito."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Il periodo di tolleranza all'avvio determina se il listener dell'ALB accetta richieste."
+        },
+        {
+          "id": "r2",
+          "text": "La decisione di instradamento dell'ALB è separata dalla decisione di sostituzione del gruppo Auto Scaling, che tiene conto del periodo di tolleranza."
+        },
+        {
+          "id": "r3",
+          "text": "Abilitare i controlli di integrità ELB disabilita sempre il periodo di tolleranza per i controlli non riusciti."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verifica se l'applicazione risponde entro il tempo di avvio previsto. Controlla separatamente l'integrità dei target ALB e l'attività di sostituzione del gruppo Auto Scaling."
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "Il responsabile di un servizio di ricerca documenti ha registrato una nuova EC2 nel gruppo target dell'ALB. La vecchia EC2 elabora normalmente le richieste di ricerca, ma la nuova EC2 fallisce i controlli di integrità. Cosa deve accadere ora per sostituire le istanze senza interrompere il servizio di ricerca?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Arresta immediatamente la vecchia EC2 e dai priorità alla distribuzione verso la nuova EC2."
+        },
+        {
+          "id": "a2",
+          "text": "Modifica la distribuzione affinché usi solo la nuova EC2 non integra e verifica se le richieste utente reali la correggono."
+        },
+        {
+          "id": "a3",
+          "text": "Mantieni la vecchia EC2 integra e correggi il problema della nuova EC2. Dopo aver confermato che la nuova EC2 è integra e che le ricerche reali funzionano, annulla la registrazione e arresta la vecchia EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Una volta registrata una nuova EC2, può essere usata come target integro prima di superare i controlli di integrità."
+        },
+        {
+          "id": "r2",
+          "text": "Mantieni un target integro durante il passaggio e arresta la vecchia EC2 solo dopo che le connessioni in corso possono terminare."
+        },
+        {
+          "id": "r3",
+          "text": "Arrestare la vecchia EC2 fa automaticamente superare i controlli di integrità alla nuova EC2."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Mentre la vecchia EC2 può elaborare il traffico, indaga i codici motivo e la risposta dell'applicazione della nuova EC2. Annulla la registrazione della vecchia EC2 solo dopo che la nuova è integra. Controlla le connessioni in corso e lo stato dell'annullamento della registrazione, quindi arrestala dopo il completamento."
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "Per prepararsi a un aumento della domanda, il team ha registrato l'EC2 di AZ C nel Target Group ALB esistente. La Listener Rule esistente inoltra al Target Group, ma nell'ALB sono attivi solo i subnet di AZ A e AZ B. Il Target in AZ C è \"unused\", ma l'EC2 è in esecuzione e risponde ai controlli di salute. Cosa verifichereste in aggiunta?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Abilitare il subnet di AZ C nell'ALB affinché l'AZ possa essere utilizzata dal Load Balancer."
+        },
+        {
+          "id": "a2",
+          "text": "Deregistrare il Target di AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Assegnare un Elastic IP all'EC2 di AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "\"unused\" indica sempre un HTTP 500 dell'applicazione."
+        },
+        {
+          "id": "r1",
+          "text": "Anche se una Listener Rule utilizza un Target Group, l'AZ deve essere attiva per il Load Balancer affinché il Target possa ricevere la richiesta."
+        },
+        {
+          "id": "r3",
+          "text": "Per attivare l'AZ nell'ALB, è necessario un IPv4 pubblico per ogni Target."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verificheremo non solo la salute del Target, ma anche l'abilitazione dell'AZ nell'ALB. Dopo aver abilitato AZ C, verificheremo che il Target sia sano e incluso nel destinazione."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "Stiamo ritirando il Target vecchio che elabora l'API di upload di immagini. Gli upload durano fino a 20 minuti, e il Target nuovo è sano. Il ritardo di disregistrazione attuale è di 5 minuti, ma la restrizione è che le richieste degli utenti in corso non devono essere interrotte. Cosa fate?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Deregistrare il Target nuovo e fissarsi solo sul Target vecchio."
+        },
+        {
+          "id": "a2",
+          "text": "Terminare immediatamente il Target vecchio, garantendo che l'ALB assicuri i tentativi di retry dell'utente."
+        },
+        {
+          "id": "a1",
+          "text": "Impostare il ritardo di disregistrazione a un valore superiore al tempo massimo di upload, deregistrare il Target vecchio e terminarlo solo dopo aver confermato il completamento delle connessioni in fase di draining."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Rimuovere un Target nuovo sano avvierà il processo di draining per le connessioni esistenti."
+        },
+        {
+          "id": "r1",
+          "text": "I Target in fase di disregistrazione vengono mostrati come \"draining\", ma poiché le connessioni potrebbero essere chiuse dopo la scadenza del ritardo di disregistrazione, è necessario impostare un ritardo più lungo rispetto alle richieste lunghe."
+        },
+        {
+          "id": "r2",
+          "text": "L'ALB trasferisce sempre il corpo di upload interrotto al Target nuovo."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Avendo confermato che il Target nuovo è sano, mettiamo il Target vecchio in draining impostando un ritardo di disregistrazione che copra il tempo massimo di upload. Dopo il completamento, lo terminiamo e verifichiamo il tasso di fallimento degli upload."
+    }
+  ]
+}

@@ -1,11 +1,22 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
+import AppliedPages from '../src/applied/AppliedPages.tsx';
+import { appliedDirectory, appliedIndexPage, appliedStudyPages } from '../src/applied/routes.ts';
+import { appliedServiceLesson, serviceLessonPages } from '../src/applied/serviceLessons/routes.ts';
+import { ServiceLessonArticle } from '../src/applied/serviceLessons/ServiceLessonArticle.tsx';
+import type { ServiceLesson } from '../src/applied/serviceLessons/types.ts';
 import { certifications, studyCourses } from '../src/certifications.ts';
 import type { SiteContent } from '../src/contentTypes.ts';
 import type { DeliveryIndexAsset } from '../src/fundamentals/delivery/artifactTypes.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
+import {
+  qualificationExamHref,
+  qualificationLearningPath,
+} from '../src/qualificationLearning/routes.ts';
+import { StudyEntryCards } from '../src/StudyEntryCards.tsx';
+import { renderQualificationDirectories } from './render-qualification-directories.tsx';
 
 async function insert(locale: (typeof locales)[number], page: string, content: string) {
   const path = join('dist', localePath(locale, page), 'index.html');
@@ -27,11 +38,26 @@ for (const locale of locales) {
       <main id="main" className="shell">
         <h1>{copy.study}</h1>
         <p>{copy.studyPathsIntro}</p>
-        <a href={localePath(locale, 'study/fundamentals')}>{copy.learnFundamentals}</a>
-        <a href={localePath(locale, 'study/questions')}>{copy.learnFromQuestions}</a>
+        <StudyEntryCards locale={locale} />
       </main>,
     ),
   );
+  for (const page of appliedStudyPages)
+    await insert(locale, page, renderToStaticMarkup(<AppliedPages page={page} locale={locale} />));
+  for (const page of serviceLessonPages) {
+    const service = appliedServiceLesson(locale, page);
+    if (!service) throw new Error(`Missing applied service entry: ${locale}/${page}`);
+    const path = `src/applied/serviceLessons/content/${service.id}/${locale}.json`;
+    const lesson = JSON.parse(await readFile(path, 'utf8')) as ServiceLesson;
+    await insert(
+      locale,
+      page,
+      renderToStaticMarkup(
+        <ServiceLessonArticle locale={locale} lesson={lesson} articleHref={service.href} />,
+      ),
+    );
+  }
+  await renderQualificationDirectories(locale, insert);
   const indexPath =
     locale === 'ja'
       ? 'public/fundamentals/delivery/index.json'
@@ -44,6 +70,7 @@ for (const locale of locales) {
       <main id="main" className="shell">
         <h1>{copy.learnFundamentals}</h1>
         <p>{copy.fundamentalsEntry}</p>
+        <a href={localePath(locale, appliedIndexPage)}>{appliedDirectory(locale).title}</a>
         <ul>
           {lessons.units
             .filter((unit) => unit.state === 'published')
@@ -59,7 +86,8 @@ for (const locale of locales) {
   );
   for (const [page, entries, title] of [
     ['certifications', certifications, copy.certGuides],
-    ['study/questions', studyCourses, copy.learnFromQuestions],
+    ['study/questions', studyCourses, copy.qualificationStudy],
+    ['study/exams', studyCourses, copy.exam],
   ] as const) {
     await insert(
       locale,
@@ -67,15 +95,25 @@ for (const locale of locales) {
       renderToStaticMarkup(
         <main id="main" className="shell">
           <h1>{title}</h1>
+          {page !== 'certifications' && (
+            <p>{page === 'study/exams' ? copy.mockStudyEntry : copy.qualificationStudyEntry}</p>
+          )}
           <a href={localePath(locale, 'certifications/overview')}>{copy.certOverviewTitle}</a>
           <ul>
             {entries.map((cert) => (
               <li key={cert.id}>
                 <a
-                  href={localePath(
-                    locale,
-                    `${page === 'certifications' ? 'certifications' : 'study'}/${cert.id}`,
-                  )}
+                  href={
+                    page === 'study/exams'
+                      ? qualificationExamHref(locale, cert.id)
+                      : ((page === 'study/questions'
+                          ? qualificationLearningPath(locale, cert.id)
+                          : undefined) ??
+                        localePath(
+                          locale,
+                          `${page === 'certifications' ? 'certifications' : 'study'}/${cert.id}`,
+                        ))
+                  }
                 >
                   {site.certifications[cert.id]?.name ?? cert.name} ({cert.id.toUpperCase()})
                 </a>
@@ -122,7 +160,13 @@ for (const locale of locales) {
           <h2>{copy.certAudience}</h2>
           <p>{guide.audience}</p>
           <a href={localePath(locale, 'certifications')}>{copy.backCertGuides}</a>
-          {cert.course && <a href={localePath(locale, `study/${cert.id}`)}>{copy.openCourse}</a>}
+          {cert.course && (
+            <a
+              href={qualificationLearningPath(locale, cert.id) ?? localePath(locale, `study/${cert.id}`)}
+            >
+              {copy.openCourse}
+            </a>
+          )}
         </main>,
       ),
     );

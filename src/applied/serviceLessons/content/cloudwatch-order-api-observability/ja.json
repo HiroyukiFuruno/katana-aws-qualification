@@ -1,0 +1,988 @@
+{
+  "id": "cloudwatch-order-api-observability",
+  "serviceId": "cloudwatch",
+  "title": "Amazon CloudWatch で注文 API を監視し、異常の原因を切り分ける",
+  "objective": "何をどこで測るかを決め、CloudWatch のメトリクス・ログ・トレースを使い分けます。欠落と遅延を区別し、アラームを検証してから注文 API の段階リリースを続けるか判断します。",
+  "prerequisites": [
+    {
+      "slug": "observability",
+      "title": "監視と改善"
+    },
+    {
+      "slug": "core-services",
+      "title": "主要 AWS サービス"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "デプロイと復旧"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "注文 API の遅延を切り分ける"
+    }
+  ],
+  "glossaryTerms": [
+    "CloudWatch",
+    "Metric",
+    "Data point",
+    "Missing data",
+    "EventBridge Scheduler",
+    "p95",
+    "HTTP",
+    "HTTP status code",
+    "HTTP 5xx",
+    "Error rate",
+    "Latency",
+    "ALB",
+    "ECS",
+    "RDS",
+    "PostgreSQL",
+    "CloudWatch Logs",
+    "CloudWatch alarm",
+    "SNS",
+    "Trace",
+    "Request ID",
+    "X-Ray",
+    "Connection pool",
+    "Canary deployment",
+    "Threshold",
+    "Rollback",
+    "Metric namespace",
+    "Metric dimension",
+    "Metric period",
+    "Alarm evaluation periods",
+    "Datapoints to Alarm",
+    "TreatMissingData",
+    "INSUFFICIENT_DATA",
+    "PutMetricData",
+    "OpenTelemetry",
+    "ADOT",
+    "awslogs",
+    "Log group",
+    "Log stream",
+    "Trace ID",
+    "HTTPCode_ELB_5XX_Count",
+    "RequestCount",
+    "Application log",
+    "Trace sampling",
+    "SQL",
+    "VPC",
+    "Public subnet",
+    "Private subnet"
+  ],
+  "sections": [
+    {
+      "id": "cloudwatch-role",
+      "title": "監視したいことに合わせて観測手段を選ぶ",
+      "paragraphs": [
+        "Amazon CloudWatch では、時間とともに変わる数値をメトリクスで読み、個別に起きた出来事をログで確認し、条件を満たしたときにアラームで通知できます。複数の処理のうち、どこで一つのリクエストが待ったかを見るには、計装して記録したトレースを使います。",
+        "配送会社の運用担当者が、ALB、Amazon ECS の注文アプリ、Amazon RDS for PostgreSQL からなる注文 API を段階リリースします。利用者の注文が遅くなったときは、影響を測り、どの処理を直すか判断してからリリースを再開します。"
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch メトリクスの概念",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch Application Signals",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "measurement-scope",
+      "title": "同じ操作と期間で、件数と割合を比較する",
+      "paragraphs": [
+        "対象を POST /orders に絞り、変更前の12:00〜12:20と変更後の12:20〜12:40を比較します。アプリの 5xx 率は、その操作でアプリが返した 5xx の件数を、全応答件数で割って求めます。ALB が返す 5xx は HTTPCode_ELB_5XX_Count の Sum で別に確認します。",
+        "p95 は約95%の応答が収まる時間です。複数の ECS タスクをまとめて比較するには、CloudWatch がパーセンタイルを計算できるよう、応答時間を未集計の値で発行します。タスクごとに計算済みの p95 の平均を、全体の p95 に使うことはできません。"
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch メトリクスの概念",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch のパーセンタイル",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html#percentiles",
+          "language": "ja"
+        },
+        {
+          "label": "ALB の CloudWatch メトリクス",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "observability-boundaries",
+      "title": "データを作る場所と調べる場所をつなぐ",
+      "paragraphs": [
+        "図の実線は注文リクエストの経路です。アプリの中に DB 接続プールがあり、そこから RDS に接続します。観測データの経路は別にあります。ALB は標準メトリクスを、注文アプリは応答時間などのカスタムメトリクスを CloudWatch Metrics に送ります。",
+        "ECS の awslogs はアプリの標準出力と標準エラー出力を CloudWatch Logs に渡します。トレースは OpenTelemetry で計装した処理を ADOT Collector 経由で AWS X-Ray に送ります。送られたメトリクス、ログ、サンプリングされたトレースを、それぞれの範囲で調べます。"
+      ],
+      "sources": [
+        {
+          "label": "ECS の awslogs ログドライバー",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonECS/latest/developerguide/using_awslogs.html",
+          "language": "ja"
+        },
+        {
+          "label": "カスタムメトリクスの発行",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/publishingMetrics.html",
+          "language": "ja"
+        },
+        {
+          "label": "AWS X-Ray と OpenTelemetry",
+          "url": "https://docs.aws.amazon.com/ja_jp/xray/latest/devguide/xray-sdk-migration.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "missing-signals",
+      "title": "トラフィックの減少と計測の停止を分ける",
+      "paragraphs": [
+        "ALB の RequestCount はターゲットを選べたリクエストを数えます。ALB で転送先を選ぶ前に拒否したリクエストが省かれるため、受信した全リクエストや POST /orders の件数としては使えません。アクセスログも確認し、注文操作はアプリ側の件数で照合します。",
+        "注文のアクセスログが続いているのにアプリのメトリクスやログの新着だけが止まったら、収集経路を調べます。アプリの出力、PutMetricData の送信と権限、名前空間、awslogs のロググループとログストリームを順に確認します。"
+      ],
+      "sources": [
+        {
+          "label": "ALB の CloudWatch メトリクス",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB のアクセスログ",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-access-logs.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch Logs のロググループとログストリーム",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "trace-db-wait",
+      "title": "アプリが DB 接続を待つ時間を切り出す",
+      "paragraphs": [
+        "注文 API の応答 p95 が 220 ms から 910 ms、DB 接続を借りる待ち時間の p95 が 7 ms から 620 ms に延びました。接続取得後の SQL 実行 p95 は 42 ms と 46 ms です。まず、アプリの接続プールで接続を借りられず待った可能性を調べます。",
+        "遅い注文のログに記録したトレース ID で、サンプリングされた同じトレースを開きます。接続を借りる時間と SQL を実行する時間を区別し、使用中の接続数、プールの上限、取得タイムアウトを確認します。比較では操作・期間・リクエスト数の条件をそろえます。"
+      ],
+      "sources": [
+        {
+          "label": "Application Signals のトレースとログの関連付け",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/ServiceDetail.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch Application Signals",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "alarm-evaluation",
+      "title": "アラームの設定と観測結果を照らし合わせる",
+      "paragraphs": [
+        "図の例は期間1分、評価期間5、アラームを実行するデータポイント3です。欠落がないときは、直近5個の p95 のうち 500 ms を超えた点が3個あれば ALARM になります。超過が連続している必要はありません。",
+        "標準のスライディング評価では、欠落時に CloudWatch が以前のデータも取得します。実測が不足する場合に、設定した欠落データの扱いが適用されます。既定は missing です。毎分の計測を必須にする監視で breaching を選ぶ場合も、欠落時間の応答が遅かったと測れたわけではありません。"
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch アラームの評価",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html",
+          "language": "ja"
+        },
+        {
+          "label": "CloudWatch アラームで欠落データを扱う",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "release-verification",
+      "title": "アラーム通知後の行動と再開条件を決める",
+      "paragraphs": [
+        "この段階リリースでは、ALARM への状態変化を Amazon SNS から当番に通知し、当番が後続のリリースを保留します。アラーム履歴、最新の観測値、利用者のエラーを確認し、応答時間の超過なのか、計測が届かなかったのかを区別します。",
+        "変更を試すなら対象を1タスクに絞り、比較期間と負荷を合わせて p95 と 5xx 率を測ります。テスト注文の保存結果と重複の有無を確認し、計測が継続して届き、事前に決めた基準を満たしてからリリースを再開します。"
+      ],
+      "sources": [
+        {
+          "label": "CloudWatch アラームの評価",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html",
+          "language": "ja"
+        },
+        {
+          "label": "アラームの状態変化を通知する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "measurement-scope",
+      "outcome": "操作と対象期間をそろえ、ALB の件数とアプリのエラー率を使い分ける。"
+    },
+    {
+      "id": "signal-source",
+      "outcome": "メトリクス・ログ・トレースを生成・送信する処理を区別する。"
+    },
+    {
+      "id": "missing-signal",
+      "outcome": "別の観測結果を照合し、利用の減少と計測の停止を切り分ける。"
+    },
+    {
+      "id": "trace-db-wait",
+      "outcome": "同じ操作のトレースから、接続取得待ちと SQL 実行を区別する。"
+    },
+    {
+      "id": "alarm-threshold",
+      "outcome": "期間、評価期間、しきい値超過に必要な個数からアラームの状態を判断する。"
+    },
+    {
+      "id": "missing-policy",
+      "outcome": "メトリクスが届くべき条件から欠落データの扱いを選び、意味を説明する。"
+    },
+    {
+      "id": "release-verification",
+      "outcome": "アラームを受けてからリリースを再開するまでに、検証する値と業務結果を選ぶ。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "モニタリング、ログ記録、分析、修復、パフォーマンスの最適化",
+      "skillId": "1.1.1",
+      "reason": "ECS のログ配送と CloudWatch の監視データを照合する設定に対応します。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "モニタリング、ログ記録、分析、修復、パフォーマンスの最適化",
+      "skillId": "1.1.3",
+      "reason": "メトリクスアラームの評価期間、しきい値、欠落データ、通知の設定と確認に対応します。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "モニタリング、ログ記録、分析、修復、パフォーマンスの最適化",
+      "skillId": "1.1.5",
+      "reason": "CloudWatch アラームの状態変化を Amazon SNS で通知する設定に対応します。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "1",
+      "domain": "モニタリング、ログ記録、分析、修復、パフォーマンスの最適化",
+      "skillId": "1.2.1",
+      "reason": "パフォーマンス分析のうち、応答時間の増加をアプリの接続取得待ちと SQL の実行時間に切り分ける調査に対応します。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain1.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "practice-confirm-order-rate",
+      "skillId": "measurement-scope",
+      "scenario": "注文アプリの運用担当者が、12:00から20分間の POST /orders のアプリ 5xx 率を出します。同じ ALB では商品検索 API も処理します。どの値を使いますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "注文のアプリ 5xx 件数を、アプリが返した注文の全応答件数で割る。"
+        },
+        {
+          "id": "a2",
+          "text": "ALB の 5xx 件数を、注文のアプリが返した全応答件数で割る。"
+        },
+        {
+          "id": "a3",
+          "text": "注文が失敗した件数を、ALB 全体の RequestCount で割る。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB が受けた商品検索の要求も、注文 API の評価に必要だから。"
+        },
+        {
+          "id": "r2",
+          "text": "分子と分母を同じアプリ、操作、期間にそろえる必要があるから。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB 全体の指標なら注文処理のエラーだけを集計できるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "アプリのエラー率では同じ操作、同じ期間のアプリの応答を使います。ALB が返したエラーは、ユーザーへの影響を調べる別の値として確認します。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "scope-payment-errors",
+      "skillId": "measurement-scope",
+      "scenario": "決済サービスの担当者が、19:00〜19:10に POST /payments で発生したアプリの HTTP 5xx 率を調べます。同じ ALB は GET /balance も処理し、ターゲットへ転送する前に返した 5xx も記録しています。どの集計を選びますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB 全体が返した 5xx の件数を、ALB の RequestCount で割る。"
+        },
+        {
+          "id": "a2",
+          "text": "POST /payments のアプリ 5xx 件数を、その時間の同操作のアプリ全応答件数で割る。"
+        },
+        {
+          "id": "a3",
+          "text": "二つの API のアプリ 5xx 件数を、POST /payments の応答件数で割る。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB の 5xx とアプリの 5xx は同じ処理段階で計測するから。"
+        },
+        {
+          "id": "r2",
+          "text": "転送前に ALB が返した 5xx も RequestCount に必ず含まれるから。"
+        },
+        {
+          "id": "r3",
+          "text": "操作、期間、観測地点をそろえると、アプリで処理した決済のエラー率になるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "操作別のアプリ応答を集計します。ALB の転送前のエラーには別のメトリクスがあるので、利用者への影響を追う際にあわせて確認します。"
+    },
+    {
+      "id": "missing-ecs-stdout",
+      "skillId": "signal-source",
+      "scenario": "商品管理 API の担当者が ECS の新しいタスク定義を配信しました。アプリのカスタムメトリクスと AWS X-Ray のトレースは続いています。新しいタスクの標準出力だけ CloudWatch Logs に届きません。最初にどこを調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "CloudWatch アラームのしきい値を変える。"
+        },
+        {
+          "id": "a2",
+          "text": "ADOT Collector の AWS X-Ray 向けの送信先を調べる。"
+        },
+        {
+          "id": "a3",
+          "text": "新しいタスク定義の awslogs 設定とロググループ、ログ送信に使う権限を調べる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ECS の awslogs がコンテナの標準出力を CloudWatch Logs へ送るため。"
+        },
+        {
+          "id": "r2",
+          "text": "アラームの条件に一致したときだけ、タスクのログが送られるため。"
+        },
+        {
+          "id": "r3",
+          "text": "X-Ray のトレースから標準出力のログイベントを作るため。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "タスク定義の logConfiguration でドライバー、送信先のリージョン、ロググループ、ログストリームを確認します。メトリクスやトレースが届いていても、ログの経路は個別に確認します。"
+    },
+    {
+      "id": "orders-metric-arrival",
+      "skillId": "missing-signal",
+      "scenario": "注文 API を担当する当番が13:20から応答時間のカスタムメトリクスを見られなくなりました。ALB アクセスログでは POST /orders が続き、アプリの注文ログには通常と同程度の成功が残っています。次に何を確かめますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "アプリの計測処理と PutMetricData の送信結果、メトリクスの名前空間・ディメンションを確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "注文操作がすべて止まったとして、利用者にサービス停止を通知する。"
+        },
+        {
+          "id": "a3",
+          "text": "欠落した応答時間を 0 ms としてグラフを書き直す。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB のアクセスログに載っていれば、メトリクスも必ず送信済みだから。"
+        },
+        {
+          "id": "r2",
+          "text": "処理された注文は別の観測結果で確認できており、計測経路の不具合を調べられるから。"
+        },
+        {
+          "id": "r3",
+          "text": "メトリクスがなければ、ユーザー操作は発生し得ないから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "注文の到達とアプリでの処理を確認できています。メトリクスを書き込む処理を調べ、成功していれば、想定の名前空間とディメンションで参照しているか確かめます。"
+    },
+    {
+      "id": "ticket-pool-wait",
+      "skillId": "trace-db-wait",
+      "scenario": "発券アプリの担当者が、同じ件数の発券を処理する20分間を比較しました。アプリの応答 p95 は210 msから870 ms、DB 接続を借りる待ち時間の p95 は9 msから600 msに延びました。接続を借りた後の SQL 実行 p95 はほぼ同じです。次の調査は何ですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "SQL が遅くなったとして、テーブルのインデックスを作り直す。"
+        },
+        {
+          "id": "a2",
+          "text": "遅い発券のトレースで接続取得と SQL の時間を分け、アプリの接続プールの使用数と上限を調べる。"
+        },
+        {
+          "id": "a3",
+          "text": "SQL の値が変わらなかったので、発券への影響はなかったと結論づける。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "接続を借りる時間と SQL の時間を分けており、増加したのは前者だから。"
+        },
+        {
+          "id": "r2",
+          "text": "ユーザーが感じる待ち時間は常に SQL の実行時間と一致するから。"
+        },
+        {
+          "id": "r3",
+          "text": "SQL の時間が同じなら、アプリ全体も同じ時間で応答できるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "まず接続取得を調べます。接続が使い切られる条件や返却の遅れを確かめます。プール上限を変更する前に、DB側が受け入れられる同時接続数も確認します。"
+    },
+    {
+      "id": "alarm-five-minute-read",
+      "skillId": "alarm-threshold",
+      "scenario": "担当者は1分ごとの p95 で注文 API のアラームを設定しました。しきい値は 500 ms 超、評価期間は5、アラームを実行するデータポイントは3です。直近5点は古い順に 480、550、430、610、520 ms で欠落はありません。この評価でどう判定しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "OK。3回連続でしきい値を超えた期間がない。"
+        },
+        {
+          "id": "a2",
+          "text": "INSUFFICIENT_DATA。平均と最大値の両方を設定していない。"
+        },
+        {
+          "id": "a3",
+          "text": "ALARM。しきい値を超えた点が3個ある。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "直近5点のうち3点が超過していれば、連続していなくても条件を満たすため。"
+        },
+        {
+          "id": "r2",
+          "text": "評価期間を5にすると、5点すべての平均だけを評価するため。"
+        },
+        {
+          "id": "r3",
+          "text": "評価期間の最初と最後の点だけを採用するため。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "超過した点は550、610、520 msです。期間は1点を作る時間幅で、評価期間とアラームを実行するデータポイントの数を使って判定します。"
+    },
+    {
+      "id": "pause-on-publication-loss",
+      "skillId": "missing-policy",
+      "scenario": "決済アプリの段階リリース中は、試験用のリクエストにより毎分必ず応答時間が発行されます。観測できないまま次へ進まないよう、CloudWatch アラームの通知を使って担当者がリリースを保留したいと考えています。評価範囲の実測が不足した場合の扱いをどう設定しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "breaching を指定し、ALARM を受けた担当者が欠落か実測超過かを確かめる。"
+        },
+        {
+          "id": "a2",
+          "text": "notBreaching を指定し、値がなくても計測できているとして進める。"
+        },
+        {
+          "id": "a3",
+          "text": "ignore を指定し、欠落が始まった時点で必ず ALARM を通知する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "breaching にすると、欠落した時間の実際の応答時間が分かるから。"
+        },
+        {
+          "id": "r2",
+          "text": "アラームの欠落処理は、障害中でもアプリ側の値を再計算するから。"
+        },
+        {
+          "id": "r3",
+          "text": "常時必要な計測が評価に不足するときに、しきい値超過として扱うことができるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "欠落を超過として評価するのは、計測がないまま進めるのを防ぐためです。運用手順には、ALARM の理由と観測データの到着を確認する作業を含めます。"
+    },
+    {
+      "id": "verify-limited-pool-change",
+      "skillId": "release-verification",
+      "scenario": "注文 API の当番がアラームを受け、リリースを保留しました。新しい接続プール設定に原因の候補があり、検証用の1タスクだけ旧設定へ戻せます。次の配信を始める前にどう確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "1タスクだけ変更し、操作と負荷をそろえて p95 と 5xx 率を測り、テスト注文の保存と重複の有無も確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "全タスクを最初に変更し、ALARM が解除されたら注文データの確認を省いて進める。"
+        },
+        {
+          "id": "a3",
+          "text": "新しいアラームを作って状態を OK にし、サービスの動作確認を行わずに進める。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アラームの状態だけで、注文の保存が保証されるから。"
+        },
+        {
+          "id": "r2",
+          "text": "観測と業務の両面で、原因候補を小さい影響範囲で確かめられるから。"
+        },
+        {
+          "id": "r3",
+          "text": "別のアラームを作れば、同じ負荷でなくても修正の効果を比較できるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "変更の対象を限定し、同じ操作と比較できる負荷で効果を確かめます。計測の継続と業務結果も基準を満たしたところで、次の配信を判断します。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "pickup-errors-with-mixed-paths",
+      "skillId": "measurement-scope",
+      "scenario": "店舗受取 API の担当者は、17:00〜17:15の GET /pickups のアプリ 5xx 率を前日と比較します。1台の ALB が同じターゲット群の検索 API も処理しています。集計対象をどのようにそろえますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "両方の API の合計応答数と、GET /pickups のアプリ 5xx だけを使う。"
+        },
+        {
+          "id": "a2",
+          "text": "ALB 自身の 5xx と、アプリの GET /pickups の全応答を使う。"
+        },
+        {
+          "id": "a3",
+          "text": "日ごとに GET /pickups のアプリ 5xx と同じ時間帯の全応答を集計する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アプリごとのエラー率は ALB のメトリクスだけでパス別に絞り込めるから。"
+        },
+        {
+          "id": "r2",
+          "text": "同じ操作、観測地点、時間帯をそろえると、日による違いを比較できるから。"
+        },
+        {
+          "id": "r3",
+          "text": "検索 API も増やして分母に含めると、店舗受取の 5xx 率を正確に測れるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "GET /pickups の処理だけを計測します。前日との負荷の違いも記録し、ALB 側のエラーは別の観測結果として扱います。"
+    },
+    {
+      "id": "video-trace-exporter",
+      "skillId": "signal-source",
+      "scenario": "動画変換 API の担当者が、新しい ECS タスクに置き換えた直後から、アプリの AWS X-Ray トレースだけ見えないことに気づきました。アプリのログは CloudWatch Logs に、応答時間は CloudWatch Metrics に届いています。最初に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "awslogs の保存先を別のロググループに変える。"
+        },
+        {
+          "id": "a2",
+          "text": "OpenTelemetry でトレースを作成したか、ADOT Collector の受信・送信と AWS X-Ray への権限を確認する。"
+        },
+        {
+          "id": "a3",
+          "text": "メトリクスアラームのしきい値を下げ、トレースが追加されるのを待つ。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ログが届いていれば、トレースの送信も成功しているから。"
+        },
+        {
+          "id": "r2",
+          "text": "トレースはアラームが発生したときだけ作成されるから。"
+        },
+        {
+          "id": "r3",
+          "text": "アプリからコレクター、AWS X-Ray までの経路はログやメトリクスと異なるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "少数のテスト要求から実際にトレースを作り、対象のアカウントとリージョンで確認します。計装、サンプリング、コレクターからの送信を個別に調べます。"
+    },
+    {
+      "id": "report-request-count-falls",
+      "skillId": "missing-signal",
+      "scenario": "報告書ダウンロードの当番は、ALB の RequestCount とアプリの GET /reports ログが、10:05から同時に減ったことを確認しました。アプリのメトリクスは別の処理について引き続き届きます。利用者からはダウンロード失敗の報告があります。次に何を調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALB のアクセスログと利用者・上流の観測結果を照合し、到達しなかったか、転送前に拒否されたかを調べる。"
+        },
+        {
+          "id": "a2",
+          "text": "ダウンロードの件数が減ったのはメトリクス収集だけの停止だと判断する。"
+        },
+        {
+          "id": "a3",
+          "text": "ALB の RequestCount が減ったため、操作を試した利用者が減ったと確定する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "RequestCount は ALB がターゲットを選べたリクエストの数で、利用者の試行をすべて含まないため。"
+        },
+        {
+          "id": "r2",
+          "text": "RequestCount に出ない要求については、利用者側でも失敗が起きないため。"
+        },
+        {
+          "id": "r3",
+          "text": "CloudWatch は ALB の手前で失敗したリクエストをアプリの代わりに記録するため。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ALB の応答、アプリの処理、利用者または上流の観測結果を分けて調べます。メトリクスの減少だけで利用者が操作していないとは判断できません。"
+    },
+    {
+      "id": "inventory-query-regression",
+      "skillId": "trace-db-wait",
+      "scenario": "在庫検索の担当者が、同じ操作と負荷で変更前後を比較しました。アプリの応答 p95 が200 msから780 msに延びました。接続取得待ちの p95 はほぼ同じですが、SQL 実行 p95 は35 msから590 msに延びました。次にどこを調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "アプリの接続プール上限をただちに増やす。"
+        },
+        {
+          "id": "a2",
+          "text": "RDS の平均 CPU だけを見て、原因を確定する。"
+        },
+        {
+          "id": "a3",
+          "text": "遅い検索のトレースで対象 SQL を特定し、DB 側の実行時間や待機を照合する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "増えたのは接続を借りた後の SQL の時間なので、該当クエリの調査を優先できるから。"
+        },
+        {
+          "id": "r2",
+          "text": "SQL の実行時間は常にプールの取得待ちを含むから。"
+        },
+        {
+          "id": "r3",
+          "text": "通信量と比較せず CPU だけで応答時間の内訳が分かるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "同じ操作のトレースで遅延箇所を確かめ、DB 側の実行計画や待機と照合します。接続取得待ちと SQL 実行は別の区間です。"
+    },
+    {
+      "id": "alarm-with-exact-threshold",
+      "skillId": "alarm-threshold",
+      "scenario": "検索サービスの当番が、期間2分、評価期間4、アラームを実行するデータポイント3、しきい値 800 ms 超の p95 アラームを確認しています。直近4点は 805、790、800、930 ms で、欠落はありません。この評価でどう判定しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "ALARM。800 ms と等しい点も超過として数える。"
+        },
+        {
+          "id": "a2",
+          "text": "OK。800 ms を超えた点は2個しかない。"
+        },
+        {
+          "id": "a3",
+          "text": "INSUFFICIENT_DATA。2分の期間は評価に利用できない。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "直近4点がすべて存在しており、比較演算子が超過なので 800 ms ちょうどは数えないから。"
+        },
+        {
+          "id": "r2",
+          "text": "最新の 930 ms だけで全体を判定するから。"
+        },
+        {
+          "id": "r3",
+          "text": "評価期間4とは、異なるメトリクスを4種類用意する意味だから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "「超」は 800 ms ちょうどを含みません。805 ms と 930 ms の2点では、4点のうち3点という条件を満たしません。"
+    },
+    {
+      "id": "sparse-import-failure-metric",
+      "skillId": "missing-policy",
+      "scenario": "ファイル取込処理の担当者は、失敗が発生した秒にだけ値1を送るメトリクスで、取込失敗がある場合に通知します。処理の稼働は別の定期監視で確認します。この失敗アラームについて、評価に実測が不足する場合に毎回失敗扱いしない設定はどれですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "breaching にし、値を送っていない時刻をすべて取込失敗として数える。"
+        },
+        {
+          "id": "a2",
+          "text": "ignore にし、直前の ALARM が残っていても現在の失敗件数を表すものとして扱う。"
+        },
+        {
+          "id": "a3",
+          "text": "notBreaching にし、欠落はしきい値を超えない扱いにする。処理の稼働は定期監視で確認する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "アラームで notBreaching を指定すれば、取込処理の停止も確実に検出できるから。"
+        },
+        {
+          "id": "r2",
+          "text": "このメトリクスは失敗時にだけ送る仕様なので、未送信を失敗と同じ扱いにする根拠がないから。"
+        },
+        {
+          "id": "r3",
+          "text": "値1がない場合は、アプリの処理件数と CPU 使用率が自動で補われるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "失敗時にだけ発行される指標では、欠落の扱いを常時発行の指標と分けます。このアラームとは別に、処理の稼働や送信経路の状態を確認します。"
+    },
+    {
+      "id": "wait-for-stock-publisher-recovery",
+      "skillId": "release-verification",
+      "scenario": "在庫更新 API の段階リリース中、SNS の通知を受けた当番が作業を止めました。最新のリクエストでは更新できましたが、障害で応答時間の集計が欠落しています。監視を直した後、再開する前に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "同じ操作のメトリクスが再び継続して届き、同等の負荷でしきい値以内に戻り、試験更新の反映も正しいことを確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "新しいアラームで通知が来なくなった時点で、そのまま全タスクをリリースする。"
+        },
+        {
+          "id": "a3",
+          "text": "直近の1件で在庫が更新できたため、監視なしで次のリリースを開始する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "メトリクスの到着が再開すれば、それだけで在庫への反映が保証されるから。"
+        },
+        {
+          "id": "r2",
+          "text": "観測の継続、利用者への影響、業務の結果はいずれも再開の判断に必要だから。"
+        },
+        {
+          "id": "r3",
+          "text": "通知の有無は、アラームの評価に使うデータが十分あることを常に示すから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "監視データの到着、同条件での利用者指標、業務更新の結果を確認します。欠落した間に性能が正常だったと決めつけず、再開条件を満たしたことを記録します。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-structured-order-log-source",
+      "skillId": "signal-source",
+      "scenario": "注文 API の運用者は、個々の失敗注文を customerId と requestId で追跡したいと考えています。CPU 使用率の CloudWatch メトリクスだけでは該当注文を特定できません。アプリ側で何を送りますか。",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "EC2 の CPU 使用率メトリクスだけを 1 分間隔にする。"
+        },
+        {
+          "id": "a1",
+          "text": "認可済みの運用者だけが読める、必要最小限にマスキング・トークン化した customerId、requestId、注文結果、エラー種別を含む構造化ログを CloudWatch Logs へ出力する。"
+        },
+        {
+          "id": "a3",
+          "text": "ALB の HealthyHostCount を注文 ID ごとに増やす。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "CPU 使用率には requestId と customerId が自動的に含まれる。"
+        },
+        {
+          "id": "r1",
+          "text": "認可済みの運用者向けに保護した customerId と requestId を同じログイベントへ記録すれば個別要求を追跡でき、集約メトリクスだけでは一件の注文を特定できない。"
+        },
+        {
+          "id": "r3",
+          "text": "ターゲットの健全数は各注文の処理結果を表す。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "追跡に必要な属性は、認可済みの運用者に限定し、customerId を必要最小限に保護した形で同じイベントへ入れます。requestId で失敗ログを検索でき、不要な個人情報を記録していないことを確認します。"
+    },
+    {
+      "id": "retention-missing-data-policy",
+      "skillId": "missing-policy",
+      "scenario": "在庫システムの運用担当者は、毎晩1回実行する在庫取込ジョブを監視しています。いま CloudWatch に送っているのは、ジョブが失敗を記録できた場合の件数だけです。ジョブが起動しない場合も、03:00の完了期限を過ぎた時点で検知したいと考えています。日中は実行予定がなく、通知も不要です。監視をどう設計しますか。",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "失敗件数メトリクスの全ての欠測を、終日ただちに失敗として扱う。"
+        },
+        {
+          "id": "a3",
+          "text": "欠測を常に成功として扱い、ジョブの停止は検知しない。"
+        },
+        {
+          "id": "a1",
+          "text": "ジョブは正常終了時に CloudWatch に成功を示すメトリクスを送る。別の定期処理が実行予定日に、完了期限を過ぎてからその回の成功記録を確認し、記録がなければ通知する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "カスタムメトリクスは、送信されない時間も必ず失敗件数を表す。"
+        },
+        {
+          "id": "r3",
+          "text": "欠測を成功にすれば、実行予定時刻の停止も検知できる。"
+        },
+        {
+          "id": "r1",
+          "text": "失敗件数が記録されないときは、正常に終了した場合もジョブが起動しなかった場合もあり得る。実行予定の回ごとに成功記録を確認すれば、実行予定のない時間に通知せず、期限までに完了を確認できない回を検知できる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "例えば EventBridge Scheduler でチェック処理を起動し、メトリクスの到着に必要な時間も見込んで、対象の回の成功記録を CloudWatch で確認します。正常終了、起動失敗、実行予定なしの3通りで通知をテストします。"
+    }
+  ]
+}

@@ -1,12 +1,20 @@
+import { appliedSlidePages, appliedStudyPages } from './applied/routes.ts';
+import { serviceLessonPages, serviceLessonSlidePages } from './applied/serviceLessons/routes.ts';
 import { certifications, studyCourses } from './certifications.ts';
 import { privateLessonPageNames, publicLessonPageNames } from './fundamentals/delivery/routePages.ts';
 import { type Locale, localePath, locales } from './locales.ts';
+import type { Message } from './messages.ts';
+import { qualificationLearningPages, qualificationSlidePages } from './qualificationLearning/routes.ts';
 
 export const publishedPages = [
   '',
   'study',
   'study/fundamentals',
+  ...appliedStudyPages,
+  ...serviceLessonPages,
+  ...qualificationLearningPages,
   'study/questions',
+  'study/exams',
   'assessment',
   'certifications',
   'certifications/overview',
@@ -17,8 +25,20 @@ export const publishedPages = [
   ...publicLessonPageNames,
 ];
 
-export const accountPages = ['login', 'auth/callback', 'dashboard', 'account/settings'];
-export const privateLessonPages = privateLessonPageNames;
+export const accountTitle: Record<string, Message> = {
+  login: 'accountSignIn',
+  'auth/callback': 'accountLoading',
+  dashboard: 'accountDashboard',
+  'dashboard/plan': 'learningPlanTitle',
+  'account/settings': 'accountSettings',
+};
+export const accountPages = Object.keys(accountTitle);
+export const privateLessonPages = [
+  ...privateLessonPageNames,
+  ...appliedSlidePages,
+  ...serviceLessonSlidePages,
+  ...qualificationSlidePages,
+];
 
 export function publishedLocalesFor(_page: string): readonly Locale[] {
   return locales;

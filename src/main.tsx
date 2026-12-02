@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnalyticsSettings } from './AnalyticsSettings';
+import './applied/applied-case.css';
+import { appliedArticleForSlides } from './applied/routes';
 import { AccountPages } from './auth/AccountPages';
 import { AccountPrivacy } from './auth/AccountPrivacy';
 import { AuthCallback } from './auth/AuthCallback';
@@ -18,6 +20,7 @@ import { GlossaryPage } from './GlossaryPage';
 import { localePath } from './locales';
 import { usePreferences } from './preferences';
 import { GuestStorageSettings, ProgressGate } from './progress/ProgressGate';
+import { qualificationLearningRoute } from './qualificationLearning/routes';
 import { Roadmap } from './Roadmap';
 import { accountPages, routeAt } from './routes';
 import { SiteAdLayout } from './SiteAd';
@@ -33,25 +36,49 @@ import { useSiteAnalytics } from './useSiteAnalytics';
 import './CertificationOverview.css';
 import './style.css';
 
+const AppliedPages = lazy(() => import('./applied/AppliedPages'));
+const QualificationLearningScreen = lazy(() => import('./qualificationLearning/LearningScreen'));
+
 function App() {
   const { t, locale } = usePreferences();
   const { content } = useContent();
   const consent = useCookieConsent();
   const currentUrl = useLessonLocation();
   const route = routeAt(currentUrl.pathname);
+  const slideArticle = route ? appliedArticleForSlides(route.page) : undefined;
   const lesson = lessonRouteAt(currentUrl.pathname, currentUrl.search);
   const { state } = useAccount();
   const site = useSitePreferences();
   useSiteAnalytics(currentUrl.pathname, consent.value === 'granted');
-  usePageTitle(route?.page, locale, content.certifications, Boolean(lesson));
+  usePageTitle(slideArticle ?? route?.page, locale, content.certifications, Boolean(lesson));
   useEffect(() => {
     if (route?.page === '' && state.status === 'ready' && state.account && !site.loading) {
       location.replace(dashboardPath(site.values.locale ?? locale));
     }
   }, [route, state, locale, site.loading, site.values.locale]);
   if (!route) return <NotFound />;
+  const qualificationLearning = qualificationLearningRoute(locale, route.page);
   const [section, courseId] = route.page.split('/');
   const selected = section === 'study' ? studyCourses.find((cert) => cert.id === courseId) : undefined;
+  if (slideArticle || qualificationLearning?.slides) {
+    const requestedStep = currentUrl.searchParams.get('step') ?? undefined;
+    return (
+      <>
+        <Suspense fallback={<main id="main" className="shell" />}>
+          {slideArticle ? (
+            <AppliedPages page={slideArticle} locale={locale} slides requestedStep={requestedStep} />
+          ) : qualificationLearning ? (
+            <QualificationLearningScreen
+              route={qualificationLearning}
+              locale={locale}
+              requestedStep={requestedStep}
+            />
+          ) : null}
+        </Suspense>
+        <CookieConsent />
+      </>
+    );
+  }
   if (section === 'study' && courseId === 'fundamentals') {
     return (
       <>
@@ -74,7 +101,8 @@ function App() {
     route.page === 'account/settings' ||
     section === 'certifications' ||
     route.page === 'study' ||
-    route.page === 'study/questions';
+    route.page === 'study/questions' ||
+    route.page === 'study/exams';
 
   return (
     <>
@@ -85,6 +113,10 @@ function App() {
           <AuthCallback />
         ) : accountPages.includes(route.page) ? (
           <AccountPages page={route.page} hash={currentUrl.hash} />
+        ) : qualificationLearning ? (
+          <Suspense fallback={<main id="main" className="shell" />}>
+            <QualificationLearningScreen route={qualificationLearning} locale={locale} />
+          </Suspense>
         ) : selected?.course ? (
           <ProgressGate>
             <CourseApp
@@ -94,8 +126,12 @@ function App() {
               course={selected.course}
             />
           </ProgressGate>
-        ) : section === 'study' && courseId === 'questions' ? (
-          <StudyDirectory />
+        ) : section === 'study' && courseId === 'applied' ? (
+          <Suspense fallback={<main id="main" className="shell" />}>
+            <AppliedPages page={route.page} locale={locale} interactive />
+          </Suspense>
+        ) : section === 'study' && (courseId === 'questions' || courseId === 'exams') ? (
+          <StudyDirectory mode={courseId === 'exams' ? 'exam' : 'study'} />
         ) : section === 'study' ? (
           <StudyPaths />
         ) : route.page === 'certifications/overview' ? (

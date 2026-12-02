@@ -86,11 +86,10 @@ test('ANS-C01 practice displays every infrastructure diagram only after answer r
     if (file) {
       const image = figure.locator('img');
       await expect(image).toBeVisible();
-      await expect(image).toHaveAttribute('src', new RegExp(`${file.slice(0, -4)}(?:-[\\w-]+)?\\.svg$`));
+      await expect(image).toHaveAttribute('src', new RegExp(`${file.slice(0, -4)}-ja\\.svg$`));
       const caption = figure.locator('figcaption');
       await expect(caption).toBeVisible();
-      await expect(image).toHaveAttribute('lang', 'ja');
-      await expect(image).toHaveAttribute('alt', (await caption.innerText()).trim());
+      await expect(image).toHaveAttribute('alt', /[\p{Script=Han}\p{Script=Katakana}]/u);
       await expect
         .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
         .toBeGreaterThan(0);

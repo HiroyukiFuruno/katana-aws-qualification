@@ -1,10 +1,11 @@
 import { certifications, levelMessage, studyCourses } from './certifications';
 import { localePath } from './locales';
 import { usePreferences } from './preferences';
+import { qualificationExamHref, qualificationLearningPath } from './qualificationLearning/routes';
 import { useContent } from './useContent';
 
 type DirectoryProps =
-  | { mode: 'certifications' | 'study' }
+  | { mode: 'certifications' | 'study' | 'exam' }
   | {
       mode: 'earned';
       selected: string[];
@@ -23,7 +24,7 @@ export function CertificationDirectory(props: DirectoryProps) {
   const { content } = useContent();
   const { mode } = props;
   const Heading = mode === 'earned' ? 'h3' : 'h2';
-  const visible = mode === 'study' ? studyCourses : certifications;
+  const visible = mode === 'study' || mode === 'exam' ? studyCourses : certifications;
 
   return (
     <div
@@ -66,7 +67,16 @@ export function CertificationDirectory(props: DirectoryProps) {
                         </span>
                       </label>
                     ) : (
-                      <a className="certification-row" href={localePath(locale, `${mode}/${cert.id}`)}>
+                      <a
+                        className="certification-row"
+                        href={
+                          mode === 'exam'
+                            ? qualificationExamHref(locale, cert.id)
+                            : ((mode === 'study'
+                                ? qualificationLearningPath(locale, cert.id)
+                                : undefined) ?? localePath(locale, `${mode}/${cert.id}`))
+                        }
+                      >
                         <div className="certification-row-content">
                           {code}
                           <h3>{content.certifications[cert.id].name}</h3>

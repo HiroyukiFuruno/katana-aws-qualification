@@ -1,0 +1,992 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "relatedServiceIds": ["ec2"],
+  "title": "使用 EC2 和 ALB 在故障時維持 Web 服務",
+  "objective": "將對外公開的 ALB 和私有 EC2 執行個體部署到兩個可用區域。目標發生異常時，保留仍可處理請求的路徑並找出原因。汰換執行個體時，選擇能維持服務正常運作的步驟。",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "主要 AWS 服務"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR 和子網路"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "路由與連線"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "從私有環境連線 S3"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "安全回復結賬服務的部署"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "設計彈性架構",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "對應任務 2.2 中使用多個可用區域的 ALB 和 EC2 保持可用目標，並選擇用於衡量可用性的指標。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性和業務連續性",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "對應設定 ALB 運作狀態檢查，以及區分連線逾時與回應狀態碼不匹配。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性和業務連續性",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "對應多可用區域的部署和維運，在調查一個可用區域時保留另一個可用區域的正常目標。"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性和業務連續性",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "對應 Auto Scaling 群組的運作狀態檢查和汰換異常執行個體的條件。"
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "區分使用者到 ALB 與 ALB 到 EC2 的兩個連線，選擇 EC2 應允許的連線來源和連接埠。"
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "運作狀態檢查逾時時，調查 ALB 到 EC2 的連線以及應用程式的接聽連接埠。"
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "運作狀態檢查收到非預期的回應狀態碼時，判斷應修正檢查路徑還是成功狀態碼設定。"
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "只有一個可用區域的目標異常時，保證另一個可用區域繼續提供服務並具備足夠的處理能力。"
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "所有目標皆異常時，能說明 ALB 向異常目標轉送請求的條件，並檢查對使用者的影響。"
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "區分 ALB 的請求轉送判斷與 Auto Scaling 群組的執行個體汰換判斷。"
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "驗證新 EC2 執行個體能處理請求，並在停止舊執行個體前讓已有連線處理完畢。"
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "Amazon EC2 和 ALB 各自的用途",
+      "paragraphs": [
+        "Amazon EC2 提供用於執行應用程式的虛擬伺服器。Application Load Balancer（ALB）接收 HTTP 和 HTTPS 請求，並依主機名稱或 URL 路徑選擇目標。若要分配 TCP 等連線，且無須解析 HTTP，可考慮 Network Load Balancer（NLB）。",
+        "配送公司的維運人員管理對外公開的配送查詢服務。使用者透過 HTTPS 查看最新配送狀態。一個可用區域（AZ）中的應用程式發生故障時，另一個可用區域要能夠繼續承受目前的請求量。",
+        "對外入口是 Application Load Balancer（ALB）。EC2 執行個體位於兩個可用區域的私有子網路中，均沒有公有 IP 位址。應用程式不在執行個體內儲存工作階段，因此同類請求可由不同執行個體處理。"
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancer 概述",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目標群組",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Elastic Load Balancing 的負載平衡器類型",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "從使用者到 ALB，再從 ALB 到 EC2",
+      "paragraphs": [
+        "瀏覽器連線至 ALB 的 HTTPS 接聽程式（443 連接埠）。接聽程式規則決定請求要轉送至哪個目標群組，再由 ALB 與已註冊的 EC2 執行個體在 8080 連接埠建立連線。本例依內部政策在第二段連線使用 HTTP。如果內部連線也必須加密，可以將目標群組設為使用 HTTPS。",
+        "在 EC2 安全群組中，僅允許來自 ALB 安全群組的 8080 連接埠傳入連線。ALB 也必須允許應用程式請求和運作狀態檢查所需的傳出流量。瀏覽器能透過 HTTPS 連線至 ALB，只說明第一段連線成功，還需確認 ALB 到 EC2 的連線。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 接聽程式",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目標群組",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 安全群組",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "在另一個可用區域繼續提供服務",
+      "paragraphs": [
+        "在東京區域的兩個可用區域為 ALB 設定子網路，並將兩個可用區域的 EC2 執行個體都註冊到目標群組。本例啟用了目標群組的跨區負載平衡，向異常目標轉送的臨界值保持預設設定。",
+        "如果可用區域 A 的應用程式發生故障，B 的目標仍然正常，請保留正常目標並調查故障。確認 B 能否單獨處理請求量，並檢查使用者的回應時間和錯誤率。只修改檢查條件，讓 A 顯示正常，可能使使用者的請求再次送往仍有問題的目標。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 目標群組運作狀態檢查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "目標群組屬性與取消註冊延遲",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "根據原因代碼開始調查",
+      "paragraphs": [
+        "本例中，ALB 使用 HTTP 向 EC2 的 8080 連接埠傳送請求以檢查 /health，並將狀態碼 200 視為成功。新註冊的目標通過第一次運作狀態檢查後便可接收請求。",
+        "若為 Target.Timeout，檢查 ALB 能否連線至 EC2 的連接埠、應用程式是否在此連接埠接聽、是否及時回應。若為 Target.ResponseCodeMismatch，比對應用回傳的狀態碼以及 ALB 設定的檢查路徑與成功狀態碼。將錯誤代碼視為成功可能使使用者請求送往無法正常回應的目標。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 目標群組運作狀態檢查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 安全群組",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "所有目標皆異常時會發生什麼",
+      "paragraphs": [
+        "如果兩個啟用的可用區域內所有目標同時異常，ALB 仍可能透過失效開放（fail-open）機制將請求送往異常目標。請看圖中兩個可用區域都以紅色標示的情況。",
+        "對照 HealthyHostCount、UnHealthyHostCount、使用者收到的 5xx 回應、原因代碼及近期變更。區分 ALB 產生的 5xx 與目標回傳的 5xx。若部署造成故障，請依核准的程序回復到最近一次正常的設定，再確認使用者能否連線及各可用區域的目標回應。"
+      ],
+      "sources": [
+        {
+          "label": "ALB 目標群組運作狀態檢查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "目標群組屬性與取消註冊延遲",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 的 CloudWatch 指標",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "選擇用於汰換 EC2 執行個體的判斷依據",
+      "paragraphs": [
+        "Auto Scaling 群組會在多個可用區域維持 EC2 執行個體。預設的 EC2 運作狀態檢查查看執行個體狀態等訊號。如果需要根據 ALB 報告的應用程式故障汰換執行個體，請在與目標群組連結的 Auto Scaling 群組中啟用 Elastic Load Balancing 運作狀態檢查。",
+        "ALB 決定是否向目標轉送請求，Auto Scaling 群組決定是否汰換 EC2 執行個體。考慮啟動後的運作狀態檢查寬限期，再確認汰換後的執行個體已註冊為目標並通過運作狀態檢查。"
+      ],
+      "sources": [
+        {
+          "label": "Auto Scaling 群組的運作狀態檢查",
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目標群組運作狀態檢查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "保留正常目標，再切換執行個體",
+      "paragraphs": [
+        "先註冊新的 EC2 執行個體，確認它通過運作狀態檢查並能處理使用者請求，然後取消註冊舊執行個體。如果新目標仍異常，保留舊目標，先解決新執行個體的問題。",
+        "取消註冊舊目標時，為處理中的連線留出完成時間。確認目標狀態從 draining 轉為 unused，且處理中的請求未因取消註冊而失敗，再停止執行個體。"
+      ],
+      "sources": [
+        {
+          "label": "目標群組屬性與取消註冊延遲",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB 目標群組運作狀態檢查",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "配送公司的維運人員將配送查詢服務發布到網際網路。使用者連線對外公開的 ALB 的 HTTPS 443 連接埠，應用程式在私有子網路的 EC2 執行個體上執行，使用 HTTP 8080 連接埠。哪種設定能提供服務，同時避免讓使用者直接連線至 EC2？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "允許使用者連線至 ALB 的 443 連接埠，並且僅允許來自 ALB 安全群組的連線存取 EC2 的 8080 連接埠。"
+        },
+        {
+          "id": "a2",
+          "text": "透過 ALB 的 8080 連接埠接收使用者連線，並允許網際網路存取 EC2 的 443 連接埠。"
+        },
+        {
+          "id": "a3",
+          "text": "為 EC2 分配公有 IP 位址，允許所有使用者存取其 8080 連接埠。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "使用者到 ALB 的連線會延伸到 EC2，無法設定不同的連線來源。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 會建立另一條到 EC2 的連線，可以單獨設定 EC2 接受的連接埠與連線來源。"
+        },
+        {
+          "id": "r3",
+          "text": "ALB 的 HTTPS 接聽程式只能把請求送到 EC2 上具有相同編號的連接埠。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "ALB 在 443 連接埠接受使用者的連線，再建立到 EC2 的連線。僅允許來自 ALB 安全群組的流量進入 EC2 的 8080 連接埠。驗證使用者可透過 ALB 存取服務，且無法直連 EC2。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "會員網站的維運人員透過對外公開的 ALB 的 HTTPS 443 連接埠接收連線。應用程式在私有子網路的 EC2 執行個體中執行，接聽 HTTP 9000 連接埠。要阻止使用者直接連線至 EC2，應如何設定 EC2 安全群組？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "允許網際網路存取 EC2 的 443 連接埠。"
+        },
+        {
+          "id": "a2",
+          "text": "允許 ALB 安全群組存取 EC2 的 9000 連接埠。"
+        },
+        {
+          "id": "a3",
+          "text": "允許 ALB 安全群組存取 EC2 的 443 連接埠。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "由 ALB 建立到 EC2 的連線，目的連接埠是應用程式的接聽連接埠。"
+        },
+        {
+          "id": "r2",
+          "text": "EC2 的接收連線的連接埠必須與 ALB 接聽程式的連接埠編號相同。"
+        },
+        {
+          "id": "r3",
+          "text": "對於來自 ALB 的連線，EC2 安全群組不會生效。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ALB 在 443 連接埠接收連線，透過目標群組轉送到 EC2 的 9000 連接埠。確認 ALB 安全群組允許傳出流量，且 EC2 安全群組允許來自 ALB 安全群組的連線。"
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "字幕服務的維運人員將 ALB 設定為檢查 EC2 的 8080 連接埠上的 /health。只有可用區域 A 的執行個體顯示 Target.Timeout。B 的目標正常，能繼續處理請求。調查 A 時應先檢查什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "檢查 ALB 是否能存取 A 中 EC2 的 8080 連接埠，以及應用程式是否在該連接埠接聽。"
+        },
+        {
+          "id": "a2",
+          "text": "把 404 添加到運作狀態檢查的成功狀態碼中。"
+        },
+        {
+          "id": "a3",
+          "text": "只要使用者能連線公開 ALB 的 443 連接埠，就把 A 的檢查判為成功。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "逾時表示已收到 HTTP 回應，但代碼不在成功條件內。"
+        },
+        {
+          "id": "r2",
+          "text": "逾時表示未在設定的時間內收到運作狀態檢查的回應。"
+        },
+        {
+          "id": "r3",
+          "text": "只要使用者與 ALB 連線正常，ALB 到 A 的 EC2 的連線也正常。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "檢查安全群組與網路路徑，確認 ALB 能存取 EC2 的目標連接埠。檢查應用程式日誌和回應時間。使用者能連線至 ALB 時，ALB 到 A 的 EC2 仍可能有問題。"
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "票務服務的維運人員發現 Target.ResponseCodeMismatch。ALB 存取 /health 時收到 301，與成功狀態碼 200 不符。新的 /ready 只在應用程式已就緒時回傳 HTTP 200。如何讓真正能處理請求的目標才被標為正常？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "僅將 /health 回傳的 301 設為成功。"
+        },
+        {
+          "id": "a2",
+          "text": "將檢查路徑改為 /ready，確認正常時回傳 200、異常時回傳不同結果。"
+        },
+        {
+          "id": "a3",
+          "text": "允許 ALB 與 EC2 之間的所有流量，保持原有檢查路徑。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "收到 301 即可證明應用程式能處理使用者請求。"
+        },
+        {
+          "id": "r2",
+          "text": "代碼不匹配表明 HTTP 請求從未到達 EC2。"
+        },
+        {
+          "id": "r3",
+          "text": "已收到 HTTP 回應，應選出能反映應用程式處理能力的檢查路徑並匹配正確的成功狀態碼。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "改用 /ready 測試兩種狀態。確認正常目標收到實際服務流量，故意設定異常的測試目標不會被標為正常。"
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "商品搜尋服務在一個 ALB 目標群組中註冊了可用區域 A 和 B 的 EC2，並啟用了跨區負載平衡。A 的所有目標皆異常，B 的目標正常且能處理日常請求量。維運人員怎樣在不中斷服務的同時進行調查？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "取消註冊兩個可用區域中的所有目標，找出原因後再註冊。"
+        },
+        {
+          "id": "a2",
+          "text": "擴大運作狀態檢查的成功狀態碼範圍，讓請求重新送往 A。"
+        },
+        {
+          "id": "a3",
+          "text": "保留 B 中正常的目標，調查 A 時查看使用者的回應時間和錯誤。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "這種設定允許 ALB 繼續向 B 的正常目標轉送請求。取消註冊 B 會失去可用的請求處理路徑。"
+        },
+        {
+          "id": "r2",
+          "text": "一旦 A 出現故障，就要取消註冊 B 的目標以保護服務。"
+        },
+        {
+          "id": "r3",
+          "text": "增加 A 的成功狀態碼會改善應用程式的狀態。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "確認 B 的目標正常，使用者的操作能成功且回應時間和錯誤率可接受。保持 B 可用的同時，調查 A 的原因代碼及近期變更。"
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "預約服務的維運人員看到，ALB 啟用的兩個可用區域中，正常的 EC2 目標數為 0。目標群組啟用了跨區負載平衡，並使用預設的異常時轉送臨界值。近期沒有部署變更。要了解對使用者的影響，先做什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "記錄正常目標數為 0，說明使用者請求完全無法到達 EC2。"
+        },
+        {
+          "id": "a2",
+          "text": "取消註冊所有目標，等待使用者面臨的錯誤消失。"
+        },
+        {
+          "id": "a3",
+          "text": "考慮請求仍可能送往異常執行個體，分別檢查使用者回應、ALB 和目標的 5xx，並比對原因代碼。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "使用預設臨界值時，所有已註冊目標都異常會觸發失效開放，ALB 仍可向異常目標發送請求。"
+        },
+        {
+          "id": "r2",
+          "text": "所有目標都異常時，ALB 會阻斷每一條連線。"
+        },
+        {
+          "id": "r3",
+          "text": "跨區負載平衡會讓 ALB 自動增加正常目標數。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "觀察使用者的請求和回應，區分 5xx 的來源。檢查運作狀態檢查的原因代碼與共用的相依服務，再根據影響選擇已核准的復原措施。"
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "預訂服務將 Auto Scaling 群組中的 EC2 執行個體連結至 ALB 目標群組。執行個體正在執行且通過了 EC2 狀態檢查，但應用未通過 ALB 運作狀態檢查。Auto Scaling 群組僅使用預設的 EC2 運作狀態檢查。若希望根據 ALB 報告的應用程式故障汰換執行個體，應設定什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在 ALB 接聽程式中允許向異常目標轉送。"
+        },
+        {
+          "id": "a2",
+          "text": "在對應的 Auto Scaling 群組中啟用 Elastic Load Balancing 運作狀態檢查。"
+        },
+        {
+          "id": "a3",
+          "text": "保留 EC2 運作狀態檢查，並解除與 ALB 目標群組的連結。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "ALB 一旦報告目標異常，Auto Scaling 群組會無條件汰換執行個體。"
+        },
+        {
+          "id": "r2",
+          "text": "EC2 狀態檢查總會回傳與 ALB 的 HTTP 運作狀態檢查相同的結果。"
+        },
+        {
+          "id": "r3",
+          "text": "要讓 Auto Scaling 群組根據 ALB 報告的異常汰換執行個體，必須在群組中啟用該類檢查。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "確認 Auto Scaling 群組與目標群組連結，並啟用 ELB 運作狀態檢查。考慮啟動寬限期，再確認新執行個體已註冊、通過運作狀態檢查並能處理使用者請求。"
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "圖片上傳服務的舊 EC2 目標還有上傳作業尚未完成。新執行個體已通過 ALB 運作狀態檢查和一次測試上傳。目標群組設定了取消註冊後允許現有連線完成的延遲。維運人員應按什麼順序切換？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "取消註冊舊目標，確認其中的上傳完成，再停止舊執行個體。"
+        },
+        {
+          "id": "a2",
+          "text": "先停止舊執行個體，再取消註冊並查看上傳結果。"
+        },
+        {
+          "id": "a3",
+          "text": "先取消註冊新執行個體，再停止舊執行個體。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "開始取消註冊時，所有正在上傳的請求均會立即中斷。"
+        },
+        {
+          "id": "r2",
+          "text": "停止舊執行個體會使 ALB 把已建立的連線直接轉移到新執行個體。"
+        },
+        {
+          "id": "r3",
+          "text": "取消註冊後，ALB 停止向舊目標傳送新請求，並可留出時間讓現有連線完成。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "確認新執行個體能處理請求後取消註冊舊目標。確認舊目標的上傳和取消註冊都已完成後再停止執行個體。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "訂單系統的維運人員將公開 ALB 的 HTTPS 接聽程式連接埠從 443 改為 8443。私有子網路中的 EC2 仍用 HTTP 8080 連接埠，且只接受來自 ALB 的連線。如何調整存取控制？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "允許使用者存取 ALB 的 8443 連接埠，繼續僅允許 ALB 安全群組存取 EC2 的 8080 連接埠。"
+        },
+        {
+          "id": "a2",
+          "text": "先將 EC2 的接聽連接埠和安全群組改為 8443。"
+        },
+        {
+          "id": "a3",
+          "text": "讓使用者直連 EC2 的 8080 連接埠，不修改 ALB。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "修改 ALB 的公開連接埠會自動修改目標的連接埠。"
+        },
+        {
+          "id": "r2",
+          "text": "使用者到 ALB 與 ALB 到應用程式是兩條獨立的連線，改變公開接聽連接埠不要求同步更改 EC2 的連接埠。"
+        },
+        {
+          "id": "r3",
+          "text": "修改 ALB 接聽程式後，EC2 安全群組不再生效。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "驗證使用者可連線至 ALB 的 8443 連接埠，並透過 ALB 取得 EC2 的回應。目標群組的連接埠和 EC2 允許的連線來源維持原設定。"
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "歷史資料封存服務的維運人員將 EC2 上的運作狀態檢查端點移至 9000 連接埠。隨後 ALB 顯示 Target.Timeout。應用程式仍在 8080 連接埠正常處理一般請求。若要讓 ALB 使用新的檢查連接埠，應比對什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "將 ALB 的公開接聽程式連接埠改為 9000。"
+        },
+        {
+          "id": "a2",
+          "text": "比對 ALB 檢查連接埠，以及 ALB 到 EC2 的 9000 連接埠的傳出和傳入規則。"
+        },
+        {
+          "id": "a3",
+          "text": "將檢查的成功狀態碼由 200 改為 404。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "應用程式請求和運作狀態檢查可以使用不同連接埠。逾時說明新檢查端點沒有及時回應。"
+        },
+        {
+          "id": "r2",
+          "text": "公開接聽程式總是與運作狀態檢查使用同一連接埠。"
+        },
+        {
+          "id": "r3",
+          "text": "逾時表示目標已回傳 404 回應。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "比對目標群組的檢查連接埠，以及 ALB 的傳出和 EC2 的傳入規則是否允許 9000 連接埠。先在測試執行個體上驗證運作狀態檢查，再確認一般請求仍可處理。"
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "報表服務團隊將應用程式的運作狀態檢查路徑從 /health 改為 /ready。ALB 還在請求 /health，EC2 回傳 404，狀態顯示 Target.ResponseCodeMismatch。要讓正常的執行個體才接收請求，團隊應檢查並修改什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "把 404 添加為成功狀態碼。"
+        },
+        {
+          "id": "a2",
+          "text": "延長連線逾時。"
+        },
+        {
+          "id": "a3",
+          "text": "驗證 /ready 在應用正常時回傳成功、故障時回傳失敗，並讓 ALB 檢查 /ready。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "已經收到 HTTP 回應，但當前路徑回傳的代碼與成功條件不一致。"
+        },
+        {
+          "id": "r2",
+          "text": "延長等待時間會把 404 變成 200。"
+        },
+        {
+          "id": "r3",
+          "text": "將所有回應視為成功仍然能檢測應用程式異常。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "現有連線可以獲得回應，下一步比較檢查路徑與成功狀態碼。在測試執行個體上驗證 /ready 在正常和故障時的結果，再更新 ALB 設定。"
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "搜尋服務在一個 ALB 目標群組中註冊了兩個可用區域的 EC2，並啟用了跨區負載平衡。B 的所有目標皆異常。A 的目標正常，但容量不足以處理增加的請求。團隊可以在 A 增加 EC2 執行個體。維運人員該怎麼做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "保留 A 中的正常目標，增加 EC2 執行個體並確認新增目標通過運作狀態檢查。"
+        },
+        {
+          "id": "a2",
+          "text": "先取消註冊 A 中的正常目標再調查 B。"
+        },
+        {
+          "id": "a3",
+          "text": "僅將 B 中的異常目標標為正常，以增加處理容量。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "增加正常目標的容量可以接受更多請求，無須讓請求重新送往異常目標。"
+        },
+        {
+          "id": "r2",
+          "text": "取消註冊兩個可用區域的目標後，ALB 可補足應用程式的處理容量。"
+        },
+        {
+          "id": "r3",
+          "text": "改變運作狀態檢查結果會讓 B 的應用程式恢復處理。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "讓 A 的現有目標繼續服務，確認同一目標群組的新 EC2 通過運作狀態檢查。觀察使用者回應時間和錯誤率，確認容量滿足需求。"
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "訂單服務發布後，維運人員發現 ALB 目標群組在兩個啟用的可用區域內的 EC2 全部異常。跨區負載平衡已啟用，使用預設的異常時轉送臨界值。使用者仍收到 5xx，且回復到最近一次正常設定的流程已核准。怎樣處理？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "認定 ALB 已阻斷所有使用者請求，只等待自動汰換執行個體。"
+        },
+        {
+          "id": "a2",
+          "text": "考慮請求仍可能到達異常執行個體，調查原因代碼和近期變更，按批准流程回復，再檢查 5xx 和目標狀態。"
+        },
+        {
+          "id": "a3",
+          "text": "將運作狀態檢查的所有回應視為成功，以免使用者等待。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "所有已註冊目標皆異常時，ALB 會失效開放，仍可將請求轉送至異常目標。"
+        },
+        {
+          "id": "r2",
+          "text": "只有 B 中存在正常目標時，故障目標才會收到轉送請求。"
+        },
+        {
+          "id": "r3",
+          "text": "所有目標皆異常時，ALB 會停止所有網路連線。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "依應變流程降低使用者影響。區分 ALB 與目標回傳的 5xx，比對異常原因和發布中的變化。復原後驗證使用者操作和各可用區域的目標狀態。"
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "媒體服務在 Auto Scaling 群組中使用 ELB 運作狀態檢查。剛啟動的 EC2 還未通過 ALB 的檢查，目前仍在設定的寬限期內。其他正常目標繼續提供服務。維運人員在判斷自動汰換設定有誤之前應比對什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "因初次檢查失敗而取消註冊所有正常目標。"
+        },
+        {
+          "id": "a2",
+          "text": "確認寬限期、新執行個體的啟動和檢查結果，分別比對目標何時接收流量，以及何時可能開始汰換。"
+        },
+        {
+          "id": "a3",
+          "text": "ALB 本應在首次檢查失敗後立即汰換 EC2，因此刪除 Auto Scaling 群組。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "啟動寬限期決定 ALB 接聽程式是否接受使用者請求。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 是否轉送與 Auto Scaling 群組是否汰換執行個體是不同判斷，後者會考慮寬限期。"
+        },
+        {
+          "id": "r3",
+          "text": "啟用 ELB 運作狀態檢查後，檢查失敗時的寬限期總會停用。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "檢查應用程式能否在預期啟動時間內回應。分別查看 ALB 的目標狀態和 Auto Scaling 群組的汰換活動。"
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "文件搜尋服務的維運人員向 ALB 目標群組註冊了一部新 EC2。舊執行個體能處理搜尋請求，但新執行個體的運作狀態檢查失敗。要在不中斷搜尋服務的情況下更換執行個體，接下來怎麼做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "立刻停止舊執行個體，讓流量優先到達新執行個體。"
+        },
+        {
+          "id": "a2",
+          "text": "只向異常的新執行個體轉送，並用實際使用者請求觀察是否恢復。"
+        },
+        {
+          "id": "a3",
+          "text": "保留正常的舊執行個體並修復新執行個體。驗證新執行個體通過檢查且能執行實際搜尋後，再取消註冊和停止舊執行個體。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "新執行個體註冊後，未通過運作狀態檢查也能作為正常目標接收請求。"
+        },
+        {
+          "id": "r2",
+          "text": "切換期間要有可用的目標。舊執行個體應在處理中的連線完成後再停止。"
+        },
+        {
+          "id": "r3",
+          "text": "停止舊執行個體會使新執行個體自動通過運作狀態檢查。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "保留舊執行個體，調查新執行個體的原因代碼和應用程式回應。新執行個體正常後再取消註冊舊執行個體，並確認處理中的請求已完成且取消註冊結束，然後停止舊執行個體。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "為因應需求成長，團隊已將 AZ C 的 EC2 註冊到現有 ALB 目標群組。現有接聽程式規則已轉送到該目標群組，但 ALB 只啟用了 AZ A 和 AZ B 的子網路。AZ C 的目標顯示為 unused，EC2 已啟動且回應運作狀態檢查。還應確認什麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在 ALB 中啟用 AZ C 的子網路，讓該可用區能被負載平衡器使用。"
+        },
+        {
+          "id": "a2",
+          "text": "取消註冊 AZ A 的目標。"
+        },
+        {
+          "id": "a3",
+          "text": "為 AZ C 的 EC2 指派 Elastic IP。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "unused 一定表示應用程式傳回 HTTP 500。"
+        },
+        {
+          "id": "r1",
+          "text": "即使接聽程式規則使用了目標群組，目標要接收要求，該可用區也必須對負載平衡器啟用。"
+        },
+        {
+          "id": "r3",
+          "text": "要啟用 ALB 的可用區，必須為每個目標設定公有 IPv4。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "不只要確認目標的運作狀態，還要確認 ALB 已啟用該可用區。啟用 AZ C 後，確認目標變為 healthy 並包含在轉送目標中。"
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "團隊要淘汰處理圖像上傳 API 的舊目標。目前有最長 20 分鐘的上傳正在進行，新目標為 healthy。目前取消註冊延遲為 5 分鐘，限制是不能中斷進行中的使用者要求。應如何處理？",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "取消註冊新目標，將流量固定到舊目標。"
+        },
+        {
+          "id": "a2",
+          "text": "立即終止舊目標，並要求 ALB 保證使用者重試。"
+        },
+        {
+          "id": "a1",
+          "text": "先將取消註冊延遲設定為不短於最大上傳時間，再取消註冊舊目標；確認 draining 中的連線完成後再終止。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "移除 healthy 的新目標後，會開始現有連線的 draining。"
+        },
+        {
+          "id": "r1",
+          "text": "取消註冊中的目標會顯示為 draining，但期限到達後連線可能被關閉，因此延遲必須長於長時間要求。"
+        },
+        {
+          "id": "r2",
+          "text": "ALB 總會把已中斷的上傳內容轉交給新目標。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "先確認新目標為 healthy，再使用涵蓋最大上傳時間的取消註冊延遲讓舊目標進入 draining。完成後終止舊目標，並確認上傳失敗率。"
+    }
+  ]
+}

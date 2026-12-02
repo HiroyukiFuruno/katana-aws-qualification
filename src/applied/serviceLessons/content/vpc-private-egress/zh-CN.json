@@ -1,0 +1,516 @@
+{
+  "id": "vpc-private-egress",
+  "serviceId": "vpc",
+  "title": "在 Amazon VPC 中设计到 S3 和外部 API 的通信",
+  "objective": "能够区分私有子网中 EC2 到 S3 和外部 API 的路径，并说明发生故障时要检查的设置及其原因。",
+  "prerequisites": [
+    {
+      "slug": "networking-basics",
+      "title": "通信基础"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR 和子网"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "路由和连接"
+    },
+    {
+      "slug": "identity-access",
+      "title": "身份验证和授权"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "从私有环境连接到 S3"
+    }
+  ],
+  "glossaryTerms": [
+    "VPC",
+    "AWS Region",
+    "EC2",
+    "S3",
+    "IP address",
+    "IPv4",
+    "CIDR",
+    "Subnet",
+    "AZ",
+    "Private subnet",
+    "Public subnet",
+    "Route table",
+    "Prefix list",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "NAT gateway",
+    "IGW",
+    "Elastic IP address",
+    "Security group",
+    "NACL",
+    "DNS",
+    "Ephemeral port",
+    "IAM role",
+    "VPC endpoint policy",
+    "Bucket policy"
+  ],
+  "sections": [
+    {
+      "id": "two-destinations",
+      "title": "Amazon VPC 的用途与流量目的地",
+      "paragraphs": [
+        "Amazon VPC 用于在 AWS 中创建网络。子网的路由表按目的地转发流量，例如转发到 VPC 终端节点或 NAT 网关。",
+        "配送服务负责人将应用部署在东京区域两个可用区（AZ）中。每个 AZ 的 EC2 均在私有子网运行，没有公有 IPv4 地址。",
+        "应用从同一区域的私有 S3 存储桶读取配送单据，并调用互联网上物流公司的 HTTPS API。应分别选择面向 S3 的路径和连接外部 API 的路径。"
+      ],
+      "sources": [
+        {
+          "label": "什么是 Amazon VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/what-is-amazon-vpc.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 的网关终端节点",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT 网关",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "routing-diagram",
+      "title": "在架构图中跟踪两个 AZ 的通信",
+      "paragraphs": [
+        "在图中，从私有子网中的 EC2 出发，比较通往 S3 和外部 IPv4 的线路。每个子网使用的路由表以虚线表示。",
+        "S3 网关终端节点属于 VPC。S3 存储桶位于同一 AWS 区域、VPC 的外部。本教材中，到外部 API 的连接使用每个 AZ 公有子网内的分区 NAT 网关。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 的网关终端节点",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT 网关",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "s3-route",
+      "title": "对 S3 使用网关终端节点",
+      "paragraphs": [
+        "将两个私有子网使用的路由表关联到 S3 网关终端节点。关联后的路由表会配置本区域 S3 的前缀列表作为目标，以及该终端节点作为转发目标。",
+        "目的地为同一区域的 S3 时，该 S3 路径优先于 IPv4 默认路由。应用无需经过 NAT 或互联网网关即可连接到 S3。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 的网关终端节点",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "网关终端节点的路由",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/gateway-endpoints.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-egress",
+      "title": "通过 NAT 连接外部 IPv4 API",
+      "paragraphs": [
+        "将私有子网的 IPv4 默认路由指向同一 AZ 的公有 NAT 网关。包含该 NAT 的公有子网必须具有通往互联网网关的路由。",
+        "物流公司的 API 看到的请求源地址是 NAT 的 Elastic IP。响应返回到由应用发起的连接；此架构不公开从外部向 EC2 发起新连接的路径。"
+      ],
+      "sources": [
+        {
+          "label": "NAT 网关",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "connectivity-and-permissions",
+      "title": "区分连接失败和 S3 访问被拒绝",
+      "paragraphs": [
+        "从两台 EC2 读取同一对象，并记录成功、超时及 S3 的 HTTP 响应。超时的一侧应检查目标和 DNS、子网使用的路由表、安全组，以及网络 ACL 的请求和响应方向。",
+        "若 S3 返回 HTTP 403，至少说明已从 S3 收到响应。确认是否经过预期终端节点，并以同一资源和操作比对执行角色、终端节点策略和存储桶策略。不能仅凭 HTTP 403 确定是哪一条策略拒绝了请求。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 的网关终端节点",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC 终端节点策略",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "控制来自 VPC 终端节点的访问",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "s3-routing",
+      "outcome": "确定连接到同一区域 S3 的子网和路由表。"
+    },
+    {
+      "id": "external-egress",
+      "outcome": "验证面向外部 IPv4 的 NAT 和互联网网关路径。"
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "依据 S3 响应，分别调查路径和访问权限。"
+    }
+  ],
+  "practice": [
+    {
+      "id": "private-storage-practice",
+      "skillId": "s3-routing",
+      "scenario": "要新建配送服务。一个 VPC 中私有子网 A、B 的 EC2 只连接到同一区域的 S3 存储桶。它们使用不同的路由表，且没有 NAT 网关。请选择让两者均能连接到 S3 的设置。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "创建 S3 网关终端节点，并关联 A、B 使用的路由表。"
+        },
+        {
+          "id": "a2",
+          "text": "只关联 A 的路由表，并为 B 设置与 A 相同的 IAM 角色。"
+        },
+        {
+          "id": "a3",
+          "text": "为两台 EC2 分配公有 IPv4 地址。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要 IAM 角色相同，两个子网就会选择相同路径。"
+        },
+        {
+          "id": "r2",
+          "text": "面向 S3 的路径由终端节点及与其关联的路由表选择。"
+        },
+        {
+          "id": "r3",
+          "text": "EC2 具有公有 IPv4 地址时，会为私有子网添加面向 S3 的路径。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "应关联每个子网使用的路由表。IAM 角色是授权设置，不能把 A 的路径添加到 B 的路由表。应从两侧读取同一对象并确认响应。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "one-az-storage-timeout",
+      "skillId": "s3-routing",
+      "scenario": "配送服务负责人从同一 VPC 的 AZ A、B 中 EC2 读取同一区域的同一 S3 对象。IAM 角色和安全组相同。两侧都能连接外部物流 API，A 的 S3 读取成功，只有 B 的 S3 连接超时。为调查面向 S3 路径的设置差异，应先比较哪里？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "比较两台 EC2 的 IAM 角色并扩大 B 的权限。"
+        },
+        {
+          "id": "a2",
+          "text": "比较两个私有子网使用的路由表，确认 B 是否具有面向 S3 的路径。"
+        },
+        {
+          "id": "a3",
+          "text": "停止 A 的 NAT 网关，调查 B 能否连接外部 API。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "面向 S3 的路径由子网使用的路由表选择；能连接外部 API 不能判断该路径是否存在。"
+        },
+        {
+          "id": "r2",
+          "text": "仅凭 TCP 超时即可确定 S3 授权设置有误。"
+        },
+        {
+          "id": "r3",
+          "text": "能连接外部 API 就能确认 B 也能连接 S3 终端节点。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "比较 A 和 B 使用的路由表，确认以 S3 前缀列表为目标的条目及其转发目标。外部 API 成功仅说明到该 API 的路径可用。若路径没有差异，再比较请求方向和响应方向的允许规则及 DNS 解析结果。"
+    },
+    {
+      "id": "external-ipv4-egress-change",
+      "skillId": "external-egress",
+      "scenario": "配送服务负责人修改两个 AZ 的设置后，B 的 EC2 能读取同一区域 S3，却无法到达外部物流公司的 IPv4 API。A 两项均成功。已确认 B 中从应用子网到分区 NAT 网关的路径和通信许可。在 NAT 所在子网的路由表中应先检查什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "将 API 的目标指向 S3 网关终端节点。"
+        },
+        {
+          "id": "a2",
+          "text": "直接为应用 EC2 分配 Elastic IP。"
+        },
+        {
+          "id": "a3",
+          "text": "确认公有 NAT 所在子网是否有适用于目标 IPv4、指向互联网网关的路由。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 网关终端节点也能转发外部 API 的 IPv4 通信。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 路径和外部 API 路径不同，公有 NAT 还需要通往互联网的路径。"
+        },
+        {
+          "id": "r3",
+          "text": "能读取 S3 就说明 NAT 所在子网到互联网的路径也有效。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "在 B 中 NAT 所在子网的路由表里确认适用于外部 API IPv4 目标的路径。即使 S3 网关终端节点可用，也不能说明 NAT 后的路径可用。确认设置后，应核对 B 的 HTTPS 响应及许可列表中登记的源 IP。"
+    },
+    {
+      "id": "storage-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "配送服务负责人修改了 S3 网关终端节点策略。随后两个 AZ 的 EC2 读取同一对象时都收到 S3 HTTP 403，且都经过预期终端节点。应从哪里开始调查？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "从修改后的终端节点策略开始，确认操作、执行角色以及存储桶和对象条件。"
+        },
+        {
+          "id": "a2",
+          "text": "删除私有子网面向 S3 的路径，将全部通信改为 NAT。"
+        },
+        {
+          "id": "a3",
+          "text": "不等待 S3 响应，替换一侧的 NAT。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "HTTP 403 表示 VPC 中的 NAT 发生故障。"
+        },
+        {
+          "id": "r2",
+          "text": "只有路由表完全没有连接目标时才会返回 HTTP 403。"
+        },
+        {
+          "id": "r3",
+          "text": "已收到 S3 响应且刚刚修改了授权条件；可以以失败操作为基准核对相关策略。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "已确认经过的终端节点和 S3 响应。比对更改后的终端节点策略中操作、资源和执行主体的条件，以及执行角色和存储桶策略的允许或拒绝。变更权限时，要分别确认能读取所需对象且不能访问范围外对象。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "网络和内容分发",
+      "skillId": "5.1.1",
+      "reason": "关联子网、路由表、NAT 网关和互联网网关。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "网络和内容分发",
+      "skillId": "5.1.2",
+      "reason": "关联 S3 网关终端节点和路由表。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "网络和内容分发",
+      "skillId": "5.3.1",
+      "reason": "针对只发生在一个 AZ 的故障，比较 VPC 设置和实际测量结果。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "associate-new-worker-subnet",
+      "skillId": "s3-routing",
+      "scenario": "报表处理负责人在现有 VPC 中新增了私有子网 C。C 中的 EC2 计划只连接同一区域的 S3。C 使用专用路由表，而现有 S3 网关终端节点仅关联了其他子网的路由表。要在保留现有路径的同时为 C 准备通往 S3 的路径，应如何操作？",
+      "actions": [
+        { "id": "a1", "text": "将 C 的路由表也关联到现有 S3 网关终端节点。" },
+        { "id": "a2", "text": "解除现有子网的关联，只关联 C 的路由表。" },
+        { "id": "a3", "text": "将 C 路由表中的 IPv4 默认路由指向 S3 网关终端节点。" }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "一个终端节点始终只能关联一个路由表。" },
+        { "id": "r2", "text": "S3 网关终端节点可以向所有 IPv4 目标转发流量。" },
+        { "id": "r3", "text": "每个关联的路由表都会新增以 S3 前缀列表为目标的路由。" }
+      ],
+      "accepted": [{ "actionId": "a1", "reasonId": "r3" }],
+      "explanation": "额外关联 C 的路由表后，C 中的 EC2 也会具备面向 S3 的路径，其他子网的关联保持不变。确认 C 所用路由表中的 S3 路由，并读取具有读取权限的对象来验证结果。"
+    },
+    {
+      "id": "supplier-api-new-private-subnet",
+      "skillId": "external-egress",
+      "scenario": "负责汇总的团队将 EC2 移至新的私有子网。新子网只有通往 S3 网关终端节点的路径。同一 VPC 中有可用的公有 NAT 网关，且已确认 NAT 所在子网通往互联网网关的路径。要在不为 EC2 分配公有 IPv4 的情况下连接外部 IPv4 API，应添加哪条路径？",
+      "actions": [
+        { "id": "a1", "text": "将面向 S3 路径的目标改为外部 API 的 IPv4。" },
+        {
+          "id": "a2",
+          "text": "在新私有子网的路由表中添加面向外部 API 的路径，并将其指向公有 NAT 网关。"
+        },
+        {
+          "id": "a3",
+          "text": "在新私有子网的路由表中添加面向外部 API 的路径，并将其直接指向互联网网关。"
+        }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "经由公有 NAT 网关后，没有公有 IPv4 的 EC2 也能发起面向互联网的连接。" },
+        { "id": "r2", "text": "S3 网关终端节点会中转任意外部 API 的通信。" },
+        { "id": "r3", "text": "只要有通往互联网网关的路径，EC2 就不需要公有 IPv4。" }
+      ],
+      "accepted": [{ "actionId": "a2", "reasonId": "r1" }],
+      "explanation": "在 EC2 所在子网的路由表中，将外部 API 的 IPv4 目标指向公有 NAT 网关。NAT 所在子网通过互联网网关访问互联网。确认 EC2 收到 API 响应，并确认仍可通过现有 S3 路径读取对象。"
+    },
+    {
+      "id": "report-bucket-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "报表应用负责人切换到了新的 S3 存储桶。EC2 仍可通过同一个网关终端节点读取旧存储桶中的对象，并且访问新存储桶时也经过预期的终端节点。读取新存储桶中的对象时，S3 返回 HTTP 403。在更改路径前应调查什么？",
+      "actions": [
+        { "id": "a1", "text": "删除 EC2 所在子网面向 S3 的路径。" },
+        { "id": "a2", "text": "将对旧存储桶的访问也改为经由 NAT 网关。" },
+        {
+          "id": "a3",
+          "text": "将针对新存储桶和目标对象的读取操作与执行角色、存储桶和终端节点的各项策略进行核对。"
+        }
+      ],
+      "reasons": [
+        { "id": "r1", "text": "读取的存储桶改变后，即使是同一区域的 S3，也一定需要另一张路由表。" },
+        { "id": "r2", "text": "S3 已作出响应且读取目标已改变，因此需要确认适用于新资源的允许或拒绝。" },
+        { "id": "r3", "text": "HTTP 403 表示 NAT 网关没有 IPv4 默认路由。" }
+      ],
+      "accepted": [{ "actionId": "a3", "reasonId": "r2" }],
+      "explanation": "根据读取操作以及新存储桶和对象的范围，确认是哪项策略允许或拒绝了请求。修正后，确认可以读取所需对象，且无法读取权限范围外的对象。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "物流公司的运维人员希望让本地仓库终端通过 Direct Connect 和 VPC 获取同一区域的 S3 存储桶中的报表。VPC 中的 EC2 可以通过 S3 网关终端节点获取，但只有仓库终端无法到达。条件是不使用互联网。首先应重新设计什么？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "不再假设仓库终端的通信也使用现有的 S3 网关终端节点，而是考虑使用本地环境可到达的 S3 接口终端节点。"
+        },
+        {
+          "id": "a3",
+          "text": "将 EC2 面向 S3 的路由替换为 NAT 网关。"
+        },
+        {
+          "id": "a2",
+          "text": "将仓库终端的源 CIDR 添加到供 VPC 内 EC2 使用的 S3 路由表中。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 网关终端节点无法将连接延伸到 VPC 外部，因此 Direct Connect 另一端的资源无法使用它。"
+        },
+        {
+          "id": "r3",
+          "text": "使用 NAT 后，可以自动补充本地终端的连接源路径。"
+        },
+        {
+          "id": "r2",
+          "text": "只要位于同一区域，网关终端节点就会向任意连接源公开。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "VPC 内 EC2 的成功只说明从该子网到网关终端节点的路径有效。对于本地环境的要求，应选择同时满足可达路径和访问控制的其他终端节点方式，并确认终端只能获取所需的对象。"
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "支付公司通过 IPv4 从 AZ A 和 AZ B 的私有子网连接外部税务计算 API。目前两者都经由 AZ A 的分区 NAT 网关（公有连接）。网络负责人需要保持分区 NAT 架构，同时确保 AZ A 故障时 AZ B 仍能使用 API。哪项变更合适？",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "只为 AZ B 的 EC2 分配公有 IPv4，不使用 NAT。"
+        },
+        {
+          "id": "a1",
+          "text": "在 AZ B 创建公有连接的分区 NAT 网关，并将 AZ B 私有子网面向外部 IPv4 的路由指向该网关。"
+        },
+        {
+          "id": "a3",
+          "text": "将 S3 网关终端节点添加到 B 的路由表。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "S3 终端节点可以中继任意互联网 IPv4 API。"
+        },
+        {
+          "id": "r2",
+          "text": "NAT 可以从其他可用区冗余使用，因此无需修改路由。"
+        },
+        {
+          "id": "r1",
+          "text": "将每个可用区的资源路由到同一可用区的 NAT 后，AZ A 的 NAT 无法使用时，B 仍不会失去外部连接。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "分区 NAT 网关在单个可用区中运行。为每个可用区准备 NAT 网关，并让同一可用区的私有子网使用它。在模拟 AZ A 故障的测试中，确认 AZ B 可以收到 API 响应。"
+    }
+  ]
+}

@@ -126,9 +126,11 @@ export function DashboardReady({
       saving={settings.saving}
       saveState={settings.saveState}
       pendingLearning={
-        snapshot.error !== undefined || snapshot.refreshing === true || data.syncStatus.pending
+        snapshot.error !== undefined || snapshot.refreshing === true || data.syncStatus?.pending === true
       }
-      syncUnreadable={data.syncStatus.unreadable}
+      syncUnreadable={data.syncStatus?.unreadable}
+      recommendation={data.recommendation}
+      recommendationSyncing={data.syncStatus === null}
       data={data.data}
       lessons={data.lessons}
       onPreferences={(draft) => {

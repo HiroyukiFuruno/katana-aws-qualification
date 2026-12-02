@@ -1,0 +1,992 @@
+{
+  "id": "ec2-alb-multi-az",
+  "serviceId": "application-load-balancer",
+  "title": "Keep delivering a web service through failures with EC2 and an ALB",
+  "objective": "Place a public ALB and private EC2 instances in two AZs. When a target is unhealthy, preserve a healthy delivery path, investigate the cause, and choose a procedure that keeps the service running while EC2 instances are replaced.",
+  "prerequisites": [
+    {
+      "slug": "core-services",
+      "title": "Core AWS services"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDR and subnets"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "Routing and connectivity"
+    }
+  ],
+  "skills": [
+    {
+      "id": "request-boundary",
+      "outcome": "Separate the user-to-ALB connection from the ALB-to-EC2 connection and choose the EC2 source and port."
+    },
+    {
+      "id": "health-diagnosis",
+      "outcome": "Investigate connectivity from the ALB to EC2 and check where the application listens when a health check times out."
+    },
+    {
+      "id": "health-response-diagnosis",
+      "outcome": "Decide whether to correct the path or the success matcher when a health check receives an unexpected response code."
+    },
+    {
+      "id": "zone-availability",
+      "outcome": "Keep requests flowing and maintain enough capacity in the healthy Availability Zone when targets in only one zone fail."
+    },
+    {
+      "id": "all-targets-availability",
+      "outcome": "Explain when the ALB may route requests to unhealthy targets and verify the impact on users when all targets fail."
+    },
+    {
+      "id": "replacement-order",
+      "outcome": "Distinguish the ALB decision about routing from the Auto Scaling group decision about instance replacement."
+    },
+    {
+      "id": "safe-replacement",
+      "outcome": "Verify that the new EC2 target can serve traffic and let the old target finish in-flight connections before shutting it down."
+    }
+  ],
+  "glossaryTerms": [
+    "ALB",
+    "EC2",
+    "EC2 Auto Scaling",
+    "AWS Region",
+    "VPC",
+    "AZ",
+    "Multi-AZ deployment",
+    "Public subnet",
+    "Private subnet",
+    "Security group",
+    "Security group reference",
+    "Public IP address",
+    "HTTPS",
+    "HTTP",
+    "HTTP 5xx",
+    "Internet-facing load balancer",
+    "ALB listener",
+    "ALB listener rule",
+    "Target group",
+    "ALB target",
+    "Target health",
+    "Cross-zone load balancing",
+    "Health check",
+    "Health check grace period",
+    "Target.Timeout",
+    "Target.ResponseCodeMismatch",
+    "Health check matcher",
+    "Fail-open routing",
+    "HealthyHostCount",
+    "UnHealthyHostCount",
+    "HTTPCode_ELB_5XX_Count",
+    "HTTPCode_Target_5XX_Count",
+    "EC2 status checks",
+    "ELB health check",
+    "Deregistration delay",
+    "Draining",
+    "Latency",
+    "Error rate",
+    "Rollback",
+    "NLB",
+    "HTTP status code",
+    "TCP",
+    "Port",
+    "CloudWatch",
+    "Application session"
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Designing resilient architectures",
+      "skillId": "2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relates to Task 2.2: designing ALB and EC2 across AZs to preserve delivery destinations and selecting metrics that measure availability."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Reliability and business continuity",
+      "skillId": "2.2.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relates to configuring ALB health checks and distinguishing connection timeouts from response-code mismatches."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Reliability and business continuity",
+      "skillId": "2.2.2",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relates to the configuration and operation that investigates an unhealthy AZ while retaining targets in a healthy AZ."
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Reliability and business continuity",
+      "skillId": "2.1.1",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29",
+      "reason": "Relates to Auto Scaling group health checks and the conditions for replacing an unhealthy instance."
+    }
+  ],
+  "sections": [
+    {
+      "id": "delivery-case",
+      "title": "What Amazon EC2 and ALB do",
+      "paragraphs": [
+        "Amazon EC2 supplies virtual servers that run applications. An Application Load Balancer (ALB) receives HTTP and HTTPS requests and can choose a destination using the host name or URL path. Consider a Network Load Balancer (NLB) when you need to distribute connections such as TCP without interpreting HTTP.",
+        "An operations engineer at a delivery company manages an internet-facing delivery-status service. Users view current delivery status over HTTPS. The design must continue handling current traffic in the other Availability Zone (AZ) if the application in one AZ has a problem.",
+        "The public entry point is an Application Load Balancer (ALB). EC2 instances are in private subnets in both AZs and neither instance has a public IP address. The application keeps no session on EC2, so different instances can process the same request."
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancer overview",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/introduction.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB target groups",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "Load balancer types in Elastic Load Balancing",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/what-is-load-balancing.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-private-path",
+      "title": "From users to the ALB, then from the ALB to EC2",
+      "paragraphs": [
+        "A user's browser connects to port 443 on the ALB HTTPS listener. A listener rule forwards the request to a target group, and the ALB opens a separate connection to port 8080 on registered EC2 instances. In this lesson, HTTP is used from the ALB to EC2 according to internal policy. If encryption is required all the way inside, consider HTTPS for targets too.",
+        "In the EC2 security group, limit connections to port 8080 to the ALB security group. Also allow the ALB outbound traffic required for the EC2 application and health checks. Establishing HTTPS from a browser to the ALB does not necessarily mean the ALB can connect to EC2."
+      ],
+      "sources": [
+        {
+          "label": "ALB listeners",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-listeners.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB target groups",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB security groups",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "one-zone-unhealthy",
+      "title": "Continue processing in the other AZ",
+      "paragraphs": [
+        "Configure ALB subnets in two AZs in the Tokyo Region and register EC2 instances from both AZs in the target group. In this example, target-group cross-zone load balancing is enabled and the threshold that starts routing again to unhealthy targets is unchanged.",
+        "If the application in AZ A is unhealthy and the target in AZ B is healthy, investigate while retaining the healthy target. Confirm whether B can support traffic alone and check user response time and error rate. Marking A healthy only for monitoring can send user requests back to a target that still fails."
+      ],
+      "sources": [
+        {
+          "label": "ALB target group health checks",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Target group attributes and deregistration delay",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "health-check-reasons",
+      "title": "Start the investigation from the reason code",
+      "paragraphs": [
+        "In this design, the ALB connects over HTTP to /health on port 8080 of EC2 and treats status code 200 as healthy. A newly registered target can receive traffic after it passes the first health check.",
+        "For Target.Timeout, check whether the ALB can reach the EC2 port, whether the application listens on that port, and whether it responded in time. For Target.ResponseCodeMismatch, compare the application response code with the ALB health-check path and success code. Adding errors to the success codes sends user requests to targets that cannot respond normally."
+      ],
+      "sources": [
+        {
+          "label": "ALB target group health checks",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB security groups",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "all-targets-unhealthy",
+      "title": "How all-unhealthy targets differ",
+      "paragraphs": [
+        "When all targets in enabled AZs are simultaneously unhealthy, the ALB does not necessarily stop delivery to every target. Through fail-open routing, it sends requests to unhealthy targets. Use the diagram to confirm the state where both AZs are red.",
+        "Compare HealthyHostCount and UnHealthyHostCount, user-facing 5xx responses, reason codes, and recent changes. Distinguish 5xx responses returned by the ALB from those returned by targets. If deployment caused the issue, return to the last known-good configuration under the pre-approved recovery procedure, then verify user connections and target responses in each AZ."
+      ],
+      "sources": [
+        {
+          "label": "ALB target group health checks",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        },
+        {
+          "label": "Target group attributes and deregistration delay",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB CloudWatch metrics",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "scaling-health",
+      "title": "Choose the signal used to replace EC2",
+      "paragraphs": [
+        "An Auto Scaling group maintains EC2 instances in multiple AZs. Its default EC2 health checks examine instance status and similar signals. To use an ALB unhealthy application result for replacement too, enable Elastic Load Balancing health checks in the Auto Scaling group associated with the target group.",
+        "The decision to remove a target from ALB delivery and the decision for an Auto Scaling group to replace EC2 are distinct. Allow for health-check grace time after launch and confirm that the replacement EC2 registered as a target and became healthy."
+      ],
+      "sources": [
+        {
+          "label": "Auto Scaling group health checks",
+          "url": "https://docs.aws.amazon.com/ja_jp/autoscaling/ec2/userguide/health-checks-overview.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB target group health checks",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "replace-with-capacity",
+      "title": "Switch while retaining a healthy processing destination",
+      "paragraphs": [
+        "First register the new EC2 and confirm that it is healthy and user processing succeeds, then deregister the old healthy EC2. If the new target is unhealthy, retain the old target and fix the cause.",
+        "At deregistration, allow time for in-flight connections to finish. Stop the instance only after it changes from draining to unused and you have confirmed that completed processing did not create errors."
+      ],
+      "sources": [
+        {
+          "label": "Target group attributes and deregistration delay",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/edit-target-group-attributes.html",
+          "language": "ja"
+        },
+        {
+          "label": "ALB target group health checks",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "practice": [
+    {
+      "id": "ports-for-delivery",
+      "skillId": "request-boundary",
+      "scenario": "A delivery company operations engineer publishes a delivery-status service to the internet. Users use HTTPS port 443 on a public ALB, and the application runs on HTTP port 8080 on EC2 in a private subnet. Which setting delivers traffic without allowing users to connect directly to EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Allow user connections to port 443 on the ALB, and allow connections to port 8080 on EC2 only from the ALB security group."
+        },
+        {
+          "id": "a2",
+          "text": "Accept user connections on port 8080 of the ALB and allow internet connections to port 443 on EC2."
+        },
+        {
+          "id": "a3",
+          "text": "Assign a public IP address to EC2 and allow all users to connect to port 8080 on EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The user-to-ALB connection is extended unchanged to EC2, so its source cannot be separated."
+        },
+        {
+          "id": "r2",
+          "text": "Because the ALB opens a separate connection to EC2, the source and port EC2 permits can be configured separately from the user side."
+        },
+        {
+          "id": "r3",
+          "text": "An ALB HTTPS listener can forward only to EC2 instances listening on the same-numbered port."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "The ALB accepts user connections on port 443 and opens a separate connection to EC2. Specify the ALB security group as the source for port 8080 on EC2. Confirm that users connect through the ALB and cannot connect directly to EC2."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "member-portal-target-port",
+      "skillId": "request-boundary",
+      "scenario": "The owner of a member web service accepts HTTPS connections on port 443 at a public ALB. The application runs on EC2 in a private subnet and listens on HTTP port 9000. What should be configured in the EC2 security group so users cannot connect directly to EC2?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Allow internet connections to port 443."
+        },
+        {
+          "id": "a2",
+          "text": "Allow connections from the ALB security group to port 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Allow connections from the ALB security group to port 443."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The ALB connects to EC2 and the destination uses the port on which the application listens."
+        },
+        {
+          "id": "r2",
+          "text": "The port EC2 receives must have the same number as the ALB listener."
+        },
+        {
+          "id": "r3",
+          "text": "When the ALB connects to EC2, it does not evaluate the EC2 security group."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "The ALB listener accepts on port 443 and forwards through the target group to port 9000 on EC2. Confirm ALB outbound traffic to the target and EC2 inbound traffic from the ALB."
+    },
+    {
+      "id": "caption-target-timeout",
+      "skillId": "health-diagnosis",
+      "scenario": "An operator of a caption-delivery service configured the ALB to check /health on port 8080 of EC2. Only the EC2 in AZ A has Target.Timeout; AZ B is healthy and can continue serving users. What should be checked first to isolate the cause in A?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Check whether traffic can reach port 8080 on EC2 A and whether the application listens on that port."
+        },
+        {
+          "id": "a2",
+          "text": "Add 404 to the health-check success condition."
+        },
+        {
+          "id": "a3",
+          "text": "If users can connect to port 443 on the public ALB, treat A's health check as healthy."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "At timeout, an HTTP response that does not meet the success condition has already arrived."
+        },
+        {
+          "id": "r2",
+          "text": "A timeout means the health-check response was not obtained within the configured time."
+        },
+        {
+          "id": "r3",
+          "text": "If the user-to-ALB connection is healthy, the ALB-to-EC2-A connection is also known to be healthy."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Check that security groups and routing let the ALB reach the EC2 port, then examine application logs and response time. A problem can remain between the ALB and EC2 A even when users can connect."
+    },
+    {
+      "id": "redirected-health-check",
+      "skillId": "health-response-diagnosis",
+      "scenario": "A ticketing service operator sees Target.ResponseCodeMismatch. The ALB health check requests /health, which responds with 301 instead of the expected 200. The new /ready endpoint returns HTTP 200 only when the application is ready. How should the operator make sure that only targets capable of processing requests are considered healthy?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Accept the 301 response from /health as healthy and make no other change."
+        },
+        {
+          "id": "a2",
+          "text": "Set the health check path to /ready, then verify that it returns 200 when healthy and a different result when unhealthy."
+        },
+        {
+          "id": "a3",
+          "text": "Allow all traffic between the ALB and EC2 and leave the health check path unchanged."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "A 301 response proves that the application can process users' requests."
+        },
+        {
+          "id": "r2",
+          "text": "A response code mismatch means the HTTP request never reached EC2."
+        },
+        {
+          "id": "r3",
+          "text": "An HTTP response arrived, so the health check path and success matcher should reflect whether the application can process requests."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Use /ready and test both conditions. Confirm that healthy targets receive application requests and that the deliberately unhealthy test target is not marked healthy."
+    },
+    {
+      "id": "search-keep-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "A product-search service registers EC2 instances in AZ A and AZ B with its ALB and enables target-group cross-zone load balancing. All targets in AZ A are unhealthy, targets in AZ B are healthy, and B has normal-traffic capacity. How should the operator investigate while continuing delivery?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Deregister both AZs and register them again after finding the cause."
+        },
+        {
+          "id": "a2",
+          "text": "Widen health-check success codes and return A to delivery."
+        },
+        {
+          "id": "a3",
+          "text": "Retain B's healthy targets and investigate A while checking user response time and errors."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "In this design the ALB can keep delivering through healthy targets in B, and deregistering B loses a healthy processing destination."
+        },
+        {
+          "id": "r2",
+          "text": "When A is unhealthy, B must also be deregistered to protect the delivery destination."
+        },
+        {
+          "id": "r3",
+          "text": "Adding codes that pass A's health check also improves the application's state."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "In addition to confirming B's targets are healthy, confirm user operations succeed in B and that response time and error rate are acceptable. Keep B running while checking A's reason codes and recent changes."
+    },
+    {
+      "id": "traffic-with-zero-healthy-targets",
+      "skillId": "all-targets-availability",
+      "scenario": "A booking service operator sees zero healthy EC2 targets across both enabled Availability Zones. The ALB target group uses cross-zone load balancing and the default threshold for routing to unhealthy targets. No deployment took place recently. What should the operator do first to understand the effect on users?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Record that no user requests can reach EC2 because there are no healthy targets."
+        },
+        {
+          "id": "a2",
+          "text": "Deregister all targets and wait for user errors to stop."
+        },
+        {
+          "id": "a3",
+          "text": "Assume that requests can reach unhealthy EC2 targets, then check user responses, the ALB and target 5xx responses separately, and the health reason codes."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "When all registered targets are unhealthy at the default threshold, the ALB fails open and can route requests to unhealthy targets."
+        },
+        {
+          "id": "r2",
+          "text": "When all targets are unhealthy, the ALB blocks every connection."
+        },
+        {
+          "id": "r3",
+          "text": "With cross-zone routing enabled, the ALB automatically increases the number of healthy targets."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Observe user requests and responses, and distinguish where the 5xx responses originated. Check the health reason codes and shared dependencies, then choose an approved recovery action based on user impact."
+    },
+    {
+      "id": "booking-replace-unhealthy-app",
+      "skillId": "replacement-order",
+      "scenario": "A reservation service associates Auto Scaling group EC2 instances with an ALB target group. EC2 is running and passes EC2 status checks, but the application fails ALB health checks. The group uses only default EC2 health checks. What must be configured to use the unhealthy application result for EC2 replacement too?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Allow the ALB listener to forward to unhealthy targets."
+        },
+        {
+          "id": "a2",
+          "text": "Enable Elastic Load Balancing health checks in the Auto Scaling group."
+        },
+        {
+          "id": "a3",
+          "text": "Retain only EC2 health checks and remove the ALB target group."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "When the ALB judges a target unhealthy, it always instructs the group to replace it."
+        },
+        {
+          "id": "r2",
+          "text": "EC2 status checks return the same result as ALB HTTP health checks."
+        },
+        {
+          "id": "r3",
+          "text": "To make an ALB-reported unhealthy target eligible for replacement, that signal must be enabled in the Auto Scaling group."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Confirm the target group is associated with the Auto Scaling group and ELB health checks are enabled. Allow for the new EC2 health-check grace time, then confirm the registered target becomes healthy and handles user requests."
+    },
+    {
+      "id": "retire-a-target-with-uploads",
+      "skillId": "safe-replacement",
+      "scenario": "An image upload service has uploads in progress on an older EC2 target. The replacement target passed its ALB health check and a test upload. The target group is configured to let existing connections finish after deregistration starts. In what order should the operator switch targets?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Deregister the older target, verify that in-flight uploads have finished, and then stop it."
+        },
+        {
+          "id": "a2",
+          "text": "Stop the older EC2 instance first, deregister it, and check the upload results afterwards."
+        },
+        {
+          "id": "a3",
+          "text": "Deregister the new instance, then stop the older one."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Beginning deregistration immediately clears all in-flight uploads."
+        },
+        {
+          "id": "r2",
+          "text": "When the older instance stops, the ALB moves its existing connections to the new one."
+        },
+        {
+          "id": "r3",
+          "text": "Deregistration stops new requests to that target and can give existing connections time to finish."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Verify that requests reach the new instance and deregister the older one. Stop it after checking that the in-flight uploads and deregistration have completed."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "change-only-listener-port",
+      "skillId": "request-boundary",
+      "scenario": "An order-management service changes the public ALB HTTPS listener used by users from port 443 to 8443. EC2 in a private subnet continues to use HTTP port 8080 and accepts connections only from the ALB. How should access control be adjusted?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Allow user connections to port 8443 on the ALB. Continue allowing EC2 port 8080 only from the ALB security group."
+        },
+        {
+          "id": "a2",
+          "text": "First change the EC2 listener and security group to port 8443."
+        },
+        {
+          "id": "a3",
+          "text": "Allow direct user connections to port 8080 on EC2 and make no ALB change."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Changing the public ALB port automatically changes the target-group forwarding port."
+        },
+        {
+          "id": "r2",
+          "text": "User-to-ALB and ALB-to-application connections are separate, so changing the public listener does not require changing the EC2 port."
+        },
+        {
+          "id": "r3",
+          "text": "Changing the ALB listener causes the EC2 security group to stop applying."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Confirm users can connect to the ALB on new port 8443 and EC2 responds through the ALB. The target-group port and EC2 source remain unchanged."
+    },
+    {
+      "id": "recheck-target-port",
+      "skillId": "health-diagnosis",
+      "scenario": "The operator of an archive history service moved a health check server on EC2 to port 9000. The existing ALB health check now reports Target.Timeout. The application continues to handle requests normally on port 8080. What should the operator check to use the new health check port?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Change the public ALB listener to port 9000."
+        },
+        {
+          "id": "a2",
+          "text": "Check the ALB health check port and the inbound and outbound rules for ALB-to-EC2 traffic on port 9000."
+        },
+        {
+          "id": "a3",
+          "text": "Change the health check success code from 200 to 404."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Application traffic and health checks can use different ports. A timeout means no timely reply was received from the new health check endpoint."
+        },
+        {
+          "id": "r2",
+          "text": "The public listener always uses the same port as the health check."
+        },
+        {
+          "id": "r3",
+          "text": "A timeout means the target has already returned a 404 response."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Check the target group's health check port and the ALB egress and EC2 ingress permissions for port 9000. Confirm health with a test instance, then verify that ordinary application requests still succeed."
+    },
+    {
+      "id": "reporting-health-path-404",
+      "skillId": "health-response-diagnosis",
+      "scenario": "An operator changed an application's health-check URL from /health to /ready. The ALB still checks /health, and target EC2 returns 404 with Target.ResponseCodeMismatch. What should be checked and changed so only healthy applications are delivery destinations?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Add 404 to health-check success codes."
+        },
+        {
+          "id": "a2",
+          "text": "Increase the connection timeout."
+        },
+        {
+          "id": "a3",
+          "text": "Confirm /ready succeeds when healthy and fails when unhealthy, then change the ALB check target to /ready."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "An application HTTP response has arrived, but the code returned by the current path does not match the success condition."
+        },
+        {
+          "id": "r2",
+          "text": "Increasing the timeout changes a 404 into the healthy 200 response."
+        },
+        {
+          "id": "r3",
+          "text": "Treating every health-check response as success still detects application failures."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Because connectivity is confirmed, compare the checked path with the success code. On a test target, confirm /ready behavior when healthy and unhealthy before updating ALB configuration."
+    },
+    {
+      "id": "increase-capacity-in-healthy-zone",
+      "skillId": "zone-availability",
+      "scenario": "A search service registers EC2 instances in two Availability Zones in one ALB target group with cross-zone load balancing enabled. All targets in AZ B are unhealthy. AZ A is healthy but does not have enough capacity for the current increase in traffic. Additional EC2 instances are available in A. What should the operator do?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Keep the healthy targets in A and verify that the additional EC2 instances in A become healthy."
+        },
+        {
+          "id": "a2",
+          "text": "Deregister the healthy targets in A first so the team can address the unhealthy ones in B."
+        },
+        {
+          "id": "a3",
+          "text": "Mark the B targets healthy so the application gains processing capacity."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Adding healthy target capacity handles more load without turning traffic back on for unhealthy targets."
+        },
+        {
+          "id": "r2",
+          "text": "Removing the targets in both zones lets the load balancer supply the missing application capacity."
+        },
+        {
+          "id": "r3",
+          "text": "Changing the health check outcome makes the application in B start processing requests again."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Keep the current A targets in service. Verify that the new instances in the same target group become healthy, then use latency and error rates to confirm that the service has enough capacity."
+    },
+    {
+      "id": "all-targets-unhealthy-after-release",
+      "skillId": "all-targets-availability",
+      "scenario": "Immediately after a release, an operator confirms all EC2 in the two enabled AZs of an ALB target group are unhealthy. Cross-zone load balancing is enabled and the threshold for starting delivery to unhealthy targets is default. Users continue to receive 5xx errors. The procedure to return to the last known-good configuration is approved. What response is appropriate?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Assume the ALB stopped all user requests and wait only for automatic group replacement."
+        },
+        {
+          "id": "a2",
+          "text": "Assume requests can still reach unhealthy EC2. Check reason codes and recent changes, return to the known-good version under the approved procedure, and validate 5xx and target state."
+        },
+        {
+          "id": "a3",
+          "text": "Treat every health-check response as successful so users do not wait."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "When all registered targets are unhealthy, the ALB fails open and sends requests regardless of health judgment."
+        },
+        {
+          "id": "r2",
+          "text": "Delivery to unhealthy targets happens only when a healthy target exists in B."
+        },
+        {
+          "id": "r3",
+          "text": "When all targets are unhealthy, the ALB stops all network connectivity itself."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Because user failures continue, reduce impact under the emergency procedure. Separate 5xx returned by the ALB and targets, and check the failure reason and release changes. After recovery, verify user operations and healthy-target recovery in each AZ."
+    },
+    {
+      "id": "new-instance-in-grace-period",
+      "skillId": "replacement-order",
+      "scenario": "A media service uses ELB health checks in its Auto Scaling group. A newly launched EC2 instance has not passed an ALB health check and is still within the configured grace period. Other healthy targets continue serving users. What should the operator verify before assuming instance replacement is misconfigured?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Deregister all healthy targets because the initial check failed."
+        },
+        {
+          "id": "a2",
+          "text": "Check the grace period and the new instance's startup and health results. Verify separately when the target can receive traffic and when instance replacement can begin."
+        },
+        {
+          "id": "a3",
+          "text": "Delete the Auto Scaling group because the ALB should have replaced the EC2 instance immediately after the first failed check."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "The startup grace period determines whether the ALB listener accepts requests."
+        },
+        {
+          "id": "r2",
+          "text": "The ALB routing decision is separate from the Auto Scaling group replacement decision, which takes the grace period into account."
+        },
+        {
+          "id": "r3",
+          "text": "Enabling ELB health checks always disables the grace period for failed checks."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verify whether the application responds within the expected startup time. Check ALB target health and the Auto Scaling group replacement activity separately."
+    },
+    {
+      "id": "keep-old-target-until-ready",
+      "skillId": "safe-replacement",
+      "scenario": "An owner of a document-search service registered a new EC2 in the ALB target group. The old EC2 processes search requests normally, but the new EC2 fails health checks. What should happen next to replace instances without stopping search service?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Stop the old EC2 immediately and prioritize delivery to the new EC2."
+        },
+        {
+          "id": "a2",
+          "text": "Change delivery to use only the unhealthy new EC2 and see whether actual user requests fix it."
+        },
+        {
+          "id": "a3",
+          "text": "Retain the old healthy EC2 and fix the new EC2 problem. After confirming the new EC2 is healthy and real searches work, deregister and stop the old EC2."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Once a new EC2 is registered, it can be used as a healthy target before passing health checks."
+        },
+        {
+          "id": "r2",
+          "text": "Retain a healthy target during the switch and stop the old EC2 only after in-flight connections can finish."
+        },
+        {
+          "id": "r3",
+          "text": "Stopping the old EC2 automatically makes the new EC2 pass health checks."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "While the old EC2 can process traffic, investigate the new EC2 reason codes and application response. Deregister the old EC2 only after the new EC2 is healthy. Check in-flight connections and deregistration status, then stop it after completion."
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "Connect to S3 from a private environment"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Safely roll back a checkout deployment"
+    }
+  ],
+  "relatedServiceIds": ["ec2"],
+  "retention": [
+    {
+      "id": "retention-enable-zone-before-target",
+      "skillId": "zone-availability",
+      "scenario": "To handle higher demand, a team registers an EC2 instance in AZ C with an existing ALB target group. An existing listener rule already forwards to that target group, but the ALB has enabled subnets only in AZ A and AZ B. The AZ C target is unused, although the instance is running and responds to health checks. What should they check next?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Enable the AZ C subnet on the ALB so that the load balancer can use that Availability Zone."
+        },
+        {
+          "id": "a2",
+          "text": "Deregister the target in AZ A."
+        },
+        {
+          "id": "a3",
+          "text": "Assign an Elastic IP address to the EC2 instance in AZ C."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r2",
+          "text": "An unused target always indicates an HTTP 500 response from the application."
+        },
+        {
+          "id": "r1",
+          "text": "Even when a listener rule uses the target group, a target can receive requests only when its Availability Zone is enabled on the load balancer."
+        },
+        {
+          "id": "r3",
+          "text": "Every target needs a public IPv4 address before its Availability Zone can be enabled on an ALB."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Check ALB Availability Zone enablement as well as target health. After enabling AZ C, verify that the target becomes healthy and receives forwarded traffic."
+    },
+    {
+      "id": "retention-drain-upload-requests",
+      "skillId": "safe-replacement",
+      "scenario": "An old target that serves an image-upload API is being retired. Uploads can run for up to 20 minutes, and the new target is healthy. The current deregistration delay is 5 minutes, and in-progress user requests must not be cut off. What should the team do?",
+      "actions": [
+        {
+          "id": "a3",
+          "text": "Deregister the new target and keep traffic fixed on the old target only."
+        },
+        {
+          "id": "a2",
+          "text": "Terminate the old target immediately because the ALB always guarantees that users retry uploads."
+        },
+        {
+          "id": "a1",
+          "text": "Set the deregistration delay to at least the maximum upload duration, deregister the old target, and terminate it only after draining connections have completed."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "Deregistering a healthy new target starts draining existing connections."
+        },
+        {
+          "id": "r1",
+          "text": "A deregistering target is shown as draining, but connections can be closed once the deregistration delay expires; the delay must therefore exceed the longest request."
+        },
+        {
+          "id": "r2",
+          "text": "An ALB always transfers an interrupted upload body to a new target."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "With the new target already healthy, put the old target into draining with a delay that covers the longest upload. Terminate it after completion, then verify the upload failure rate."
+    }
+  ]
+}

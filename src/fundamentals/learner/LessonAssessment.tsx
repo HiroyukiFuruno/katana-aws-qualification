@@ -1,6 +1,6 @@
 import { usePreferences } from '../../preferences';
-import type { FundamentalsQuestion } from '../types';
 import { QuestionClarifications } from '../../QuestionClarifications';
+import type { FundamentalsQuestion } from '../types';
 import './learner-assessment.css';
 
 type Feedback = { correct: string[]; submitted: true };

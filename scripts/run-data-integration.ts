@@ -4,6 +4,8 @@ import { verifyAssessmentPresentationPostgrest } from '../test/data/verify-asses
 import { verifyCertificationMilestonesPostgrest } from '../test/data/verify-certification-milestones-rest.ts';
 import { verifyConcurrentRevisions } from '../test/data/verify-concurrency.ts';
 import { verifyDashboardPostgrest } from '../test/data/verify-dashboard-rest.ts';
+import { verifyLearningPlanTrackingPostgrest } from '../test/data/verify-learning-plan-tracking-rest.ts';
+import { verifyLearningPlansPostgrest } from '../test/data/verify-learning-plans-rest.ts';
 import { verifyMilestoneClient } from '../test/data/verify-milestone-client.ts';
 import { verifySitePreferencesPostgrest } from '../test/data/verify-site-preferences-rest.ts';
 import { dataMigrations } from './data-migrations.ts';
@@ -53,6 +55,8 @@ function psql(userA: string, userB: string) {
     '/verification/verify-certification-milestones.sql',
     '-f',
     '/verification/verify-milestone-dashboard.sql',
+    '-f',
+    '/verification/verify-learning-plan-rollback.sql',
   ]);
 }
 
@@ -89,6 +93,8 @@ try {
   await verifySitePreferencesPostgrest();
   await verifyAssessmentPresentationPostgrest();
   await verifyCertificationMilestonesPostgrest();
+  await verifyLearningPlansPostgrest();
+  await verifyLearningPlanTrackingPostgrest();
   await verifyMilestoneClient();
 } finally {
   run('docker', [...compose, 'down', '--volumes']);

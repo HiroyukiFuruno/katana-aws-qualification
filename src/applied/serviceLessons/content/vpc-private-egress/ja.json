@@ -1,0 +1,576 @@
+{
+  "id": "vpc-private-egress",
+  "serviceId": "vpc",
+  "title": "Amazon VPC で S3 と外部 API への通信を設計する",
+  "objective": "プライベートサブネットの EC2 から S3 と外部 API への経路を分け、障害が発生したときに確認する設定とその理由を説明できる。",
+  "prerequisites": [
+    {
+      "slug": "networking-basics",
+      "title": "通信の基礎"
+    },
+    {
+      "slug": "cidr-subnets",
+      "title": "CIDRとサブネット"
+    },
+    {
+      "slug": "routing-connectivity",
+      "title": "ルーティングと接続"
+    },
+    {
+      "slug": "identity-access",
+      "title": "認証と認可"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "private-app-s3",
+      "title": "プライベートな環境から S3 に接続する"
+    }
+  ],
+  "glossaryTerms": [
+    "VPC",
+    "AWS Region",
+    "EC2",
+    "S3",
+    "IP address",
+    "IPv4",
+    "CIDR",
+    "Subnet",
+    "AZ",
+    "Private subnet",
+    "Public subnet",
+    "Route table",
+    "Prefix list",
+    "VPC endpoint",
+    "Gateway endpoint",
+    "NAT gateway",
+    "IGW",
+    "Elastic IP address",
+    "Security group",
+    "NACL",
+    "DNS",
+    "Ephemeral port",
+    "IAM role",
+    "VPC endpoint policy",
+    "Bucket policy"
+  ],
+  "sections": [
+    {
+      "id": "two-destinations",
+      "title": "Amazon VPC の役割と接続先",
+      "paragraphs": [
+        "Amazon VPC は AWS 上にネットワークを作るサービスです。サブネットで使うルートテーブルによって、宛先ごとに VPC エンドポイントや NAT ゲートウェイなどへの経路を選びます。",
+        "配送サービスの担当者が、東京リージョンの2つのアベイラビリティーゾーン（AZ）にアプリを配置します。各 AZ の EC2 はプライベートサブネットで動き、パブリック IPv4 アドレスを持ちません。",
+        "アプリは、同じリージョンの非公開 S3 バケットから配送伝票を読み取り、インターネット上の配送会社の HTTPS API を呼び出します。S3 向けの経路と、外部 API に接続する経路をそれぞれ選びます。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon VPC とは",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/what-is-amazon-vpc.html",
+          "language": "ja"
+        },
+        {
+          "label": "Amazon S3 のゲートウェイエンドポイント",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT ゲートウェイ",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "routing-diagram",
+      "title": "2つの AZ の通信を構成図でたどる",
+      "paragraphs": [
+        "図では、プライベートサブネットの EC2 を出発点に、S3 向けと外部 IPv4 向けの線を見比べます。各サブネットが使うルートテーブルは点線で示しています。",
+        "S3 のゲートウェイエンドポイントは VPC に属します。S3 バケットは同じ AWS リージョンにあり、VPC の外側に配置されています。外部 API への接続は、この教材では各 AZ のパブリックサブネットにあるゾーン NAT ゲートウェイを使います。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 のゲートウェイエンドポイント",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "NAT ゲートウェイ",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "s3-route",
+      "title": "S3 向けにゲートウェイエンドポイントを使う",
+      "paragraphs": [
+        "両方のプライベートサブネットが使うルートテーブルを、S3 のゲートウェイエンドポイントに関連付けます。関連付けたルートテーブルには、リージョン内の S3 宛てのプレフィックスリストと、転送先となるエンドポイントが設定されます。",
+        "同じリージョンの S3 が宛先なら、この S3 向け経路が IPv4 のデフォルト経路より優先されます。アプリは NAT やインターネットゲートウェイを経由せずに S3 へ接続できます。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 のゲートウェイエンドポイント",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "ゲートウェイエンドポイントのルーティング",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/gateway-endpoints.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "public-egress",
+      "title": "外部 IPv4 API には NAT 経由で接続する",
+      "paragraphs": [
+        "プライベートサブネットの IPv4 のデフォルト経路を、同じ AZ のパブリック NAT ゲートウェイへ向けます。その NAT があるパブリックサブネットでは、インターネットゲートウェイへ向かう経路を用意します。",
+        "配送会社の API から見ると、リクエストの送信元は NAT の Elastic IP アドレスです。応答はアプリが開始した接続に戻ります。外部から EC2 へ新しい接続を開始する経路は、この構成で公開しません。"
+      ],
+      "sources": [
+        {
+          "label": "NAT ゲートウェイ",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-nat-gateway.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "connectivity-and-permissions",
+      "title": "接続の失敗と S3 のアクセス拒否を見分ける",
+      "paragraphs": [
+        "両方の EC2 から同じオブジェクトを指定して読み取り、成功、タイムアウト、S3 からの HTTP 応答を記録します。タイムアウトした側では宛先と DNS、サブネットが使うルートテーブル、セキュリティグループ、ネットワーク ACL の要求・応答を確認します。",
+        "S3 の HTTP 403 が返る場合、少なくとも S3 から応答を受け取っています。期待したエンドポイントを経由したか確認し、実行ロール、エンドポイントポリシー、バケットポリシーを同じリソースと操作で照合します。HTTP 403 だけから拒否したポリシーは特定できません。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon S3 のゲートウェイエンドポイント",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-s3.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC エンドポイントポリシー",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/privatelink/vpc-endpoints-access.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC エンドポイントからのアクセスを制御する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "s3-routing",
+      "outcome": "同じリージョンの S3 へ接続するサブネットとルートテーブルを特定する。"
+    },
+    {
+      "id": "external-egress",
+      "outcome": "外部 IPv4 向けの NAT とインターネットゲートウェイの経路を検証する。"
+    },
+    {
+      "id": "authorization-diagnosis",
+      "outcome": "S3 の応答を根拠に、経路とアクセス許可の調査を分ける。"
+    }
+  ],
+  "practice": [
+    {
+      "id": "private-storage-practice",
+      "skillId": "s3-routing",
+      "scenario": "配送サービスを新しく構築します。1つの VPC にあるプライベートサブネット A・B の EC2 は、同じリージョンの S3 バケットだけに接続します。それぞれ異なるルートテーブルを使い、NAT ゲートウェイはありません。両方から S3 へ接続する設定を選んでください。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "S3 ゲートウェイエンドポイントを作成し、A・B が使うルートテーブルを関連付ける。"
+        },
+        {
+          "id": "a2",
+          "text": "A のルートテーブルだけを関連付け、B には A と同じ IAM ロールを設定する。"
+        },
+        {
+          "id": "a3",
+          "text": "両方の EC2 にパブリック IPv4 アドレスを割り当てる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "IAM ロールが同じなら、2つのサブネットは同じ経路を選ぶ。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 宛ての経路は、エンドポイントと関連付けたルートテーブルで選ばれる。"
+        },
+        {
+          "id": "r3",
+          "text": "EC2 のパブリック IPv4 アドレスがあると、プライベートサブネットに S3 宛ての経路が追加される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "各サブネットが使うルートテーブルを関連付けます。IAM ロールは認可の設定です。A の経路を B のルートテーブルに追加する働きはありません。両方から同じオブジェクトに対する読み取りを試し、応答を確認します。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "one-az-storage-timeout",
+      "skillId": "s3-routing",
+      "scenario": "配送サービスの担当者が、同じ VPC の AZ A・B にある EC2 から、同じリージョンの S3 オブジェクトを読み取ります。IAM ロールとセキュリティグループは同一です。どちらからも外部の配送会社 API に接続でき、A の S3 読み取りは成功します。B の S3 接続だけがタイムアウトします。S3 向け経路の設定差を調べるには、どこを最初に比較しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "2つの EC2 の IAM ロールを比較し、B に付く権限を広げる。"
+        },
+        {
+          "id": "a2",
+          "text": "両方のプライベートサブネットが使うルートテーブルを比べ、B に S3 宛ての経路があるか確認する。"
+        },
+        {
+          "id": "a3",
+          "text": "A の NAT ゲートウェイを止め、B が外部 API に接続できるか調べる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 向けの経路はサブネットが使うルートテーブルで選ばれ、外部 API に接続できてもその経路の有無は判断できない。"
+        },
+        {
+          "id": "r2",
+          "text": "TCP のタイムアウトだけで、S3 の認可設定に誤りがあると特定できる。"
+        },
+        {
+          "id": "r3",
+          "text": "外部 API に接続できるなら、B が S3 のエンドポイントへ接続できることも確認できる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "A と B が使うルートテーブルを比較し、S3 のプレフィックスリストを宛先とする行と、その転送先を確かめます。外部 API の成功で分かるのは、その API への経路が機能していることです。経路に差が見つからなければ、要求が出る側・応答が戻る側の許可や DNS の解決結果も比較します。"
+    },
+    {
+      "id": "external-ipv4-egress-change",
+      "skillId": "external-egress",
+      "scenario": "配送サービスを運用する担当者が二つの AZ の設定を変更したところ、B の EC2 は同じリージョンの S3 を読めますが、外部の配送会社の IPv4 API には到達できません。A 側はどちらも成功します。B ではアプリのサブネットからゾーン NAT ゲートウェイまでの経路と通信許可を確認済みです。NAT があるサブネットの経路表で最初に何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "API の宛先を S3 のゲートウェイエンドポイントへ向ける。"
+        },
+        {
+          "id": "a2",
+          "text": "アプリの EC2 に Elastic IP を直接割り当てる。"
+        },
+        {
+          "id": "a3",
+          "text": "パブリック NAT があるサブネットに、宛先 IPv4 に適用されるインターネットゲートウェイ向け経路があるか確認する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 のゲートウェイエンドポイントで外部 API の IPv4 通信も転送できる。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 の経路と外部 API の経路は別で、パブリック NAT がインターネットへ出る経路も必要になる。"
+        },
+        {
+          "id": "r3",
+          "text": "S3 を読めるなら、NAT があるサブネットからインターネットへの経路も有効だと分かる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "B の NAT があるサブネットの経路表で、外部 API の IPv4 宛先に適用される経路を確認します。S3 のゲートウェイエンドポイントが動いていても、NAT の先の経路は確認できません。設定を確認した後は B からの HTTPS の応答と、許可リストに登録した送信元 IP を照合します。"
+    },
+    {
+      "id": "storage-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "配送サービスの担当者が S3 ゲートウェイエンドポイントのポリシーを変更しました。直後から、2つの AZ の EC2 が同じオブジェクトへの読み取りで S3 の HTTP 403 を受け取ります。両方とも想定したエンドポイントを経由しています。どこから調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "変更したエンドポイントポリシーを起点に、操作、実行ロール、バケットとオブジェクトの条件を確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "プライベートサブネットの S3 向け経路を消し、すべての通信を NAT に向ける。"
+        },
+        {
+          "id": "a3",
+          "text": "S3 の応答を待たず、片側の NAT を交換する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "HTTP 403 は VPC 内の NAT の故障を表す。"
+        },
+        {
+          "id": "r2",
+          "text": "HTTP 403 が返るのは、ルートテーブルに接続先が一つもない場合に限られる。"
+        },
+        {
+          "id": "r3",
+          "text": "S3 から応答を受け取れており、直前に認可条件が変わった。失敗した操作を基準に関係するポリシーを照合できる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "経由したエンドポイントと S3 の応答が確認できています。変更したエンドポイントポリシーの操作、リソース、実行主体の条件と、実行ロールやバケットポリシーの許可・拒否を照合します。権限を変える場合は、必要なオブジェクトを読み取れることと、対象外にはアクセスできないことを別々に確認します。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "ネットワークとコンテンツ配信",
+      "skillId": "5.1.1",
+      "reason": "サブネット、ルートテーブル、NAT ゲートウェイ、インターネットゲートウェイを結び付ける。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "ネットワークとコンテンツ配信",
+      "skillId": "5.1.2",
+      "reason": "S3 のゲートウェイエンドポイントとルートテーブルを関連付ける。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "5",
+      "domain": "ネットワークとコンテンツ配信",
+      "skillId": "5.3.1",
+      "reason": "片方の AZ に限った障害で、VPC の設定と実測を比較する。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain5.html",
+      "verifiedOn": "2026-11-28"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "associate-new-worker-subnet",
+      "skillId": "s3-routing",
+      "scenario": "帳票処理の担当者が、既存の VPC にプライベートサブネット C を追加しました。C の EC2 は同一リージョンの S3 だけに接続する予定です。C は専用のルートテーブルを使用し、既存の S3 ゲートウェイエンドポイントには他のサブネットのルートテーブルだけが関連付けられています。今ある経路を保ったまま C から S3 への経路を用意するには、どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "C のルートテーブルを既存の S3 ゲートウェイエンドポイントにも関連付ける。"
+        },
+        {
+          "id": "a2",
+          "text": "既存サブネットの関連付けを外し、C のルートテーブルだけを関連付ける。"
+        },
+        {
+          "id": "a3",
+          "text": "C のルートテーブルの IPv4 デフォルトルートを S3 ゲートウェイエンドポイントに向ける。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "エンドポイントには常にルートテーブルを一つだけ関連付けられる。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 ゲートウェイエンドポイントはすべての IPv4 宛先にトラフィックを転送できる。"
+        },
+        {
+          "id": "r3",
+          "text": "関連付けた各ルートテーブルに、S3 のプレフィックスリストを宛先とする経路が追加される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "C のルートテーブルを追加で関連付けると、C の EC2 にも S3 向け経路が用意されます。他のサブネットの関連付けはそのままです。C が使うルートテーブルの S3 向け経路を確認し、読み取り権限のあるオブジェクトを取得して結果を確かめます。"
+    },
+    {
+      "id": "supplier-api-new-private-subnet",
+      "skillId": "external-egress",
+      "scenario": "集計を担当するチームが EC2 を新しいプライベートサブネットに移しました。新しいサブネットには S3 ゲートウェイエンドポイントへの経路だけがあります。同じ VPC には利用可能なパブリック NAT ゲートウェイがあり、そのサブネットのインターネットゲートウェイへの経路も確認済みです。EC2 にパブリック IPv4 を付与せず、外部の IPv4 API へ接続するためにどの経路を追加しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "S3 向け経路の宛先を外部 API の IPv4 に置き換える。"
+        },
+        {
+          "id": "a2",
+          "text": "新しいプライベートサブネットのルートテーブルに、外部 API 宛ての経路を追加し、パブリック NAT ゲートウェイへ向ける。"
+        },
+        {
+          "id": "a3",
+          "text": "新しいプライベートサブネットのルートテーブルに、外部 API 宛ての経路を追加し、インターネットゲートウェイへ直接向ける。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "パブリック NAT ゲートウェイを経由すれば、パブリック IPv4 を持たない EC2 からインターネット向けに接続を開始できる。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 ゲートウェイエンドポイントは任意の外部 API 向け通信を中継する。"
+        },
+        {
+          "id": "r3",
+          "text": "インターネットゲートウェイへの経路があれば、EC2 にパブリック IPv4 は不要になる。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "EC2 がいるサブネットのルートテーブルで、外部 API の IPv4 宛先をパブリック NAT ゲートウェイへ向けます。NAT があるサブネットからはインターネットゲートウェイを使います。EC2 から API の応答を確認し、既存の S3 向け経路でも取得できることを確かめます。"
+    },
+    {
+      "id": "report-bucket-policy-response",
+      "skillId": "authorization-diagnosis",
+      "scenario": "帳票アプリの担当者が新しい S3 バケットに切り替えました。EC2 は同じゲートウェイエンドポイントから旧バケットのオブジェクトを取得でき、新バケットへも想定したエンドポイントを経由しています。新バケットのオブジェクトを取得すると S3 から HTTP 403 が返ります。経路を変更する前に何を調べますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "EC2 がいるサブネットの S3 向け経路を削除する。"
+        },
+        {
+          "id": "a2",
+          "text": "旧バケットへのアクセスも NAT ゲートウェイ経由に切り替える。"
+        },
+        {
+          "id": "a3",
+          "text": "新バケットと対象オブジェクトに対する取得操作を、実行ロール、バケット、エンドポイントの各ポリシーと照合する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "取得先のバケットが変わると、同一リージョンの S3 でも必ず別のルートテーブルが必要になる。"
+        },
+        {
+          "id": "r2",
+          "text": "S3 が応答しており、取得先が変わったため、新しいリソースに適用される許可や拒否を確かめる必要がある。"
+        },
+        {
+          "id": "r3",
+          "text": "HTTP 403 は、NAT ゲートウェイに IPv4 のデフォルトルートがないことを示す。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "取得操作と新バケットおよびオブジェクトの範囲を手掛かりに、どのポリシーが許可または拒否するかを確認します。修正後は、必要なオブジェクトを取得できることと、権限外のオブジェクトは取得できないことを確かめます。"
+    }
+  ],
+  "retention": [
+    {
+      "id": "retention-onprem-s3-access-boundary",
+      "skillId": "s3-routing",
+      "scenario": "物流会社の運用者は、オンプレミスの倉庫端末から Direct Connect と VPC を経由して同一リージョンの S3 バケットへ帳票を取得させようとしています。VPC 内の EC2 は S3 ゲートウェイエンドポイントで取得できますが、倉庫端末だけが到達できません。インターネット経由は使えない条件です。最初に何を設計し直しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "倉庫端末の通信にも既存の S3 ゲートウェイエンドポイントを使う前提をやめ、オンプレミスから到達可能な S3 インターフェイスエンドポイントを検討する。"
+        },
+        {
+          "id": "a3",
+          "text": "EC2 の S3 向けルートを NAT ゲートウェイへ置き換える。"
+        },
+        {
+          "id": "a2",
+          "text": "倉庫端末の送信元 CIDR を、VPC 内 EC2 用の S3 ルートテーブルに追加する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "S3 ゲートウェイエンドポイントは VPC の外へ接続を延長できず、Direct Connect の反対側のリソースは利用できない。"
+        },
+        {
+          "id": "r3",
+          "text": "NAT を使うと、オンプレミス端末の接続元経路も自動的に補える。"
+        },
+        {
+          "id": "r2",
+          "text": "同じリージョンなら、ゲートウェイエンドポイントは任意の接続元に公開される。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "VPC 内 EC2 の成功は、そのサブネットからのゲートウェイエンドポイント経路だけを示します。オンプレミスの要件には、到達経路とアクセス制御を別途満たすエンドポイント方式を選び、端末から必要なオブジェクトだけ取得できることを確認します。"
+    },
+    {
+      "id": "retention-az-local-nat-resilience",
+      "skillId": "external-egress",
+      "scenario": "決済会社は、AZ A と AZ B のプライベートサブネットから外部の税計算 API に IPv4 で接続しています。現在はどちらも AZ A のゾーン NAT ゲートウェイ（パブリック接続）を経由します。ネットワーク担当者はゾーン NAT 構成を維持しながら、AZ A の障害時も AZ B から API を利用できるようにする必要があります。どの変更が適切ですか。",
+      "actions": [
+        {
+          "id": "a2",
+          "text": "AZ B の EC2 だけにパブリック IPv4 を付け、NAT を使わない。"
+        },
+        {
+          "id": "a1",
+          "text": "AZ B にパブリック接続のゾーン NAT ゲートウェイを作り、AZ B のプライベートサブネットから外部 IPv4 宛てのルートをそのゲートウェイに向ける。"
+        },
+        {
+          "id": "a3",
+          "text": "S3 ゲートウェイエンドポイントを B のルートテーブルへ追加する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r3",
+          "text": "S3 のエンドポイントは任意のインターネット IPv4 API の中継に使える。"
+        },
+        {
+          "id": "r2",
+          "text": "NAT は別の AZ からも冗長に利用できるため、経路変更は不要である。"
+        },
+        {
+          "id": "r1",
+          "text": "各 AZ のリソースを同じ AZ の NAT にルーティングすれば、AZ A の NAT が使えない障害で B の外部接続を失わない。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "ゾーン NAT ゲートウェイは単一の AZ で動作します。AZ ごとに NAT ゲートウェイを用意し、同じ AZ のプライベートサブネットから使います。AZ A の障害を想定したテストで、AZ B から API の応答を受け取れることを確認します。"
+    }
+  ]
+}

@@ -1,8 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { appliedArticleForSlides, appliedPageMetadata } from '../src/applied/routes.ts';
+import { imageSlotMarkup } from '../src/images/staticMarkup.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { type Message, messages } from '../src/messages.ts';
-import { accountPages, privateLessonPages, publishedLocalesFor, publishedPages } from '../src/routes.ts';
+import { qualificationLearningRoute } from '../src/qualificationLearning/routes.ts';
+import { accountTitle, privateLessonPages, publishedLocalesFor, publishedPages } from '../src/routes.ts';
 import { localizedBuildContent } from './localized-build-content.ts';
 
 const origin = 'https://kaq.katana-projects.org';
@@ -11,7 +14,8 @@ const indexTitles = {
   '': 'landingSearchTitle',
   study: 'study',
   'study/fundamentals': 'learnFundamentals',
-  'study/questions': 'learnFromQuestions',
+  'study/questions': 'qualificationStudy',
+  'study/exams': 'exam',
   assessment: 'skillsAssessment',
   certifications: 'certGuides',
   'certifications/overview': 'certOverviewSearchTitle',
@@ -19,7 +23,6 @@ const indexTitles = {
   privacy: 'privacy',
 } satisfies Record<string, Message>;
 const published: string[] = [];
-
 function escapeHtml(value: string) {
   return value
     .replaceAll('&', '&amp;')
@@ -43,9 +46,11 @@ for (const locale of locales) {
     if (!supported.includes(locale)) continue;
     const path = localePath(locale, entry);
     const lesson = await content.lessonFor(entry);
+    const applied = appliedPageMetadata(locale, entry);
+    const qualification = qualificationLearningRoute(locale, entry);
     const baseTitle = Object.hasOwn(indexTitles, entry)
       ? dictionary[indexTitles[entry as keyof typeof indexTitles]]
-      : await content.titleFor(entry);
+      : (applied?.title ?? qualification?.title ?? (await content.titleFor(entry)));
     if (!baseTitle) throw new Error(`Missing title for ${entry}`);
     const alternateLinks = [...supported, 'x-default']
       .map(
@@ -54,10 +59,18 @@ for (const locale of locales) {
       )
       .join('\n');
     const description = escapeHtml(
-      descriptionFor(entry, dictionary, lesson?.description ?? content.descriptionFor(entry)),
+      descriptionFor(
+        entry,
+        dictionary,
+        lesson?.description ??
+          applied?.description ??
+          qualification?.description ??
+          content.descriptionFor(entry),
+      ),
     );
+    const staticFigure = imageSlotMarkup(lesson?.body.figureSlot, locale);
     const staticLessonBody = lesson
-      ? `<main data-static-lesson="true"><article><h1>${escapeHtml(lesson.body.heading)}</h1>${lesson.body.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}</article></main>`
+      ? `<main data-static-lesson="true"><article><h1>${escapeHtml(lesson.body.heading)}</h1>${lesson.body.paragraphs.map((paragraph, index) => `<p>${escapeHtml(paragraph)}</p>${index === 0 ? staticFigure : ''}`).join('')}</article></main>`
       : '';
     const html = template
       .replace('lang="en"', `lang="${locale}"`)
@@ -83,13 +96,13 @@ for (const locale of locales) {
 
 for (const locale of locales) {
   const dictionary = messages[locale];
-  for (const entry of accountPages) {
+  for (const [entry, title] of Object.entries(accountTitle)) {
     const path = localePath(locale, entry);
     const html = template
       .replace('lang="en"', `lang="${locale}"`)
       .replace(
         /<title>[^<]+<\/title>/,
-        `<title>${escapeHtml(dictionary[entry === 'dashboard' ? 'accountDashboard' : entry === 'login' ? 'accountSignIn' : 'accountLoading'])} | ${escapeHtml(dictionary.siteName)}</title>`,
+        `<title>${escapeHtml(dictionary[title])} | ${escapeHtml(dictionary.siteName)}</title>`,
       )
       .replace(
         /<meta name="description" content="[^"]*">/,
@@ -109,6 +122,10 @@ for (const locale of locales) {
 for (const locale of locales) {
   const content = await localizedBuildContent(locale);
   for (const entry of privateLessonPages) {
+    const article = appliedArticleForSlides(entry);
+    const title = article
+      ? appliedPageMetadata(locale, article)?.title
+      : (qualificationLearningRoute(locale, entry)?.title ?? (await content.titleFor(entry)));
     const path = localePath(locale, entry);
     const directory = join('dist', path);
     await mkdir(directory, { recursive: true });
@@ -116,7 +133,7 @@ for (const locale of locales) {
       .replace('lang="en"', `lang="${locale}"`)
       .replace(
         /<title>[^<]+<\/title>/,
-        `<title>${escapeHtml((await content.titleFor(entry)) ?? messages[locale].learnFundamentals)} | ${escapeHtml(messages[locale].siteName)}</title>`,
+        `<title>${escapeHtml(title ?? messages[locale].learnFundamentals)} | ${escapeHtml(messages[locale].siteName)}</title>`,
       )
       .replace(/<link rel="canonical" href="[^"]*">/, '')
       .replace(

@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "Amazon RDS for PostgreSQL で誤更新から復旧する",
+  "objective": "RDS の自動バックアップを使って誤更新前の状態を別 DB に復元し、欠ける注文を確認します。書き込みを切り替える条件と、切り替え後に問題が起きた場合の対応を説明できるようになります。",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "データ保護"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "デプロイと復旧"
+    },
+    {
+      "slug": "observability",
+      "title": "監視と改善"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "注文 API の遅延を切り分ける"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "決済サービスのデプロイを安全に戻す"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "RDS の機能を、障害の種類に合わせて選ぶ",
+      "paragraphs": [
+        "Amazon RDS for PostgreSQL は、PostgreSQL の運用に必要なバックアップや基盤の保守を AWS に任せられるサービスです。注文アプリの担当者は、DB に何を保存するか、誰に書き込みを許可するか、どこまで復旧できれば再開するかを決めます。",
+        "配送会社の注文担当者が、毎日実行する一括処理で注文状態を誤って更新しました。DB は応答しています。マルチ AZ の待機系への切り替えは稼働を続けるための機能です。保存された誤更新を取り除くには、正しい状態が残る時点を選んで別 DB に復元します。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS のマルチ AZ DB インスタンス",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS DB インスタンスを時点復元する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "誤更新より前の、復元できる時点を選ぶ",
+      "paragraphs": [
+        "最初の誤更新が対象 DB に確定したのは10:12 UTCです。監査記録で正しいと確認できた10:11 UTCは、自動バックアップで復元できる最古と最新の時点の間にあります。10:18 UTCまで復元できても、その時点には誤更新が含まれます。",
+        "この例では10:11 UTCを指定して新しい DB インスタンスを作ります。復元できる範囲は RDS の自動バックアップで確認し、最新時刻には LatestRestorableTime を使います。自動バックアップが使えない場合は、利用できるスナップショットなどと、その後に失われるデータを調べます。"
+      ],
+      "sources": [
+        {
+          "label": "RDS DB インスタンスを時点復元する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 自動バックアップの保持期間",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS のバックアップと復旧",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "データを戻す時点と、サービスを再開する期限を読む",
+      "paragraphs": [
+        "注文を受ける処理とバックグラウンドの書き込みを10:20 UTCに止めます。10:11 UTCへの復元では、書き込み停止までの9分間に受け付けた注文が自動では入りません。チームが認めるデータ損失は5分までなので、正しい注文を別の記録で確認できるか調べます。",
+        "今回の中断の開始は10:20 UTCで、再開の目標は10:45 UTCです。DB の復元に加え、接続と実データの確認、注文の照合、切り替えにかかる時間も25分の見積もりに含めます。目標に間に合わない見込みなら、業務責任者に判断を求めます。"
+      ],
+      "sources": [
+        {
+          "label": "復旧時間とデータ損失の目標",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS のバックアップと復旧",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "元の DB に手を加えず、別の DB を検証する",
+      "paragraphs": [
+        "時点復元で作った DB には別のエンドポイントがあります。検証用のアプリから接続し、必要なサブネット、セキュリティグループ、認証と TLS を確認します。パラメータグループを復元時に指定しなかった場合は既定値になるため、元の設定と照合します。本番のアプリとワーカーの接続先は、検証が済むまで切り替えません。",
+        "対象注文の状態、必要な DB ロール、アプリが必要とするテーブルや拡張機能などを照合します。RDS が available になってからも、ストレージの初期化によって応答が遅いことがあります。検証用の注文が外部通知や決済を発生させないようにした上で、実際の処理結果と応答時間を確認します。"
+      ],
+      "sources": [
+        {
+          "label": "RDS DB インスタンスを時点復元する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC 内で RDS インスタンスを使用する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS for PostgreSQL への TLS 接続",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "復元時点の後に入った正しい注文を取り込む",
+      "paragraphs": [
+        "注文 ID と処理の順序を、復元した DB と独立した受付記録で照合します。元の DB にあるという理由だけで、復元時点より後の変更をまとめて移すと、原因となった更新も戻ってきます。",
+        "確認済みの注文を再処理します。注文の登録には受付 ID、状態変更にはイベント ID を使い、同じ処理を二度適用しないようにします。件数だけでなく、注文の状態や決済の結果も突合します。注文を確認できない場合は、不明な件数や影響を記録して再開を判断する人に伝えます。"
+      ],
+      "sources": [
+        {
+          "label": "RDS のバックアップと復旧",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "処理を重複させない方法",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "古い DB に書き込まないことを確認して切り替える",
+      "paragraphs": [
+        "注文 API の受付だけを止めても、キューを読むワーカーや定期処理は書き込めます。担当者はすべての書き込み元を洗い出して停止し、処理中のトランザクションを終え、元の DB に書けないことを確認します。",
+        "アプリとワーカーの接続先を更新し、古い接続プールを閉じて新しい DB に接続します。段階的に再開し、同じ注文が二重に処理されないこと、エラーと応答時間が許容範囲であることを確かめます。"
+      ],
+      "sources": [
+        {
+          "label": "RDS のバックアップと復旧",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC 内で RDS インスタンスを使用する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "切り替え後に新しい注文が入ったら、戻す前に差分を調べる",
+      "paragraphs": [
+        "新しい DB で注文の受付を再開した後に問題が起きたときは、まず新規書き込みを止めます。新しい DB に入った注文や元の DB に残る誤更新を確認せず接続先を戻すと、受付済みの注文が見えなくなるおそれがあります。",
+        "前の接続先を残しておく目的は調査と復旧です。元の DB に書ける状態に戻すには、元のデータが利用できるか、切り替え後の差分をどう扱うかを決め、テストと再開判定を行います。"
+      ],
+      "sources": [
+        {
+          "label": "RDS のバックアップと復旧",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "ディザスタリカバリの計画",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "基盤障害か誤更新かを見分け、マルチ AZ の切り替えと時点復元を使い分ける。"
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "誤更新の時刻と復元可能な範囲から、安全に戻せる時点を選ぶ。"
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "復元後に確認するデータ差分と、再開までに必要な時間を別々に見積もる。"
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "復元先を分離したまま、通信、設定、データ、応答の確認結果で切り替え可否を判断する。"
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "信頼できる記録で正しい変更を特定し、重複を防いで復元先に反映する。"
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "すべての書き込み元の停止と旧接続の終了を確認してから、新しい DB で再開する。"
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "切り替え後の新しい書き込みを保全しながら、障害時に取る次の行動を判断する。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "レジリエントなアーキテクチャの設計",
+      "skillId": "2.2",
+      "reason": "復旧目標に合わせてバックアップと復元の方式を選び、RPO と RTO を分けて考える部分に対応します。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "信頼性と事業の継続性",
+      "skillId": "2.3.2",
+      "reason": "復旧時点と復旧時間の要件を検討しながら、DB を時点復元する部分に対応します。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "配送会社の一括処理が10:12 UTCに注文状態を誤更新しました。マルチ AZ の RDS for PostgreSQL は応答しています。自動バックアップから10:11 UTCの正常な状態に戻せます。調査用に元の DB を残すには、どの操作を選びますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "10:11 UTCを指定し、時点復元で別の DB インスタンスを作る。"
+        },
+        {
+          "id": "a2",
+          "text": "同じ DB の別の AZ へフェイルオーバーする。"
+        },
+        {
+          "id": "a3",
+          "text": "誤更新の後に元の DB のスナップショットを取り、そこから復元する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "待機インスタンスには、プライマリのコミット済み変更が引き継がれないから。"
+        },
+        {
+          "id": "r2",
+          "text": "時点復元で、元の DB を残したまま指定した時点の DB を作れるから。"
+        },
+        {
+          "id": "r3",
+          "text": "誤更新後に取得したスナップショットから、任意の過去の時点を直接取り出せるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "自動バックアップを使い、誤更新前のデータを別の DB に復元します。元の DB はそのまま調査に使い、復元先は切り替え前に検証します。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "在庫管理の運用担当者が、アプリの設定ミスで一部の商品の在庫数が上書きされたと確認しました。RDS for PostgreSQL のマルチ AZ 配置は正常に動いており、誤更新前に取得した自動バックアップが使えます。データの状態を戻すために選ぶ操作はどれですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "同じ DB のスタンバイへ切り替える。"
+        },
+        {
+          "id": "a2",
+          "text": "誤更新前の時点を選び、別の DB インスタンスに復元する。"
+        },
+        {
+          "id": "a3",
+          "text": "同じプライマリ DB を再起動する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "再起動するとコミット済みの在庫更新も取り消されるから。"
+        },
+        {
+          "id": "r2",
+          "text": "スタンバイ側への同期は誤更新を除いて行われるから。"
+        },
+        {
+          "id": "r3",
+          "text": "可用性を確保する機能では、保存された論理的な誤りを取り消せないから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "フェイルオーバーは利用できる接続先を確保します。誤って書き込んだ内容を除くには、誤更新より前のデータを時点復元などで取り出します。"
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "発券システムの RDS for PostgreSQL で、集計バッチが誤った単価を使い、08:40 UTCに料金を上書きしました。復元可能時刻は07:55〜08:45 UTCで、08:39 UTCまでは正しいと確認済みです。担当者がデータ差分を最も小さくしつつ誤更新を避けるには、どの時刻を指定しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "08:39 UTCを指定する。"
+        },
+        {
+          "id": "a2",
+          "text": "最新の08:45 UTCを指定する。"
+        },
+        {
+          "id": "a3",
+          "text": "保持範囲の外にある07:50 UTCを指定する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "08:45 UTCの状態には誤更新が入っておらず、正しいデータ量が最も多いから。"
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTCは復元可能な範囲内で、誤更新より前の確認済み時点だから。"
+        },
+        {
+          "id": "r3",
+          "text": "バックアップの保持期間に含まれなくても、元の DB が応答していれば時点復元できるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "監査結果と自動バックアップの範囲の両方から決めます。最新復元可能時刻は、障害の前を保証する値ではありません。"
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "宿泊予約の担当者が13:40 UTCに書き込みを止めました。誤更新前に戻せる確認済み時点は13:33 UTCです。許容データ損失は3分、再開目標は停止から15分です。復元に11分、検証と照合に5分、切り替えに4分かかる見込みです。次はどう判断しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "復元が11分なので両方の目標を満たすと判断して再開する。"
+        },
+        {
+          "id": "a2",
+          "text": "データ差分だけ確認し、サービス再開までの時間は見積もらない。"
+        },
+        {
+          "id": "a3",
+          "text": "照合前のデータ差分は7分、再開見込みは20分と伝え、照合方法と再開判断を業務責任者と確認する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "復元 DB を作る時間だけで目標復旧時間を評価できるから。"
+        },
+        {
+          "id": "r2",
+          "text": "保存内容の差分と、検証や切り替えを含む停止時間は別の要件だから。"
+        },
+        {
+          "id": "r3",
+          "text": "目標復旧時点が3分なら、バックアップが7分前でも差分は3分に自動で縮まるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "データ差分は13:33から13:40までの7分です。正しい予約を独立記録から照合します。再開見込みは11、5、4分を合わせた20分なので、15分の目標に間に合う前提で進めません。"
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "請求サービスの運用担当者が RDS for PostgreSQL を別の DB に復元しました。ステータスは available ですが、元の DB はカスタムパラメータグループを使い、復元先ではまだ既定のグループです。請求の書き込みを再開する前に何を行いますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "復元先に接続できるよう、すぐに本番の接続先を変更する。"
+        },
+        {
+          "id": "a2",
+          "text": "復元先の通信・認証・パラメータを確認し、分離した検証環境から請求データと応答を確かめる。"
+        },
+        {
+          "id": "a3",
+          "text": "アプリが以前の設定を使うよう、元の DB を削除してから復元先の名前を変更する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available だけでは、本番に必要な設定や実データの正しさは分からないから。"
+        },
+        {
+          "id": "r2",
+          "text": "DB の復元が終了すると、初期化も元のパラメータの適用も必ず終了しているから。"
+        },
+        {
+          "id": "r3",
+          "text": "DB の名前が元と同じなら、データと権限も元通りになるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "アクセスを検証用に絞り、パラメータ、DB ロール、代表データ、処理時間を確認します。必要な設定や性能を満たすまでは本番の書き込み先を切り替えません。"
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "決済担当者が09:20 UTCの状態に DB を復元しました。09:20から09:29 UTCの再開前停止までに、正しい決済と誤った補正を記録しています。決済ゲートウェイの受付記録と変更の監査記録が利用できます。復旧するのは正しい処理だけで、二重請求を防ぐ必要があります。どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "元 DB の09:20以降の更新を、補正も含めてすべて適用する。"
+        },
+        {
+          "id": "a2",
+          "text": "受付記録と復元 DB を決済 ID で照合し、承認済みで未反映の処理だけ再処理する。二重請求がないことも確かめる。"
+        },
+        {
+          "id": "a3",
+          "text": "元 DB と復元先のレコード件数だけが一致するように、欠けた分を追加する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "元 DB の後続変更は、監査すればすべて有効と見なせるから。"
+        },
+        {
+          "id": "r2",
+          "text": "件数が一致すれば、処理結果と決済の重複も一致するから。"
+        },
+        {
+          "id": "r3",
+          "text": "受付記録で正しい処理を特定し、処理の同一性を確認すれば二重適用を防げるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "決済がすでに成立していれば、請求を再実行せず決済結果を復元先に反映します。処理 ID と結果で確認し、件数だけでは判断しません。"
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "注文サービスの担当者は、復元した DB の検証を終えました。Web の注文受付は停止済みですが、キューのワーカーが古い接続プールを使っています。復元先だけに書き込むよう切り替えるには、どうしますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Web とワーカーなど全書き込み元を止め、処理の終了と古い接続の排出を確認する。接続先更新後、復元先だけで書けることを確認して再開する。"
+        },
+        {
+          "id": "a2",
+          "text": "Web の接続先だけ更新し、ワーカーにはキューが空になるまで古い DB へ書き続けさせる。"
+        },
+        {
+          "id": "a3",
+          "text": "接続先の DNS 設定だけを変更し、開いている接続が自動で移るのを待つ。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "DNS が変わると、開いている DB 接続も新しい DB に移るから。"
+        },
+        {
+          "id": "r2",
+          "text": "バックグラウンドの処理や接続プールが旧 DB に書き込みを続ける可能性があるから。"
+        },
+        {
+          "id": "r3",
+          "text": "一時的に二つの DB に書いても復元されたデータは自動で統合されるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "ワーカーと定期処理も停止対象に含めます。古い接続を閉じ、書き込み元ごとに新しい接続先と、元の DB に書けないことを確認します。"
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "注文 API の運用担当者が、復元先へ切り替えた5分後にデータエラーを検知しました。新しい DB には切り替え後に受け付けた注文が入り、元の DB には原因となった誤更新が残っています。次にどの行動を取りますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "接続先をすぐ元の DB に戻して既存注文を表示する。"
+        },
+        {
+          "id": "a2",
+          "text": "新規書き込みを止めて新しい DB の注文を保全し、両方の差分と状態を確認して次の復旧方法を決める。"
+        },
+        {
+          "id": "a3",
+          "text": "元の DB を削除して、データエラーが消えるのを待つ。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "接続先を戻すだけでは、復元先にしかない受付済み注文と元の誤更新を扱えないから。"
+        },
+        {
+          "id": "r2",
+          "text": "元の DB は切り替え後の注文を自動で受け取っているから。"
+        },
+        {
+          "id": "r3",
+          "text": "元の DB の削除により新しい DB の誤りも取り消されるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "これ以上データを分岐させないよう書き込みを止めます。新しい注文を保全して状況を照合し、選んだ復旧方法を検証してから受付を再開します。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "商品カタログの担当者が、プライマリを置いた AZ の障害で RDS for PostgreSQL への接続が切れたことを確認しました。データの誤更新は検出されていません。RDS はマルチ AZ のスタンバイへの切り替えを開始しています。15分以内にサービスを戻すため、何を確認しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "障害の5分前を選び、別の DB の時点復元が済むまで再接続しない。"
+        },
+        {
+          "id": "a2",
+          "text": "停止する前の DB の IP アドレスをアプリに直接設定する。"
+        },
+        {
+          "id": "a3",
+          "text": "フェイルオーバーの状態を確認し、既存の DB エンドポイントで接続を張り直して、カタログの読み取りを検証する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "プライマリの稼働障害には、整合性が確認できるスタンバイへの切り替えと再接続を使えるから。"
+        },
+        {
+          "id": "r2",
+          "text": "マルチ AZ は、必ずバックアップの時点と同じだけデータが古くなるから。"
+        },
+        {
+          "id": "r3",
+          "text": "フェイルオーバーすると前のプライマリの IP アドレスが新しい DB に必ず引き継がれるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "RDS のフェイルオーバーとアプリの再接続を観測し、操作が戻ったことを確かめます。データの状態を戻す必要が確認された場合は、バックアップからの復旧を別途判断します。"
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "請求処理の担当者は、02:42 UTCに初めて誤更新が起きたことを確認しました。自動バックアップで復元できる最古の時刻は02:55 UTCです。別に02:30 UTCの正常な手動スナップショットが残っています。誤更新前の復元先を用意するには、何を選びますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "自動バックアップを使い02:41 UTCを指定する。"
+        },
+        {
+          "id": "a2",
+          "text": "確認済みの02:30 UTCのスナップショットを別 DB に復元し、その後に欠ける正しい処理を調べる。"
+        },
+        {
+          "id": "a3",
+          "text": "最古の02:55 UTCに復元すれば誤更新がなくなると判断する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "自動バックアップの範囲では安全な時点に戻せませんが、正常なスナップショットが残っているから。"
+        },
+        {
+          "id": "r2",
+          "text": "自動バックアップは、元の DB が稼働している限り保持範囲の外にも復元できるから。"
+        },
+        {
+          "id": "r3",
+          "text": "復元できる最古の時点には、発生済みの誤更新は入らないから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "復元された DB に誤変更が入り込まない候補を選びます。この場合はスナップショットより後の正しい処理を確認し、再開までの時間とデータ差分を見直します。"
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "配送ルート登録の担当者が17:15 UTCに書き込みを止めました。安全に復元できる時刻は17:05 UTCです。許容データ損失は5分、再開目標は停止から30分です。復元、検証、切り替えは合計22分の見込みですが、受付記録との照合時間はまだ分かりません。どう判断しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "22分の見積もりに照合時間を加える必要があり、10分間の差分も確認するまでは両方の達成を約束しない。"
+        },
+        {
+          "id": "a2",
+          "text": "22分は30分を下回るので、データ損失の目標も達成できる。"
+        },
+        {
+          "id": "a3",
+          "text": "10分間の処理はすべて未発生として扱い、目標を満たしたと報告する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "データ差分と必要な復旧作業の時間が、どちらも再開判断に影響するから。"
+        },
+        {
+          "id": "r2",
+          "text": "サービスを30分以内に再開すれば、保存データの欠損は自動的に5分以内になるから。"
+        },
+        {
+          "id": "r3",
+          "text": "復元時点より後の受付記録を見なくても、元の処理結果は必ず分かるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "復元時点から書き込み停止までには10分間の差分があります。正しい処理の照合や反映に必要な時間を見積もり、復旧目標に対する見立てを更新します。"
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "カタログの担当者が時点復元した DB は available で、セキュリティグループと認証設定は想定どおりです。StorageOperationStatus が Initializing で、検証した検索の p95 は目標の100 msを超えています。予定どおり本番へ切り替えるべきですか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "available なので、応答が遅くても直ちに切り替える。"
+        },
+        {
+          "id": "a2",
+          "text": "初期化を理由に性能検証を省き、スキーマの確認だけで切り替える。"
+        },
+        {
+          "id": "a3",
+          "text": "本番接続は切り替えず、初期化と代表的な操作の結果を観測し、性能目標を満たすか確認する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "復元先のステータスが available になると、性能目標は自動で達成されるから。"
+        },
+        {
+          "id": "r2",
+          "text": "DB が利用可能でもバックグラウンドで初期化が続くことがあり、利用者の操作で性能を確かめる必要があるから。"
+        },
+        {
+          "id": "r3",
+          "text": "スキーマが同じなら、ストレージの状態にかかわらず処理時間も同じだから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "初期化状況と実測を確認します。切り替え後に問題がないことを期待して進めず、性能とデータの検証基準を満たせるか判断します。"
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "注文配送の担当者が、復元時点の後に成立した同じ注文の「受付」と「発送」の二つの履歴を、独立したイベント記録で確認しました。復元先には受付は反映済みですが、発送はまだ反映されていません。再処理が途中で再実行される可能性もあります。どう取り込みますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "注文 ID が復元先にあるので、発送を含めすべてのイベントを除外する。"
+        },
+        {
+          "id": "a2",
+          "text": "受付と発送を時刻順に常に再適用し、同じイベントがあっても重複を確認しない。"
+        },
+        {
+          "id": "a3",
+          "text": "順序とイベント ID を照合し、反映済みの受付を飛ばし、未反映の発送だけ適用して状態を確認する。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "注文 ID が同じ場合、時刻の異なるすべてのイベントも同じ処理だから。"
+        },
+        {
+          "id": "r2",
+          "text": "同じ注文に対しても、受付と発送は別イベントです。処理済みのイベントを識別すれば再実行時も二重適用を防げるから。"
+        },
+        {
+          "id": "r3",
+          "text": "処理結果は、反映したイベントの件数だけで確認できるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "注文の同一性と、その注文に起きた各イベントの同一性を区別します。未反映のイベントだけ順番に反映し、復元先の注文状態を照合します。"
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "売上集計の担当者は、書き込みを止めた状態で Web と夜間バッチの接続設定を新しい DB に変更しました。しかしバッチのプロセスには、元 DB への接続が残っています。書き込み再開前にどの確認を優先しますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "バッチの古い接続を閉じ、新しい設定で接続を作り直す。バッチと Web の両方で書き込み先を確認する。"
+        },
+        {
+          "id": "a2",
+          "text": "接続設定ファイルが更新されたので、そのまま既存の接続でバッチを再開する。"
+        },
+        {
+          "id": "a3",
+          "text": "バッチが旧 DB に書いてから、翌日にレコード件数を合わせる。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "接続設定を変えると、既存の接続も必ず新しい DB へ移るから。"
+        },
+        {
+          "id": "r2",
+          "text": "古い接続は更新後も元 DB につながり続けるため、再接続するまで安全に書き込めないから。"
+        },
+        {
+          "id": "r3",
+          "text": "書き込み先が違っても、件数を合わせればデータは自動で元に戻るから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "既存接続を排出し、プロセスごとに新しいエンドポイントを確認します。元 DB の書き込み経路は制限したまま、動作確認してから再開します。"
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "在庫管理の担当者がアプリの接続先を復元 DB に変更しましたが、TLS の確認に失敗しました。新旧どちらにも本番の更新は一件も受け付けていません。元 DB の誤更新は修正済みで、データと接続も検証済みです。中断を長引かせないため、何を行いますか。",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "すべての書き込みを止めたまま、差分がないことを確認して元 DB へ接続を戻す。動作試験を通してから再開する。"
+        },
+        {
+          "id": "a2",
+          "text": "復元 DB への TLS を無効にして書き込みをすぐ再開する。"
+        },
+        {
+          "id": "a3",
+          "text": "元 DB はすでに検証済みなので、停止していた書き込みを先に開放し、接続先は後から戻す。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "問題のある TLS を省略すれば、認証や通信用の保護を検証する必要がなくなるから。"
+        },
+        {
+          "id": "r2",
+          "text": "接続先だけ戻せば、どの切り替えでも再開前の確認が不要だから。"
+        },
+        {
+          "id": "r3",
+          "text": "新しい更新が双方に存在せず元 DB を再検証しているので、書き込み停止のまま確認してから元へ戻せるから。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "新しい書き込みがないことと元 DB の正しさを確認した条件でのみ、接続を戻す手順を取れます。復元先にしかない注文がある場合は、その差分を扱うまで戻しません。"
+    }
+  ]
+}

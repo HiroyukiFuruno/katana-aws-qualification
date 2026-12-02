@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ProgressApiError } from '../progress/api';
 import type { MilestoneApi, MilestoneSnapshot, MilestonesModel, MilestonesNotice } from './modelTypes';
-import type { Milestone } from './types';
+import type { MilestoneRow } from './types';
 
 type State = {
   epoch: object;
@@ -45,7 +45,7 @@ export function useMilestones(api: MilestoneApi | null): MilestonesModel | null 
   const disabled = loading || ['saving', 'load-error', 'save-error', 'conflict'].includes(notice);
 
   async function execute(
-    operation: (snapshot: MilestoneSnapshot) => Promise<Milestone[]>,
+    operation: (snapshot: MilestoneSnapshot) => Promise<MilestoneRow[]>,
   ): Promise<boolean> {
     const snapshot = visible?.snapshot;
     if (!snapshot || disabled || current.current !== epoch || busy.current === epoch) return false;
@@ -75,6 +75,8 @@ export function useMilestones(api: MilestoneApi | null): MilestonesModel | null 
   if (!api) return null;
   return {
     items: visible?.snapshot?.items ?? [],
+    planLoadFailed: visible?.snapshot?.planLoadFailed,
+    tracking: visible?.snapshot?.tracking,
     loading,
     disabled,
     notice,

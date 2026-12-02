@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "RDS for PostgreSQL wiederherstellen und den Schreibpfad sicher umschalten",
+  "objective": "Wählen Sie für einen Ausfall oder eine fehlerhafte Änderung die passende Wiederherstellung. Bestimmen Sie einen sicheren Wiederherstellungszeitpunkt, prüfen Sie die isolierte Datenbank und schalten Sie den Schreibpfad erst nach Abgleich und Kontrolle der alten Verbindungen um.",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "Datenschutz"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Bereitstellen und wiederherstellen"
+    },
+    {
+      "slug": "observability",
+      "title": "Überwachen und verbessern"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Latenz in einer Bestell-API untersuchen"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Eine Bereitstellung des Zahlungsdienstes sicher zurücksetzen"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "Eine verwaltete Wiederherstellung passend zur Ursache wählen",
+      "paragraphs": [
+        "Bei Amazon RDS for PostgreSQL übernimmt AWS die Wartung der Infrastruktur und Funktionen wie automatische Backups. Das Team der Bestellanwendung bestimmt, welche Daten gespeichert werden, wer schreiben darf und was vor der Wiederaufnahme wiederhergestellt sein muss.",
+        "Bei einem Versandunternehmen hat ein täglicher Batchlauf Bestellstatus falsch aktualisiert. Die Datenbank antwortet weiterhin. Ein Multi-AZ-Failover erhält die Verfügbarkeit. Um einen bereits gespeicherten Fehler zu entfernen, stellen Sie einen früheren, korrekten Stand in einer separaten Datenbank wieder her."
+      ],
+      "sources": [
+        {
+          "label": "RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS-Multi-AZ-DB-Instanz",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS-Backups und Wiederherstellung",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "Einen wiederherstellbaren Zeitpunkt anhand der Belege wählen",
+      "paragraphs": [
+        "Die erste falsche Änderung wurde um 10:12 UTC bestätigt. Das Auditprotokoll weist 10:11 UTC als korrekten Stand innerhalb des wiederherstellbaren Bereichs aus. Eine Wiederherstellung auf 10:18 UTC würde die fehlerhafte Änderung bereits enthalten.",
+        "Stellen Sie den Stand von 10:11 UTC in einer neuen DB-Instanz wieder her. Prüfen Sie den verfügbaren Zeitraum in den automatischen RDS-Backups. LatestRestorableTime ist seine Obergrenze. Wenn automatische Backups fehlen, prüfen Sie verfügbare Snapshots und welche späteren Änderungen danach fehlen würden."
+      ],
+      "sources": [
+        {
+          "label": "RDS-DB-Instanz zeitpunktbezogen wiederherstellen",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Aufbewahrungszeitraum automatischer Backups für RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS-Sicherungen und Wiederherstellung",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "Datenverlust und Wiederanlaufzeit getrennt bewerten",
+      "paragraphs": [
+        "Das Team stoppt die Annahme von Bestellungen und die Schreibvorgänge im Hintergrund um 10:20 UTC. Eine Wiederherstellung auf 10:11 UTC enthält die Bestellungen aus den neun Minuten bis zum Stopp nicht automatisch. Der Betrieb akzeptiert höchstens fünf Minuten Datenverlust. Prüfen Sie daher unabhängige Aufzeichnungen zu gültigen Bestellungen.",
+        "Die Unterbrechung beginnt um 10:20 UTC. Ziel ist die Wiederaufnahme bis 10:45 UTC. Berücksichtigen Sie in den 25 Minuten neben der Wiederherstellung auch Verbindungs- und Datenprüfungen, den Bestellabgleich und die Umschaltung. Binden Sie den fachlich Verantwortlichen ein, wenn der Termin gefährdet ist."
+      ],
+      "sources": [
+        {
+          "label": "Wiederherstellungszeit und Datenverlustziele",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS-Backups und Wiederherstellung",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "Das isolierte Wiederherstellungsziel vor dem Cutover prüfen",
+      "paragraphs": [
+        "Die wiederhergestellte Datenbank hat einen eigenen Endpunkt. Eine Testanwendung prüft Subnetz, Sicherheitsgruppe, Authentifizierung und TLS. Wurde bei der Wiederherstellung keine Parametergruppe angegeben, vergleichen Sie die Standardgruppe mit der bisherigen Konfiguration. Die Produktionsverbindungen bleiben bis zum Ende der Prüfung bestehen.",
+        "Vergleichen Sie Bestellstatus, benötigte Datenbankrollen, Tabellen und PostgreSQL-Erweiterungen. Auch nach dem Zustand available kann die Speicherinitialisierung die Leistung beeinflussen. Prüfen Sie Ergebnisse und Antwortzeiten, ohne mit Testbestellungen externe Benachrichtigungen oder Zahlungen auszulösen."
+      ],
+      "sources": [
+        {
+          "label": "RDS-DB-Instanzstatus",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC mit RDS-DB-Instanz",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS für PostgreSQL und TLS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "Korrekte Änderungen ohne doppelte Verarbeitung abgleichen",
+      "paragraphs": [
+        "Vergleichen Sie Bestell-IDs und die Reihenfolge der Vorgänge in der wiederhergestellten Datenbank mit einem unabhängigen Annahmeprotokoll. Wenn Sie alle späteren Änderungen aus der Quelldatenbank übernehmen, kann die fehlerhafte Änderung erneut eingespielt werden.",
+        "Verarbeiten Sie nur bestätigte Bestellungen. Verwenden Sie die Annahme-ID für die Anlage und die Ereignis-ID für Statusänderungen, damit kein Vorgang doppelt angewendet wird. Prüfen Sie neben der Anzahl auch Status und Zahlungsergebnisse. Melden Sie ungeklärte Bestellungen und ihre Auswirkungen an die Person, die über die Wiederaufnahme entscheidet."
+      ],
+      "sources": [
+        {
+          "label": "RDS-Sicherungen und Wiederherstellung",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Idempotenz",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "Vor dem Umschalten alle Schreibgrenzen stilllegen",
+      "paragraphs": [
+        "Das Pausieren der Bestell-API stoppt die Schreibvorgänge von Queue-Workern und geplanten Jobs nicht. Ermitteln Sie alle Schreibquellen, halten Sie sie an, lassen Sie laufende Transaktionen enden und prüfen Sie, dass die Quelldatenbank keine Schreibzugriffe mehr akzeptiert.",
+        "Aktualisieren Sie die Verbindungen von Anwendung und Workern, schließen Sie alte Verbindungspools und verbinden Sie sich mit der neuen Datenbank. Nehmen Sie den Betrieb schrittweise wieder auf. Prüfen Sie, dass keine Bestellung doppelt verarbeitet wird und Fehler sowie Antwortzeiten im zulässigen Bereich bleiben."
+      ],
+      "sources": [
+        {
+          "label": "RDS-Sicherungen und Wiederherstellung",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "VPC mit RDS-DB-Instanz",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "Nach dem Cutover neue Daten schützen und die nächste Wiederherstellung wählen",
+      "paragraphs": [
+        "Wenn nach der Wiederaufnahme auf der neuen Datenbank ein Problem auftritt, stoppen Sie zuerst weitere Schreibvorgänge. Ein Zurückschalten ohne Prüfung der neuen Bestellungen und der noch vorhandenen fehlerhaften Änderung kann bereits angenommene Bestellungen ausblenden.",
+        "Halten Sie den alten Endpunkt für Untersuchung und Wiederherstellung vor. Prüfen Sie vor einer erneuten Freigabe, ob die Quelldatenbank verwendbar ist und wie Änderungen seit der Umschaltung behandelt werden. Testen Sie die gewählte Wiederherstellung und entscheiden Sie dann über die Wiederaufnahme."
+      ],
+      "sources": [
+        {
+          "label": "RDS-Sicherungen und Wiederherstellung",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Disaster-Recovery-Planung",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "Zwischen einem Infrastrukturfehler und einer fehlerhaften Änderung unterscheiden und Multi-AZ-Umschaltung oder Point-in-Time-Restore passend einsetzen."
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "Aus dem Zeitpunkt der fehlerhaften Änderung und dem wiederherstellbaren Bereich einen sicheren Wiederherstellungszeitpunkt wählen."
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "Nach der Wiederherstellung zu prüfende Datenunterschiede und die bis zur Wiederaufnahme erforderliche Zeit getrennt schätzen."
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "Das Wiederherstellungsziel isoliert lassen und anhand von Netzwerk, Einstellungen, Daten und Antwortzeiten über die Umschaltung entscheiden."
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "Mit vertrauenswürdigen Aufzeichnungen korrekte Änderungen bestimmen, sie ohne Duplikate auf das wiederhergestellte Ziel anwenden."
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "Alle Schreibquellen und alte Verbindungen stoppen und erst danach auf der neuen Datenbank wiederaufnehmen."
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "Nach der Umschaltung neue Schreibvorgänge sichern und bei einem Fehler die nächste Maßnahme bestimmen."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Resiliente Architekturen entwerfen",
+      "skillId": "2.2",
+      "reason": "Wählt passend zu Wiederherstellungsziel und Fehlerursache Backup-, Restore- und Multi-AZ-Verfahren und trennt RPO von RTO.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Resiliente Architekturen entwerfen",
+      "skillId": "2.3.2",
+      "reason": "Bezieht die Prüfung einer DB-Wiederherstellung zu einem sicheren Zeitpunkt in die Wiederherstellungsplanung ein.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Ein Versanddienst hat um 10:12 UTC den Bestellstatus falsch aktualisiert. Die Multi-AZ-RDS-for-PostgreSQL-Instanz antwortet. Ein automatisches Backup erlaubt die Wiederherstellung auf den korrekten Zustand um 10:11 UTC. Welche Aktion lässt die ursprüngliche DB für die Untersuchung bestehen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "10:11 UTC angeben und per Point-in-Time-Restore eine weitere DB-Instanz erstellen."
+        },
+        {
+          "id": "a2",
+          "text": "Auf die andere AZ derselben DB failovern."
+        },
+        {
+          "id": "a3",
+          "text": "Nach der falschen Änderung einen Snapshot der ursprünglichen DB erstellen und daraus wiederherstellen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Die Standby-Instanz übernimmt keine bereits auf dem Primärsystem festgeschriebenen Änderungen."
+        },
+        {
+          "id": "r2",
+          "text": "Point-in-Time-Restore erstellt die DB zum angegebenen Zeitpunkt und lässt das Original bestehen."
+        },
+        {
+          "id": "r3",
+          "text": "Ein nach der falschen Änderung erstellter Snapshot kann direkt jeden früheren Zeitpunkt liefern."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Verwenden Sie das automatische Backup und stellen Sie die Daten vor der fehlerhaften Änderung in einer separaten DB wieder her. Das Original bleibt für die Untersuchung erhalten; das Ziel wird vor der Umschaltung geprüft."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Ein Operator bestätigt, dass eine Anwendung wegen einer Fehlkonfiguration einige Lagerbestände überschrieben hat. Die Multi-AZ-Bereitstellung von RDS for PostgreSQL arbeitet normal, und ein automatisches Backup vor der Änderung ist verfügbar. Welche Aktion stellt den Datenzustand wieder her?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Auf die Standby-Instanz derselben DB umschalten."
+        },
+        {
+          "id": "a2",
+          "text": "Den Zeitpunkt vor der Änderung wählen und in einer anderen DB-Instanz wiederherstellen."
+        },
+        {
+          "id": "a3",
+          "text": "Dieselbe primäre DB neu starten."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ein Neustart nimmt festgeschriebene Bestandsänderungen zurück."
+        },
+        {
+          "id": "r2",
+          "text": "Die Standby-Instanz repliziert die falsche Änderung nicht."
+        },
+        {
+          "id": "r3",
+          "text": "Eine Verfügbarkeitsfunktion macht gespeicherte logische Fehler nicht rückgängig."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Failover stellt einen verfügbaren Verbindungspfad bereit. Um falsche Schreibvorgänge zu entfernen, stellen Sie einen Zeitpunkt vor der Änderung in einer separaten DB wieder her."
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "Das Betriebsteam eines Ticketing-Systems stellt fest, dass ein Batch um 08:40 UTC mit einem falschen Preis die Tarife in RDS for PostgreSQL überschrieben hat. Der wiederherstellbare Bereich ist 07:55 bis 08:45 UTC. Bis 08:39 UTC ist der Zustand bestätigt korrekt. Welchen Zeitpunkt wählt das Team, um die Datenlücke klein zu halten und die fehlerhafte Änderung auszuschließen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "08:39 UTC angeben."
+        },
+        {
+          "id": "a2",
+          "text": "Den neuesten Zeitpunkt 08:45 UTC angeben."
+        },
+        {
+          "id": "a3",
+          "text": "07:50 UTC außerhalb des Aufbewahrungsbereichs angeben."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Der Zustand um 08:45 UTC enthält die falsche Änderung nicht und bewahrt die meisten korrekten Daten."
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTC liegt im wiederherstellbaren Bereich und vor dem bestätigten Fehler."
+        },
+        {
+          "id": "r3",
+          "text": "Außerhalb der Aufbewahrung kann Point-in-Time-Restore funktionieren, solange das Original antwortet."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Bestimmen Sie den Zeitpunkt aus Prüfbelegen und dem Backup-Bereich. LatestRestorableTime garantiert nicht, dass eine Änderung davor liegt."
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Ein Hotelbuchungsdienst stoppte um 13:40 UTC die Schreibvorgänge. Der bestätigte sichere Zeitpunkt ist 13:33 UTC. Der erlaubte Datenverlust beträgt 3 Minuten, die Wiederaufnahme soll innerhalb von 15 Minuten erfolgen. Restore dauert 11 Minuten, Prüfung und Abgleich 5 Minuten und der Cutover 4 Minuten. Wie entscheiden Sie?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Weil der Restore 11 Minuten dauert, beide Ziele als erfüllt ansehen und wiederaufnehmen."
+        },
+        {
+          "id": "a2",
+          "text": "Nur die Datenlücke prüfen und die Zeit bis zur Wiederaufnahme nicht schätzen."
+        },
+        {
+          "id": "a3",
+          "text": "Die Datenlücke von 7 Minuten und die erwarteten 20 Minuten melden und Abgleich sowie Wiederaufnahme mit dem Verantwortlichen abstimmen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Nur die Erstellung der Restore-DB bewertet die RTO."
+        },
+        {
+          "id": "r2",
+          "text": "Datenlücke und die einschließlich Prüfung und Umschaltung erforderliche Ausfallzeit sind getrennte Anforderungen."
+        },
+        {
+          "id": "r3",
+          "text": "Wenn das RPO 3 Minuten beträgt, verkürzt ein 7 Minuten altes Backup die Lücke automatisch auf 3 Minuten."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Die Datenlücke beträgt 13:33 bis 13:40 UTC, also 7 Minuten. Die erwartete Wiederaufnahme dauert 11+5+4=20 Minuten. Beides verfehlt die Ziele; bestätigen Sie Verfahren und Entscheidung mit dem Verantwortlichen."
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "Ein Operator hat eine RDS-for-PostgreSQL-Instanz in eine separate DB wiederhergestellt. Der Status ist available, aber das Original nutzt eine benutzerdefinierte Parametergruppe und das Ziel noch die Standardgruppe. Was ist vor der Wiederaufnahme von Rechnungsschreibvorgängen zu tun?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Sofort den Produktionsendpunkt auf das Ziel ändern."
+        },
+        {
+          "id": "a2",
+          "text": "Netzwerk, Authentifizierung und Parameter des Ziels prüfen und Rechnungsdaten sowie Antworten aus einer isolierten Umgebung testen."
+        },
+        {
+          "id": "a3",
+          "text": "Das Original löschen und den Namen des Ziels ändern, damit die Anwendung die frühere Konfiguration verwendet."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available bestätigt weder die erforderliche Konfiguration noch die Datenrichtigkeit."
+        },
+        {
+          "id": "r2",
+          "text": "Nach dem Restore sind Initialisierung und Parameteranwendung immer vollständig abgeschlossen."
+        },
+        {
+          "id": "r3",
+          "text": "Ein gleicher DB-Name stellt Daten und Berechtigungen automatisch wieder her."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Beschränken Sie den Zugriff auf die Testumgebung und prüfen Sie Parameter, DB-Rolle, repräsentative Daten und Antwortzeit. Erst danach wird der Produktionsschreibpfad geändert."
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "Ein Zahlungsdienst wurde auf den Zustand 09:20 UTC wiederhergestellt. Zwischen 09:20 und dem Stopp um 09:29 UTC sind korrekte Zahlungen und falsche Korrekturen protokolliert. Gateway-Empfangs- und Audit-Aufzeichnungen sind verfügbar. Wie übernehmen Sie nur korrekte Vorgänge ohne Doppelbelastung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Alle Änderungen der alten DB ab 09:20 einschließlich Korrekturen anwenden."
+        },
+        {
+          "id": "a2",
+          "text": "Empfangsprotokoll und Restore-DB nach Zahlungs-ID abgleichen und nur bestätigte, noch nicht übernommene Vorgänge erneut verarbeiten; Doppelbelastungen prüfen."
+        },
+        {
+          "id": "a3",
+          "text": "Nur die fehlende Anzahl an Datensätzen ergänzen, bis beide DBs gleich viele Datensätze haben."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Alle späteren Änderungen der alten DB sind nach einer Prüfung gültig."
+        },
+        {
+          "id": "r2",
+          "text": "Gleiche Datensatzmengen beweisen gleiche Ergebnisse und keine Doppelzahlungen."
+        },
+        {
+          "id": "r3",
+          "text": "Das Empfangsprotokoll bestimmt korrekte Vorgänge; die Identität der Verarbeitung verhindert eine doppelte Anwendung."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Wenn eine Zahlung bereits erfolgreich war, wiederholen Sie die Belastung nicht, sondern übernehmen Sie das Ergebnis. Prüfen Sie Event-ID und Ergebnis statt nur Datensatzmengen."
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "Die Web-Annahme von Bestellungen ist gestoppt und die wiederhergestellte DB geprüft. Queue-Worker verwenden jedoch noch einen alten Connection Pool. Wie schalten Sie sicher auf das Ziel um?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Alle Schreibquellen wie Web und Worker stoppen, Verarbeitung und das Leeren alter Verbindungen abwarten, dann das Ziel aktualisieren, Schreibzugriff prüfen und wiederaufnehmen."
+        },
+        {
+          "id": "a2",
+          "text": "Nur den Web-Endpunkt aktualisieren und die Worker weiter auf die alte DB schreiben lassen, bis die Queue leer ist."
+        },
+        {
+          "id": "a3",
+          "text": "Nur DNS ändern und warten, bis offene Verbindungen automatisch wechseln."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Eine DNS-Änderung verschiebt offene DB-Verbindungen automatisch."
+        },
+        {
+          "id": "r2",
+          "text": "Hintergrundprozesse und Connection Pools können weiter auf die alte DB schreiben."
+        },
+        {
+          "id": "r3",
+          "text": "Schreiben in zwei DBs wird beim Restore automatisch zusammengeführt."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Worker und periodische Verarbeitung gehören zu den Schreibquellen. Schließen Sie alte Verbindungen und prüfen Sie für jede Quelle den neuen Endpunkt, bevor Sie öffnen."
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "Fünf Minuten nach dem Cutover auf eine Restore-DB entdeckt ein Bestell-Operator einen Datenfehler. Neue Bestellungen liegen bereits auf dem Ziel, während die alte DB die falsche Änderung enthält. Was tun Sie als Nächstes?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Sofort zur alten DB zurückkehren, damit vorhandene Bestellungen angezeigt werden."
+        },
+        {
+          "id": "a2",
+          "text": "Neue Schreibvorgänge stoppen, die Bestellungen der neuen DB sichern, beide Zustände vergleichen und danach die Wiederherstellung wählen."
+        },
+        {
+          "id": "a3",
+          "text": "Die alte DB löschen und warten, bis der Fehler verschwindet."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Zurückschalten behandelt weder Bestellungen, die nur auf dem Ziel liegen, noch die alte falsche Änderung."
+        },
+        {
+          "id": "r2",
+          "text": "Die alte DB erhält Umschaltungsbestellungen automatisch."
+        },
+        {
+          "id": "r3",
+          "text": "Das Löschen der alten DB macht Fehler der neuen DB rückgängig."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Stoppen Sie weitere Verzweigungen, sichern Sie die neuen Bestellungen und gleichen Sie beide Zustände ab. Erst danach wählen und prüfen Sie den nächsten Wiederherstellungsschritt."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Das Betriebsteam des Katalogs verliert wegen eines Ausfalls in der primären AZ die Verbindung zu RDS for PostgreSQL. Es hat keine fehlerhaften Datenänderungen festgestellt, und RDS hat das Multi-AZ-Failover begonnen. Was prüft das Team, um den Katalog innerhalb von 15 Minuten wieder bereitzustellen?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Den Zeitpunkt fünf Minuten vor dem Ausfall wählen und bis zum Restore in einer weiteren DB nicht verbinden."
+        },
+        {
+          "id": "a2",
+          "text": "Die IP-Adresse des alten Primärsystems direkt in der Anwendung eintragen."
+        },
+        {
+          "id": "a3",
+          "text": "Failover-Status prüfen, über den bestehenden DB-Endpunkt neu verbinden und Kataloglesevorgänge testen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Bei einem Infrastrukturfehler kann die Umschaltung zu einer konsistenten Standby und die erneute Verbindung genügen."
+        },
+        {
+          "id": "r2",
+          "text": "Multi-AZ macht Daten immer um genau die Dauer eines Backups veraltet."
+        },
+        {
+          "id": "r3",
+          "text": "Beim Failover wird die alte IP-Adresse immer auf die neue DB übertragen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Beobachten Sie Failover und Wiederverbindung über den bestehenden Endpunkt und prüfen Sie die Anwendung. Ein Restore ist nur nötig, wenn zusätzlich ein Datenzustand zurückgesetzt werden muss."
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "Ein Operator erkennt um 02:42 UTC erstmals eine falsche Rechnungsänderung. Das automatische Backup ist erst ab 02:55 UTC wiederherstellbar. Ein korrekter manueller Snapshot von 02:30 UTC ist vorhanden. Was wählen Sie für ein Ziel vor der falschen Änderung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Das automatische Backup mit 02:41 UTC verwenden."
+        },
+        {
+          "id": "a2",
+          "text": "Den Snapshot von 02:30 UTC in einer anderen DB wiederherstellen und danach fehlende korrekte Vorgänge ermitteln."
+        },
+        {
+          "id": "a3",
+          "text": "Den frühesten automatischen Zeitpunkt 02:55 UTC verwenden, weil die Änderung dann nicht enthalten sein kann."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Der sichere Zeitpunkt liegt außerhalb des automatischen Bereichs, aber der korrekte Snapshot ist verfügbar."
+        },
+        {
+          "id": "r2",
+          "text": "Automatische Backups können außerhalb ihres Bereichs wiederherstellen, solange das Original läuft."
+        },
+        {
+          "id": "r3",
+          "text": "Der früheste wiederherstellbare Zeitpunkt enthält nie bereits eingetretene Änderungen."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Verwenden Sie den Snapshot, der nachweislich vor dem Fehler liegt. Ermitteln Sie danach korrekte Vorgänge bis zur Wiederaufnahme und bewerten Sie Zeit und Datenlücke neu."
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Ein Operator stoppte um 17:15 UTC die Schreibvorgänge eines Versanddienstes. Sicher wiederherstellbar ist 17:05 UTC. Der erlaubte Verlust beträgt 5 Minuten, die Wiederaufnahme soll in 30 Minuten erfolgen. Restore, Prüfung und Cutover werden auf 22 Minuten geschätzt, die Zeit für den Abgleich mit Empfangsprotokollen ist unbekannt. Wie entscheiden Sie?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Die Abgleichzeit zu den 22 Minuten addieren und die Datenlücke von zehn Minuten prüfen. Erst wenn beide Ziele belegt sind, den Zeitplan zusagen."
+        },
+        {
+          "id": "a2",
+          "text": "Weil 22 Minuten unter 30 Minuten liegen, auch das Datenverlustziel als erfüllt ansehen."
+        },
+        {
+          "id": "a3",
+          "text": "Die 10 Minuten als nicht aufgetreten behandeln und die Ziele als erfüllt melden."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Datenlücke und Zeit für die erforderlichen Wiederherstellungsschritte beeinflussen die Entscheidung getrennt."
+        },
+        {
+          "id": "r2",
+          "text": "Eine Wiederaufnahme innerhalb von 30 Minuten verkürzt gespeicherte Datenverluste automatisch auf 5 Minuten."
+        },
+        {
+          "id": "r3",
+          "text": "Nach dem Restore-Zeitpunkt muss das Empfangsprotokoll nicht geprüft werden."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Zwischen 17:05 und 17:15 UTC liegen 10 Minuten. Schätzen Sie Abgleich und Übernahme und aktualisieren Sie die Aussage zu RPO und RTO, bevor Sie die Ziele zusagen."
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "Eine wiederhergestellte Katalog-DB ist available; Sicherheitsgruppe und Authentifizierung stimmen. StorageOperationStatus ist jedoch Initializing und das p95 einer Suchprüfung überschreitet das Ziel von 100 ms. Soll planmäßig umgeschaltet werden?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Sofort umschalten, weil available genügt."
+        },
+        {
+          "id": "a2",
+          "text": "Die Performanceprüfung wegen der Initialisierung auslassen und nur das Schema prüfen."
+        },
+        {
+          "id": "a3",
+          "text": "Produktionsverbindung nicht umschalten, Initialisierung und repräsentative Vorgänge beobachten und die Performance gegen das Ziel prüfen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available garantiert, dass das Performanceziel automatisch erreicht ist."
+        },
+        {
+          "id": "r2",
+          "text": "Eine DB kann available sein, während Initialisierung im Hintergrund läuft; die Nutzeroperation muss gemessen werden."
+        },
+        {
+          "id": "r3",
+          "text": "Ein gleiches Schema führt unabhängig vom Storage-Zustand immer zu gleicher Laufzeit."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Beobachten Sie Initialisierung und Messwerte. Schalten Sie nicht in der Erwartung um, dass die Performance nach dem Cutover automatisch passt."
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "Nach dem Restore bestätigt ein Versandoperator über unabhängige Events die Ereignisse ‚Auftrag angenommen‘ und ‚Versand‘. Die Annahme ist auf dem Ziel vorhanden, der Versand fehlt. Eine Wiederholung ist möglich. Wie übernehmen Sie die Events?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Alle Events auslassen, weil die Auftrags-ID bereits vorhanden ist."
+        },
+        {
+          "id": "a2",
+          "text": "Annahme und Versand immer nach Zeit erneut anwenden, ohne vorhandene Events zu prüfen."
+        },
+        {
+          "id": "a3",
+          "text": "Reihenfolge und Event-ID abgleichen, die bereits übernommene Annahme überspringen, nur den fehlenden Versand anwenden und den Zustand prüfen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Gleiche Auftrags-ID bedeutet, dass alle zeitlich verschiedenen Events derselbe Vorgang sind."
+        },
+        {
+          "id": "r2",
+          "text": "Annahme und Versand sind verschiedene Events; die Identifikation bereits verarbeiteter Events verhindert Doppelanwendung."
+        },
+        {
+          "id": "r3",
+          "text": "Die Anzahl der übernommenen Events allein bestätigt das Ergebnis."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Unterscheiden Sie die Identität des Auftrags von der Identität jedes Events. Wenden Sie nur das fehlende Event in der richtigen Reihenfolge an und gleichen Sie den Zustand ab."
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "Ein Operator hat während eines Schreibstopps die Verbindungseinstellungen von Web und Nachtbatch auf eine neue DB geändert. Im Batch-Prozess besteht jedoch noch eine Verbindung zur alten DB. Was prüfen Sie vor der Wiederaufnahme?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Die alte Batch-Verbindung schließen, mit der neuen Einstellung neu verbinden und bei Batch und Web den Schreibendpunkt prüfen."
+        },
+        {
+          "id": "a2",
+          "text": "Die Konfigurationsdatei wurde geändert; den Batch mit der bestehenden Verbindung fortsetzen."
+        },
+        {
+          "id": "a3",
+          "text": "Den Batch zuerst auf die alte DB schreiben lassen und am nächsten Tag Datensatzmengen angleichen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Eine Einstellungsänderung verschiebt bestehende Verbindungen immer auf die neue DB."
+        },
+        {
+          "id": "r2",
+          "text": "Alte Verbindungen bleiben zur alten DB bestehen; erst nach einer neuen Verbindung ist Schreiben sicher."
+        },
+        {
+          "id": "r3",
+          "text": "Unterschiedliche Ziele werden durch gleiche Datensatzmengen automatisch korrigiert."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Leeren Sie bestehende Verbindungen und prüfen Sie pro Prozess den neuen Endpunkt. Die alte DB bleibt schreibgeschützt, bis der neue Pfad verifiziert ist."
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "Nach der Änderung des App-Endpunkts auf eine Restore-DB schlägt die TLS-Prüfung fehl. Keine der beiden DBs hat seitdem Produktionsänderungen angenommen. Die alte DB ist korrigiert, Daten und Verbindung sind geprüft. Wie vermeiden Sie eine unnötig lange Unterbrechung?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Schreibvorgänge gestoppt lassen, prüfen, dass die Datenbestände seit der Umschaltung nicht auseinandergegangen sind, und zur Quelldatenbank zurückkehren. Erst nach einem Funktionstest wieder öffnen."
+        },
+        {
+          "id": "a2",
+          "text": "TLS zur Restore-DB deaktivieren und sofort schreiben."
+        },
+        {
+          "id": "a3",
+          "text": "Weil die alte DB geprüft ist, Schreibvorgänge sofort öffnen und den Endpunkt später zurücksetzen."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Eine TLS-Ausnahme beseitigt nicht die Notwendigkeit, Authentifizierung und Schutz zu prüfen."
+        },
+        {
+          "id": "r2",
+          "text": "Das Zurücksetzen des Endpunkts macht jede Prüfung vor der Wiederaufnahme überflüssig."
+        },
+        {
+          "id": "r3",
+          "text": "Da keine neuen Änderungen vorliegen und die alte DB erneut geprüft wurde, kann der Schreibpfad kontrolliert zurückgesetzt werden."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Wenn keine neuen Änderungen auf beiden Zielen vorliegen, können Sie bei gestoppten Schreibvorgängen zur erneut geprüften alten DB zurückkehren, testen und erst dann öffnen."
+    }
+  ]
+}

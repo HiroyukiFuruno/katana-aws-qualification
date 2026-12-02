@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "Ripristinare aggiornamenti errati con Amazon RDS for PostgreSQL",
+  "objective": "Ripristinare uno stato precedente in un database separato usando i backup automatici di RDS. Individuare gli ordini assenti nel database ripristinato. Spiegare quando cambiare writer e come reagire a un problema dopo il cambio.",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "Protezione dei dati"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "Distribuzione e ripristino"
+    },
+    {
+      "slug": "observability",
+      "title": "Monitoraggio e miglioramento"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "Indagare la latenza di un'API per gli ordini"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "Eseguire in sicurezza il rollback del deployment di un servizio di checkout"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "Scegliere la funzionalità RDS adatta al guasto",
+      "paragraphs": [
+        "Con Amazon RDS for PostgreSQL, AWS gestisce la manutenzione dell'infrastruttura e funzioni come i backup automatici. Il proprietario dell'applicazione degli ordini decide quali dati conservare, chi può scriverli e cosa deve essere recuperato prima della ripresa del servizio.",
+        "Un operatore di una società di spedizioni usava un job batch giornaliero che modificava in modo errato gli stati degli ordini. Il database risponde. Il failover Multi-AZ aiuta a mantenere disponibile il database. Per rimuovere un aggiornamento errato già sottoposto a commit, ripristinare uno stato precedente valido in un database separato."
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "Istanze DB RDS Multi-AZ",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "Ripristinare un'istanza DB RDS a un'ora specifica",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "Scegliere un punto ripristinabile precedente all'aggiornamento errato",
+      "paragraphs": [
+        "Il primo aggiornamento errato è stato sottoposto a commit alle 10:12 UTC. I record di audit confermano che il database era valido alle 10:11 UTC, che rientra nell'intervallo ripristinabile. Lo stato delle 10:18 UTC è successivo e include l'aggiornamento errato.",
+        "Ripristinare alle 10:11 UTC per creare una nuova istanza DB. Controllare la cronologia dei backup automatici per l'intervallo ripristinabile e usare LatestRestorableTime come limite superiore. Se i backup automatici non sono disponibili, individuare snapshot utilizzabili o altre fonti e verificare quali dati successivi mancherebbero."
+      ],
+      "sources": [
+        {
+          "label": "Ripristinare un'istanza DB RDS a un'ora specifica",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Periodo di conservazione dei backup RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "Backup e ripristino RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "Leggere il punto di ripristino e la scadenza per la ripresa",
+      "paragraphs": [
+        "Il team blocca le scritture dall'acquisizione degli ordini e dai job in background alle 10:20 UTC. Un ripristino alle 10:11 UTC non include gli ordini accettati nei nove minuti precedenti al blocco delle scritture. L'azienda tollera una perdita di dati di soli cinque minuti, quindi bisogna cercare record indipendenti degli ordini validi.",
+        "L'interruzione inizia alle 10:20 UTC e l'obiettivo è riprendere entro le 10:45 UTC. Includere nella stima di 25 minuti il ripristino, la verifica delle connessioni e dei dati, la riconciliazione degli ordini e il cutover. Se l'obiettivo rischia di non essere raggiunto, portare la decisione al responsabile aziendale."
+      ],
+      "sources": [
+        {
+          "label": "Obiettivi di tempo di ripristino e perdita di dati",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "Backup e ripristino RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "Validare un database separato preservando la sorgente",
+      "paragraphs": [
+        "Il database ripristinato ha un endpoint proprio. Usare un'applicazione di test per controllare subnet, security group, autenticazione e TLS. Se durante il ripristino non è stato specificato un parameter group, confrontare quello predefinito con le impostazioni della sorgente. Lasciare invariate le connessioni dell'applicazione di produzione e dei worker finché la validazione non è completa.",
+        "Controllare stati rappresentativi degli ordini, ruoli del database, tabelle richieste e tutte le estensioni PostgreSQL usate dall'applicazione. L'inizializzazione dello storage può influire sulle prestazioni anche dopo che RDS segnala lo stato available. Verificare risultati e latenza senza permettere agli ordini di test di inviare notifiche esterne o attivare pagamenti."
+      ],
+      "sources": [
+        {
+          "label": "Ripristinare un'istanza DB RDS a un'ora specifica",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "Usare un'istanza RDS in una VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "Connessioni TLS a RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "Recuperare gli ordini validi accettati dopo il punto di ripristino",
+      "paragraphs": [
+        "Confrontare gli ID degli ordini e la sequenza degli eventi nel database ripristinato con un record indipendente dell'acquisizione ordini. Copiare ogni modifica effettuata dopo il punto di ripristino solo perché esiste nel database sorgente può reintrodurre l'aggiornamento errato.",
+        "Riprodurre solo gli ordini verificati. Usare l'ID di acquisizione per creare l'ordine e l'ID evento per le modifiche di stato, così da evitare una doppia applicazione. Controllare stato ed esito del pagamento oltre ai conteggi. Comunicare al responsabile l'ambito e il possibile impatto degli ordini che non si possono verificare prima di decidere la ripresa."
+      ],
+      "sources": [
+        {
+          "label": "Backup e ripristino RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Prevenire effetti duplicati con l'idempotenza",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "Verificare che la sorgente resti senza scritture durante il cutover",
+      "paragraphs": [
+        "Sospendere l'acquisizione ordini tramite l'API lascia comunque attivi i worker delle code e i job pianificati che possono scrivere. Individuare e sospendere ogni writer, lasciare terminare le transazioni in corso e verificare che il database sorgente rifiuti le scritture.",
+        "Aggiornare le connessioni dell'applicazione e dei worker, chiudere i vecchi pool di connessioni e connettersi al nuovo database. Riprendere per fasi e controllare che gli ordini siano gestiti una sola volta e che errori e tempi di risposta restino entro limiti accettabili."
+      ],
+      "sources": [
+        {
+          "label": "Backup e ripristino RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Usare un'istanza RDS in una VPC",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "Controllare le modifiche ai dati prima di tornare indietro",
+      "paragraphs": [
+        "Se si verifica un altro problema dopo che il nuovo database ha accettato ordini, bloccare prima le nuove scritture. Tornare indietro senza controllare i nuovi ordini o l'aggiornamento errato ancora presente nella sorgente può nascondere ordini già accettati dal servizio.",
+        "Lasciare la sorgente disponibile per l'indagine e il recupero. Prima di riaprire lì le scritture, verificare che sia sicura e decidere come gestire le modifiche effettuate dopo il cutover. Testare il recupero proposto e decidere se il servizio può riprendere."
+      ],
+      "sources": [
+        {
+          "label": "Backup e ripristino RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "Pianificare il disaster recovery",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "Distinguere un'interruzione dell'infrastruttura da un aggiornamento errato dei dati e scegliere tra failover Multi-AZ e ripristino point-in-time."
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "Usare l'ora dell'aggiornamento e l'intervallo ripristinabile per scegliere un punto di ripristino sicuro."
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "Stimare separatamente il divario dei dati e il tempo totale fino alla ripresa del servizio."
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "Tenere isolato il database ripristinato e usare controlli di connessione, configurazione, dati e prestazioni per decidere quando effettuare il cambio."
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "Individuare le modifiche valide nei record indipendenti e ripristinarle senza effetti duplicati."
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "Bloccare tutti i writer e chiudere le connessioni precedenti prima di riprendere le scritture sul nuovo database."
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "Proteggere le scritture accettate dopo il cutover quando si decide come recuperare un altro guasto."
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "Progettazione di architetture resilienti",
+      "skillId": "2.2",
+      "reason": "Riguarda la scelta di un metodo di backup e ripristino in base agli obiettivi di recupero e la distinzione tra RPO e RTO.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "Affidabilità e continuità aziendale",
+      "skillId": "2.3.2",
+      "reason": "Riguarda il ripristino point-in-time di un database considerando gli obiettivi di punto e tempo di ripristino.",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Un job batch di una società di spedizioni ha modificato erroneamente gli stati degli ordini alle 10:12 UTC. RDS for PostgreSQL Multi-AZ risponde. I backup automatici possono ripristinare l'ultimo stato valido noto alle 10:11 UTC. Come deve recuperare l'operatore preservando la sorgente per l'indagine?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ripristinare alle 10:11 UTC come istanza DB separata."
+        },
+        {
+          "id": "a2",
+          "text": "Eseguire il failover dello stesso database verso un'altra AZ."
+        },
+        {
+          "id": "a3",
+          "text": "Creare uno snapshot dopo l'aggiornamento errato e ripristinare da quello snapshot."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Lo standby non eredita mai le modifiche sottoposte a commit dalla primaria."
+        },
+        {
+          "id": "r2",
+          "text": "Il ripristino point-in-time crea un database separato all'ora scelta preservando la sorgente."
+        },
+        {
+          "id": "r3",
+          "text": "Uno snapshot creato dopo l'aggiornamento può produrre direttamente uno stato precedente qualsiasi."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Usare i backup automatici per ripristinare un database separato a prima dell'aggiornamento errato. Conservare la sorgente per l'indagine e verificare il database ripristinato prima del cutover."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Un operatore dell'inventario conferma che una configurazione errata dell'applicazione ha sovrascritto le quantità a magazzino. Il deployment RDS for PostgreSQL Multi-AZ funziona normalmente e i backup automatici possono ripristinare uno stato precedente all'aggiornamento errato. Cosa deve fare l'operatore per recuperare i dati?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Passare allo standby dello stesso database."
+        },
+        {
+          "id": "a2",
+          "text": "Scegliere un punto precedente all'aggiornamento errato e ripristinare un'istanza DB separata."
+        },
+        {
+          "id": "a3",
+          "text": "Riavviare la stessa istanza DB primaria."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Il riavvio annulla tutti gli aggiornamenti di inventario sottoposti a commit."
+        },
+        {
+          "id": "r2",
+          "text": "La sincronizzazione dello standby salta le modifiche errate ai dati."
+        },
+        {
+          "id": "r3",
+          "text": "Una funzionalità di disponibilità non può annullare un errore logico dei dati già sottoposto a commit."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Il failover rende raggiungibile un'istanza. Per rimuovere l'aggiornamento errato, recuperare dati precedenti al commit, ad esempio con un ripristino point-in-time."
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "Un batch del sistema di ticketing ha usato l'unità di prezzo errata e ha sovrascritto le tariffe su RDS for PostgreSQL alle 08:40 UTC. Gli orari ripristinabili vanno dalle 07:55 alle 08:45 UTC. Il team ha verificato che il database fosse corretto fino alle 08:39 UTC. Quale orario minimizza il divario dei dati escludendo l'aggiornamento errato noto?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ripristinare alle 08:39 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Ripristinare all'ultimo orario, 08:45 UTC."
+        },
+        {
+          "id": "a3",
+          "text": "Ripristinare fuori dall'intervallo di backup alle 07:50 UTC."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Le 08:45 UTC contengono più dati validi ed escludono l'aggiornamento errato."
+        },
+        {
+          "id": "r2",
+          "text": "Le 08:39 UTC rientrano nell'intervallo ripristinabile e sono state verificate prima dell'aggiornamento."
+        },
+        {
+          "id": "r3",
+          "text": "Una sorgente in esecuzione consente il ripristino point-in-time fuori dal periodo di conservazione dei backup."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Usare sia l'evidenza dell'audit sia l'intervallo dei backup automatici. LatestRestorableTime indica il limite superiore indipendentemente dall'ora dell'aggiornamento errato."
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Un operatore di prenotazioni blocca le scritture alle 13:40 UTC. Il punto di ripristino verificato prima dell'aggiornamento errato è 13:33 UTC. L'azienda tollera tre minuti di perdita dati e vuole riprendere entro 15 minuti. Le stime sono 11 minuti per il ripristino, cinque per verifica e riconciliazione e quattro per il cambio. Come deve procedere?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Riprendere perché il ripristino di 11 minuti soddisfa entrambi gli obiettivi."
+        },
+        {
+          "id": "a2",
+          "text": "Controllare il divario dei dati e ignorare la stima per la ripresa."
+        },
+        {
+          "id": "a3",
+          "text": "Segnalare un divario di sette minuti prima della riconciliazione e una stima di recupero di 20 minuti. Riesaminare riconciliazione e approvazione con il responsabile aziendale."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Il solo tempo di ripristino determina se l'RTO è rispettato."
+        },
+        {
+          "id": "r2",
+          "text": "Il divario dei dati e la durata dell'interruzione, compresi verifica e cutover, sono requisiti distinti."
+        },
+        {
+          "id": "r3",
+          "text": "Impostare un RPO di tre minuti limita automaticamente a tre minuti un divario di sette."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "La differenza tra 13:33 e 13:40 è di sette minuti. Riconciliare le prenotazioni valide dai record indipendenti. La stima completa è 11 più 5 più 4, cioè 20 minuti: non procedere assumendo una ripresa entro 15 minuti."
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "Un operatore di fatturazione ripristina RDS for PostgreSQL in un database separato. Risulta available, ma la sorgente usava un parameter group personalizzato e il database ripristinato usa ancora quello predefinito. Cosa deve fare prima di riprendere le scritture di produzione sulle fatture?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cambiare immediatamente le connessioni di produzione appena il database ripristinato è raggiungibile."
+        },
+        {
+          "id": "a2",
+          "text": "Controllare rete, credenziali e parametri, quindi validare dati delle fatture e latenza da un ambiente di test isolato."
+        },
+        {
+          "id": "a3",
+          "text": "Eliminare la sorgente e rinominare il database ripristinato così che l'applicazione usi le vecchie impostazioni."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available da solo non verifica la configurazione o i dati richiesti dall'applicazione."
+        },
+        {
+          "id": "r2",
+          "text": "L'inizializzazione dello storage e tutti i parametri della sorgente sono sempre pronti prima della fine del ripristino."
+        },
+        {
+          "id": "r3",
+          "text": "Avere lo stesso nome del database ripristina tutti i dati e i permessi."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Limitare l'accesso all'ambiente di verifica. Controllare parametri, ruoli del database, dati rappresentativi e tempi di elaborazione prima di cambiare il writer di produzione."
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "L'operatore dei pagamenti ripristina il database alle 09:20 UTC. Tra le 09:20 e il blocco delle scritture alle 09:29 UTC si sono verificati pagamenti validi e rettifiche errate. Sono disponibili i record del gateway di pagamento e un audit log. Come può recuperare solo gli esiti validi evitando un doppio addebito?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Applicare ogni modifica effettuata sulla sorgente dopo le 09:20, comprese le rettifiche."
+        },
+        {
+          "id": "a2",
+          "text": "Confrontare i pagamenti accettati con il database ripristinato tramite payment ID. Recuperare solo gli esiti verificati mancanti e controllare gli addebiti duplicati."
+        },
+        {
+          "id": "a3",
+          "text": "Aggiungere righe mancanti finché sorgente e database ripristinato hanno lo stesso conteggio."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Tutte le modifiche sulla sorgente dopo il punto di ripristino diventano valide una volta sottoposte ad audit."
+        },
+        {
+          "id": "r2",
+          "text": "Conteggi uguali dimostrano risultati uguali e assenza di duplicati."
+        },
+        {
+          "id": "r3",
+          "text": "I record indipendenti identificano i pagamenti validi e un ID stabile impedisce l'applicazione duplicata."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Se un addebito è già riuscito, recuperare il suo esito senza eseguire di nuovo l'addebito. Controllare gli ID delle operazioni e gli esiti oltre ai conteggi."
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "Un team degli ordini valida un database ripristinato. L'endpoint web ha smesso di accettare ordini, ma un worker di coda mantiene connessioni al vecchio database. Cosa deve fare il team per indirizzare tutte le scritture al database ripristinato?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Sospendere ogni writer, lasciare terminare le transazioni attive e svuotare le vecchie connessioni. Aggiornare gli endpoint, quindi verificare che solo il database ripristinato possa ricevere scritture prima della riapertura."
+        },
+        {
+          "id": "a2",
+          "text": "Aggiornare solo l'endpoint del sito e lasciare che il worker scriva nel vecchio database finché la coda non si svuota."
+        },
+        {
+          "id": "a3",
+          "text": "Cambiare solo il DNS e attendere che le connessioni aperte si spostino automaticamente."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Cambiare il DNS sposta tutte le connessioni al database già esistenti verso il nuovo DB."
+        },
+        {
+          "id": "r2",
+          "text": "I worker in background e i pool di connessioni esistenti possono continuare a scrivere nel vecchio DB."
+        },
+        {
+          "id": "r3",
+          "text": "Le scritture su due database vengono unite automaticamente durante il ripristino."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Includere worker e job pianificati nel blocco delle scritture. Chiudere le vecchie connessioni e verificare che ogni writer usi il nuovo endpoint e non possa scrivere nella sorgente."
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "Un operatore di un'API per gli ordini rileva un errore nei dati cinque minuti dopo il cutover. Il nuovo database ha accettato ordini dal cutover. La sorgente contiene ancora l'aggiornamento errato che ha avviato il recupero. Cosa deve fare ora?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cambiare subito l'endpoint tornando al vecchio database per mostrare gli ordini esistenti."
+        },
+        {
+          "id": "a2",
+          "text": "Bloccare le nuove scritture, preservare gli ordini nel nuovo DB, confrontare i due stati e scegliere un piano di recupero."
+        },
+        {
+          "id": "a3",
+          "text": "Eliminare il vecchio database e attendere che l'errore del nuovo database si risolva."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Tornare indietro da solo non gestisce gli ordini presenti solo nel DB ripristinato né l'aggiornamento errato ancora nella sorgente."
+        },
+        {
+          "id": "r2",
+          "text": "La sorgente riceve automaticamente gli ordini accettati dal database ripristinato dopo il cutover."
+        },
+        {
+          "id": "r3",
+          "text": "Eliminare la sorgente annulla l'aggiornamento errato nel nuovo database."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Sospendere le scritture per evitare ulteriore divergenza. Conservare gli ordini accettati, riconciliare lo stato e testare il recupero scelto prima di riprendere l'acquisizione."
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "Un operatore del catalogo perde la connessione a RDS for PostgreSQL durante un guasto nella AZ primaria. Non ci sono prove di un aggiornamento errato dei dati. RDS ha avviato il failover Multi-AZ. Cosa deve controllare per riprendere il servizio entro 15 minuti?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Ripristinare un database separato da cinque minuti prima del guasto e attenderlo prima di riconnettersi."
+        },
+        {
+          "id": "a2",
+          "text": "Configurare l'applicazione per connettersi direttamente all'indirizzo IP del DB originale."
+        },
+        {
+          "id": "a3",
+          "text": "Controllare il failover, ristabilire le connessioni usando l'endpoint DB esistente e verificare le letture del catalogo."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Per un guasto dell'infrastruttura primaria, uno standby valido e la riconnessione possono ripristinare il servizio."
+        },
+        {
+          "id": "r2",
+          "text": "Uno standby Multi-AZ contiene sempre solo lo stato dell'ultimo backup."
+        },
+        {
+          "id": "r3",
+          "text": "Il nuovo primario eredita sempre l'indirizzo IP del vecchio primario durante il failover."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Monitorare il failover RDS e la riconnessione dell'applicazione, poi verificare che le operazioni sul catalogo funzionino. Se occorre anche ripristinare dati, valutare separatamente il recupero dai backup."
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "Un operatore di fatturazione conferma il primo aggiornamento errato alle 02:42 UTC. Il primo orario di ripristino dai backup automatici è 02:55 UTC. È disponibile uno snapshot manuale verificato dello stato valido delle 02:30 UTC. Come può recuperare un database precedente all'aggiornamento errato?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Usare i backup automatici e specificare 02:41 UTC."
+        },
+        {
+          "id": "a2",
+          "text": "Ripristinare lo snapshot verificato delle 02:30 UTC in un database separato e individuare le operazioni valide successive che mancano."
+        },
+        {
+          "id": "a3",
+          "text": "Scegliere il primo punto dei backup automatici, 02:55 UTC, e supporre che l'aggiornamento errato venga rimosso."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "La finestra dei backup automatici non contiene un punto sicuro, ma rimane uno snapshot valido."
+        },
+        {
+          "id": "r2",
+          "text": "I backup automatici possono ripristinare fuori dalla propria finestra mentre la sorgente continua a funzionare."
+        },
+        {
+          "id": "r3",
+          "text": "Il primo punto di ripristino disponibile esclude sempre gli aggiornamenti errati già sottoposti a commit."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Scegliere uno stato recuperabile che escluda l'aggiornamento errato. In questo caso, esaminare le operazioni valide successive allo snapshot e aggiornare le stime del divario dei dati e del tempo di ripresa."
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "Un operatore delle rotte di spedizione blocca le scritture alle 17:15 UTC. Il punto di ripristino sicuro è 17:05 UTC. L'azienda consente cinque minuti di perdita dati e vuole riprendere entro 30 minuti. Ripristino, validazione e cutover sono stimati in 22 minuti complessivi. Il tempo per riconciliare i record di acquisizione è sconosciuto. Cosa deve concludere?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Aggiungere il tempo di riconciliazione ai 22 minuti e indagare il divario di dieci minuti prima di promettere uno dei due obiettivi."
+        },
+        {
+          "id": "a2",
+          "text": "Poiché 22 minuti sono meno di 30, anche l'obiettivo di perdita dati è rispettato."
+        },
+        {
+          "id": "a3",
+          "text": "Trattare tutte le operazioni del divario di dieci minuti come mai avvenute e dichiarare raggiunti entrambi gli obiettivi."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Sia il divario dei dati sia il tempo necessario a completare il recupero influenzano la decisione di riprendere."
+        },
+        {
+          "id": "r2",
+          "text": "Riprendere entro 30 minuti limita automaticamente la perdita dati a cinque minuti."
+        },
+        {
+          "id": "r3",
+          "text": "Gli esiti originali sono sempre noti senza esaminare i record successivi al punto di ripristino."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "Il tempo dal punto di ripristino al blocco delle scritture copre dieci minuti. Stimare il lavoro per verificare e riprodurre le operazioni valide, poi rivalutare entrambi gli obiettivi di recupero."
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "Un operatore del catalogo esegue un ripristino point-in-time. Il nuovo database risulta available e security group e autenticazione sono corretti. StorageOperationStatus è Initializing e il p95 della ricerca di test supera l'obiettivo di 100 ms. Deve cambiare ora la produzione?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Cambiare subito perché available è sufficiente anche se la ricerca è lenta."
+        },
+        {
+          "id": "a2",
+          "text": "Saltare la validazione delle prestazioni durante l'inizializzazione e cambiare appena lo schema corrisponde."
+        },
+        {
+          "id": "a3",
+          "text": "Lasciare invariate le connessioni di produzione monitorando l'inizializzazione e testando operazioni rappresentative rispetto all'obiettivo di prestazioni."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available garantisce che l'obiettivo di latenza sia già raggiunto."
+        },
+        {
+          "id": "r2",
+          "text": "L'inizializzazione dello storage può continuare mentre il database è utilizzabile, quindi bisogna verificare le prestazioni operative reali."
+        },
+        {
+          "id": "r3",
+          "text": "Uno schema corrispondente garantisce lo stesso tempo di risposta indipendentemente dallo stato dello storage."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Controllare l'avanzamento dell'inizializzazione e misurare l'applicazione. Valutare prestazioni e dati rispetto ai criteri di accettazione prima di accettare scritture di produzione."
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "L'operatore delle spedizioni ha verificato due eventi per un ordine dopo il punto di ripristino usando record indipendenti: accettazione dell'ordine e spedizione. Il database ripristinato riflette già l'accettazione ma non la spedizione. La riproduzione può interrompersi e venire ritentata. Come deve applicare gli eventi?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Saltare ogni evento dell'ordine, compresa la spedizione, perché l'ID dell'ordine esiste già."
+        },
+        {
+          "id": "a2",
+          "text": "Riapplicare sempre accettazione e spedizione in ordine temporale senza controllare gli eventi duplicati."
+        },
+        {
+          "id": "a3",
+          "text": "Controllare ordine e ID degli eventi, saltare l'accettazione già applicata, applicare la spedizione mancante e verificare lo stato risultante."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Ogni evento con lo stesso ID ordine rappresenta la stessa operazione."
+        },
+        {
+          "id": "r2",
+          "text": "Accettazione e spedizione sono eventi distinti dello stesso ordine. ID evento stabili evitano di applicare due volte un evento durante i retry."
+        },
+        {
+          "id": "r3",
+          "text": "Il numero di eventi applicati è sufficiente per verificare lo stato risultante dell'ordine."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Distinguere l'identità dell'ordine da quella dei suoi eventi. Applicare solo gli eventi mancanti in ordine e controllare lo stato risultante."
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "Il team dei report di vendita blocca le scritture e aggiorna le impostazioni di connessione del web e del batch notturno verso un DB ripristinato. Il processo batch ha ancora connessioni aperte verso la sorgente. Cosa deve controllare prima di riprendere le scritture?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Chiudere le connessioni batch esistenti e riaprirle con le nuove impostazioni. Verificare la destinazione di scrittura sia per il batch sia per il componente web."
+        },
+        {
+          "id": "a2",
+          "text": "Riprendere il batch con le connessioni esistenti perché il file di configurazione è stato aggiornato."
+        },
+        {
+          "id": "a3",
+          "text": "Lasciare che il batch scriva nella sorgente e confrontare i conteggi il giorno seguente."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Aggiornare l'impostazione di connessione sposta automaticamente le connessioni aperte verso il nuovo DB."
+        },
+        {
+          "id": "r2",
+          "text": "Le connessioni aperte raggiungono ancora la sorgente dopo il cambio delle impostazioni, quindi il batch deve riconnettersi per scrivere in sicurezza."
+        },
+        {
+          "id": "r3",
+          "text": "Confrontare i conteggi riconcilia automaticamente i dati scritti in database diversi."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "Svuotare le vecchie connessioni e verificare il nuovo endpoint per ogni processo. Limitare il percorso di scrittura verso la sorgente e riprendere dopo i controlli."
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "Un operatore dell'inventario cambia le connessioni dell'applicazione verso il database ripristinato, ma la validazione TLS fallisce. Nessuno dei due database ha accettato scritture di produzione dopo il cambio. L'errore dei dati della sorgente è corretto e dati e connettività della sorgente sono stati verificati. Come deve limitare l'interruzione?",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "Continuare a bloccare tutte le scritture, confermare che non vi sia divergenza, riconnettersi alla sorgente e testare prima di riprendere."
+        },
+        {
+          "id": "a2",
+          "text": "Disabilitare TLS sul database ripristinato e riprendere subito le scritture."
+        },
+        {
+          "id": "a3",
+          "text": "Sbloccare le scritture perché la sorgente è verificata e ripristinare poi la vecchia impostazione di connessione."
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "Saltare TLS evita di dover verificare autenticazione e cifratura in transito."
+        },
+        {
+          "id": "r2",
+          "text": "Ogni cutover può essere annullato riconnettendo senza validare il servizio prima di riaprirlo."
+        },
+        {
+          "id": "r3",
+          "text": "Senza nuove scritture su entrambi i database e con la sorgente verificata, il team può tornare indietro sotto blocco delle scritture dopo aver controllato lo stato."
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "Tornare indietro solo dopo aver verificato la sorgente e confermato che nessuna nuova scrittura sia a rischio. Se alcuni ordini accettati esistono solo nel database ripristinato, decidere prima come conservarli."
+    }
+  ]
+}

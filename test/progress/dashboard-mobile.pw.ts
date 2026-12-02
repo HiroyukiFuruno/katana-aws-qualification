@@ -23,6 +23,9 @@ test('mobile dashboard switches charts and keeps detailed data behind the chosen
   const table = trend.getByRole('table', { name: t.dashboardWidgetTrend });
   await expect(activity).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: t.dashboardOverviewDaily })).toBeVisible();
+  await expect(page.getByRole('heading', { name: t.dashboardRecommendationTitle })).toBeInViewport();
+  await trend.scrollIntoViewIfNeeded();
   await expect(trend.locator('.dashboard-viz-svg')).toBeInViewport({ ratio: 0.5 });
   await expect(table).toBeHidden();
   await trend
@@ -68,6 +71,11 @@ for (const locale of locales) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(localePath(locale, 'dashboard'));
     await allowDashboardGuestStorage(page, locale);
+    const next = page.getByRole('region', { name: text.dashboardRecommendationTitle });
+    await expect(next.getByRole('link', { name: text.dashboardRecommendationStart })).toHaveAttribute(
+      'href',
+      localePath(locale, 'study/fundamentals'),
+    );
     const settings = page.locator('.dashboard-controls');
     const settingsToggle = settings.getByText(text.dashboardSettings, { exact: true });
     await settingsToggle.click();
@@ -122,6 +130,19 @@ for (const locale of locales) {
     await expect(chart).toHaveValue('line');
     await expect(period).toHaveValue('30d');
     await page.setViewportSize({ width: 320, height: 568 });
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      const start = next.getByRole('link', { name: text.dashboardRecommendationStart });
+      await start.focus();
+      await expect(start).toBeFocused();
+      const startBounds = await start.boundingBox();
+      const schedule = page.getByRole('link', { name: text.dashboardRecommendationSignInForPlans });
+      const scheduleBounds = await schedule.boundingBox();
+      expect(startBounds?.height).toBeGreaterThanOrEqual(44);
+      expect(scheduleBounds?.height).toBeGreaterThanOrEqual(44);
+      expect(scheduleBounds?.width).toBe(startBounds?.width);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    }
   });
 }

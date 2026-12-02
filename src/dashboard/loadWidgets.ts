@@ -1,3 +1,4 @@
+import { dashboardDefaults } from './preferences';
 import type { DashboardPreferences } from './preferenceTypes';
 import { buildDashboardQuery, dashboardQueryKey } from './query';
 import type { DashboardQuery } from './queryTypes';
@@ -10,9 +11,17 @@ export async function loadDashboardWidgets(input: {
   summary: DashboardServices['summary'];
   isCurrent: () => boolean;
   publish: (ids: string[], state: DashboardDataState) => void;
+  publishRecommendation: (state: DashboardDataState) => void;
   retry: () => void;
 }) {
-  const groups = new Map<string, { query: DashboardQuery; ids: string[] }>();
+  const recent = buildDashboardQuery(
+    dashboardDefaults(input.preferences.filters.timezone).filters,
+    input.asOf,
+  );
+  const recentKey = dashboardQueryKey(recent);
+  const groups = new Map<string, { query: DashboardQuery; ids: string[] }>([
+    [recentKey, { query: recent, ids: [] }],
+  ]);
   for (const widget of input.preferences.widgets.filter(
     (widget) => widget.visible && widget.kind !== 'milestones',
   )) {
@@ -27,12 +36,16 @@ export async function loadDashboardWidgets(input: {
     while (queue.length && input.isCurrent()) {
       const group = queue.shift();
       if (!group) return;
+      const publish = (state: DashboardDataState) => {
+        if (!input.isCurrent()) return;
+        if (group.query === recent) input.publishRecommendation(state);
+        if (group.ids.length) input.publish(group.ids, state);
+      };
       try {
         const value = await input.summary(group.query);
-        if (input.isCurrent())
-          input.publish(group.ids, { status: 'ready', ...value, retry: input.retry });
+        publish({ status: 'ready', ...value, retry: input.retry });
       } catch {
-        if (input.isCurrent()) input.publish(group.ids, { status: 'error', retry: input.retry });
+        publish({ status: 'error', retry: input.retry });
       }
     }
   };

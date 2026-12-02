@@ -1,0 +1,883 @@
+{
+  "id": "rds-postgresql-pitr-cutover",
+  "serviceId": "rds-for-postgresql",
+  "title": "使用 Amazon RDS for PostgreSQL 從錯誤更新中復原",
+  "objective": "使用 RDS 自動備份將誤更新前的狀態還原至另一個資料庫，找出缺少的訂單。說明何時可以切換寫入，以及切換後遇到問題時如何因應。",
+  "prerequisites": [
+    {
+      "slug": "data-protection",
+      "title": "資料保護"
+    },
+    {
+      "slug": "release-rollback",
+      "title": "部署與恢復"
+    },
+    {
+      "slug": "observability",
+      "title": "監控與改進"
+    }
+  ],
+  "relatedCases": [
+    {
+      "id": "orders-api-latency",
+      "title": "排查訂單 API 延遲"
+    },
+    {
+      "id": "checkout-deployment-recovery",
+      "title": "安全回退結賬服務的部署"
+    }
+  ],
+  "sections": [
+    {
+      "id": "rds-recovery-role",
+      "title": "依故障類型選擇 RDS 功能",
+      "paragraphs": [
+        "Amazon RDS for PostgreSQL 由 AWS 管理基礎設施維護、自動備份等工作。訂單應用程式的負責人仍需決定儲存哪些資料、誰有寫入權限，以及服務恢復前必須達到的標準。",
+        "配送公司的維運人員執行每日批次作業時誤改訂單狀態，但資料庫仍能回應。多可用區域容錯移轉有助於維持資料庫可用性。要排除已提交的誤更新，應選擇資料仍正確的時間點，再還原至另一個資料庫。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 多可用區域資料庫執行個體",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+          "language": "ja"
+        },
+        {
+          "label": "將 RDS 資料庫執行個體還原到指定時間",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-time-candidates",
+      "title": "選擇誤更新前可還原的時間點",
+      "paragraphs": [
+        "第一次誤更新在 10:12 UTC 提交。稽核紀錄確認 10:11 UTC 的資料正確，並且該時間點在自動備份的可還原範圍內。即使可還原至 10:18 UTC，那個狀態也已經包含誤更新。",
+        "範例選擇 10:11 UTC，建立新的資料庫執行個體。請在 RDS 自動備份中查看可還原範圍，其上限為 LatestRestorableTime。如果無法使用自動備份，請找出可用的快照或其他來源，並核對這些還原點之後可能缺少的資料。"
+      ],
+      "sources": [
+        {
+          "label": "將 RDS 資料庫執行個體還原到指定時間",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 自動備份保留期間",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 備份與復原",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-objectives",
+      "title": "區分資料還原點與服務恢復期限",
+      "paragraphs": [
+        "團隊在 10:20 UTC 停止接收訂單和背景寫入。將資料庫還原至 10:11 UTC 後，停止寫入前 9 分鐘內接收的訂單不會自動進入新的資料庫。業務最多容許遺失 5 分鐘的資料，因此要找出有效訂單的獨立紀錄。",
+        "本次中斷從 10:20 UTC 開始，目標是在 10:45 UTC 前恢復服務。25 分鐘的估算要考慮資料庫還原、連線和實際資料驗證、訂單核對及切換。如果預計無法按期完成，應與業務負責人確認。"
+      ],
+      "sources": [
+        {
+          "label": "復原時間與資料遺失目標",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html",
+          "language": "ja"
+        },
+        {
+          "label": "RDS 備份與復原",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "validate-restored-db",
+      "title": "保留來源資料庫，單獨驗證還原後的資料庫",
+      "paragraphs": [
+        "還原後的資料庫有自己的端點。請透過測試應用程式確認子網路、安全群組、身分驗證和 TLS。如果還原時未指定參數群組，請核對預設設定與來源資料庫的差異。驗證完成前，請維持正式環境的應用程式及背景工作原有的連線設定。",
+        "核對代表性訂單的狀態、必要的資料庫角色、表以及應用程式依賴的 PostgreSQL 擴展。RDS 即使顯示 available，儲存初始化也可能影響性能。檢查實際操作結果與回應時間，並確保測試訂單不會發送外部通知或進行扣款。"
+      ],
+      "sources": [
+        {
+          "label": "將 RDS 資料庫執行個體還原到指定時間",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html",
+          "language": "ja"
+        },
+        {
+          "label": "在 VPC 中使用 RDS 執行個體",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        },
+        {
+          "label": "通過 TLS 連線 RDS for PostgreSQL",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-orders",
+      "title": "找回還原點之後受理的有效訂單",
+      "paragraphs": [
+        "用獨立的訂單受理紀錄與還原後的資料庫核對訂單 ID 和事件順序。若只因變更存在於來源資料庫就整體複製，可能把還原點之後的誤更新一並帶回。",
+        "只重新處理已驗證的訂單。建立訂單時以受理 ID 識別，狀態變更則使用事件 ID，避免同一項操作重複套用。除了筆數，也要核對訂單狀態和付款結果。將尚未確認的訂單與影響回報給決定是否恢復服務的負責人。"
+      ],
+      "sources": [
+        {
+          "label": "RDS 備份與復原",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "通過等冪性避免重復處理",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_idempotent.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "restore-cutover-boundaries",
+      "title": "確認來源資料庫停止寫入後再切換",
+      "paragraphs": [
+        "只暫停訂單 API 並不能阻止佇列背景工作程序和排程作業寫入。維運人員應找出並暫停所有寫入來源，確認進行中的交易已結束，核實來源資料庫不能再接受寫入。",
+        "更新應用程式和背景工作程序的連線目標，關閉舊連線集區並連線新資料庫。分階段恢復寫入，檢查訂單沒有被重復處理，錯誤率和回應時間仍在可接受範圍內。"
+      ],
+      "sources": [
+        {
+          "label": "RDS 備份與復原",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "在 VPC 中使用 RDS 執行個體",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html",
+          "language": "ja"
+        }
+      ]
+    },
+    {
+      "id": "avoid-blind-rollback",
+      "title": "切回來源資料庫前檢查切換後的資料差異",
+      "paragraphs": [
+        "如果使用新資料庫恢復接單後再次發生問題，先暫停新寫入。若不檢查新資料庫中已經接收的訂單和來源資料庫中殘留的誤更新就切回，已受理的訂單可能不再可見。",
+        "保留原有的端點供調查及復原使用。重新開放來源資料庫寫入前，先確認資料可用、決定如何處理切換後的變更，再驗證復原方式並決定是否恢復服務。"
+      ],
+      "sources": [
+        {
+          "label": "RDS 備份與復原",
+          "url": "https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/backup-recovery/rds.html",
+          "language": "ja"
+        },
+        {
+          "label": "制定災難恢復計劃",
+          "url": "https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+          "language": "ja"
+        }
+      ]
+    }
+  ],
+  "glossaryTerms": [
+    "RDS",
+    "PostgreSQL",
+    "AWS Region",
+    "AZ",
+    "Multi-AZ deployment",
+    "VPC",
+    "Private subnet",
+    "Security group",
+    "TLS",
+    "DB instance",
+    "DB endpoint",
+    "DB subnet group",
+    "DB parameter group",
+    "PITR",
+    "Backup",
+    "RDS automated backup",
+    "Backup retention period",
+    "LatestRestorableTime",
+    "Earliest restorable time",
+    "DB snapshot",
+    "Transaction",
+    "Transaction log",
+    "RPO",
+    "RTO",
+    "Restore",
+    "Restore testing",
+    "Cutover",
+    "Write freeze",
+    "Connection pool",
+    "Idempotency",
+    "Reconciliation",
+    "Event ID",
+    "Rollback",
+    "Failover",
+    "Storage initialization",
+    "StorageOperationStatus",
+    "DB role",
+    "PostgreSQL extension"
+  ],
+  "skills": [
+    {
+      "id": "managed-recovery-choice",
+      "outcome": "區分基礎設施故障與資料誤更新，判斷使用多可用區域容錯移轉還是時間點還原。"
+    },
+    {
+      "id": "choose-restorable-time",
+      "outcome": "結合誤更新發生時間和可還原範圍，選擇安全的還原點。"
+    },
+    {
+      "id": "rpo-rto-assessment",
+      "outcome": "分別估算還原後需要核對的資料範圍和恢復服務所需時間。"
+    },
+    {
+      "id": "validate-isolated-restore",
+      "outcome": "隔離還原後的資料庫，根據連線、設定、資料和回應的驗證結果判斷能否切換。"
+    },
+    {
+      "id": "reconcile-good-orders",
+      "outcome": "根據可信紀錄識別有效變更，防止在還原後的資料庫中重復應用。"
+    },
+    {
+      "id": "switch-write-path",
+      "outcome": "停止全部寫入來源並關閉舊連線後，再在新資料庫還原寫入。"
+    },
+    {
+      "id": "recover-after-cutover",
+      "outcome": "切換後出現問題時，保留新寫入，再決定下一步如何恢復。"
+    }
+  ],
+  "examAlignment": [
+    {
+      "certificationId": "saa-c03",
+      "domainId": "2",
+      "domain": "設計彈性架構",
+      "skillId": "2.2",
+      "reason": "對應根據恢復目標選擇備份與復原方式，以及區分 RPO 和 RTO 的部分。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    },
+    {
+      "certificationId": "soa-c03",
+      "domainId": "2",
+      "domain": "可靠性與業務連續性",
+      "skillId": "2.3.2",
+      "reason": "對應考慮恢復點和復原時間需求，進行資料庫時間點還原的部分。",
+      "guideUrl": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03-domain2.html",
+      "verifiedOn": "2026-11-29"
+    }
+  ],
+  "practice": [
+    {
+      "id": "restore-orders-before-bad-update",
+      "skillId": "managed-recovery-choice",
+      "scenario": "配送公司的批次作業在 10:12 UTC 錯誤更新了訂單狀態。多可用區域 RDS for PostgreSQL 仍可回應。自動備份可以恢復到 10:11 UTC 的正常狀態。要保留來源資料庫用於調查，應選擇甚麼操作？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "指定 10:11 UTC，透過時間點恢復創建獨立資料庫執行個體。"
+        },
+        {
+          "id": "a2",
+          "text": "將同一個資料庫容錯移轉至另一個可用區域。"
+        },
+        {
+          "id": "a3",
+          "text": "在誤更新後為來源資料庫創建快照，再從這個快照恢復。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "待命執行個體不會繼承主要執行個體已提交的變更。"
+        },
+        {
+          "id": "r2",
+          "text": "時間點還原可以保留來源資料庫，同時創建處於指定時間狀態的新資料庫。"
+        },
+        {
+          "id": "r3",
+          "text": "誤更新後的快照可以直接恢復到過去任意時間點。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "使用自動備份將誤更新前的狀態還原到獨立資料庫，保留來源資料庫調查，驗證還原後的資料庫再切換。"
+    }
+  ],
+  "assessment": [
+    {
+      "id": "inventory-logic-error-vs-failover",
+      "skillId": "managed-recovery-choice",
+      "scenario": "庫存維運人員確認，應用程式設定錯誤覆蓋了部分商品的庫存量。RDS for PostgreSQL 多可用區域部署正常，自動備份可恢復誤更新之前的狀態。要恢複資料應選擇甚麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "切換到同一個資料庫的待命執行個體。"
+        },
+        {
+          "id": "a2",
+          "text": "選擇誤更新前的時間點，還原到獨立資料庫執行個體。"
+        },
+        {
+          "id": "a3",
+          "text": "重新啟動同一個主要資料庫執行個體。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "重新啟動會撤銷已提交的庫存更新。"
+        },
+        {
+          "id": "r2",
+          "text": "資料同步會排除對庫存的錯誤更新。"
+        },
+        {
+          "id": "r3",
+          "text": "用於維持可用性的功能無法撤銷已提交的邏輯錯誤。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "容錯移轉用於恢復可連線的執行個體。要去除錯誤寫入，需要透過時間點恢復等方法取出提交前的資料。"
+    },
+    {
+      "id": "ticket-safe-time-inside-backup-range",
+      "skillId": "choose-restorable-time",
+      "scenario": "售票系統的批次作業使用了錯誤單價，在 08:40 UTC 覆蓋 RDS for PostgreSQL 中的票價。可還原範圍是 07:55 至 08:45 UTC，已確認 08:39 UTC 的資料仍正確。要盡量縮小資料差異並避開誤更新，維運人員應指定哪個時間點？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "指定 08:39 UTC。"
+        },
+        {
+          "id": "a2",
+          "text": "指定最新的 08:45 UTC。"
+        },
+        {
+          "id": "a3",
+          "text": "指定保留範圍之外的 07:50 UTC。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "08:45 UTC 的狀態不含誤更新，且有效資料最多。"
+        },
+        {
+          "id": "r2",
+          "text": "08:39 UTC 在可還原範圍內，並且已確認早於誤更新。"
+        },
+        {
+          "id": "r3",
+          "text": "只要來源資料庫可回應，就能恢復到備份保留範圍之外的時間點。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "同時檢查稽核結果與自動備份範圍。最新可還原時間表示上限，並不保證早於誤更新。"
+    },
+    {
+      "id": "booking-rpo-rto-both-miss",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "住宿預訂維運人員在 13:40 UTC 暫停寫入。誤更新前確認可恢復的時間點是 13:33 UTC。允許的資料損失為 3 分鐘，服務需在停止後 15 分鐘內恢復。預計還原需要 11 分鐘，驗證和核對需 5 分鐘，切換需 4 分鐘。應如何判斷？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "恢復只要 11 分鐘，因此兩個目標都滿足，可以繼續。"
+        },
+        {
+          "id": "a2",
+          "text": "只檢查資料差異，不估算恢復服務的時間。"
+        },
+        {
+          "id": "a3",
+          "text": "向業務負責人報告核對前的資料差異為 7 分鐘、預計還原需要 20 分鐘，並確認核對方式與恢復決定。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只需資料庫還原所花費的時間，就能判斷是否滿足恢復時間目標。"
+        },
+        {
+          "id": "r2",
+          "text": "資料差異和包括驗證、切換在內的停機時間是不同的要求。"
+        },
+        {
+          "id": "r3",
+          "text": "恢復點目標為 3 分鐘時，7 分鐘的資料差異會自動縮小到 3 分鐘。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "資料差異為 13:33 至 13:40 的 7 分鐘。根據獨立紀錄核對有效預訂。預計恢復總時間為 11 + 5 + 4，即 20 分鐘，不能以一定在 15 分鐘內恢復為前提繼續。"
+    },
+    {
+      "id": "verify-restored-invoice-config",
+      "skillId": "validate-isolated-restore",
+      "scenario": "帳單服務的維運人員把 RDS for PostgreSQL 恢復為獨立資料庫。狀態顯示 available，但來源資料庫使用自訂參數群組，還原後的資料庫仍使用預設群組。恢復生產帳單寫入之前應做甚麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "只要能連線還原後的資料庫，就立即變更生產連線。"
+        },
+        {
+          "id": "a2",
+          "text": "檢查網絡、身分驗證和參數，並在隔離測試環境中驗證帳單資料和回應時間。"
+        },
+        {
+          "id": "a3",
+          "text": "刪除來源資料庫並重命名還原後的資料庫，沿用應用程式原有設定。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available 本身無法證明正式環境所需的設定正確，也無法驗證實際資料。"
+        },
+        {
+          "id": "r2",
+          "text": "恢復結束時，初始化和來源資料庫參數的應用必定也已結束。"
+        },
+        {
+          "id": "r3",
+          "text": "只要資料庫名稱與來源資料庫相同，資料和權限就會恢復。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "把訪問限制在驗證環境，檢查參數、資料庫角色、代表性資料和處理時間。在所需設定和性能達標之前，保留正式環境的寫入目標。"
+    },
+    {
+      "id": "reconcile-approved-payment-events",
+      "skillId": "reconcile-good-orders",
+      "scenario": "付款維運人員將資料庫還原到 09:20 UTC。09:20 到 09:29 UTC 暫停寫入這段時間，既有正常付款，也有錯誤的調整。可查看付款閘道受理紀錄和變更稽核紀錄。如何只恢復有效結果並避免重復扣款？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "應用來源資料庫從 09:20 開始的全部變更，包括錯誤調整。"
+        },
+        {
+          "id": "a2",
+          "text": "按付款 ID 對照受理紀錄與還原後的資料庫，只恢復已驗證且尚未反映的結果，並檢查是否有重復扣款。"
+        },
+        {
+          "id": "a3",
+          "text": "只增加缺少的紀錄，讓來源資料庫和還原後的資料庫行數一致。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要進行了稽核，來源資料庫後續變更都可以視為有效。"
+        },
+        {
+          "id": "r2",
+          "text": "紀錄數量一樣，就能保證結果一致且沒有重復扣款。"
+        },
+        {
+          "id": "r3",
+          "text": "獨立紀錄可識別有效付款，穩定的處理 ID 可防止重復應用。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "若扣款已成功，應恢復付款結果，而不是再次扣款。核對處理 ID 和結果，不能只比較數量。"
+    },
+    {
+      "id": "drain-orders-workers-before-cutover",
+      "skillId": "switch-write-path",
+      "scenario": "訂單服務的維運人員已驗證還原後的資料庫。Web 已停止接收訂單，但佇列背景工作程序仍在使用舊連線集區。要確保只寫入還原後的資料庫，應執行甚麼操作？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "停止 Web、背景工作程序等全部寫入方，確認已有交易和舊連線處理完畢。更新連線後，確認只有還原後的資料庫可寫入，再恢復服務。"
+        },
+        {
+          "id": "a2",
+          "text": "只更新 Web 的連線，並讓背景工作程序繼續向來源資料庫寫入，直到佇列清空。"
+        },
+        {
+          "id": "a3",
+          "text": "只修改 DNS，等待已打開的連線自動遷移。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "DNS 變更後，現有資料庫連線會自動轉移。"
+        },
+        {
+          "id": "r2",
+          "text": "後台作業和已有連線可能繼續向來源資料庫寫入。"
+        },
+        {
+          "id": "r3",
+          "text": "恢復時會自動合併對兩庫的寫入。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "佇列背景工作程序和排程作業也應暫停。關閉舊連線，分別核對寫入方的連線目標，並確認它們無法寫入來源資料庫。"
+    },
+    {
+      "id": "protect-new-orders-on-failed-cutover",
+      "skillId": "recover-after-cutover",
+      "scenario": "訂單 API 的維運人員在切換 5 分鐘後發現資料錯誤。新資料庫已接收切換後的訂單，來源資料庫仍包含起因所涉及的錯誤更新。下一步怎麼做？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "立即切回來源資料庫以顯示已有訂單。"
+        },
+        {
+          "id": "a2",
+          "text": "暫停新寫入，保留新資料庫的訂單，對照兩庫狀態與差異，再決定恢復方案。"
+        },
+        {
+          "id": "a3",
+          "text": "刪除來源資料庫，等待新資料庫的資料錯誤自行消失。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "僅切回無法處理只存在於還原後資料庫的訂單，也無法消除來源資料庫的誤更新。"
+        },
+        {
+          "id": "r2",
+          "text": "切換後新資料庫的訂單會自動傳到來源資料庫。"
+        },
+        {
+          "id": "r3",
+          "text": "刪除來源資料庫會撤銷新資料庫的錯誤變更。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "暫停寫入以避免進一步分歧。保留已受理訂單，核對資料情況，驗證所選復原方式後再接單。"
+    }
+  ],
+  "reassessment": [
+    {
+      "id": "catalog-az-failover-with-valid-data",
+      "skillId": "managed-recovery-choice",
+      "scenario": "商品目錄的維運人員發現，主要資料庫所在可用區域故障，RDS for PostgreSQL 的連線因此中斷。未發現資料誤更新。RDS 已開始切換到多可用區域待命執行個體。若要在 15 分鐘內恢復服務，應檢查甚麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "選擇故障前 5 分鐘，等待獨立資料庫完成時間點還原再重新連線。"
+        },
+        {
+          "id": "a2",
+          "text": "把原資料庫的 IP 地址直接寫入應用程式設定。"
+        },
+        {
+          "id": "a3",
+          "text": "檢查容錯移轉狀態，使用現有資料庫端點重新連線，並驗證商品目錄可以讀取。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "對於主要執行個體的基礎設施故障，可通過切換到一致的待命執行個體並重新連線來恢復服務。"
+        },
+        {
+          "id": "r2",
+          "text": "多可用區域待命執行個體的資料總是和上次備份一樣舊。"
+        },
+        {
+          "id": "r3",
+          "text": "容錯移轉時，新主要執行個體總會接管舊主要執行個體的 IP 地址。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "觀察 RDS 的容錯移轉和應用程式的重新連線，確認目錄操作恢復。如果發現還需要恢複資料，再另行評估備份還原。"
+    },
+    {
+      "id": "billing-safe-time-no-longer-retained",
+      "skillId": "choose-restorable-time",
+      "scenario": "帳單維運人員確認，首次誤更新發生於 02:42 UTC。自動備份最早可恢復到 02:55 UTC。另有一個手動快照，已確認 02:30 UTC 的資料正確。如何為誤更新前的狀態創建還原資料庫？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "用自動備份指定 02:41 UTC。"
+        },
+        {
+          "id": "a2",
+          "text": "把已驗證的 02:30 UTC 快照還原到獨立資料庫，並找出其後缺失的有效操作。"
+        },
+        {
+          "id": "a3",
+          "text": "將自動備份還原到最早的 02:55 UTC，並假定誤更新已被去除。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "自動備份範圍內沒有安全時間點，但還保留著資料正確的快照。"
+        },
+        {
+          "id": "r2",
+          "text": "只要來源資料庫仍運行，自動備份就能恢復到保留範圍之外。"
+        },
+        {
+          "id": "r3",
+          "text": "最早可恢復狀態一定不包含已經提交的錯誤更新。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a2",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "選擇不含誤更新且可以恢復的狀態。本例需要核對快照之後的有效操作，並重新估算資料差異與恢復所需時間。"
+    },
+    {
+      "id": "shipping-rto-meets-rpo-needs-work",
+      "skillId": "rpo-rto-assessment",
+      "scenario": "配送路線登記的負責人於 17:15 UTC 停止寫入。安全的恢復時間是 17:05 UTC，允許的資料損失為 5 分鐘，服務需在停寫後 30 分鐘內恢復。預計還原、驗證與切換共需 22 分鐘，但核對受理紀錄的時間未知。該怎麼判斷？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "在 22 分鐘之外還要考慮核對時間，並調查 10 分鐘的資料差異；在完成評估前不承諾達標。"
+        },
+        {
+          "id": "a2",
+          "text": "22 分鐘低於 30 分鐘，因此資料損失目標也已達到。"
+        },
+        {
+          "id": "a3",
+          "text": "將 10 分鐘內的操作全部視為未發生，並報告兩個目標均已達到。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "資料差異和完成所有恢復工作所需的時間都會影響恢復服務的決定。"
+        },
+        {
+          "id": "r2",
+          "text": "在 30 分鐘內恢復服務，資料損失就會自動控制在 5 分鐘以內。"
+        },
+        {
+          "id": "r3",
+          "text": "不用查看還原點後的受理紀錄，也總能確定原始結果。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r1"
+        }
+      ],
+      "explanation": "還原點到停止寫入有 10 分鐘。評估核對和重播有效操作所需的工作，並重新判斷能否滿足兩個目標。"
+    },
+    {
+      "id": "restored-catalog-initialization",
+      "skillId": "validate-isolated-restore",
+      "scenario": "商品目錄的維運人員執行了時間點還原。新資料庫顯示 available，安全群組和身分驗證設定符合預期。StorageOperationStatus 是 Initializing，測試搜尋的 p95 超過 100 ms 的目標。是否按計劃切換正式環境？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "雖然回應慢，但狀態是 available，應立即切換。"
+        },
+        {
+          "id": "a2",
+          "text": "由於正在初始化，可以省略性能驗證，只檢查資料庫架構便切換。"
+        },
+        {
+          "id": "a3",
+          "text": "暫不切換正式環境，觀察初始化並驗證代表性操作是否達到性能目標。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "available 保證已經達到回應時間目標。"
+        },
+        {
+          "id": "r2",
+          "text": "即使資料庫可用，後台初始化也可能繼續，仍需實測用戶操作的性能。"
+        },
+        {
+          "id": "r3",
+          "text": "資料架構一致時，處理速度總相同，與儲存狀態無關。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "查看初始化進度並測量應用程式的表現。切換正式環境寫入前，判斷性能與資料是否符合驗收標準。"
+    },
+    {
+      "id": "order-status-replay-distinct-event-ids",
+      "skillId": "reconcile-good-orders",
+      "scenario": "訂單配送負責人通過獨立事件紀錄核實，還原點之後，同一訂單發生了“接收訂單”和“出貨”兩項事件。還原後的資料庫已經紀錄接收，但尚未紀錄出貨。重播可能中斷後再運行。應如何套用這些事件？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "訂單 ID 已存在，跳過包括出貨在內的所有事件。"
+        },
+        {
+          "id": "a2",
+          "text": "按時間順序始終重新套用接收和出貨，不檢查是否重復。"
+        },
+        {
+          "id": "a3",
+          "text": "核對順序與事件 ID，跳過已經應用的接收，只套用缺失的出貨並核實狀態。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "只要訂單 ID 相同，發生時間不同的事件也屬於同一項操作。"
+        },
+        {
+          "id": "r2",
+          "text": "接收和出貨是同一訂單的兩個不同事件，識別已套用的事件能在重試時避免重復。"
+        },
+        {
+          "id": "r3",
+          "text": "只看應用事件的數量就能驗證訂單狀態。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a3",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "區分訂單與單個訂單事件的身份。按順序只套用缺失的事件，核實最終訂單狀態。"
+    },
+    {
+      "id": "stale-batch-pool-after-config-update",
+      "skillId": "switch-write-path",
+      "scenario": "銷售統計的維運人員暫停寫入，把 Web 和夜間批次作業的連線設定改為新資料庫。但批次作業程序仍保留指向來源資料庫的連線。在恢復寫入前優先核對甚麼？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "關閉批次作業舊連線，用新設定重新連線。確認 Web 和批次作業的寫入目標。"
+        },
+        {
+          "id": "a2",
+          "text": "設定文件已更新，因此使用現有連線啓動批次作業。"
+        },
+        {
+          "id": "a3",
+          "text": "允許批次作業寫到來源資料庫，第二天再把紀錄數量對齊。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "變更連線設定會把所有已打開的連線自動遷移到新資料庫。"
+        },
+        {
+          "id": "r2",
+          "text": "舊連線在設定變更後仍指向來源資料庫，必須重新連線才能安全寫入。"
+        },
+        {
+          "id": "r3",
+          "text": "即使寫入目標不同，只要行數相同，資料就會自動恢復一致。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r2"
+        }
+      ],
+      "explanation": "排空舊連線，按程序驗證新端點。繼續限制向來源資料庫寫入，通過運行檢查後再恢復寫入。"
+    },
+    {
+      "id": "safe-return-before-accepting-writes",
+      "skillId": "recover-after-cutover",
+      "scenario": "庫存維運人員把應用程式連線改到還原後的資料庫，但 TLS 驗證失敗。自變更以來，新舊庫均未接收生產更新。來源資料庫的誤更新已修正，資料與連線也已經驗證。如何縮短服務中斷？",
+      "actions": [
+        {
+          "id": "a1",
+          "text": "繼續暫停所有寫入，確認沒有資料分歧，再切回來源資料庫。測試通過後恢復服務。"
+        },
+        {
+          "id": "a2",
+          "text": "停用還原後的資料庫的 TLS，並立即恢復寫入。"
+        },
+        {
+          "id": "a3",
+          "text": "因為來源資料庫已經驗證，先解除寫入暫停，之後再切回連線。"
+        }
+      ],
+      "reasons": [
+        {
+          "id": "r1",
+          "text": "省略 TLS 後就無須驗證身份或傳輸中的加密。"
+        },
+        {
+          "id": "r2",
+          "text": "所有切換都可通過重新連線撤銷，無須在恢復前驗證。"
+        },
+        {
+          "id": "r3",
+          "text": "兩庫都沒有新寫入，且來源資料庫已重新驗證，因此可在停止寫入時確認狀態並切回。"
+        }
+      ],
+      "accepted": [
+        {
+          "actionId": "a1",
+          "reasonId": "r3"
+        }
+      ],
+      "explanation": "只有在確認沒有新寫入且來源資料庫狀態正確後才切回。如果有已受理訂單只存在於還原後的資料庫，應先決定如何保留這些資料。"
+    }
+  ]
+}

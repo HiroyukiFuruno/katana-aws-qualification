@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { guestThemeKey, readGuestPreference, writeGuestPreference } from './browserStorage';
+import {
+  guestThemeKey,
+  readGuestPreference,
+  readPendingTheme,
+  writeGuestPreference,
+} from './browserStorage';
 import { useSitePreferences } from './context';
 import type { SitePreferences } from './repository';
 
@@ -13,7 +18,8 @@ export function useSiteTheme() {
   });
   const [systemDark, setSystemDark] = useState(() => matchMedia(darkPreference).matches);
   const themeChoice = site.kind === 'member' ? site.values.theme : guestTheme;
-  const theme = themeChoice ?? (systemDark ? 'dark' : 'light');
+  const choice = site.kind === 'pending' ? readPendingTheme(guestTheme) : themeChoice;
+  const theme = choice ?? (systemDark ? 'dark' : 'light');
   useEffect(() => {
     const media = matchMedia(darkPreference);
     const update = (event: MediaQueryListEvent) => setSystemDark(event.matches);

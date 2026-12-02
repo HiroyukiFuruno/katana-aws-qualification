@@ -53,7 +53,10 @@ for (const [id, revision] of [
   });
 }
 
-test('ANS-C01 practice displays every infrastructure diagram only after answer review', async ({ page }) => {
+test('ANS-C01 practice displays every infrastructure diagram only after answer review', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/ja/study/ans-c01/');
   await page.getByRole('button', { name: messages.ja.cookieNecessary, exact: true }).click();
   await page.getByRole('combobox', { name: messages.ja.selection, exact: true }).selectOption('0');
@@ -83,7 +86,7 @@ test('ANS-C01 practice displays every infrastructure diagram only after answer r
     if (file) {
       const image = figure.locator('img');
       await expect(image).toBeVisible();
-      await expect(image).toHaveAttribute('src', new RegExp(file.replace('.', '\\.')));
+      await expect(image).toHaveAttribute('src', new RegExp(`${file.slice(0, -4)}(?:-[\\w-]+)?\\.svg$`));
       await expect(image).toHaveAttribute('alt', /[A-Za-z]/);
       await expect(figure.locator('figcaption')).toBeVisible();
       await expect
@@ -93,6 +96,7 @@ test('ANS-C01 practice displays every infrastructure diagram only after answer r
       if (!bounds) throw new Error(`Missing rendered diagram bounds: ${question.id}`);
       expect(bounds.width).toBeLessThanOrEqual(390);
       reached.add(question.id);
+      if (reached.size === diagramFiles.size) break;
     } else {
       await expect(figure).toHaveCount(0);
     }

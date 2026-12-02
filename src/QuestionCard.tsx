@@ -80,7 +80,7 @@ export function QuestionCard({ question, onAnswer, onNext, last }: Props) {
             </strong>
           </p>
         )}
-        {result && <LearningNotes question={question} selected={result.selected} />}
+        {result && <LearningNotes question={question} selected={result.selected} showFigure />}
         {question.format ? (
           result ? (
             <StructuredAnswerReview question={question} selected={result.selected} />

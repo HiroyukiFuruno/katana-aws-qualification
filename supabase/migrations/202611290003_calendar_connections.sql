@@ -111,7 +111,10 @@ begin
     raise exception 'calendar delivery identity is immutable' using errcode = '22023';
   end if;
   if new.learning_plan_revision is distinct from old.learning_plan_revision and (
-    old.state not in ('reserved', 'retryable') or new.state is distinct from old.state
+    not (
+      (old.state in ('reserved', 'retryable') and new.state = old.state)
+      or (old.state = 'abandoned' and new.state in ('reserved', 'retryable'))
+    )
     or not exists (
       select 1 from public.learning_plans plan
       join public.learning_plan_items item using (user_id, certification_id)

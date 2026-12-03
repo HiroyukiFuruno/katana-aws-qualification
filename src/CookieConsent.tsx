@@ -41,7 +41,7 @@ export function openCookieSettings() {
   window.dispatchEvent(new Event('katana-cookie-settings'));
 }
 export function clearAnalyticsCookies() {
-  for (const cookie of ['_ga', '_ga_XS97G1267H']) {
+  for (const cookie of ['_ga', '_ga_YR4RKMED5K', '_ga_XS97G1267H']) {
     // biome-ignore lint/suspicious/noDocumentCookie: Synchronously clear the existing GA4 cookie on opt-out.
     document.cookie = `${cookie}=; Max-Age=0; Path=/`;
     // biome-ignore lint/suspicious/noDocumentCookie: Also clear the domain-scoped GA4 cookie.

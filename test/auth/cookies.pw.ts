@@ -79,12 +79,10 @@ test('accept all reapplies analytics after a separate analytics opt-out', async 
     exact: true,
   });
   await expect(analytics).toBeChecked();
-  await page
-    .context()
-    .addCookies([
-      { name: '_ga_YR4RKMED5K', value: 'test', url: 'http://127.0.0.1:5273' },
-      { name: '_ga_XS97G1267H', value: 'test', url: 'http://127.0.0.1:5273' },
-    ]);
+  await page.context().addCookies([
+    { name: '_ga_YR4RKMED5K', value: 'test', url: 'http://127.0.0.1:5273' },
+    { name: '_ga_XS97G1267H', value: 'test', url: 'http://127.0.0.1:5273' },
+  ]);
   await analytics.uncheck();
   await expect(analytics).not.toBeChecked();
   await expect.poll(analyticsDisabled).toBe(true);

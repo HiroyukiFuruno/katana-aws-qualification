@@ -93,7 +93,7 @@ create table kaq_private.calendar_delivery_reservations (
   unique (connection_id, connection_subject_hash, source_key_hash),
   unique (connection_id, connection_subject_hash, provider_request_key),
   check ((state in ('created', 'existing')) = (provider_event_id is not null)),
-  check (state = 'retryable' or retry_not_before is null),
+  check (state in ('retryable', 'abandoned') or retry_not_before is null),
   check (completed_at is null or completed_at >= reserved_at)
 );
 

@@ -1,4 +1,3 @@
-import { imageForSlot, imagePlacementsFor } from '../src/images/catalog.ts';
 import { access, readFile } from 'node:fs/promises';
 import type { DeliveryUnitAsset } from '../src/fundamentals/delivery/artifactTypes';
 import { lessonPath } from '../src/fundamentals/delivery/navigation';
@@ -6,6 +5,7 @@ import {
   privateLessonPageNames,
   publicLessonPageNames,
 } from '../src/fundamentals/delivery/routePages.ts';
+import { imageForSlot, imagePlacementsFor } from '../src/images/catalog.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { routeAt } from '../src/routes.ts';
 
@@ -66,9 +66,13 @@ if (
   for (const path of privatePaths)
     if (xml.includes(`https://kaq.katana-projects.org${path}`))
       throw new Error(`Private path in sitemap: ${path}`);
-  for (const path of publicPaths)
-    if (!xml.includes(`https://kaq.katana-projects.org${path}`))
-      throw new Error(`Public path missing from sitemap: ${path}`);
+  for (const path of publicPaths) {
+    if (xml.includes(`https://kaq.katana-projects.org${path}`))
+      throw new Error(`Learning step in sitemap: ${path}`);
+    const html = await readFile(`dist${path}index.html`, 'utf8');
+    if (!html.includes('<meta name="robots" content="noindex, follow">'))
+      throw new Error(`Learning step missing noindex: ${path}`);
+  }
 }
 
 console.log(

@@ -1,5 +1,6 @@
 import type { Message } from './messages';
 import { usePreferences } from './preferences';
+import { qualificationLearningPath } from './qualificationLearning/routes';
 
 export const coursePages = [
   ['study', 'studyTab', 'learnFromQuestions'],
@@ -85,6 +86,7 @@ export function CourseOverview({
 }) {
   const { t, locale } = usePreferences();
   const heading = coursePages.find(([id]) => page === id)?.[2];
+  const learningPath = page === 'study' ? qualificationLearningPath(locale, id) : undefined;
   return (
     <>
       <div className="intro">
@@ -94,6 +96,11 @@ export function CourseOverview({
         <h1>{heading && t(heading)}</h1>
         {page === 'study' && <p>{t('studyIntro')}</p>}
         {page === 'review' && <p>{t('reviewIntro')}</p>}
+        {learningPath && (
+          <a className="entry-action" href={learningPath}>
+            {t('qualificationStudy')}
+          </a>
+        )}
       </div>
       {locale !== 'ja' && contentLocalized && <p>{t('contentLanguage')}</p>}
       <section className="metrics" aria-label={t('progress')}>

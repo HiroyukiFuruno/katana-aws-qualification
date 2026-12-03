@@ -36,6 +36,15 @@ test('the home and study pages expose four learning destinations with independen
   const qualification = page.getByRole('main').getByRole('link', { name: /SAA-C03/u });
   await expect(qualification).toHaveAttribute('href', '/ja/study/saa-c03/learn/');
 
+  await page.goto('/ja/study/saa-c03/');
+  const courseLearning = page.getByRole('main').getByRole('link', { name: '資格別学習', exact: true });
+  await expect(courseLearning).toHaveAttribute('href', '/ja/study/saa-c03/learn/');
+  await courseLearning.click();
+  await expect(page).toHaveURL('/ja/study/saa-c03/learn/');
+  await page.getByRole('link', { name: 'セキュアなアーキテクチャを設計する', exact: true }).click();
+  await expect(page).toHaveURL(/\/ja\/study\/saa-c03\/learn\/secure-architecture\/slides\//u);
+  await expect(page.locator('.lesson-slide-meta')).toContainText('STEP 1');
+
   await page.goto('/ja/study/exams/');
   await expect(page.getByRole('heading', { name: '模擬試験', exact: true })).toBeVisible();
   const exam = page.getByRole('main').getByRole('link', { name: /SAA-C03/u });

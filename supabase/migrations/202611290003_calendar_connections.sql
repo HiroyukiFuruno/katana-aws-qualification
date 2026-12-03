@@ -369,7 +369,7 @@ begin
     set state = 'failed', state_hash = null, pkce_verifier_sealed = null, nonce_sealed = null
     where user_id = v_connection.user_id and provider = v_connection.provider
       and state in ('started', 'exchanging');
-  update calendar_delivery_reservations set state = 'abandoned', retry_not_before = null,
+  update calendar_delivery_reservations set state = 'abandoned',
     delivery_revision = delivery_revision + 1, updated_at = v_now, completed_at = coalesce(completed_at, v_now)
     where connection_id = v_connection.id and connection_subject_hash = v_connection.external_subject_hash
       and state in ('reserved', 'retryable');
@@ -581,7 +581,17 @@ begin
     or v_delivery.provider_request_key <> p_provider_request_key then
     raise exception 'calendar delivery source key was reused with another payload' using errcode = '23505';
   end if;
-  if v_delivery.learning_plan_revision <> p_learning_plan_revision
+  -- 切断時に未送信と確定した予約だけを、同一アカウントでの再確認後に復帰させる。
+  if v_delivery.state = 'abandoned' then
+    update calendar_delivery_reservations as reservation
+      set state = case when reservation.retry_not_before is null then 'reserved' else 'retryable' end,
+        learning_plan_revision = p_learning_plan_revision,
+        credential_revision = v_connection.credential_revision,
+        delivery_revision = reservation.delivery_revision + 1,
+        updated_at = v_now, completed_at = null
+      where reservation.id = v_delivery.id
+      returning reservation.* into v_delivery;
+  elsif v_delivery.learning_plan_revision <> p_learning_plan_revision
     and v_delivery.state in ('reserved', 'retryable') then
     update calendar_delivery_reservations as reservation
       set learning_plan_revision = p_learning_plan_revision,

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { deliveryResult } from '../supabase/functions/calendar/deliveryStore.ts';
 import {
   GoogleCalendarProvider,
   type GoogleProviderConfig,
@@ -68,6 +69,33 @@ test('timeout, authorization, and foreign ID collisions are distinct outcomes', 
   );
   expect(await collision.registerEvent('token', event())).toEqual({ kind: 'id-collision' });
 });
+
+test('a stalled response body is bounded and event creation remains uncertain', async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch: () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"id":'));
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      ),
+  });
+  try {
+    const adapter = new GoogleCalendarProvider({ ...config, timeoutMs: 100 }, (_input, init) =>
+      fetch(server.url, init),
+    );
+    const result = await adapter.registerEvent('token', event());
+    expect(result.kind).toBe('upstream');
+    expect(deliveryResult(result)).toEqual({ state: 'unknown', error: 'upstream' });
+    const lookup = await adapter.lookupEvent('token', event());
+    expect(lookup).toEqual({ kind: 'upstream' });
+  } finally {
+    server.stop(true);
+  }
+}, 3_000);
 
 test('invalid event inputs never issue a provider request', async () => {
   let calls = 0;

@@ -81,7 +81,13 @@ export class GoogleIdTokenVerifier {
     const response = await this.jwks();
     if (response instanceof Response === false) return response;
     if (!response.ok) return { kind: 'upstream' };
-    const key = jwk(await response.json().catch(() => null), header.kid);
+    let keys: unknown;
+    try {
+      keys = await response.json();
+    } catch {
+      return { kind: 'upstream' };
+    }
+    const key = jwk(keys, header.kid);
     if (!key) return { kind: 'invalid-id-token' };
     try {
       const imported = await crypto.subtle.importKey(
@@ -101,17 +107,14 @@ export class GoogleIdTokenVerifier {
   }
 
   private async jwks(): Promise<Response | IdentityResult> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const signal = AbortSignal.timeout(this.timeoutMs);
     try {
       return await this.fetcher(jwksEndpoint, {
         headers: { Accept: 'application/json' },
-        signal: controller.signal,
+        signal,
       });
     } catch {
-      return { kind: controller.signal.aborted ? 'timeout' : 'network' };
-    } finally {
-      clearTimeout(timer);
+      return { kind: signal.aborted ? 'timeout' : 'network' };
     }
   }
 }

@@ -134,7 +134,9 @@ export class GoogleCalendarProvider implements CalendarProviderAdapter {
     );
     if ('failure' in result) return result.failure;
     if (!result.response.ok) return providerFailure(result.response);
-    return googleSourceMatches(await json(result.response), event)
+    const body = await json(result.response);
+    if (!record(body)) return { kind: 'upstream' as const };
+    return googleSourceMatches(body, event)
       ? { kind: 'existing' as const, eventId: event.eventId }
       : { kind: 'id-collision' as const };
   }

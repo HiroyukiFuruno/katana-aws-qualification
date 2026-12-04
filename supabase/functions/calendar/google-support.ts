@@ -68,13 +68,11 @@ export async function googleRequest(
   input: RequestInfo | URL,
   init: RequestInit,
 ): Promise<RequestResult> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
-    return { response: await fetcher(input, { ...init, signal: controller.signal }) };
+    return { response: await fetcher(input, { ...init, signal }) };
   } catch {
-    return { failure: { kind: controller.signal.aborted ? 'timeout' : 'network' } };
-  } finally {
-    clearTimeout(timer);
+    return { failure: { kind: timeout.aborted ? 'timeout' : 'network' } };
   }
 }

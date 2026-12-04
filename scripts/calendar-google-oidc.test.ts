@@ -101,3 +101,31 @@ test('does not trust an unrecognized key or unavailable JWKS endpoint', async ()
     kind: 'upstream',
   });
 });
+
+test('a stalled JWKS body cannot indefinitely block identity verification', async () => {
+  const { privateKey } = await verifier();
+  const server = Bun.serve({
+    port: 0,
+    fetch: () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"keys":'));
+          },
+        }),
+      ),
+  });
+  try {
+    const identity = new GoogleIdTokenVerifier(
+      audience,
+      (_input, init) => fetch(server.url, init),
+      () => 1_700_000_000_000,
+      100,
+    );
+    expect(await identity.verify(await signedToken(privateKey, {}), nonce)).toEqual({
+      kind: 'upstream',
+    });
+  } finally {
+    server.stop(true);
+  }
+}, 3_000);

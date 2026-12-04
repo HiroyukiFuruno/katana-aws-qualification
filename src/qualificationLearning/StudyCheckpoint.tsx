@@ -44,7 +44,7 @@ export function StudyCheckpointForm({
         if (!waiting && complete && !submitted) update({ selected, submitted: true });
       }}
     >
-      <fieldset disabled={submitted || waiting}>
+      <fieldset disabled={submitted}>
         <legend>{question.prompt}</legend>
         <p>{t('choose', { count: question.correct.length })}</p>
         {choices.map(({ id, text, explanation }) => {

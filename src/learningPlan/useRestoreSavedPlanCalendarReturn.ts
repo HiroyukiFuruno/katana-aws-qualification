@@ -13,11 +13,13 @@ import { draftFromPlan } from './savedPlanDraft';
 
 export function useRestoreSavedPlanCalendarReturn({
   accountId,
+  busy,
   notice,
   plans,
   prepare,
 }: {
   accountId?: string;
+  busy: boolean;
   notice: string;
   plans: readonly SavedPlan[];
   prepare(next: StudyPlanDraft, saved: SavedPlan): void;
@@ -25,7 +27,7 @@ export function useRestoreSavedPlanCalendarReturn({
   const restoredReturn = useRef<string | undefined>(undefined);
   const [planChanged, setPlanChanged] = useState(false);
   useEffect(() => {
-    if (!accountId || notice !== 'ready') return;
+    if (!accountId || notice !== 'ready' || busy) return;
     const storage = sessionStorageOrUndefined();
     if (!storage || !hasCalendarAuthorizationCallback(storage)) return;
     const pending = peekCalendarAuthorizationReturn(storage);
@@ -48,6 +50,6 @@ export function useRestoreSavedPlanCalendarReturn({
     if (restoredReturn.current === token) return;
     restoredReturn.current = token;
     prepare(draftFromPlan(saved), saved);
-  }, [accountId, notice, plans, prepare]);
+  }, [accountId, busy, notice, plans, prepare]);
   return planChanged;
 }

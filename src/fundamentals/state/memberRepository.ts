@@ -4,7 +4,7 @@ import { MemberDraftConflictError } from './conflicts';
 import { readDraftResolution } from './draftResolution';
 import { createMemberReads } from './memberRepositoryReads';
 import type { LessonSummaryReference } from './memberSummary';
-import type { LessonSummary, MemberLessonRepository } from './memberTypes';
+import type { LessonLoadOptions, LessonSummary, MemberLessonRepository } from './memberTypes';
 import { readLessonSnapshot } from './snapshotCodec';
 
 type Input = { client: ProgressRpcClient; isCurrent: () => boolean };
@@ -44,7 +44,7 @@ export function createMemberLessonRepository({ client, isCurrent }: Input): Memb
       generation = value;
       return value;
     },
-    async load(asset) {
+    async load(asset, options: LessonLoadOptions = {}) {
       current();
       const resolution = readDraftResolution(
         await client.rpc<unknown>('resolve_fundamentals_final_draft', {
@@ -64,6 +64,7 @@ export function createMemberLessonRepository({ client, isCurrent }: Input): Memb
       const result = snapshot(raw, asset);
       const resolved = resolution.candidates[0];
       if (
+        !options.allowHistoricalDraft &&
         resolved &&
         (resolved.contentVersion !== asset.contentVersion ||
           result.progress.activeFinalSessionId !== resolved.sessionId)

@@ -6,6 +6,7 @@ import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { replayRpc } from './api';
 import { lessonAssets } from './fundamentals.helpers';
 import { archivedAsset } from './fundamentals-edition.fixture';
+import { startCurrentDraft } from './fundamentals-history-resume.helpers';
 import { createSessions, setRealSession } from './sessions';
 
 const currentAsset = lessonAssets.find((asset) => asset.unit.id === archivedAsset.unit.id);
@@ -68,6 +69,8 @@ test('a member opens a submitted archived result from the history link without c
   });
   expect(finalized.ok).toBe(true);
 
+  const currentSessionId = await startCurrentDraft(member, currentAsset);
+
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const page = await context.newPage();
@@ -104,11 +107,31 @@ test('a member opens a submitted archived result from the history link without c
     await expect(page.locator('.lesson-result-pass')).toBeVisible();
     await expect(page.locator('.lesson-result-score')).toContainText('12問中 12問正解');
 
+    await page.goto(
+      lessonPath({
+        locale: 'ja',
+        unitId: archivedAsset.unit.id,
+        stage: 'result',
+        contentVersion: archivedAsset.contentVersion,
+      }),
+    );
+    await expect(page).toHaveURL(
+      lessonPath({
+        locale: 'ja',
+        unitId: archivedAsset.unit.id,
+        stage: 'result',
+        contentVersion: archivedAsset.contentVersion,
+      }),
+    );
+    await expect(page.locator('.lesson-result-pass')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.lesson-result-pass')).toBeVisible();
+
     await page.goto(lessonPath({ locale: 'ja', unitId: currentAsset.unit.id, stage: 'resume' }));
     await expect(page).toHaveURL(
-      lessonPath({ locale: 'ja', unitId: currentAsset.unit.id, stage: 'slides', position: 1 }),
+      lessonPath({ locale: 'ja', unitId: currentAsset.unit.id, stage: 'final', position: 1 }),
     );
-    await expect(page.locator('.lesson-slide-meta')).toBeVisible();
+    await expect(page.locator('fieldset')).toBeVisible();
   } finally {
     await context.close();
   }
@@ -120,5 +143,7 @@ test('a member opens a submitted archived result from the history link without c
       p_expected_generation: 0,
     })
   ).json();
-  expect(readLessonSnapshot(currentRaw, currentAsset).sessions).toHaveLength(0);
+  const currentSnapshot = readLessonSnapshot(currentRaw, currentAsset);
+  expect(currentSnapshot.sessions).toHaveLength(1);
+  expect(currentSnapshot.progress.activeFinalSessionId).toBe(currentSessionId);
 });

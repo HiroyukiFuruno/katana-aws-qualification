@@ -1,6 +1,10 @@
 import type { LessonRecordAsset } from '../delivery/recordAsset';
 import type { LessonSnapshot } from './types';
 
+export type LessonLoadOptions = {
+  allowHistoricalDraft?: boolean;
+};
+
 export type LessonSummary = {
   activeFinalSessionId: string | null;
   completedCheckpoints: number;
@@ -20,7 +24,7 @@ export type MemberLessonRepository = {
     input: { expectedRevision: number; sessionId: string },
   ): Promise<LessonSnapshot>;
   initialize(): Promise<number>;
-  load(asset: LessonRecordAsset): Promise<LessonSnapshot>;
+  load(asset: LessonRecordAsset, options?: LessonLoadOptions): Promise<LessonSnapshot>;
   recordStep(
     asset: LessonRecordAsset,
     input: {

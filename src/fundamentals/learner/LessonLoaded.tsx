@@ -3,6 +3,7 @@ import { usePreferences } from '../../preferences';
 import type { DeliveryUnitAsset } from '../delivery/artifactTypes';
 import type { LessonRoute } from '../delivery/navigation';
 import { reachableLessonHref, resumeLessonHref, routedLessonStep } from '../delivery/planNavigation';
+import { contentVersionForUnit } from '../delivery/routePages';
 import { navigateLesson } from '../delivery/useLessonLocation';
 import type { LessonServices } from '../state/services';
 import type { LessonSnapshot } from '../state/types';
@@ -31,9 +32,18 @@ function viewFor(route: LessonRoute, asset: DeliveryUnitAsset, snapshot: LessonS
 
 export function LessonLoaded({ services, asset, snapshot, route, update }: Props) {
   const { t } = usePreferences();
+  const navigationRoute = (() => {
+    if (route.contentVersion) return route;
+    try {
+      if (contentVersionForUnit(route.unitId) === asset.contentVersion) return route;
+    } catch {
+      // An omitted current unit is expected for retained historical records.
+    }
+    return { ...route, contentVersion: asset.contentVersion };
+  })();
   const [reloadVersion, setReloadVersion] = useState(0);
   const compatibleSelections = useCompatibleSelections(services, asset);
-  const view = viewFor(route, asset, snapshot);
+  const view = viewFor(navigationRoute, asset, snapshot);
   useEffect(() => {
     if (view.redirect) navigateLesson(view.redirect, true);
   }, [view.redirect]);
@@ -43,12 +53,17 @@ export function LessonLoaded({ services, asset, snapshot, route, update }: Props
     if (href && location.pathname + location.search === path) navigateLesson(href);
   };
   const reloadSaved = async () => {
-    const refreshed = await services.loadSaved(asset);
+    const refreshed = await services.loadSaved(asset, {
+      allowHistoricalDraft: Boolean(navigationRoute.contentVersion),
+    });
     update(refreshed);
     if (location.pathname + location.search !== path) return;
     setReloadVersion((version) => version + 1);
     if (refreshed.progress.activeFinalSessionId !== snapshot.progress.activeFinalSessionId) {
-      navigateLesson(resumeLessonHref(route.locale, asset, refreshed, route.contentVersion), true);
+      navigateLesson(
+        resumeLessonHref(navigationRoute.locale, asset, refreshed, navigationRoute.contentVersion),
+        true,
+      );
     }
   };
   if (view.error)
@@ -71,7 +86,7 @@ export function LessonLoaded({ services, asset, snapshot, route, update }: Props
         services={services}
         confirm={confirm}
         reloadSaved={reloadSaved}
-        contentVersion={route.contentVersion}
+        contentVersion={navigationRoute.contentVersion}
       />
     );
   }
@@ -83,7 +98,7 @@ export function LessonLoaded({ services, asset, snapshot, route, update }: Props
       snapshot={snapshot}
       services={services}
       step={view.step}
-      route={route}
+      route={navigationRoute}
       confirm={confirm}
       reloadSaved={reloadSaved}
       commit={update}

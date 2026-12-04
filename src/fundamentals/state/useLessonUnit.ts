@@ -102,7 +102,9 @@ export function useLessonUnit(
             );
             return;
           }
-          const snapshot = await services.load(asset);
+          const snapshot = await services.load(asset, {
+            allowHistoricalDraft: contentVersion !== undefined,
+          });
           if (current && latestAssetRequest.current === request)
             setLoaded({ asset, snapshot, services, version });
         } catch (cause: unknown) {

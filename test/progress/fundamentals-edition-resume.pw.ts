@@ -3,6 +3,7 @@ import { loadStaticHistoricalDelivery } from '../../scripts/history-resume-stati
 import legacyRecordAssets from '../../src/fundamentals/delivery/legacyRecordAssets.json' with {
   type: 'json',
 };
+import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { readLessonRecordAsset } from '../../src/fundamentals/delivery/recordAsset';
 import { lessonQuestionRef } from '../../src/fundamentals/state/grade';
 import {
@@ -98,7 +99,19 @@ for (const submitted of [false, true]) {
       await expect(archive).toContainText('最終問題を受験中');
     }
 
+    const explicitRetiredHref = lessonPath({
+      locale: 'ja',
+      unitId: archivedAsset.unit.id,
+      stage: 'slides',
+      position: 1,
+      contentVersion: archivedAsset.contentVersion,
+    });
+    await page.goto(explicitRetiredHref);
+    await expect(page).toHaveURL(explicitRetiredHref);
+    await expect(page.locator('.lesson-slide-meta')).toBeVisible();
+
     await page.goto(`${currentHref}?version=${archivedAsset.contentVersion}`);
+    await expect(page).toHaveURL(`${currentHref}?version=${archivedAsset.contentVersion}`);
     if (submitted) {
       await expect(page).toHaveURL(`${currentHref}result/?version=${archivedAsset.contentVersion}`);
       await expect(page.locator('.lesson-result-pass')).toBeVisible();

@@ -11,6 +11,7 @@ import { createGuestLessonRepository } from './guestRepository';
 import { GuestLessonStorage } from './guestStorage';
 import { guestLessonSummaries } from './guestSummary';
 import { createMemberLessonRepository } from './memberRepository';
+import type { LessonLoadOptions } from './memberTypes';
 import { createLessonOutbox } from './outbox';
 import { invokeLessonCommand } from './outboxExecutor';
 import type { LessonCommand, LessonOutboxScope } from './outboxTypes';
@@ -68,10 +69,10 @@ export function createLessonServices({ assets, storage, isCurrent, member }: Inp
     assets,
     guest,
     outbox,
-    async load(asset: DeliveryUnitAsset) {
+    async load(asset: DeliveryUnitAsset, options?: LessonLoadOptions) {
       await initialize();
       await outbox?.flush({ unitId: asset.unit.id, contentVersion: asset.contentVersion });
-      return readCurrent(() => repository.load(asset));
+      return readCurrent(() => repository.load(asset, options));
     },
     async resolveDraft(unitId: string) {
       await initialize();
@@ -85,10 +86,10 @@ export function createLessonServices({ assets, storage, isCurrent, member }: Inp
       retainLessonRecord(storage, asset);
       return outbox.execute(asset, command);
     },
-    async loadSaved(asset: DeliveryUnitAsset) {
+    async loadSaved(asset: DeliveryUnitAsset, options?: LessonLoadOptions) {
       await initialize();
       await outbox?.discardUnit(asset.unit.id, asset.contentVersion);
-      return readCurrent(() => repository.load(asset));
+      return readCurrent(() => repository.load(asset, options));
     },
     async summaries() {
       const index = await assets.index();

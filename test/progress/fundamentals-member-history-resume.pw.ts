@@ -55,6 +55,26 @@ test('a member reopens an old final draft, saves answers, and is graded by the o
     await page.goto('/ja/study/fundamentals/');
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await setRealSession(page, member);
+    await page.goto(`/ja/study/fundamentals/cloud-concepts/`);
+    await expect(page).toHaveURL(
+      lessonPath({
+        locale: 'ja',
+        unitId: archivedAsset.unit.id,
+        stage: 'final',
+        position: 1,
+        contentVersion: archivedAsset.contentVersion,
+      }),
+    );
+    await page.reload();
+    await expect(page).toHaveURL(
+      lessonPath({
+        locale: 'ja',
+        unitId: archivedAsset.unit.id,
+        stage: 'final',
+        position: 1,
+        contentVersion: archivedAsset.contentVersion,
+      }),
+    );
     await page.goto('/ja/study/fundamentals/');
     const archive = page.locator('.lesson-archived-records');
     await expect(archive).toBeVisible();

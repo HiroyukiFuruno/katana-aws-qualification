@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { localePath } from '../../locales';
 import { usePreferences } from '../../preferences';
+import { isLegacyLessonVersion } from '../delivery/legacyRecordAsset';
 import { lessonPath, lessonRouteAt } from '../delivery/navigation';
 import { stepHref } from '../delivery/planNavigation';
-import { isRetiredLessonPath } from '../delivery/routePages';
+import { contentVersionForUnit, isRetiredLessonPath } from '../delivery/routePages';
 import { navigateLesson, useLessonLocation } from '../delivery/useLessonLocation';
 import { useLessonServices } from '../state/useLessonServices';
 import { LessonCatalogPage } from './LessonCatalogPage';
@@ -22,7 +23,21 @@ export function LessonExperience() {
   const legacyUnit = legacyQuery ? url.searchParams.get('unit') : null;
   const review = url.searchParams.get('review') === '1';
   const route = lessonRouteAt(url.pathname, url.search);
-  const redirectedUnitId = isRetiredLessonPath(url.pathname) ? route?.unitId : undefined;
+  const explicitHistorical = Boolean(
+    route?.contentVersion && isLegacyLessonVersion(route.unitId, route.contentVersion),
+  );
+  const unknownVersionUnitId =
+    route?.contentVersion &&
+    !explicitHistorical &&
+    (() => {
+      try {
+        return contentVersionForUnit(route.unitId) !== route.contentVersion ? route.unitId : undefined;
+      } catch {
+        return undefined;
+      }
+    })();
+  const redirectedUnitId =
+    !explicitHistorical && isRetiredLessonPath(url.pathname) ? route?.unitId : undefined;
   useEffect(() => {
     let current = true;
     if (!services || !legacyUnit) return;
@@ -64,6 +79,10 @@ export function LessonExperience() {
       current = false;
     };
   }, [services, redirectedUnitId, locale]);
+  useEffect(() => {
+    if (!unknownVersionUnitId) return;
+    navigateLesson(lessonPath({ locale, unitId: unknownVersionUnitId, stage: 'resume' }), true);
+  }, [locale, unknownVersionUnitId]);
   if (cleanupError || legacyError || status === 'error') {
     return (
       <main id="main" className="shell">
@@ -77,7 +96,7 @@ export function LessonExperience() {
       </main>
     );
   }
-  if (!services || status !== 'ready' || legacyUnit || redirectedUnitId) {
+  if (!services || status !== 'ready' || legacyUnit || redirectedUnitId || unknownVersionUnitId) {
     return (
       <main id="main" className="shell">
         <p role="status">{t('fundamentalsLoading')}</p>

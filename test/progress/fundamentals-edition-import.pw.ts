@@ -53,6 +53,16 @@ for (const submitted of [false, true]) {
     expect((await snapshot(b, archivedAsset)).sessions).toHaveLength(0);
     expect(await learningEvents(b)).toHaveLength(0);
     expect(await learningEvents(a)).toHaveLength(submitted ? 16 : 4);
+    await page.goto(
+      `/ja/study/fundamentals/${currentAsset.unit.id.replace('fundamentals.', '')}/?version=${currentAsset.contentVersion}`,
+    );
+    await expect(page).toHaveURL(
+      `/ja/study/fundamentals/${currentAsset.unit.id.replace('fundamentals.', '')}/slides/1/?version=${currentAsset.contentVersion}`,
+    );
+    await expect(page.locator('.lesson-slide-meta')).toBeVisible();
+    expect((await snapshot(a, currentAsset)).progress.passedAt).toBeNull();
+    expect((await snapshot(a, currentAsset)).sessions).toHaveLength(0);
+    await page.goto('/ja/study/fundamentals/');
     await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
     await page.reload();
     await prompt.getByRole('button', { name: '自分の記録を取り込む', exact: true }).click();
@@ -62,15 +72,12 @@ for (const submitted of [false, true]) {
     const archive = page.locator('.lesson-archived-records');
     await archive.locator('summary').click();
     await archive.getByRole('link').click();
-    await expect(page).toHaveURL(
-      `/ja/study/fundamentals/${currentAsset.unit.id.replace('fundamentals.', '')}/`,
-    );
-    expect(new URL(page.url()).search).toBe('');
-    await expect(page.locator('.lesson-slide-meta')).toBeVisible();
-    await expect(page.locator('.lesson-result-pass')).toHaveCount(0);
-    await expect(page.locator('fieldset input:checked')).toHaveCount(0);
-    expect((await snapshot(a, currentAsset)).progress.passedAt).toBeNull();
-    expect((await snapshot(a, currentAsset)).sessions).toHaveLength(0);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('version'))
+      .toBe(archivedAsset.contentVersion);
+    await expect(
+      page.locator('.lesson-slide-meta').or(page.locator('.lesson-result-page')),
+    ).toBeVisible();
     expect(await learningEvents(a)).toHaveLength(submitted ? 16 : 4);
   });
 }

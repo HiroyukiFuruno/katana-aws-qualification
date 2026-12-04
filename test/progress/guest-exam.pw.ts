@@ -10,6 +10,25 @@ import {
   startOrResumeStudy,
 } from './guest-exam.helpers';
 
+test('guest study keeps an unsubmitted choice after switching tabs', async ({ browser }) => {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto('/ja/study/saa-c03/');
+    await allowGuestStorage(page);
+    await startStudy(page);
+    const choice = page.locator('input[name="answer"]').first();
+    await choice.check();
+    await page.locator('.course-nav').getByRole('button', { name: '誤回答', exact: true }).click();
+    await page.locator('.course-nav').getByRole('button', { name: '学ぶ', exact: true }).click();
+    await expect(page.locator('input[name="answer"]').first()).toBeChecked();
+    const history = await page.evaluate((key) => localStorage.getItem(key), historyKey);
+    expect(history ? JSON.parse(history) : []).toHaveLength(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test('guest exam without consent is transient and disappears after submit and reload', async ({
   browser,
 }) => {

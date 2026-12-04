@@ -1,4 +1,4 @@
-import { isPlainDate } from '../milestones/dates';
+import { isPlainDate } from '../milestones/dates.ts';
 
 export const defaultWeeklyMinutes = 240;
 

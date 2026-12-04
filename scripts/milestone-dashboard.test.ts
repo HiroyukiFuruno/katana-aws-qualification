@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { readDashboardPreferences } from '../src/dashboard/preferenceCodec';
 import { dashboardDefaults } from '../src/dashboard/preferences';
 import { dashboardOverrideKeys } from '../src/dashboard/ui/dashboardWidgetOverrides';
+import { locales } from '../src/locales';
+import { milestoneHref } from '../src/milestones/milestoneHref';
 import { agendaDate, agendaRows } from '../src/milestones/presentationTypes';
 import type { Milestone } from '../src/milestones/types';
 
@@ -55,4 +57,28 @@ test('agenda preserves date-only plans and converts timed plans before ordering 
     plain.id,
   ]);
   expect(agendaDate(timed, 'Asia/Tokyo')).toBe('2026-03-01');
+});
+
+test('study plans open qualification slides while mock exams stay in the exam route', () => {
+  const row: Milestone = {
+    id: crypto.randomUUID(),
+    certificationId: 'saa-c03',
+    kind: 'study',
+    title: 'Study SAA',
+    plannedOn: '2026-03-01',
+    plannedAt: null,
+    completed: false,
+    revision: 0,
+  };
+  for (const locale of locales) {
+    const prefix = locale === 'en' ? '' : `/${locale}`;
+    expect(milestoneHref(row, locale)).toBe(`${prefix}/study/saa-c03/learn/`);
+    expect(milestoneHref({ ...row, kind: 'mock_exam' }, locale)).toBe(
+      `${prefix}/study/saa-c03/?mode=exam`,
+    );
+  }
+  expect(milestoneHref({ ...row, kind: 'target' }, 'ja')).toBe('/ja/certifications/saa-c03/');
+  expect(milestoneHref({ ...row, certificationId: 'unknown' }, 'ja')).toBe(
+    '/ja/certifications/unknown/',
+  );
 });

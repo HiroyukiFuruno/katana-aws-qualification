@@ -50,6 +50,7 @@ export function PlanSaveActions({
                 key={`${saved.certificationId}:${saved.revision}`}
                 accountId={model.memberId}
                 certificationId={saved.certificationId}
+                revision={saved.revision}
                 items={items}
                 disabled={busy}
               />

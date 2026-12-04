@@ -1,8 +1,8 @@
 import type { Locale } from '../locales';
 import { messages } from '../messages';
 import type { MilestoneRow } from '../milestones/types';
+import { presentSavedPlanItem } from './presentPlanActivity';
 import type { SavedPlan } from './savedPlanCodec';
-import { presentSavedPlanItem } from './savedPlanPresentation';
 
 export function savedPlanAgendaRows(plans: readonly SavedPlan[], locale: Locale): MilestoneRow[] {
   const t = messages[locale];

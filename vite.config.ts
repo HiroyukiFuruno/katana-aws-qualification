@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig, type HtmlTagDescriptor, loadEnv } from 'vite';
 import { catalogStats } from './scripts/catalog-stats.ts';
 import { certifications, studyCourses } from './src/certifications.ts';
@@ -15,6 +16,21 @@ export default defineConfig(({ command, isPreview, mode }) => {
   const certificationCount = certifications.filter(({ course }) => course).length;
   return {
     appType: command === 'serve' && !isPreview ? 'spa' : 'mpa',
+    build: {
+      rollupOptions: {
+        input: {
+          main: resolve(process.cwd(), 'index.html'),
+          calendarAuthorizationGoogle: resolve(
+            process.cwd(),
+            'calendar-authorization/google/index.html',
+          ),
+          calendarAuthorizationOutlook: resolve(
+            process.cwd(),
+            'calendar-authorization/outlook/index.html',
+          ),
+        },
+      },
+    },
     define: {
       __KAQ_CATALOG_STATS__: JSON.stringify({ certifications: certificationCount, questions }),
     },

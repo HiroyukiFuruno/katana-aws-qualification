@@ -49,7 +49,7 @@ test('member creates, edits, deletes, and restores all four milestone kinds with
     await expect(panel.locator('.milestone-row')).toHaveCount(4);
     await expect(
       milestoneRow(panel, '学習計画').getByRole('link', { name: messages.ja.study, exact: true }),
-    ).toHaveAttribute('href', localePath('ja', 'study/saa-c03'));
+    ).toHaveAttribute('href', localePath('ja', 'study/saa-c03/learn'));
     await expect(
       milestoneRow(panel, '模試計画').getByRole('link', { name: messages.ja.exam, exact: true }),
     ).toHaveAttribute('href', `${localePath('ja', 'study/saa-c03')}?mode=exam`);

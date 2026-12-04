@@ -2,7 +2,10 @@ import { type FormEvent, useState } from 'react';
 import { downloadFile } from '../downloadFile';
 import { usePreferences } from '../preferences';
 import { CalendarImportHelp } from './CalendarImportHelp';
-import type { CalendarExportFailure } from './calendarExport';
+import { CalendarProviderConnections, connectedCalendarsEnabled } from './CalendarProviderConnections';
+import { CalendarRegistration } from './CalendarRegistration';
+import type { CalendarExportFailure, CalendarMode } from './calendarExport';
+import { PlanCalendarActivityPicker } from './PlanCalendarActivityPicker';
 import { PlanCalendarTiming } from './PlanCalendarTiming';
 import type { PlannedActivity } from './planSchedule';
 import './plan-calendar.css';
@@ -17,24 +20,29 @@ const messagesByError = {
 export function SavedPlanCalendarExport({
   accountId,
   certificationId,
+  revision,
   items,
   disabled,
 }: {
   accountId: string;
   certificationId: string;
+  revision: number;
   items: readonly PlannedActivity[];
   disabled: boolean;
 }) {
   const { locale, t } = usePreferences();
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [timed, setTimed] = useState(false);
   const [time, setTime] = useState('');
   const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [state, setState] = useState<CalendarExportFailure | 'working' | 'done'>();
   const failure = state && state !== 'working' && state !== 'done' ? messagesByError[state] : undefined;
-  const date = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' });
-  const minute = new Intl.NumberFormat(locale, { style: 'unit', unit: 'minute' });
-  const busy = disabled || state === 'working';
+  const [opened, setOpened] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const mode: CalendarMode = timed
+    ? { kind: 'timed', time, timeZone: timeZone.trim() }
+    : { kind: 'all-day' };
+  const busy = disabled || state === 'working' || registering;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +61,7 @@ export function SavedPlanCalendarExport({
         selected,
         locale,
         generatedAt: new Date(),
-        mode: timed ? { kind: 'timed', time, timeZone: timeZone.trim() } : { kind: 'all-day' },
+        mode,
       });
       downloadFile(file, `kaq-${certificationId}.ics`, 'text/calendar;charset=utf-8');
       setState('done');
@@ -63,49 +71,22 @@ export function SavedPlanCalendarExport({
   }
 
   return (
-    <details className="plan-calendar disclosure">
-      <summary>{t('learningPlanCalendarExport')}</summary>
+    <details
+      className="plan-calendar disclosure"
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
+    >
+      <summary>
+        {t(connectedCalendarsEnabled ? 'learningPlanCalendarActions' : 'learningPlanCalendarExport')}
+      </summary>
       <form className="layout-stack" onSubmit={submit} aria-busy={state === 'working'}>
-        <fieldset className="layout-stack" disabled={busy}>
-          <legend>{t('learningPlanCalendarEvents')}</legend>
-          <div className="plan-calendar-selection">
-            <button type="button" onClick={() => setSelected(new Set(items.map(({ id }) => id)))}>
-              {t('learningPlanCalendarSelectAll')}
-            </button>
-            <button type="button" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>
-              {t('learningPlanCalendarClear')}
-            </button>
-          </div>
-          <p role="status">{t('learningPlanCalendarCount', { count: selected.size })}</p>
-          <ul className="plan-calendar-items">
-            {items.map(({ id, title, date: plannedOn, minutes }) => (
-              <li key={id}>
-                <label className="choice">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(id)}
-                    onChange={({ currentTarget: { checked } }) =>
-                      setSelected((value) => {
-                        const next = new Set(value);
-                        if (checked) next.add(id);
-                        else next.delete(id);
-                        return next;
-                      })
-                    }
-                  />
-                  <span>
-                    <strong>{title}</strong>
-                    <small>
-                      <time dateTime={plannedOn}>{date.format(new Date(`${plannedOn}T00:00:00Z`))}</time>
-                      {' · '}
-                      {minute.format(minutes)}
-                    </small>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
+        <PlanCalendarActivityPicker
+          items={items}
+          selected={selected}
+          setSelected={setSelected}
+          disabled={busy}
+        />
         <PlanCalendarTiming
           timed={timed}
           time={time}
@@ -120,6 +101,31 @@ export function SavedPlanCalendarExport({
         </button>
         {state === 'done' && <p role="status">{t('learningPlanCalendarDownloaded')}</p>}
         {failure && <p role="alert">{t(failure)}</p>}
+        {opened && connectedCalendarsEnabled && (
+          <CalendarProviderConnections
+            key={accountId}
+            accountId={accountId}
+            disabled={busy}
+            confirmation={({ client, provider, connection, calendar }) => (
+              <CalendarRegistration
+                key={JSON.stringify([provider, connection, calendar.id, [...selected], mode, locale])}
+                client={client}
+                disabled={busy}
+                onBusy={setRegistering}
+                destination={calendar.name}
+                request={{
+                  provider,
+                  connection,
+                  certificationId,
+                  learningPlanRevision: revision,
+                  calendarId: calendar.id,
+                  mode,
+                }}
+                input={{ items, selected, mode }}
+              />
+            )}
+          />
+        )}
         <CalendarImportHelp />
       </form>
     </details>

@@ -12,6 +12,11 @@ on:
       - 'package.json'
       - 'bun.lock'
       - 'playwright.progress.config.ts'
+      - 'playwright.course-navigation.config.ts'
+      - 'test/course-navigation*'
+      - 'src/useCoursePageNavigation.ts'
+      - 'src/useCoursePracticeSessions.ts'
+      - 'src/useCourseProgress.ts'
       - '.github/workflows/progress.yml'
   workflow_dispatch:
 permissions:
@@ -39,6 +44,16 @@ jobs:
           grep -F 'mirror+file:/etc/apt/apt-mirrors.txt' /etc/apt/sources.list.d/ubuntu.sources
           printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://security.ubuntu.com/ubuntu/\tpriority:2\n' | sudo tee /etc/apt/apt-mirrors.txt
       - run: bunx playwright install --with-deps chromium
+      - name: Verify course tab URL navigation
+        if: ${{ matrix.shard == 1 }}
+        run: bunx playwright test --config playwright.course-navigation.config.ts
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ always() && matrix.shard == 1 }}
+        with:
+          name: course-navigation-results
+          path: test-results/course-navigation/
+          retention-days: 7
+          if-no-files-found: ignore
       - run: bun run progress:integration --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@v7.0.2
         if: always()

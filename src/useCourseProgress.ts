@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { CoursePage } from './CourseNavigation';
-import { coursePageFromSearch } from './coursePageQuery';
 import {
   type Attempt,
   exportHistory,
@@ -10,17 +9,13 @@ import {
   saveAttempt,
 } from './history';
 import type { Message } from './messages';
+import { localizePracticeSession, practiceMetrics, practiceQuestion } from './practiceSession';
 import { usePreferences } from './preferences';
 import { useLearningHistory } from './progress/useLearningHistory';
-import { questionKey, type Question } from './questions';
+import { type Question, questionKey } from './questions';
 import { randomizePracticeQuestions } from './randomization';
-
-import {
-  localizePracticeSession,
-  practiceMetrics,
-  practiceQuestion,
-  type PracticeSession,
-} from './practiceSession';
+import { useCoursePageNavigation } from './useCoursePageNavigation';
+import { useCoursePracticeSessions } from './useCoursePracticeSessions';
 
 export function useCourseProgress(
   certificationId: string,
@@ -35,11 +30,13 @@ export function useCourseProgress(
     historyError,
     resetVersion,
   } = useLearningHistory();
-  const [page, setPage] = useState<CoursePage>(() => coursePageFromSearch(location.search));
-  const [session, setSession] = useState<PracticeSession>();
   const [notice, setNotice] = useState<Message | ''>('');
+  const { page, navigate } = useCoursePageNavigation(() => {
+    setNotice('');
+  });
   const [busy, setBusy] = useState(false);
   const known = new Map(questions.map((item) => [questionKey(item), item]));
+  const { session, setSession, resetSessions } = useCoursePracticeSessions(page);
   const current = session?.questions[session.index];
   const question = practiceQuestion(current, known);
   const { courseIds, review, answerCount, rate } = practiceMetrics(
@@ -52,18 +49,15 @@ export function useCourseProgress(
     if (historyError) setNotice('historyFailed');
   }, [historyError]);
   useEffect(() => {
-    if (resetVersion > 0) setSession(undefined);
-  }, [resetVersion]);
+    if (resetVersion > 0) resetSessions();
+  }, [resetVersion, resetSessions]);
 
   useEffect(() => {
     if (!questions.length) return;
     setSession((current) => localizePracticeSession(current, questions));
-  }, [questions]);
-
-  function navigate(next: CoursePage) {
-    if (page === next) return;
-    setPage(next);
-    setSession(undefined);
+  }, [questions, setSession]);
+  function changePage(next: CoursePage) {
+    navigate(next);
     setNotice('');
   }
   const start = (items: Question[]) =>
@@ -104,8 +98,8 @@ export function useCourseProgress(
     try {
       await resetHistory();
       setHistory([]);
-      setSession(undefined);
-      setPage('study');
+      resetSessions();
+      navigate('study', true);
       setNotice('resetDone');
     } catch {
       setNotice('resetFailed');
@@ -136,7 +130,7 @@ export function useCourseProgress(
     review,
     answerCount,
     rate,
-    navigate,
+    navigate: changePage,
     start,
     close,
     next,

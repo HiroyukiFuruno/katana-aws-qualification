@@ -68,9 +68,16 @@ export function StudyCheckpointForm({
         })}
       </fieldset>
       {submitted ? (
-        <p className={correct ? 'good-text' : 'bad-text'} role="status">
-          {t(correct ? 'correct' : 'incorrect')}
-        </p>
+        <>
+          <p className={correct ? 'good-text' : 'bad-text'} role="status">
+            {t(correct ? 'correct' : 'incorrect')}
+          </p>
+          {!correct && (
+            <button type="button" onClick={() => update(unanswered)} disabled={waiting}>
+              {t('lessonCheckpointRetry')}
+            </button>
+          )}
+        </>
       ) : (
         <button type="submit" className="primary" disabled={waiting || !complete}>
           {t('lessonCheckpointSubmit')}

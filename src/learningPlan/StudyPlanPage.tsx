@@ -74,6 +74,7 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
 
   const calendarPlanChanged = useRestoreSavedPlanCalendarReturn({
     accountId: model.memberId,
+    busy,
     notice: model.notice,
     plans: model.plans,
     prepare: (next, saved) => void prepare(next, saved),

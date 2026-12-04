@@ -9,6 +9,7 @@ import type { LessonServices } from '../state/services';
 
 type ArchivedRecordView = {
   currentUnit?: DeliveryIndexAsset['units'][number];
+  resumeAvailable: boolean;
   record: ArchivedLessonRecord;
 };
 
@@ -41,13 +42,26 @@ export function LessonArchivedRecords({
       .then(async (records) => {
         const index = await services.assets.index(locale);
         const currentUnits = new Map(index.units.map((unit) => [unit.unitId, unit]));
+        const views = await Promise.all(
+          records.map(async (record) => {
+            const currentUnit = currentUnits.get(record.unit.unitId);
+            if (
+              currentUnit?.state === 'published' &&
+              currentUnit.contentVersion === record.unit.contentVersion
+            )
+              return { record, currentUnit, resumeAvailable: true };
+            try {
+              await services.assets.unit(record.unit.unitId, record.unit.contentVersion, locale);
+              return { record, currentUnit, resumeAvailable: true };
+            } catch {
+              return { record, currentUnit, resumeAvailable: false };
+            }
+          }),
+        );
         if (current)
           setLoaded({
             services,
-            records: records.map((record) => ({
-              record,
-              currentUnit: currentUnits.get(record.unit.unitId),
-            })),
+            records: views,
             request,
           });
       })
@@ -76,14 +90,18 @@ export function LessonArchivedRecords({
       </summary>
       <p>{t('fundamentalsArchivedDescription')}</p>
       <ul>
-        {records.map(({ record: { unit, summary, pending }, currentUnit }) => {
+        {records.map(({ record: { unit, summary, pending }, currentUnit, resumeAvailable }) => {
           const key = `${unit.unitId}:${unit.contentVersion}`;
           const state = sync?.services === services && sync.key === key ? sync.state : undefined;
           const conflict = state === 'conflict';
-          const href =
-            currentUnit?.state === 'published'
-              ? lessonPath({ locale, unitId: currentUnit.unitId, stage: 'resume' })
-              : undefined;
+          const href = resumeAvailable
+            ? lessonPath({
+                locale,
+                unitId: currentUnit?.unitId ?? unit.unitId,
+                stage: 'resume',
+                contentVersion: unit.contentVersion,
+              })
+            : undefined;
           return (
             <li key={key}>
               <strong>{unit.title}</strong>
@@ -137,6 +155,7 @@ export function LessonArchivedRecords({
                 {summary.totalCheckpoints}
               </p>
               {summary.activeFinalSessionId && <p>{t('fundamentalsTakingFinal')}</p>}
+              {!resumeAvailable && <p role="status">{t('fundamentalsArchivedUnavailable')}</p>}
               {href && (
                 <a
                   href={href}

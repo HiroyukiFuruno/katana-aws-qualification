@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
   applyNarrativeUnit,
   assertLessonNarrativeAlignment,
+  fundamentalsTranslationJobs,
   narrativeUnits,
 } from './fundamentals-translation-data';
 import { schemaFor, targetLocalesFor } from './natural-translation-schema';
@@ -111,4 +112,9 @@ test('does not mistake subnet divisions or Korean address labels for elapsed tim
       'ko',
     ),
   ).toEqual(['seconds:600']);
+});
+
+test('keeps historical full deliveries out of current authoring jobs', async () => {
+  const jobs = await fundamentalsTranslationJobs();
+  expect(jobs.some(({ path }) => path.includes('/legacy-full/'))).toBe(false);
 });

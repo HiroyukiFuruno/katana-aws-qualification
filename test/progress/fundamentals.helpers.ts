@@ -83,7 +83,7 @@ export async function finishLessonFinal(
   if (options.start !== false) await nextButton(page).click();
   await expect(page.locator('fieldset')).toBeVisible();
   for (const [position] of asset.finalQuestions.entries()) {
-    await expect(page).toHaveURL(new RegExp(`/final/${position + 1}/$`));
+    await expect(page).toHaveURL(new RegExp(`/final/${position + 1}/(?:\\?.*)?$`));
     const question = await visibleLessonQuestion(page, asset.finalQuestions);
     const wrong = question.choices.find((choice) => !question.correct.includes(choice.id));
     if (!wrong) throw new Error('The final fixture requires a selectable incorrect answer.');
@@ -98,6 +98,6 @@ export async function finishLessonFinal(
     await expect(nextButton(page)).toBeEnabled();
     await nextButton(page).click();
   }
-  await expect(page).toHaveURL(/\/result\/$/);
+  await expect(page).toHaveURL(/\/result\/(?:\?.*)?$/);
   await expect(page.locator('.lesson-result-score')).toContainText(`12問中 ${correct}問正解`);
 }

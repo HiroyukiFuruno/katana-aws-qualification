@@ -22,8 +22,7 @@ export function LessonExperience() {
   const legacyUnit = legacyQuery ? url.searchParams.get('unit') : null;
   const review = url.searchParams.get('review') === '1';
   const route = lessonRouteAt(url.pathname, url.search);
-  const redirectedUnitId =
-    route?.contentVersion || isRetiredLessonPath(url.pathname) ? route?.unitId : undefined;
+  const redirectedUnitId = isRetiredLessonPath(url.pathname) ? route?.unitId : undefined;
   useEffect(() => {
     let current = true;
     if (!services || !legacyUnit) return;

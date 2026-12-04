@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createMemberLessonRepository } from '../src/fundamentals/state/memberRepository';
+import { MemberDraftConflictError } from '../src/fundamentals/state/conflicts';
 import { emptyLessonSnapshot, lessonAsset, lessonSessionId } from './fundamentals-state-fixture';
 
 function client(values: unknown[]) {
@@ -66,17 +67,26 @@ test('rejects malformed snapshots and owner changes after an RPC await', async (
   let resolve: ((value: unknown) => void) | undefined;
   let current = true;
   const transport = {
-    rpc: <T>(name: string) =>
-      new Promise<T>((done) => {
-        if (name === 'initialize_learning_state') done(1 as T);
-        else resolve = done as (value: unknown) => void;
-      }),
+    rpc: <T>(name: string) => {
+      if (name === 'initialize_learning_state') return Promise.resolve(1 as T);
+      if (name === 'resolve_fundamentals_final_draft') {
+        return Promise.resolve({
+          status: 'none',
+          unitId: lessonAsset.unit.id,
+          candidates: [],
+        } as T);
+      }
+      return new Promise<T>((done) => {
+        resolve = done as (value: unknown) => void;
+      });
+    },
     select: async <T>() => [] as T,
   };
   const repository = createMemberLessonRepository({ client: transport, isCurrent: () => current });
   await repository.initialize();
   const pending = repository.load(lessonAsset);
   current = false;
+  await Promise.resolve();
   resolve?.(emptyLessonSnapshot());
   await expect(pending).rejects.toThrow('Progress owner changed');
   const malformed = createMemberLessonRepository({
@@ -116,4 +126,13 @@ test('validates every requested summary field and identity', async () => {
   });
   await invalid.initialize();
   await expect(invalid.summaries([unit])).rejects.toThrow('Unknown lesson summary field');
+});
+
+test('retains an ambiguous member draft and exposes a recoverable conflict', async () => {
+  const repository = createMemberLessonRepository({
+    client: client([3, { status: 'conflict', unitId: lessonAsset.unit.id, candidates: [] }]),
+    isCurrent: () => true,
+  });
+  await repository.initialize();
+  await expect(repository.load(lessonAsset)).rejects.toBeInstanceOf(MemberDraftConflictError);
 });

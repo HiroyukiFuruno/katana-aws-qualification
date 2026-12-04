@@ -29,7 +29,7 @@ export function LessonRelatedReading({
   ]
     .map((source) => localizedDocumentationSource(source, locale))
     .filter((source, index, all) => all.findIndex((item) => item.url === source.url) === index);
-  if (!reading.length) throw new Error('The assessment has no related reading section.');
+  if (!reading.length) return null;
   return (
     <details className="lesson-related-reading">
       <summary>{t('fundamentalsReadRelatedLesson')}</summary>

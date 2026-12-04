@@ -1,12 +1,27 @@
 import { defineConfig } from '@playwright/test';
 import { appOrigin, fixtureKey, gatewayOrigin } from './test/progress/settings';
 
+const artifacts = process.env.KAQ_PROGRESS_ARTIFACTS ?? 'test-results/progress/artifacts';
+const webServerCommand =
+  process.env.KAQ_PROGRESS_FIXTURE === 'archived-index-missing' ||
+  process.env.KAQ_PROGRESS_FIXTURE === 'archived-record-corrupt'
+    ? 'bunx vite --config test/progress/vite.archived-index-missing.config.ts'
+    : 'bun run dev --host 127.0.0.1 --port 5273';
+
 export default defineConfig({
   outputDir: 'test-results/progress/artifacts',
-  reporter: [['list'], ['json', { outputFile: 'test-results/progress/results.json' }]],
+  reporter: [['list'], ['json', { outputFile: `${artifacts}/results.json` }]],
   retries: 0,
   testDir: './test/progress',
   testMatch: '**/*.pw.ts',
+  testIgnore:
+    process.env.KAQ_PROGRESS_RUN === 'normal'
+      ? [
+          '**/fundamentals-archived-index-missing.pw.ts',
+          '**/fundamentals-member-archived-index-missing.pw.ts',
+          '**/fundamentals-archived-record-corrupt.pw.ts',
+        ]
+      : [],
   timeout: 30_000,
   workers: 1,
   use: {
@@ -15,7 +30,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'bun run dev --host 127.0.0.1 --port 5273',
+    command: webServerCommand,
     env: {
       VITE_SUPABASE_PUBLISHABLE_KEY: fixtureKey('anon'),
       VITE_SUPABASE_URL: gatewayOrigin,

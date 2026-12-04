@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { localePath } from '../../locales';
 import { usePreferences } from '../../preferences';
 import type { LessonRoute } from '../delivery/navigation';
-import { GuestLessonConflictError } from '../state/conflicts';
+import { GuestLessonConflictError, MemberDraftConflictError } from '../state/conflicts';
 import type { LessonServices } from '../state/services';
 import { useLessonUnit } from '../state/useLessonUnit';
 import { LessonLoaded } from './LessonLoaded';
@@ -54,6 +54,7 @@ export function LessonUnit({ services, route }: { services: LessonServices; rout
   }
   const error = unit.error || actionError;
   const conflict = unit.error instanceof GuestLessonConflictError;
+  const draftConflict = unit.error instanceof MemberDraftConflictError;
   const stale =
     unit.error && typeof unit.error === 'object' && 'code' in unit.error && unit.error.code === 'PT412';
   return (
@@ -62,12 +63,15 @@ export function LessonUnit({ services, route }: { services: LessonServices; rout
         {t(
           conflict
             ? 'progressStorageConflictDescription'
-            : error
-              ? 'fundamentalsLoadError'
-              : 'fundamentalsLoading',
+            : draftConflict
+              ? 'fundamentalsDraftConflict'
+              : error
+                ? 'fundamentalsLoadError'
+                : 'fundamentalsLoading',
         )}
       </p>
       {conflict && <p>{t('progressStorageConflictChoiceDescription')}</p>}
+      {draftConflict && <p>{t('fundamentalsDraftConflictAction')}</p>}
       <div className="lesson-recovery-actions">
         {conflict ? (
           <>

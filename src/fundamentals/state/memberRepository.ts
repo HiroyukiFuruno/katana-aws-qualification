@@ -1,11 +1,9 @@
 import type { ProgressRpcClient } from '../../progress/types';
 import type { LessonRecordAsset, LessonRecordQuestion } from '../delivery/recordAsset';
-import { strings } from './codecPrimitives';
-import {
-  type LessonSummaryReference,
-  readLessonHistorySummaries,
-  readLessonSummaries,
-} from './memberSummary';
+import { MemberDraftConflictError } from './conflicts';
+import { readDraftResolution } from './draftResolution';
+import { createMemberReads } from './memberRepositoryReads';
+import type { LessonSummaryReference } from './memberSummary';
 import type { LessonSummary, MemberLessonRepository } from './memberTypes';
 import { readLessonSnapshot } from './snapshotCodec';
 
@@ -17,6 +15,7 @@ export function createMemberLessonRepository({ client, isCurrent }: Input): Memb
     asset: LessonRecordAsset,
     question: LessonRecordQuestion,
   ): Promise<string[] | undefined>;
+  resolveDraft(unitId: string): Promise<ReturnType<typeof readDraftResolution>>;
 } {
   let generation: number | undefined;
   const current = () => {
@@ -34,6 +33,7 @@ export function createMemberLessonRepository({ client, isCurrent }: Input): Memb
     if (!value) throw new Error('A lesson receipt identifier is required');
     return value;
   };
+  const reads = createMemberReads(client, current, ready);
   return {
     async initialize() {
       current();
@@ -46,12 +46,41 @@ export function createMemberLessonRepository({ client, isCurrent }: Input): Memb
     },
     async load(asset) {
       current();
+      const resolution = readDraftResolution(
+        await client.rpc<unknown>('resolve_fundamentals_final_draft', {
+          p_unit_id: asset.unit.id,
+          p_expected_generation: ready(),
+        }),
+        asset.unit.id,
+      );
+      if (resolution.status === 'conflict' || resolution.status === 'inconsistent') {
+        throw new MemberDraftConflictError();
+      }
       const raw = await client.rpc<unknown>('load_fundamentals_snapshot', {
         p_unit_id: asset.unit.id,
         p_content_version: asset.contentVersion,
         p_expected_generation: ready(),
       });
-      return snapshot(raw, asset);
+      const result = snapshot(raw, asset);
+      const resolved = resolution.candidates[0];
+      if (
+        resolved &&
+        (resolved.contentVersion !== asset.contentVersion ||
+          result.progress.activeFinalSessionId !== resolved.sessionId)
+      ) {
+        throw new Error('The saved lesson draft changed while it was being opened.');
+      }
+      return result;
+    },
+    async resolveDraft(unitId) {
+      current();
+      return readDraftResolution(
+        await client.rpc<unknown>('resolve_fundamentals_final_draft', {
+          p_unit_id: unitId,
+          p_expected_generation: ready(),
+        }),
+        unitId,
+      );
     },
     async recordStep(asset, input) {
       current();
@@ -109,36 +138,8 @@ export function createMemberLessonRepository({ client, isCurrent }: Input): Memb
       });
       return snapshot(raw, asset);
     },
-    async summaries(units) {
-      current();
-      const raw = await client.rpc<unknown>('load_fundamentals_progress_summaries', {
-        p_units: units,
-        p_expected_generation: ready(),
-      });
-      current();
-      return readLessonSummaries(raw, units);
-    },
-    async historySummaries(currentUnits) {
-      current();
-      const raw = await client.rpc<unknown>('load_fundamentals_history_summaries', {
-        p_current_units: currentUnits,
-        p_expected_generation: ready(),
-      });
-      current();
-      return readLessonHistorySummaries(raw, currentUnits);
-    },
-    async checkpointSelection(asset, question) {
-      current();
-      const raw = await client.rpc<unknown>('load_fundamentals_checkpoint_selection', {
-        p_unit_id: asset.unit.id,
-        p_content_version: asset.contentVersion,
-        p_question_id: question.id,
-        p_question_revision: question.revision,
-        p_source_version: question.version,
-        p_expected_generation: ready(),
-      });
-      current();
-      return raw === null ? undefined : strings(raw, 'previous selected choices');
-    },
+    summaries: reads.summaries,
+    historySummaries: reads.historySummaries,
+    checkpointSelection: reads.checkpointSelection,
   };
 }

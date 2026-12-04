@@ -73,6 +73,11 @@ export function createLessonServices({ assets, storage, isCurrent, member }: Inp
       await outbox?.flush({ unitId: asset.unit.id, contentVersion: asset.contentVersion });
       return readCurrent(() => repository.load(asset));
     },
+    async resolveDraft(unitId: string) {
+      await initialize();
+      if (!memberRepository) return undefined;
+      return readCurrent(() => memberRepository.resolveDraft(unitId));
+    },
     async execute(asset: DeliveryUnitAsset, command: LessonCommand) {
       await initialize();
       if (!outbox) return invokeLessonCommand(repository, asset, command);

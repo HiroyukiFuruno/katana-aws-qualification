@@ -76,12 +76,15 @@ test('failed send retains the failed operation and successful sends are acknowle
   expect(outbox.pending(1)).toEqual([]);
 });
 
-test('generation mismatch and corrupt records never discard unsent data', () => {
+test('old generations are discarded while future generations remain protected', () => {
   const disk = memoryStorage();
   const outbox = new MemberQualificationOperationOutbox(disk, 'member-c');
   outbox.enqueue(7, answer);
+  expect(outbox.pending(8)).toEqual([]);
+  expect(disk.values.has(qualificationOperationOutboxKey('member-c'))).toBe(true);
+  outbox.enqueue(9, answer);
   expect(() => outbox.pending(8)).toThrow(QualificationOperationGenerationMismatchError);
-  expect(outbox.pending(7)).toEqual([answer]);
+  expect(outbox.pending(9)).toEqual([answer]);
   disk.setItem(
     qualificationOperationOutboxKey('member-c'),
     JSON.stringify({
@@ -92,4 +95,24 @@ test('generation mismatch and corrupt records never discard unsent data', () => 
   );
   expect(() => outbox.pending(7)).toThrow('Invalid qualification operation outbox.');
   expect(disk.values.has(qualificationOperationOutboxKey('member-c'))).toBe(true);
+});
+
+test('old-generation cleanup does not remove a newer tab write', () => {
+  const oldRaw = JSON.stringify({ version: 1, generation: 7, operations: [answer] });
+  const newRaw = JSON.stringify({ version: 1, generation: 9, operations: [position] });
+  let reads = 0;
+  let stored = oldRaw;
+  const storage = {
+    getItem: () => (reads++ === 0 ? oldRaw : stored),
+    setItem: (_key: string, value: string) => {
+      stored = value;
+    },
+    removeItem: () => {
+      stored = '';
+    },
+  };
+  const outbox = new MemberQualificationOperationOutbox(storage, 'member-race');
+  stored = newRaw;
+  expect(outbox.pending(8)).toEqual([]);
+  expect(stored).toBe(newRaw);
 });

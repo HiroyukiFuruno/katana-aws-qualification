@@ -36,7 +36,10 @@ export class MemberQualificationOperationOutbox {
       !value.operations.every(validQualificationOperation)
     )
       throw new Error('Invalid qualification operation outbox.');
-    if (value.generation !== generation) throw new QualificationOperationGenerationMismatchError();
+    if (value.generation < generation) {
+      return [];
+    }
+    if (value.generation > generation) throw new QualificationOperationGenerationMismatchError();
     return value.operations;
   }
   write(generation: number, operations: QualificationOperation[]) {

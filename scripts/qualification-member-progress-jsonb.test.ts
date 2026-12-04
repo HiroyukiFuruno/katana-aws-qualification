@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
-import { QualificationOperationGenerationMismatchError } from '../src/qualificationLearning/memberOutbox';
+import {
+  QualificationOperationGenerationMismatchError,
+  qualificationOperationOutboxKey,
+} from '../src/qualificationLearning/memberOutbox';
 import { MemberQualificationProgress } from '../src/qualificationLearning/memberProgress';
 import {
   memoryStorage,
@@ -72,7 +75,7 @@ test('owner change is rejected while preserving the unsent operation', async () 
   expect(await progress.pending()).toHaveLength(1);
 });
 
-test('a reset generation rejects the old unsent operation', async () => {
+test('a reset generation ignores old operations and accepts new answers', async () => {
   const disk = memoryStorage();
   const old = new MemberQualificationProgress({
     client: {
@@ -93,7 +96,7 @@ test('a reset generation rejects the old unsent operation', async () => {
       ...client(),
       async rpc(name, _args) {
         if (name === 'initialize_learning_state') return 4;
-        throw new Error('offline');
+        return state([], {}, 1);
       },
     },
     storage: disk,
@@ -101,5 +104,13 @@ test('a reset generation rejects the old unsent operation', async () => {
     isCurrent: () => true,
   });
   await next.initialize();
+  expect(await next.pending()).toEqual([]);
+  await expect(
+    next.saveAnswer('saa-c03', 'unit', 'q2', ['b'], true, 'v1-0123456789abcdef', 0),
+  ).resolves.toBeTruthy();
+  disk.setItem(
+    qualificationOperationOutboxKey('member-a'),
+    JSON.stringify({ version: 1, generation: 5, operations: [] }),
+  );
   await expect(next.pending()).rejects.toBeInstanceOf(QualificationOperationGenerationMismatchError);
 });

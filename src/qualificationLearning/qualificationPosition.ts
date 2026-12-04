@@ -72,15 +72,55 @@ export function stepIdForReached(
   manifest: ParagraphManifest,
 ) {
   const reachedSet = new Set(reached);
+  const reachedPositions = new Map<string, QualificationPosition>();
+  for (const section of manifest.sections)
+    section.paragraphs.forEach((paragraph, index) => {
+      if (paragraph.status === 'active')
+        reachedPositions.set(
+          positionKey({
+            kind: 'paragraph',
+            sectionId: section.sectionId,
+            paragraph: index + 1,
+            paragraphId: paragraph.id,
+          }),
+          {
+            kind: 'paragraph',
+            sectionId: section.sectionId,
+            paragraph: index + 1,
+            paragraphId: paragraph.id,
+          },
+        );
+    });
+  for (const question of unit.checkpoints)
+    reachedPositions.set(positionKey({ kind: 'checkpoint', questionId: question.id }), {
+      kind: 'checkpoint',
+      questionId: question.id,
+    });
   let selected: { id: string; order: number } | undefined;
-  for (const id of stepIds) {
-    const position = canonicalPosition(unit, id, manifest);
-    if (!position || !reachedSet.has(positionKey(position))) continue;
-    const order = positionOrder(unit, position);
-    if (order !== undefined && (!selected || order > selected.order)) selected = { id, order };
+  for (const [key, target] of reachedPositions) {
+    if (!reachedSet.has(key)) continue;
+    const targetOrder = positionOrder(unit, target);
+    if (targetOrder === undefined) continue;
+    for (const id of stepIds) {
+      const position = canonicalPosition(unit, id, manifest);
+      const order = position && positionOrder(unit, position);
+      if (
+        !position ||
+        order === undefined ||
+        (position.kind === 'paragraph' &&
+          target.kind === 'paragraph' &&
+          position.sectionId !== target.sectionId) ||
+        (position.kind !== target.kind && target.kind === 'checkpoint') ||
+        order > targetOrder ||
+        (position.kind === 'checkpoint' && position.questionId !== target.questionId)
+      )
+        continue;
+      if (!selected || order > selected.order) selected = { id, order };
+    }
   }
   return selected?.id;
 }
+
 export function slideForPosition(unit: StudyUnit, locale: Locale, position: QualificationPosition) {
   const slides = qualificationSlides(unit, locale);
   if (position.kind === 'checkpoint')

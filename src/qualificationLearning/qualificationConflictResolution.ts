@@ -2,7 +2,8 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { decodeQualificationProgress, type QualificationProgress } from './progressCodec';
 import { mergeConflictAnswer } from './qualificationConflictMerge';
 import type { ParagraphManifest } from './qualificationManifest';
-import { canonicalPosition, positionKey, stepIdForReached } from './qualificationPosition';
+import { stepIdForReached } from './qualificationPosition';
+import { positionKeysForStep } from './qualificationPositionKeys';
 import type {
   QualificationConflictTarget,
   QualificationProgressView,
@@ -20,12 +21,7 @@ export function reachedProgress(
   manifest?: ParagraphManifest,
 ) {
   if (!reached || !manifest) return progress;
-  const known = new Set(
-    stepIds.flatMap((id) => {
-      const position = canonicalPosition(canonical, id, manifest);
-      return position ? [positionKey(position)] : [];
-    }),
-  );
+  const known = new Set(stepIds.flatMap((id) => positionKeysForStep(canonical, stepIds, id, manifest)));
   const unresolvedReached = reached.filter((key) => !known.has(key));
   return {
     ...progress,

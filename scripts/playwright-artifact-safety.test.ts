@@ -91,7 +91,7 @@ async function playwrightConfigs(): Promise<string[]> {
 
 test('all Playwright configs own a dedicated artifact directory', async () => {
   const configs = await playwrightConfigs();
-  expect(configs).toHaveLength(10);
+  expect(configs).toHaveLength(11);
   const failures = await Promise.all(
     configs.map(async (configPath) => ({
       configPath,

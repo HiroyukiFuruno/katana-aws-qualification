@@ -32,3 +32,36 @@ test('a member answer survives reload, is visible in another same-user context, 
     await Promise.all([firstContext.close(), secondContext.close(), sameUserContext.close()]);
   }
 });
+
+test('a member keeps an unsubmitted choice across course tabs and grades it once', async ({ page }) => {
+  const [session] = await createSessions();
+  await openMemberCourse(page, session);
+  await startStudy(page);
+  const choice = page.locator('input[name="answer"]').first();
+  await choice.check();
+
+  await page.locator('.course-nav').getByRole('button', { name: '誤回答', exact: true }).click();
+  await page.locator('.course-nav').getByRole('button', { name: '学ぶ', exact: true }).click();
+  await expect(page.locator('input[name="answer"]').first()).toBeChecked();
+  await expect.poll(() => learningEvents(session).then((events) => events.length)).toBe(0);
+
+  const grade = page.getByRole('button', { name: '採点する', exact: true });
+  const choices = page.locator('input[name="answer"]');
+  for (let index = 0; index < (await choices.count()); index += 1) {
+    if (await grade.isEnabled()) break;
+    await choices.nth(index).check();
+  }
+  await expect(grade).toBeEnabled();
+  await grade.click();
+  await expect(
+    page.locator('section[aria-labelledby="question-title"]').getByRole('status'),
+  ).toBeVisible();
+  await expect.poll(() => learningEvents(session).then((events) => events.length)).toBe(1);
+
+  await page.locator('.course-nav').getByRole('button', { name: '誤回答', exact: true }).click();
+  await page.locator('.course-nav').getByRole('button', { name: '学ぶ', exact: true }).click();
+  await expect(
+    page.locator('section[aria-labelledby="question-title"]').getByRole('status'),
+  ).toBeVisible();
+  await expect.poll(() => learningEvents(session).then((events) => events.length)).toBe(1);
+});

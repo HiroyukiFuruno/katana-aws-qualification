@@ -29,6 +29,6 @@ export async function answerCurrentQuestion(page: Page) {
 }
 
 export async function openExam(page: Page) {
-  await page.getByRole('button', { name: '模擬試験' }).click();
+  await page.getByRole('button', { name: '模擬試験', exact: true }).click();
   await expect(page.getByRole('heading', { name: '模擬試験の出題設定' })).toBeVisible();
 }

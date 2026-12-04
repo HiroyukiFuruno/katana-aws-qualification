@@ -1,11 +1,14 @@
-import { questionKey, type Question } from './questions';
-import { statsFor, type Attempt } from './history';
+import { type Attempt, statsFor } from './history';
 import { localizeSessionQuestions } from './questionPresentation';
+import { type Question, questionKey } from './questions';
 
 export type PracticeSession = {
   questions: Question[];
   index: number;
   correct: number;
+  answers?: Record<number, Attempt>;
+  selections?: Record<number, string[]>;
+  elapsedMs?: Record<number, number>;
   translationError?: boolean;
 };
 

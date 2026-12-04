@@ -3,16 +3,19 @@ import { usePreferences } from './preferences';
 
 export function CourseSettings({
   count,
+  busy: progressBusy,
   onReset,
   onExport,
 }: {
   count: number;
+  busy: boolean;
   onReset: () => Promise<void>;
   onExport: () => void;
 }) {
   const { t } = usePreferences();
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
+  const disabled = busy || progressBusy;
 
   async function confirmReset() {
     setBusy(true);
@@ -28,7 +31,7 @@ export function CourseSettings({
     <section className="card">
       <h2>{t('learningData')}</h2>
       <p>{t('savedAnswers', { count })}</p>
-      <button type="button" className="primary" disabled={!count || busy} onClick={onExport}>
+      <button type="button" className="primary" disabled={!count || disabled} onClick={onExport}>
         {t('export')}
       </button>
       <hr />
@@ -37,7 +40,7 @@ export function CourseSettings({
       <button
         type="button"
         className="danger"
-        disabled={busy}
+        disabled={disabled}
         onClick={() => dialog.current?.showModal()}
       >
         {t('reset')}
@@ -49,7 +52,12 @@ export function CourseSettings({
           <button type="button" onClick={() => dialog.current?.close()}>
             {t('cancel')}
           </button>
-          <button type="button" className="danger" onClick={() => void confirmReset()}>
+          <button
+            type="button"
+            className="danger"
+            disabled={disabled}
+            onClick={() => void confirmReset()}
+          >
             {t('delete')}
           </button>
         </div>

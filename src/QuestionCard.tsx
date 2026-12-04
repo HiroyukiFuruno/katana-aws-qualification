@@ -1,39 +1,76 @@
 import { useEffect, useRef, useState } from 'react';
+import { answerLabels, choiceLabel } from './choiceLabels';
 import type { Attempt } from './history';
 import { LearningNotes } from './LearningNotes';
-import { QuestionClarifications } from './QuestionClarifications';
 import { usePreferences } from './preferences';
+import { QuestionClarifications } from './QuestionClarifications';
 import { isAnswerComplete, type Question } from './questions';
 import { StructuredAnswerFields, StructuredAnswerReview } from './StructuredAnswer';
-import { answerLabels, choiceLabel } from './choiceLabels';
 
 type Props = {
   question: Question;
   onAnswer: (selected: string[], elapsed: number) => Promise<Attempt>;
   onNext: () => void;
   last: boolean;
+  saved?: Attempt;
+  savedSelection?: string[];
+  savedElapsedMs?: number;
+  onSelection?: (selected: string[]) => void;
+  onElapsed?: (elapsedMs: number) => void;
 };
-export function QuestionCard({ question, onAnswer, onNext, last }: Props) {
+export function QuestionCard({
+  question,
+  onAnswer,
+  onNext,
+  last,
+  saved,
+  savedSelection,
+  savedElapsedMs = 0,
+  onSelection,
+  onElapsed,
+}: Props) {
   const { locale, t } = usePreferences();
-  const [selected, setSelected] = useState<string[]>([]);
-  const [result, setResult] = useState<Attempt>();
+  const [selected, setSelected] = useState<string[]>(() => saved?.selected ?? savedSelection ?? []);
+  const [result, setResult] = useState<Attempt | undefined>(() => saved);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const resultSummary = useRef<HTMLParagraphElement>(null);
   const [error, setError] = useState(false);
   const [started] = useState(() => performance.now());
+  const resultRef = useRef(result);
+  const elapsedRef = useRef(onElapsed);
+  const elapsedBaseRef = useRef(savedElapsedMs);
+  resultRef.current = result;
+  elapsedRef.current = onElapsed;
   const count = question.correct.length;
   const complete = isAnswerComplete(question, selected);
+  useEffect(
+    () => () => {
+      if (!resultRef.current)
+        elapsedRef.current?.(elapsedBaseRef.current + Math.round(performance.now() - started));
+    },
+    [started],
+  );
+  function updateSelection(next: string[]) {
+    setSelected(next);
+    onSelection?.(next);
+  }
   useEffect(() => {
     if (result) resultSummary.current?.focus();
   }, [result]);
+  useEffect(() => {
+    if (!result && saved) {
+      setSelected(saved.selected);
+      setResult(saved);
+    }
+  }, [result, saved]);
   async function submit() {
     if (pending.current || result || !complete) return;
     pending.current = true;
     setBusy(true);
     setError(false);
     try {
-      setResult(await onAnswer(selected, Math.round(performance.now() - started)));
+      setResult(await onAnswer(selected, savedElapsedMs + Math.round(performance.now() - started)));
     } catch {
       setError(true);
     } finally {
@@ -87,7 +124,11 @@ export function QuestionCard({ question, onAnswer, onNext, last }: Props) {
           ) : (
             <fieldset disabled={busy}>
               <legend className="sr-only">{t('choices')}</legend>
-              <StructuredAnswerFields question={question} selected={selected} onChange={setSelected} />
+              <StructuredAnswerFields
+                question={question}
+                selected={selected}
+                onChange={updateSelection}
+              />
             </fieldset>
           )
         ) : (
@@ -110,7 +151,7 @@ export function QuestionCard({ question, onAnswer, onNext, last }: Props) {
                       checked={checked}
                       disabled={!result && count > 1 && !checked && selected.length === count}
                       onChange={() =>
-                        setSelected(
+                        updateSelection(
                           count === 1
                             ? [choice.id]
                             : checked

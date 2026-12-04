@@ -4,7 +4,10 @@ import { reachedProgress } from './qualificationConflictResolution';
 import type { ParagraphManifest } from './qualificationManifest';
 import type { StudyUnit } from './types';
 import { useQualificationProgressMutations } from './useQualificationProgressMutations';
-import { useQualificationProgressRefresh } from './useQualificationProgressRefresh';
+import {
+  shouldApplyQualificationRecordRefresh,
+  useQualificationProgressRefresh,
+} from './useQualificationProgressRefresh';
 
 export type {
   QualificationConflictTarget,
@@ -42,7 +45,18 @@ export function useQualificationProgress(
     active,
     busy,
     (record, run) => {
-      if (!record || active.current !== run) return;
+      const currentRevision = 'revision' in current.current ? current.current.revision : 0;
+      if (
+        !record ||
+        !shouldApplyQualificationRecordRefresh(
+          active.current,
+          run,
+          () => current.current.status === 'ready' && !isDirty(),
+          record.revision,
+          currentRevision,
+        )
+      )
+        return;
       const progress = decodeQualificationProgress(record.progress, canonical, stepIds);
       setView({
         status: 'ready',

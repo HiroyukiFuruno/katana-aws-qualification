@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  shouldApplyQualificationRecordRefresh,
   shouldApplyQualificationRefresh,
+  shouldContinueQualificationRefresh,
   shouldQueueQualificationRefresh,
+  shouldStartQualificationRefresh,
 } from '../src/qualificationLearning/useQualificationProgressRefresh';
 
 describe('qualification progress refresh guard', () => {
@@ -21,5 +24,20 @@ describe('qualification progress refresh guard', () => {
     expect(shouldQueueQualificationRefresh(true, true)).toBe(true);
     expect(shouldQueueQualificationRefresh(true, false)).toBe(false);
     expect(shouldQueueQualificationRefresh(false, true)).toBe(false);
+  });
+
+  test('does not let an existing refresh block a concurrent answer save', () => {
+    expect(shouldStartQualificationRefresh(false, true)).toBe(true);
+    expect(shouldStartQualificationRefresh(true, true)).toBe(false);
+  });
+
+  test('does not apply a load older than a save completed during the load', () => {
+    expect(shouldApplyQualificationRecordRefresh(3, 3, () => true, 4, 4)).toBe(true);
+    expect(shouldApplyQualificationRecordRefresh(3, 3, () => true, 3, 4)).toBe(false);
+  });
+
+  test('does not continue an obsolete refresh after releasing its loading state', () => {
+    expect(shouldContinueQualificationRefresh(3, 3)).toBe(true);
+    expect(shouldContinueQualificationRefresh(4, 3)).toBe(false);
   });
 });

@@ -13,6 +13,27 @@ export function shouldQueueQualificationRefresh(busy: boolean, canRefresh: boole
   return busy && canRefresh;
 }
 
+export function shouldStartQualificationRefresh(loading: boolean, canRefresh: boolean) {
+  return !loading && canRefresh;
+}
+
+export function shouldApplyQualificationRecordRefresh(
+  activeRun: number,
+  receivedRun: number,
+  canRefresh: () => boolean,
+  receivedRevision: number,
+  currentRevision: number,
+) {
+  return (
+    shouldApplyQualificationRefresh(activeRun, receivedRun, canRefresh) &&
+    receivedRevision >= currentRevision
+  );
+}
+
+export function shouldContinueQualificationRefresh(activeRun: number, currentRun: number) {
+  return activeRun === currentRun;
+}
+
 export function useQualificationProgressRefresh(
   repository: QualificationRepository | null,
   canRefresh: () => boolean,
@@ -21,18 +42,20 @@ export function useQualificationProgressRefresh(
   onLoaded: (record: QualificationRecord | undefined, run: number) => void,
 ) {
   const latest = useRef({ repository, canRefresh, onLoaded });
+  const loading = useRef(false);
   const queued = useRef(false);
   latest.current = { repository, canRefresh, onLoaded };
   useEffect(() => {
     const refresh = () => {
       const source = latest.current;
-      if (!source.repository || !source.canRefresh()) return;
+      if (!source.repository || !shouldStartQualificationRefresh(loading.current, source.canRefresh()))
+        return;
       if (shouldQueueQualificationRefresh(busy.current, source.canRefresh())) {
         queued.current = true;
         return;
       }
       const run = active.current;
-      busy.current = true;
+      loading.current = true;
       void source.repository
         .load()
         .then((record) => {
@@ -42,8 +65,11 @@ export function useQualificationProgressRefresh(
         })
         .catch(() => undefined)
         .finally(() => {
-          if (active.current !== run) return;
-          busy.current = false;
+          loading.current = false;
+          if (!shouldContinueQualificationRefresh(active.current, run)) {
+            queued.current = false;
+            return;
+          }
           if (queued.current) {
             queued.current = false;
             refresh();

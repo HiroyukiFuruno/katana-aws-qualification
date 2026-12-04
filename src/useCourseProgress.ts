@@ -36,7 +36,8 @@ export function useCourseProgress(
   });
   const [busy, setBusy] = useState(false);
   const known = new Map(questions.map((item) => [questionKey(item), item]));
-  const { session, setSession, updateSelection, resetSessions } = useCoursePracticeSessions(page);
+  const { session, setSession, updateSelection, updateElapsed, resetSessions } =
+    useCoursePracticeSessions(page);
   const current = session?.questions[session.index];
   const question = practiceQuestion(current, known);
   const { courseIds, review, answerCount, rate } = practiceMetrics(
@@ -44,7 +45,6 @@ export function useCourseProgress(
     [...known.values()],
     archivedBank,
   );
-
   useEffect(() => {
     if (historyError) setNotice('historyFailed');
   }, [historyError]);
@@ -99,7 +99,6 @@ export function useCourseProgress(
     setHistory(updated);
     if (indexFailed) setNotice('wrongIndexFailed');
   }
-
   async function reset() {
     setBusy(true);
     try {
@@ -141,6 +140,7 @@ export function useCourseProgress(
     start,
     close,
     onSelection: updateSelection,
+    onElapsed: updateElapsed,
     next,
     answer,
     updateExamHistory,

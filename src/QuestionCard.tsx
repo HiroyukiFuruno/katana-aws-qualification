@@ -14,7 +14,9 @@ type Props = {
   last: boolean;
   saved?: Attempt;
   savedSelection?: string[];
+  savedElapsedMs?: number;
   onSelection?: (selected: string[]) => void;
+  onElapsed?: (elapsedMs: number) => void;
 };
 export function QuestionCard({
   question,
@@ -23,7 +25,9 @@ export function QuestionCard({
   last,
   saved,
   savedSelection,
+  savedElapsedMs = 0,
   onSelection,
+  onElapsed,
 }: Props) {
   const { locale, t } = usePreferences();
   const [selected, setSelected] = useState<string[]>(() => saved?.selected ?? savedSelection ?? []);
@@ -33,8 +37,20 @@ export function QuestionCard({
   const resultSummary = useRef<HTMLParagraphElement>(null);
   const [error, setError] = useState(false);
   const [started] = useState(() => performance.now());
+  const resultRef = useRef(result);
+  const elapsedRef = useRef(onElapsed);
+  const elapsedBaseRef = useRef(savedElapsedMs);
+  resultRef.current = result;
+  elapsedRef.current = onElapsed;
   const count = question.correct.length;
   const complete = isAnswerComplete(question, selected);
+  useEffect(
+    () => () => {
+      if (!resultRef.current)
+        elapsedRef.current?.(elapsedBaseRef.current + Math.round(performance.now() - started));
+    },
+    [started],
+  );
   function updateSelection(next: string[]) {
     setSelected(next);
     onSelection?.(next);
@@ -54,7 +70,7 @@ export function QuestionCard({
     setBusy(true);
     setError(false);
     try {
-      setResult(await onAnswer(selected, Math.round(performance.now() - started)));
+      setResult(await onAnswer(selected, savedElapsedMs + Math.round(performance.now() - started)));
     } catch {
       setError(true);
     } finally {

@@ -89,6 +89,7 @@ export function CourseApp({ id, name, course }: { id: string; name: string; cour
         close={progress.close}
         answer={progress.answer}
         onSelection={progress.onSelection}
+        onElapsed={progress.onElapsed}
       />
     );
   }

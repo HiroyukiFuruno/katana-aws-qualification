@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CoursePractice } from '../src/CoursePractice';
 import { CourseSettings } from '../src/CourseSettings';
@@ -35,6 +36,7 @@ function Harness() {
       <output data-testid="session-index">{session?.index ?? -1}</output>
       <output data-testid="selected">{session?.selections?.[session.index]?.join(',') ?? ''}</output>
       <output data-testid="answered">{session?.answers?.[session.index] ? 'yes' : 'no'}</output>
+      <output data-testid="elapsed">{session?.elapsedMs?.[session.index] ?? 0}</output>
       <button type="button" onClick={() => progress.start(questions)}>
         Start draft
       </button>
@@ -58,6 +60,7 @@ function Harness() {
           close={progress.close}
           answer={progress.answer}
           onSelection={progress.onSelection}
+          onElapsed={progress.onElapsed}
         />
       ) : null}
       <button type="button" onClick={() => progress.navigate('study')}>
@@ -83,7 +86,9 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Missing root');
 else
   createRoot(root).render(
-    <PreferencesProvider>
-      <Harness />
-    </PreferencesProvider>,
+    <StrictMode>
+      <PreferencesProvider>
+        <Harness />
+      </PreferencesProvider>
+    </StrictMode>,
   );

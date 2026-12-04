@@ -24,6 +24,17 @@ export function useCoursePracticeSessions(page: 'study' | 'review' | 'exam' | 's
       ),
     [setSession],
   );
+  const updateElapsed = useCallback(
+    (elapsedMs: number) =>
+      setSession((current) => {
+        if (!current || current.answers?.[current.index]) return current;
+        const previous = current.elapsedMs?.[current.index] ?? 0;
+        return elapsedMs <= previous
+          ? current
+          : { ...current, elapsedMs: { ...current.elapsedMs, [current.index]: elapsedMs } };
+      }),
+    [setSession],
+  );
   const resetSessions = useCallback(() => setSessions({}), []);
-  return { session, setSession, updateSelection, resetSessions };
+  return { session, setSession, updateSelection, updateElapsed, resetSessions };
 }

@@ -8,6 +8,7 @@ export type PracticeSession = {
   correct: number;
   answers?: Record<number, Attempt>;
   selections?: Record<number, string[]>;
+  elapsedMs?: Record<number, number>;
   translationError?: boolean;
 };
 

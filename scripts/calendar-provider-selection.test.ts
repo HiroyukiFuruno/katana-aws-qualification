@@ -45,7 +45,7 @@ test('one existing connection is primary, while two existing connections stay se
   expect(two.alternatives.map(({ provider }) => provider)).toEqual(['google', 'outlook']);
 });
 
-test('a different existing connection is manageable but never replaces the login provider', () => {
+test('a different existing connection stays selectable beneath the login provider', () => {
   const result = selectCalendarProviders(
     [
       connection('google', { connected: true, connection: { connectionId: 'g', revision: 1 } }),
@@ -54,11 +54,11 @@ test('a different existing connection is manageable but never replaces the login
     'outlook',
   );
   expect(result.primary?.provider).toBe('outlook');
-  expect(result.alternatives).toEqual([]);
+  expect(result.alternatives.map(({ provider }) => provider)).toEqual(['google']);
   expect(result.manageable.map(({ provider }) => provider)).toEqual(['google']);
 });
 
-test('a non-matching connected provider stays management-only for the normal view', () => {
+test('a non-matching connected provider is selectable while unconnected providers stay hidden', () => {
   const result = selectCalendarProviders(
     [
       connection('google'),
@@ -67,7 +67,7 @@ test('a non-matching connected provider stays management-only for the normal vie
     'google',
   );
   expect(result.primary?.provider).toBe('google');
-  expect(result.alternatives).toEqual([]);
+  expect(result.alternatives.map(({ provider }) => provider)).toEqual(['outlook']);
   expect(result.manageable.map(({ provider }) => provider)).toEqual(['outlook']);
 });
 
@@ -86,7 +86,7 @@ test('retained-only and unavailable connections remain manageable without appear
   ).toEqual([{ provider: 'google', connected: false, retained: { connectionId: 'g', revision: 2 } }]);
 });
 
-test('an unavailable login provider does not promote a different connected service', () => {
+test('an unavailable login provider does not promote an unavailable connection', () => {
   const result = selectCalendarProviders(
     [
       connection('google', {

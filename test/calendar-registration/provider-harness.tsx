@@ -53,6 +53,15 @@ const scenarios = {
     },
     { provider: 'outlook', available: true, connected: false },
   ],
+  reauth: [
+    {
+      provider: 'google',
+      available: true,
+      connected: true,
+      connection: { connectionId: 'g', revision: 1 },
+    },
+    { provider: 'outlook', available: true, connected: false },
+  ],
 } as const;
 
 declare global {
@@ -62,6 +71,7 @@ declare global {
       providers: (typeof scenarios)[keyof typeof scenarios];
       multiple: boolean;
       failAvailability: boolean;
+      reauthorization: boolean;
     };
   }
 }
@@ -77,6 +87,7 @@ function Harness() {
     providers,
     multiple: scenario === 'multiple',
     failAvailability: scenario === 'retry',
+    reauthorization: scenario === 'reauth',
   };
   setMockAuth(service, { status: 'ready', account } as AuthState);
   return (
@@ -87,6 +98,7 @@ function Harness() {
         accountId="member-1"
         disabled={false}
         loginProvider={scenario === 'google' ? 'google' : scenario === 'github' ? 'github' : undefined}
+        beforeAuthorize={(provider) => calls.push(`beforeAuthorize:${provider}`)}
         confirmation={({ provider, calendar }) => (
           <button type="button" data-provider={provider}>
             {calendar.name} confirm

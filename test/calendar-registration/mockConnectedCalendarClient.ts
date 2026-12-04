@@ -12,6 +12,7 @@ type HarnessWindow = Window & {
     }[];
     multiple: boolean;
     failAvailability: boolean;
+    reauthorization: boolean;
   };
 };
 
@@ -32,6 +33,8 @@ export function createConnectedCalendarClient() {
     },
     calendars: async (provider: Provider) => {
       record('calendars');
+      if (harness().providerHarnessScenario?.reauthorization)
+        return { status: 'reauthorization-required' as const };
       return {
         connectionId: provider === 'google' ? 'g' : 'o',
         revision: 1,
@@ -46,6 +49,10 @@ export function createConnectedCalendarClient() {
     deliver: async () => {
       record('deliver');
       return [];
+    },
+    start: async () => {
+      record('start');
+      return { status: 'service-unavailable' as const };
     },
     updateLink: async () => {
       record('updateLink');

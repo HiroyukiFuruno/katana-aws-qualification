@@ -19,6 +19,8 @@ test('connected provider only reads calendars and does not deliver on display', 
 test('Google login hides Outlook from normal choices but keeps management', async ({ page }) => {
   await page.goto('/test/calendar-registration/provider-harness.html?scenario=google');
   await expect(page.getByText('Microsoft Outlook Calendar')).toBeHidden();
+  await page.getByText('Use another calendar').click();
+  await expect(page.locator('details.plan-calendar-secondary button')).toBeVisible();
   await page.getByText('Manage calendar connections').click();
   await expect(page.getByText('Microsoft Outlook Calendar')).toBeVisible();
 });
@@ -57,4 +59,20 @@ test('availability failure can retry without losing plan selection or time', asy
   await expect
     .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'deliver').length))
     .toBe(0);
+});
+
+test('reauthorization preserves the pending return before starting OAuth', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=reauth');
+  await expect(page.getByRole('button', { name: /Reconnect/ })).toBeVisible();
+  await page.getByRole('button', { name: /Reconnect/ }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.providerHarness.calls.filter((x) => x === 'beforeAuthorize:google').length,
+      ),
+    )
+    .toBe(1);
+  await expect
+    .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'start').length))
+    .toBe(1);
 });

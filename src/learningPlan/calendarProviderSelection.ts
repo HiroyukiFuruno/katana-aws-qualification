@@ -65,17 +65,20 @@ export function selectCalendarProviders(
   const manageable = retained.filter(({ connected, retained }) => connected || retained);
   const providerLogin = loginProvider === 'google' || loginProvider === 'outlook';
   const candidates = providerLogin
-    ? retained.filter(({ provider }) => provider === loginProvider)
+    ? retained.filter(({ provider, connected }) => provider === loginProvider || connected)
     : retained;
   const connected = candidates.filter(({ available, connected }) => available && connected);
+  const loginConnected = connected.find(({ provider }) => provider === loginProvider);
+  const loginCandidate = candidates.find(({ provider }) => provider === loginProvider);
   const primary =
-    connected.length === 1
-      ? connected[0]
-      : connected.length > 1 && lastProvider
-        ? connected.find(({ provider }) => provider === lastProvider)
-        : connected.length === 0 && providerLogin
-          ? candidates.find(({ available }) => available)
-          : undefined;
+    loginConnected ??
+    (providerLogin && loginCandidate?.available
+      ? loginCandidate
+      : connected.length === 1
+        ? connected[0]
+        : connected.length > 1 && lastProvider
+          ? connected.find(({ provider }) => provider === lastProvider)
+          : undefined);
   return {
     primary,
     alternatives: candidates.filter(

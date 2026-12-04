@@ -152,7 +152,11 @@ export function CalendarProviderConnections({
           {choice.provider && choice.reason === 'reauthorization-required' && (
             <button
               type="button"
-              onClick={() => choice.provider && void connect(choice.provider, locale, true)}
+              onClick={() => {
+                if (!choice.provider) return;
+                beforeAuthorize?.(choice.provider);
+                void connect(choice.provider, locale, true);
+              }}
             >
               {t('learningPlanCalendarReconnect', { provider: t(providerNames[choice.provider]) })}
             </button>

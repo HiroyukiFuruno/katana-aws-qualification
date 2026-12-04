@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { localePath } from '../locales';
-import { dateInTimezone } from '../milestones/dates';
 import { usePreferences } from '../preferences';
 import { useContent } from '../useContent';
 import { CalendarAuthorizationNotice } from './CalendarAuthorizationNotice';
@@ -11,11 +10,12 @@ import type { PlanContent } from './planData';
 import { planSchedule, type Schedule } from './planSchedule';
 import { SavedPlansPanel } from './SavedPlansPanel';
 import { type StudyPlanDraft, StudyPlanForm } from './StudyPlanForm';
-import { defaultOptions } from './StudyPlanOptions';
 import { StudyPlanResult } from './StudyPlanResult';
 import type { PlanToSave, SavedPlan } from './savedPlanCodec';
 import { draftFromPlan } from './savedPlanDraft';
 import { presentSavedSchedule } from './savedPlanPresentation';
+import { initialStudyPlanDraft } from './studyPlanInitialDraft';
+import { useRestoreSavedPlanCalendarReturn } from './useRestoreSavedPlanCalendarReturn';
 import { useSavedLearningPlans } from './useSavedLearningPlans';
 import './study-plan.css';
 import './study-plan-evidence.css';
@@ -32,18 +32,10 @@ type View =
       saved?: SavedPlan;
     };
 
-function initialDraft(): StudyPlanDraft {
-  return {
-    certificationId: '',
-    startOn: dateInTimezone(new Date().toISOString(), Intl.DateTimeFormat().resolvedOptions().timeZone),
-    options: defaultOptions,
-  };
-}
-
 function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearningPlans> }) {
   const { locale, t } = usePreferences();
   const { content } = useContent();
-  const [draft, setDraft] = useState(initialDraft);
+  const [draft, setDraft] = useState(initialStudyPlanDraft);
   const [view, setView] = useState<View>({ status: 'initial' });
   const loading = view.status === 'loading';
   const busy = loading || model.notice === 'saving';
@@ -80,6 +72,13 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
     }
   }
 
+  const calendarPlanChanged = useRestoreSavedPlanCalendarReturn({
+    accountId: model.memberId,
+    notice: model.notice,
+    plans: model.plans,
+    prepare: (next, saved) => void prepare(next, saved),
+  });
+
   async function persist(plan: PlanToSave) {
     if (view.status !== 'ready') return;
     const saved = await model.save(plan, view.revision);
@@ -100,13 +99,14 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
         <a href={localePath(locale, 'dashboard')}>{t('accountDashboard')}</a>
       </header>
       {connectedCalendarsEnabled && <CalendarAuthorizationNotice />}
+      {calendarPlanChanged && <p role="alert">{t('learningPlanCalendarPlanChanged')}</p>}
       <SavedPlansPanel
         model={model}
         disabled={busy}
         onOpen={(plan) => void prepare(draftFromPlan(plan), plan)}
         onReload={() => {
           if (model.notice === 'conflict') {
-            setDraft(initialDraft());
+            setDraft(initialStudyPlanDraft());
             setView({ status: 'initial' });
           }
           model.reload();

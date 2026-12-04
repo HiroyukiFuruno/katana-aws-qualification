@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useAccount } from '../auth/AuthContext';
 import { usePreferences } from '../preferences';
+import {
+  markCalendarAuthorizationCallback,
+  sessionStorageOrUndefined,
+} from './calendarAuthorizationStorage';
 import { calendarConnectionMessage, readCalendarCallbackOutcome } from './calendarConnectionOutcome';
 import { useCalendarConnections } from './useCalendarConnections';
 
@@ -34,6 +38,8 @@ export function CalendarAuthorizationNotice() {
   useEffect(() => {
     const status = readCalendarCallbackOutcome();
     if (!status) return;
+    const storage = sessionStorageOrUndefined();
+    if (storage) markCalendarAuthorizationCallback(storage);
     setOutcome(status);
     history.replaceState(history.state, '', location.pathname + location.search);
   }, []);

@@ -1,21 +1,19 @@
-import { type FormEvent, useState } from 'react';
-import { downloadFile } from '../downloadFile';
+import { useCallback, useState } from 'react';
 import { usePreferences } from '../preferences';
 import { CalendarImportHelp } from './CalendarImportHelp';
 import { CalendarProviderConnections, connectedCalendarsEnabled } from './CalendarProviderConnections';
 import { CalendarRegistration } from './CalendarRegistration';
-import type { CalendarExportFailure, CalendarMode } from './calendarExport';
+import { safeRememberCalendarAuthorizationReturn } from './calendarAuthorizationReturn';
+import { sessionStorageOrUndefined } from './calendarAuthorizationStorage';
+import type { CalendarMode } from './calendarExport';
+import { messagesByError } from './calendarExportMessages';
 import { PlanCalendarActivityPicker } from './PlanCalendarActivityPicker';
 import { PlanCalendarTiming } from './PlanCalendarTiming';
 import type { PlannedActivity } from './planSchedule';
+import { useCalendarFileDownload } from './useCalendarFileDownload';
+import { useCalendarLoginProvider } from './useCalendarLoginProvider';
+import { useRestoreCalendarAuthorizationReturn } from './useRestoreCalendarAuthorizationReturn';
 import './plan-calendar.css';
-
-const messagesByError = {
-  selection: 'learningPlanCalendarError',
-  date: 'learningPlanCalendarDateInvalid',
-  time: 'learningPlanCalendarTimeInvalid',
-  overlap: 'learningPlanCalendarOverlap',
-} as const satisfies Record<CalendarExportFailure, string>;
 
 export function SavedPlanCalendarExport({
   accountId,
@@ -31,56 +29,66 @@ export function SavedPlanCalendarExport({
   disabled: boolean;
 }) {
   const { locale, t } = usePreferences();
+  const loginState = useCalendarLoginProvider();
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [timed, setTimed] = useState(false);
   const [time, setTime] = useState('');
   const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const [state, setState] = useState<CalendarExportFailure | 'working' | 'done'>();
-  const failure = state && state !== 'working' && state !== 'done' ? messagesByError[state] : undefined;
   const [opened, setOpened] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const [registering, setRegistering] = useState(false);
+  const openRestored = useCallback((value: boolean) => {
+    setExpanded(value);
+    if (value) setOpened(true);
+  }, []);
   const mode: CalendarMode = timed
     ? { kind: 'timed', time, timeZone: timeZone.trim() }
     : { kind: 'all-day' };
+  const { state, download } = useCalendarFileDownload({
+    accountId,
+    certificationId,
+    items,
+    selected,
+    locale,
+    mode,
+    disabled: disabled || registering,
+  });
+  const failure = state && state !== 'working' && state !== 'done' ? messagesByError[state] : undefined;
   const busy = disabled || state === 'working' || registering;
+  const resolvedLoginProvider =
+    loginState.status === 'ready' && loginState.provider !== 'unknown' ? loginState.provider : undefined;
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || selected.size === 0) return;
-    setState('working');
-    const calendar = await import('./calendarExport').catch(() => undefined);
-    if (!calendar) {
-      setState('selection');
-      return;
-    }
-    try {
-      const file = await calendar.exportPlanCalendar({
-        accountId,
-        certificationId,
-        items,
-        selected,
-        locale,
-        generatedAt: new Date(),
-        mode,
-      });
-      downloadFile(file, `kaq-${certificationId}.ics`, 'text/calendar;charset=utf-8');
-      setState('done');
-    } catch (error) {
-      setState(error instanceof calendar.CalendarExportError ? error.cause : 'selection');
-    }
-  }
+  useRestoreCalendarAuthorizationReturn({
+    accountId,
+    certificationId,
+    revision,
+    items,
+    setSelected,
+    setTimed,
+    setTime,
+    setTimeZone,
+    setOpened: openRestored,
+    onInvalid: () => {
+      setRestoreFailed(true);
+      openRestored(true);
+    },
+  });
 
   return (
     <details
       className="plan-calendar disclosure"
+      open={expanded}
       onToggle={(event) => {
+        setExpanded(event.currentTarget.open);
         if (event.currentTarget.open) setOpened(true);
       }}
     >
       <summary>
         {t(connectedCalendarsEnabled ? 'learningPlanCalendarActions' : 'learningPlanCalendarExport')}
       </summary>
-      <form className="layout-stack" onSubmit={submit} aria-busy={state === 'working'}>
+      <form className="layout-stack" onSubmit={download} aria-busy={state === 'working'}>
+        {restoreFailed && <p role="alert">{t('learningPlanCalendarPlanChanged')}</p>}
         <PlanCalendarActivityPicker
           items={items}
           selected={selected}
@@ -96,22 +104,33 @@ export function SavedPlanCalendarExport({
           onTime={setTime}
           onTimeZone={setTimeZone}
         />
-        <button type="submit" className="primary" disabled={busy || selected.size === 0}>
-          {t('learningPlanCalendarDownload')}
-        </button>
-        {state === 'done' && <p role="status">{t('learningPlanCalendarDownloaded')}</p>}
-        {failure && <p role="alert">{t(failure)}</p>}
-        {opened && connectedCalendarsEnabled && (
+        {opened && connectedCalendarsEnabled && loginState.status === 'loading' && (
+          <p role="status">{t('accountLoading')}</p>
+        )}
+        {opened && connectedCalendarsEnabled && loginState.status === 'ready' && (
           <CalendarProviderConnections
             key={accountId}
             accountId={accountId}
             disabled={busy}
-            confirmation={({ client, provider, connection, calendar }) => (
+            loginProvider={resolvedLoginProvider}
+            beforeAuthorize={(provider) =>
+              safeRememberCalendarAuthorizationReturn(sessionStorageOrUndefined(), {
+                accountId,
+                certificationId,
+                revision,
+                selected: [...selected],
+                mode,
+                locale,
+                provider,
+              })
+            }
+            confirmation={({ client, provider, connection, calendar, onRegistered }) => (
               <CalendarRegistration
                 key={JSON.stringify([provider, connection, calendar.id, [...selected], mode, locale])}
                 client={client}
                 disabled={busy}
                 onBusy={setRegistering}
+                onRegistered={onRegistered}
                 destination={calendar.name}
                 request={{
                   provider,
@@ -126,6 +145,15 @@ export function SavedPlanCalendarExport({
             )}
           />
         )}
+        <button
+          type="submit"
+          className={connectedCalendarsEnabled ? undefined : 'primary'}
+          disabled={busy || selected.size === 0}
+        >
+          {t('learningPlanCalendarDownload')}
+        </button>
+        {state === 'done' && <p role="status">{t('learningPlanCalendarDownloaded')}</p>}
+        {failure && <p role="alert">{t(failure)}</p>}
         <CalendarImportHelp />
       </form>
     </details>

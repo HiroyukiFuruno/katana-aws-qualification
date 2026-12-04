@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test';
+
+test('connected provider only reads calendars and does not deliver on display', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html');
+  await expect(page.getByText('{provider} is connected')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'deliver').length))
+    .toBe(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'calendars').length),
+    )
+    .toBe(1);
+  await expect
+    .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'deliver').length))
+    .toBe(0);
+});
+
+test('Google login hides Outlook from normal choices but keeps management', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=google');
+  await expect(page.getByText('Microsoft Outlook Calendar')).toBeHidden();
+  await page.getByText('Manage calendar connections').click();
+  await expect(page.getByText('Microsoft Outlook Calendar')).toBeVisible();
+});
+
+test('GitHub login keeps both unconnected providers selectable', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=github');
+  await expect(page.getByRole('button', { name: 'Connect {provider}' })).toHaveCount(2);
+});
+
+test('multiple calendars require a destination selection', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=multiple');
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'calendars').length),
+    )
+    .toBe(1);
+  await expect(page.getByRole('combobox')).toBeVisible();
+  await expect(page.getByRole('button', { name: /confirm/ })).toHaveCount(0);
+});
+
+test('availability failure can retry without losing plan selection or time', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=retry');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await expect(page.getByTestId('selected-plan')).toHaveText('lesson-1');
+  await expect(page.getByTestId('selected-time')).toHaveText('09:00 Asia/Tokyo');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('{provider} is connected')).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'availability').length),
+    )
+    .toBe(2);
+  await expect(page.getByTestId('selected-plan')).toHaveText('lesson-1');
+  await expect(page.getByTestId('selected-time')).toHaveText('09:00 Asia/Tokyo');
+  await expect
+    .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'deliver').length))
+    .toBe(0);
+});

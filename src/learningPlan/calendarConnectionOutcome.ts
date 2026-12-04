@@ -1,4 +1,5 @@
 import type { CalendarAuthorizationProvider } from '../calendarAuthorization/relayContract';
+import type { Message } from '../messages';
 import type { CalendarDeliveryOutcome } from './connectedCalendarResponse';
 
 const outcomes = {
@@ -55,6 +56,19 @@ export function deliveryOutcomeMessage(result: CalendarDeliveryOutcome) {
   if (result.reason === 'permission') return 'learningPlanCalendarPermissionLost';
   if (result.reason === 'reauthorize') return 'learningPlanCalendarConnectionExpired';
   return outcomeMessages[result.status];
+}
+
+export function calendarDeliveryProblem(result: Record<string, unknown>): Message {
+  const messages = {
+    'stale-plan': 'learningPlanCalendarPlanChanged',
+    'stale-connection': 'learningPlanCalendarConnectionChanged',
+    'invalid-event-time': 'learningPlanCalendarTimeInvalid',
+    'provider-unavailable': 'learningPlanCalendarConnectionUnavailable',
+  } as const;
+  const status = typeof result.status === 'string' ? result.status : '';
+  return Object.hasOwn(messages, status)
+    ? messages[status as keyof typeof messages]
+    : 'learningPlanCalendarConnectionError';
 }
 
 export function calendarPreviewError(error: unknown) {

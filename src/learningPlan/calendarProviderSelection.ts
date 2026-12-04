@@ -1,0 +1,86 @@
+import type { CalendarDestination, DestinationAvailability } from './connectedCalendarResponse';
+
+export type CalendarLoginProvider = CalendarDestination | 'github' | 'facebook';
+
+export type CalendarProviderSelection = {
+  primary?: DestinationAvailability;
+  alternatives: DestinationAvailability[];
+  manageable: DestinationAvailability[];
+};
+
+const lastProviderPrefix = 'kaq.calendar.last-provider.v1:';
+
+function lastProviderKey(accountId: string) {
+  return `${lastProviderPrefix}${encodeURIComponent(accountId)}`;
+}
+
+export function readLastCalendarProvider(
+  storage: Pick<Storage, 'getItem'>,
+  accountId: string,
+): CalendarDestination | undefined {
+  try {
+    const value = storage.getItem(lastProviderKey(accountId));
+    return value === 'google' || value === 'outlook' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function readStoredLastCalendarProvider(accountId: string) {
+  try {
+    return readLastCalendarProvider(localStorage, accountId);
+  } catch {
+    return undefined;
+  }
+}
+
+export function rememberLastCalendarProvider(
+  storage: Pick<Storage, 'setItem'>,
+  accountId: string,
+  provider: CalendarDestination,
+) {
+  try {
+    storage.setItem(lastProviderKey(accountId), provider);
+  } catch {
+    // Preference persistence is optional and must not block registration.
+  }
+}
+
+export function rememberStoredLastCalendarProvider(accountId: string, provider: CalendarDestination) {
+  try {
+    rememberLastCalendarProvider(localStorage, accountId, provider);
+  } catch {
+    // Storage availability is optional.
+  }
+}
+
+export function selectCalendarProviders(
+  providers: readonly DestinationAvailability[],
+  loginProvider?: CalendarLoginProvider,
+  lastProvider?: CalendarDestination,
+): CalendarProviderSelection {
+  const retained = providers.filter(
+    ({ available, connection, retained }) => available || connection || retained,
+  );
+  const manageable = retained.filter(({ connected, retained }) => connected || retained);
+  const providerLogin = loginProvider === 'google' || loginProvider === 'outlook';
+  const candidates = providerLogin
+    ? retained.filter(({ provider }) => provider === loginProvider)
+    : retained;
+  const connected = candidates.filter(({ available, connected }) => available && connected);
+  const primary =
+    connected.length === 1
+      ? connected[0]
+      : connected.length > 1 && lastProvider
+        ? connected.find(({ provider }) => provider === lastProvider)
+        : connected.length === 0 && providerLogin
+          ? candidates.find(({ available }) => available)
+          : undefined;
+  return {
+    primary,
+    alternatives: candidates.filter(
+      ({ available, provider }) => available && provider !== primary?.provider,
+    ),
+    manageable,
+  };
+}

@@ -1,4 +1,5 @@
 import type { Locale } from '../locales';
+import type { CurrentAuthProvider } from './currentProvider';
 import type { AccountDeletionBackend } from './deletion';
 
 export type { AccountDeletionBackend };
@@ -20,6 +21,7 @@ export interface AccountAuth {
   readonly providers: readonly AuthProvider[];
   getAccount(): Promise<Account | null>;
   getAccessToken(expectedAccountId: string): Promise<string>;
+  getCurrentProvider?(expectedAccountId: string): Promise<CurrentAuthProvider>;
   subscribe(listener: (account: Account | null) => void): () => void;
   signIn(providerId: string, locale: Locale): Promise<string>;
   completeCallback(search: string): Promise<Account>;

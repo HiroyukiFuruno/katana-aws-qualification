@@ -28,6 +28,16 @@ export async function startCustomExam(page: Page, count: number) {
   await expect(page.getByRole('heading', { name: /第1問/ })).toBeVisible();
 }
 
+export async function startOrResumeStudy(page: Page) {
+  const start = page.getByRole('button', { name: '学習を始める', exact: true });
+  if (await start.isVisible().catch(() => false)) {
+    await start.click();
+  } else {
+    await page.getByRole('button', { name: '次の問題へ', exact: true }).click();
+  }
+  await expect(page.locator('input[name="answer"]').first()).toBeVisible();
+}
+
 export async function answerExamQuestion(page: Page, position = 1) {
   const meta = (await page.locator('.question-meta').textContent()) ?? '';
   const required = Number(meta.match(/(\d+)つ選択/)?.[1] ?? 0);

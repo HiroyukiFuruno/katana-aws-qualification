@@ -1,11 +1,11 @@
 import type { Attempt, Mode } from './history';
+import type { PracticeSession } from './practiceSession';
 import { usePreferences } from './preferences';
 import { QuestionCard } from './QuestionCard';
-import { QuestionSetPicker, type QuestionSet } from './QuestionSetPicker';
-import { questionKey, type Question } from './questions';
+import { type QuestionSet, QuestionSetPicker } from './QuestionSetPicker';
+import { type Question, questionKey } from './questions';
 import { shuffle } from './randomization';
 import { SiteAd } from './SiteAd';
-import type { PracticeSession } from './practiceSession';
 
 type ReviewItem = { question: Question; wrong: number; lastReview?: Attempt };
 
@@ -20,6 +20,7 @@ export function CoursePractice({
   next,
   close,
   answer,
+  onSelection,
 }: {
   mode: Mode;
   session: PracticeSession | undefined;
@@ -31,6 +32,7 @@ export function CoursePractice({
   next: () => void;
   close: () => void;
   answer: (selected: string[], elapsed: number) => Promise<Attempt>;
+  onSelection?: (selected: string[]) => void;
 }) {
   const { t } = usePreferences();
   if (session && question) {
@@ -46,8 +48,11 @@ export function CoursePractice({
         </div>
         <SiteAd placement="inline" />
         <QuestionCard
-          key={questionKey(question)}
+          key={`${mode}:${questionKey(question)}`}
           question={question}
+          saved={session.answers?.[session.index]}
+          savedSelection={session.selections?.[session.index]}
+          onSelection={onSelection}
           onAnswer={answer}
           last={session.index + 1 === session.questions.length}
           onNext={next}

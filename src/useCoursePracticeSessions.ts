@@ -8,13 +8,22 @@ export function useCoursePracticeSessions(page: 'study' | 'review' | 'exam' | 's
   const setSession = useCallback(
     (next: SetStateAction<PracticeSession | undefined>) => {
       if (!practicePage) return;
-      setSessions((current) => ({
-        ...current,
-        [practicePage]: typeof next === 'function' ? next(current[practicePage]) : next,
-      }));
+      setSessions((current) => {
+        const value = typeof next === 'function' ? next(current[practicePage]) : next;
+        return value === current[practicePage] ? current : { ...current, [practicePage]: value };
+      });
     },
     [practicePage],
   );
+  const updateSelection = useCallback(
+    (selected: string[]) =>
+      setSession((current) =>
+        current
+          ? { ...current, selections: { ...current.selections, [current.index]: selected } }
+          : current,
+      ),
+    [setSession],
+  );
   const resetSessions = useCallback(() => setSessions({}), []);
-  return { session, setSession, resetSessions };
+  return { session, setSession, updateSelection, resetSessions };
 }

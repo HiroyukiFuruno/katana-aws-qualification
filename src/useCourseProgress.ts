@@ -36,7 +36,7 @@ export function useCourseProgress(
   });
   const [busy, setBusy] = useState(false);
   const known = new Map(questions.map((item) => [questionKey(item), item]));
-  const { session, setSession, resetSessions } = useCoursePracticeSessions(page);
+  const { session, setSession, updateSelection, resetSessions } = useCoursePracticeSessions(page);
   const current = session?.questions[session.index];
   const question = practiceQuestion(current, known);
   const { courseIds, review, answerCount, rate } = practiceMetrics(
@@ -51,7 +51,6 @@ export function useCourseProgress(
   useEffect(() => {
     if (resetVersion > 0) resetSessions();
   }, [resetVersion, resetSessions]);
-
   useEffect(() => {
     if (!questions.length) return;
     setSession((current) => localizePracticeSession(current, questions));
@@ -64,9 +63,11 @@ export function useCourseProgress(
     setSession({ questions: randomizePracticeQuestions(items), index: 0, correct: 0 });
   const close = () => setSession(undefined);
   const next = () => setSession((current) => current && { ...current, index: current.index + 1 });
-
   async function answer(selected: string[], elapsed: number) {
     if (!question || (page !== 'study' && page !== 'review')) throw new Error(t('questionMissing'));
+    const existing = session?.answers?.[session.index];
+    if (existing) return existing;
+    if (busy) throw new Error(t('studySaveFailed'));
     setBusy(true);
     try {
       const result = await saveAttempt(
@@ -78,8 +79,15 @@ export function useCourseProgress(
         progressStore,
       );
       setHistory(result.history);
-      setSession(
-        (current) => current && { ...current, correct: current.correct + result.attempt.reward },
+      setSession((current) =>
+        current
+          ? {
+              ...current,
+              correct: current.correct + result.attempt.reward,
+              answers: { ...current.answers, [current.index]: result.attempt },
+              selections: { ...current.selections, [current.index]: result.attempt.selected },
+            }
+          : current,
       );
       if (result.indexFailed) setNotice('wrongIndexFailed');
       return result.attempt;
@@ -87,7 +95,6 @@ export function useCourseProgress(
       setBusy(false);
     }
   }
-
   function updateExamHistory(updated: Attempt[], indexFailed: boolean) {
     setHistory(updated);
     if (indexFailed) setNotice('wrongIndexFailed');
@@ -133,6 +140,7 @@ export function useCourseProgress(
     navigate: changePage,
     start,
     close,
+    onSelection: updateSelection,
     next,
     answer,
     updateExamHistory,

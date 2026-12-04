@@ -7,6 +7,7 @@ import {
   expectGuestKeys,
   historyKey,
   startCustomExam,
+  startOrResumeStudy,
 } from './guest-exam.helpers';
 
 test('guest exam without consent is transient and disappears after submit and reload', async ({
@@ -94,7 +95,7 @@ test('guest study and a 15-question exam preserve 17 distinct answers across rel
     await page.getByRole('dialog').getByRole('button', { name: '提出する' }).click();
     await expect(page.getByRole('heading', { name: '模擬試験の結果' })).toBeVisible();
     await page.locator('.course-nav').getByRole('button', { name: '学ぶ' }).click();
-    await startStudy(page);
+    await startOrResumeStudy(page);
     await answerCurrentQuestion(page);
     await expect(page.locator('.metrics')).toContainText('17');
     const rows = await page.evaluate((key) => {

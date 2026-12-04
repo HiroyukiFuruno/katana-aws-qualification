@@ -38,7 +38,12 @@ export function CourseApp({ id, name, course }: { id: string; name: string; cour
   function section() {
     if (page === 'settings') {
       return (
-        <CourseSettings count={answerCount} onReset={progress.reset} onExport={progress.download} />
+        <CourseSettings
+          count={answerCount}
+          busy={busy}
+          onReset={progress.reset}
+          onExport={progress.download}
+        />
       );
     }
     if (page === 'exam') {

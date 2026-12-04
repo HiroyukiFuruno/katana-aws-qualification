@@ -25,6 +25,16 @@ test('Google login hides Outlook from normal choices but keeps management', asyn
   await expect(page.getByText('Microsoft Outlook Calendar')).toBeVisible();
 });
 
+test('restored Outlook provider wins over Google login after OAuth return', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=google&preferred=outlook');
+  await expect
+    .poll(() => page.evaluate(() => window.providerHarness.calls.includes('calendars:outlook')))
+    .toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => window.providerHarness.calls.includes('calendars:google')))
+    .toBe(false);
+});
+
 test('GitHub login keeps both unconnected providers selectable', async ({ page }) => {
   await page.goto('/test/calendar-registration/provider-harness.html?scenario=github');
   await expect(page.getByRole('button', { name: 'Connect {provider}' })).toHaveCount(2);

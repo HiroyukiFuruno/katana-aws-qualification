@@ -38,6 +38,7 @@ export function SavedPlanCalendarExport({
   const [expanded, setExpanded] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [registering, setRegistering] = useState(false);
+  const [restoredProvider, setRestoredProvider] = useState<'google' | 'outlook'>();
   const openRestored = useCallback((value: boolean) => {
     setExpanded(value);
     if (value) setOpened(true);
@@ -73,6 +74,7 @@ export function SavedPlanCalendarExport({
       setRestoreFailed(true);
       openRestored(true);
     },
+    onRestored: setRestoredProvider,
   });
 
   return (
@@ -113,6 +115,7 @@ export function SavedPlanCalendarExport({
             accountId={accountId}
             disabled={busy}
             loginProvider={resolvedLoginProvider}
+            preferredProvider={restoredProvider}
             beforeAuthorize={(provider) =>
               safeRememberCalendarAuthorizationReturn(sessionStorageOrUndefined(), {
                 accountId,

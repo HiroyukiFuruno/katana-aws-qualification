@@ -2,11 +2,9 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { AccountAuth, AuthState } from '../../src/auth/types';
 import { CalendarProviderConnections } from '../../src/learningPlan/CalendarProviderConnections';
-import { CalendarRegistration } from '../../src/learningPlan/CalendarRegistration';
 import { setMockAuth } from '../calendar-login-provider/mockAuthContext';
-import { staleActivity } from './mockConnectedCalendarClient';
+import { StaleRegistration } from './stale-registration';
 
-const account = { id: 'member-1', email: 'member@example.test', identities: [] };
 const service = { getAccessToken: async () => 'test-token' } as unknown as AccountAuth;
 const calls: string[] = [];
 const scenarios = {
@@ -105,7 +103,10 @@ function Harness() {
     staleConnection:
       scenario === 'stale' || scenario === 'stale-multiple' || scenario === 'stale-missing',
   };
-  setMockAuth(service, { status: 'ready', account } as AuthState);
+  setMockAuth(service, {
+    status: 'ready',
+    account: { id: 'member-1', email: 'member@example.test', identities: [] },
+  } as AuthState);
   return (
     <>
       <output data-testid="selected-plan">lesson-1</output>
@@ -114,31 +115,18 @@ function Harness() {
         accountId="member-1"
         disabled={false}
         loginProvider={scenario === 'google' ? 'google' : scenario === 'github' ? 'github' : undefined}
+        preferredProvider={
+          new URLSearchParams(location.search).get('preferred') === 'outlook' ? 'outlook' : undefined
+        }
         beforeAuthorize={(provider) => calls.push(`beforeAuthorize:${provider}`)}
         confirmation={({ client, provider, connection, calendar, onConnectionChanged }) => {
           return scenario.startsWith('stale') ? (
-            <CalendarRegistration
+            <StaleRegistration
               client={client}
-              destination={calendar.name}
-              disabled={false}
-              onBusy={() => undefined}
-              onConnectionChanged={(calendarId) => {
-                calls.push('connectionChanged');
-                onConnectionChanged?.(calendarId);
-              }}
-              request={{
-                provider,
-                connection,
-                certificationId: 'clf-c02',
-                learningPlanRevision: 3,
-                calendarId: calendar.id,
-                mode: { kind: 'all-day' },
-              }}
-              input={{
-                items: [staleActivity],
-                selected: new Set(['lesson-1']),
-                mode: { kind: 'all-day' },
-              }}
+              provider={provider}
+              connection={connection}
+              calendar={calendar}
+              onConnectionChanged={onConnectionChanged}
             />
           ) : (
             <button type="button" data-provider={provider}>

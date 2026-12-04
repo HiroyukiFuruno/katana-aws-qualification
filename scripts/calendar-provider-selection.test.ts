@@ -120,3 +120,17 @@ test('last successful connected provider is primary only when still available', 
   const store = new Map<string, string>();
   expect(readLastCalendarProvider(store, 'member-1')).toBeUndefined();
 });
+
+test('restored provider takes precedence over login provider after OAuth return', () => {
+  const result = selectCalendarProviders(
+    [
+      connection('google', { connected: true, connection: { connectionId: 'g', revision: 1 } }),
+      connection('outlook', { connected: true, connection: { connectionId: 'o', revision: 1 } }),
+    ],
+    'google',
+    undefined,
+    'outlook',
+  );
+  expect(result.primary?.provider).toBe('outlook');
+  expect(result.alternatives.map(({ provider }) => provider)).toEqual(['google']);
+});

@@ -43,6 +43,7 @@ export function createConnectedCalendarClient() {
     },
     calendars: async (provider: Provider) => {
       record('calendars');
+      record(`calendars:${provider}`);
       if (harness().providerHarnessScenario?.reauthorization)
         return { status: 'reauthorization-required' as const };
       return {

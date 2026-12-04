@@ -8,6 +8,7 @@ import {
   hasCalendarAuthorizationCallback,
   sessionStorageOrUndefined,
 } from './calendarAuthorizationStorage';
+import type { CalendarDestination } from './connectedCalendarClient';
 
 export function useRestoreCalendarAuthorizationReturn({
   accountId,
@@ -20,6 +21,7 @@ export function useRestoreCalendarAuthorizationReturn({
   setTimeZone,
   setOpened,
   onInvalid,
+  onRestored,
 }: {
   accountId: string;
   certificationId: string;
@@ -31,6 +33,7 @@ export function useRestoreCalendarAuthorizationReturn({
   setTimeZone(value: string): void;
   setOpened(value: boolean): void;
   onInvalid?(): void;
+  onRestored?(provider: CalendarDestination): void;
 }) {
   useEffect(() => {
     const storage = sessionStorageOrUndefined();
@@ -47,6 +50,7 @@ export function useRestoreCalendarAuthorizationReturn({
       new Set(items.map(({ id }) => id)),
     );
     if (!restored) return;
+    onRestored?.(restored.provider);
     setSelected(new Set(restored.selected));
     setOpened(true);
     if (restored.mode.kind === 'timed') {
@@ -65,5 +69,6 @@ export function useRestoreCalendarAuthorizationReturn({
     setTimeZone,
     setOpened,
     onInvalid,
+    onRestored,
   ]);
 }

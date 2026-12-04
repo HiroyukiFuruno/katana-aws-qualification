@@ -14,25 +14,24 @@ import type { CalendarDestination } from './connectedCalendarClient';
 import type { CalendarConnectionRevision } from './connectedCalendarResponse';
 import { useCalendarConnections } from './useCalendarConnections';
 
-type Client = NonNullable<ReturnType<typeof useCalendarConnections>['client']>;
-
 export type { CalendarLoginProvider } from './calendarProviderSelection';
-
 export const connectedCalendarsEnabled = import.meta.env.VITE_CALENDAR_PROVIDER_CONNECTIONS === 'true';
 
 export function CalendarProviderConnections({
   accountId,
   disabled,
   loginProvider,
+  preferredProvider,
   beforeAuthorize,
   confirmation,
 }: {
   accountId: string;
   disabled: boolean;
   loginProvider?: CalendarLoginProvider;
+  preferredProvider?: CalendarDestination;
   beforeAuthorize?(provider: CalendarDestination): void;
   confirmation(input: {
-    client: Client;
+    client: NonNullable<ReturnType<typeof useCalendarConnections>['client']>;
     provider: CalendarDestination;
     connection: CalendarConnectionRevision;
     calendar: { id: string; name: string };
@@ -53,7 +52,7 @@ export function CalendarProviderConnections({
     primary,
     alternatives: secondary,
     manageable: connectedOrRetained,
-  } = selectCalendarProviders(available ?? [], loginProvider, lastProvider);
+  } = selectCalendarProviders(available ?? [], loginProvider, lastProvider, preferredProvider);
   useEffect(() => {
     if (primary?.connected && primary.available && choice.status === 'idle') void list(primary.provider);
   }, [choice.status, list, primary]);

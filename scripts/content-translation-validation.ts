@@ -101,6 +101,26 @@ export function validateTranslation(
       translated && typeof translated === 'object' && !Array.isArray(translated),
       `${context}: object`,
     );
+    if ('prompt' in source && typeof source.prompt === 'string' && Array.isArray(source.choices)) {
+      const visibleText = (question: Record<string, Json | undefined>) => ({
+        prompt: question.prompt,
+        choices: Array.isArray(question.choices)
+          ? question.choices.map((choice) =>
+              choice && typeof choice === 'object' && !Array.isArray(choice)
+                ? { text: choice.text, explanation: choice.explanation }
+                : choice,
+            )
+          : question.choices,
+      });
+      const sourceQuestion = JSON.stringify(visibleText(source));
+      const translatedQuestion = JSON.stringify(
+        visibleText(translated as Record<string, Json | undefined>),
+      );
+      assert(
+        !/\bS3\b/iu.test(sourceQuestion) || /\bS3\b/iu.test(translatedQuestion),
+        `${context}: technical token lost in question context: S3`,
+      );
+    }
     assert.deepEqual(Object.keys(translated).sort(), Object.keys(source).sort(), `${context}: keys`);
     for (const [name, value] of Object.entries(source))
       validateTranslation(value, translated[name], locale, `${context}.${name}`, name);

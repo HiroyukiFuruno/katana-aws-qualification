@@ -9,10 +9,10 @@ import {
   retryQualificationSaveLatest,
 } from './qualificationConflictResolution';
 import type { ParagraphManifest } from './qualificationManifest';
+import { storedConflictTarget } from './qualificationMutationTarget';
 import type {
   QualificationConflictTarget,
   QualificationProgressView,
-  QualificationRecord,
   QualificationRepository,
 } from './qualificationProgressTypes';
 import type { StudyUnit } from './types';
@@ -48,7 +48,7 @@ export function useQualificationProgressMutations(
           ? { operation: 'answer', questionId: changed[0] }
           : { operation: 'position', reachedId: positionKeyForStep?.(next.stepId) ?? next.stepId };
         pendingTarget.current = target;
-        let record: QualificationRecord | undefined = await saveChangedQualificationAnswers(
+        let record = await saveChangedQualificationAnswers(
           repository,
           before.progress,
           next,
@@ -82,8 +82,8 @@ export function useQualificationProgressMutations(
             status: 'save-error',
             progress: optimistic ? next : before.progress,
             conflict,
+            ...(conflict && pendingTarget.current ? { conflictTarget: pendingTarget.current } : {}),
           });
-        return undefined;
       } finally {
         if (active.current === run) busy.current = false;
       }
@@ -111,10 +111,11 @@ export function useQualificationProgressMutations(
     () =>
       repository
         ? loadQualificationStored({
-            target: pendingTarget.current ?? {
-              operation: 'position',
-              reachedId: current.current.status === 'save-error' ? current.current.progress.stepId : '',
-            },
+            target: storedConflictTarget(
+              pendingTarget,
+              current,
+              current.current.status === 'save-error' ? current.current.progress.stepId : '',
+            ),
             repository,
             canonical,
             stepIds,

@@ -1,5 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { decodeQualificationProgress, type QualificationProgress } from './progressCodec';
+import { mergeConflictAnswer } from './qualificationConflictMerge';
 import type { ParagraphManifest } from './qualificationManifest';
 import { canonicalPosition, positionKey, stepIdForReached } from './qualificationPosition';
 import type {
@@ -82,9 +83,10 @@ export async function retryQualificationSaveLatest(input: {
     const loaded = readyProgressView(record, canonical, stepIds, manifest, reachedProgress);
     current.current = loaded;
     setView(loaded);
-    pending.current = next;
+    const merged = 'progress' in loaded ? mergeConflictAnswer(loaded.progress, next, target) : next;
+    pending.current = merged;
     busy.current = false;
-    return save(next);
+    return save(merged);
   } catch {
     if (active.current === run) setView({ ...before, resolveError: true });
     return undefined;

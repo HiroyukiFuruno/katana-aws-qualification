@@ -75,21 +75,16 @@ export function stepIdForReached(
   const reachedPositions = new Map<string, QualificationPosition>();
   for (const section of manifest.sections)
     section.paragraphs.forEach((paragraph, index) => {
-      if (paragraph.status === 'active')
-        reachedPositions.set(
-          positionKey({
-            kind: 'paragraph',
-            sectionId: section.sectionId,
-            paragraph: index + 1,
-            paragraphId: paragraph.id,
-          }),
-          {
-            kind: 'paragraph',
-            sectionId: section.sectionId,
-            paragraph: index + 1,
-            paragraphId: paragraph.id,
-          },
-        );
+      if (paragraph.status === 'active') {
+        const position = {
+          kind: 'paragraph' as const,
+          sectionId: section.sectionId,
+          paragraph: index + 1,
+          paragraphId: paragraph.id,
+        };
+        reachedPositions.set(positionKey(position), position);
+        reachedPositions.set(positionKey({ ...position, paragraphId: undefined }), position);
+      }
     });
   for (const question of unit.checkpoints)
     reachedPositions.set(positionKey({ kind: 'checkpoint', questionId: question.id }), {

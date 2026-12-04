@@ -32,6 +32,11 @@ export function positionKeysForStep(
             paragraph: position.paragraph + index,
             paragraphId: paragraph.id,
           }),
+          positionKey({
+            kind: 'paragraph',
+            sectionId: section.sectionId,
+            paragraph: position.paragraph + index,
+          }),
         ]
       : [],
   );

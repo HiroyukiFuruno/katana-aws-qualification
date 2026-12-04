@@ -71,6 +71,36 @@ test('replaying an outbox after restart preserves the original unit revision', a
   expect(expected).toEqual([7, 7]);
 });
 
+test('follow-up read failure preserves the acknowledged RPC request for retry', async () => {
+  const disk = memoryStorage();
+  let saveCalls = 0;
+  let loadCalls = 0;
+  const requestIds: unknown[] = [];
+  const client = qualificationClient((name, args) => {
+    if (name === 'save_qualification_progress') {
+      saveCalls++;
+      requestIds.push(args.p_request_id);
+      return qualificationRecord(args.p_course_id, args.p_unit_id, [], 1);
+    }
+    if (name === 'load_qualification_progress') {
+      loadCalls++;
+      if (loadCalls === 2) throw new TypeError('read response lost');
+      return qualificationRecord(args.p_course_id, args.p_unit_id, [], 1);
+    }
+    return empty(args.p_course_id, args.p_unit_id);
+  });
+  const progress = memberProgress(client, disk);
+  await progress.initialize();
+  await progress.load('saa-c03', 'unit');
+  await expect(
+    progress.saveAnswer('saa-c03', 'unit', 'question_1', ['a'], true, 'v1-0000000000000000', 0),
+  ).rejects.toThrow('read response lost');
+  await progress.saveAnswer('saa-c03', 'unit', 'question_1', ['a'], true, 'v1-0000000000000000', 0);
+  expect(saveCalls).toBe(2);
+  expect(requestIds[0]).toBe(requestIds[1]);
+  expect(await progress.pending()).toHaveLength(0);
+});
+
 test('re-entry exposes a pending same-question conflict instead of failing load', async () => {
   const disk = memoryStorage();
   const client = qualificationClient((name, args) => {

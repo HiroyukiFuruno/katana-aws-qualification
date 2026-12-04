@@ -74,7 +74,9 @@ export class MemberQualificationProgress {
         0,
     );
   }
-  private flush = (c: string, u: string) => flushOperations(this.context(), { courseId: c, unitId: u });
+  private flush = async (c: string, u: string) => {
+    await flushOperations(this.context(), { courseId: c, unitId: u });
+  };
   async initialize() {
     this.generation = await initializeQualificationGeneration(
       this.options.client,

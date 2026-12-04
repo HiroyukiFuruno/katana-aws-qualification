@@ -32,17 +32,53 @@ const sameOperationPayload = (left: QualificationOperation, right: Qualification
   const { requestId: _right, ...rightPayload } = right;
   return same(leftPayload, rightPayload);
 };
+const targetForOperation = (operation: QualificationOperation): QualificationOperationTarget =>
+  operation.operation === 'answer'
+    ? {
+        courseId: operation.courseId,
+        unitId: operation.unitId,
+        operation: 'answer',
+        questionId: operation.questionId,
+      }
+    : {
+        courseId: operation.courseId,
+        unitId: operation.unitId,
+        operation: 'position',
+        reachedId: operation.reachedId,
+      };
+const enqueueReusableOperation = (
+  outbox: MemberQualificationOperationOutbox,
+  generation: number,
+  operation: QualificationOperation,
+) => {
+  const existing = outbox.pending(generation, targetForOperation(operation))[0];
+  const reusable = existing && sameOperationPayload(existing, operation) ? existing : operation;
+  return outbox.enqueue(generation, reusable);
+};
+const loadAndRemember = async (
+  context: MemberProgressSaveContext,
+  generation: number,
+  courseId: string,
+  unitId: string,
+) =>
+  context.remember(
+    await loadQualificationProgress(context.loadClient, context.isCurrent, generation, courseId, unitId),
+  );
 
 export async function flushMemberQualificationOperations(
   context: MemberProgressSaveContext,
   target: QualificationOperationTarget,
-) {
+  options: { acknowledge?: boolean } = {},
+): Promise<QualificationOperation[]> {
   if (!context.isCurrent()) throw new Error('Progress owner changed.');
   const generation = context.generation();
+  const sent: QualificationOperation[] = [];
   for (const operation of context.outbox.pending(generation, target)) {
     await context.send(operation);
-    context.outbox.acknowledge(generation, operation.requestId);
+    sent.push(operation);
+    if (options.acknowledge !== false) context.outbox.acknowledge(generation, operation.requestId);
   }
+  return sent;
 }
 
 export async function saveQualificationOperation(
@@ -51,32 +87,12 @@ export async function saveQualificationOperation(
 ) {
   return withOutboxLock(context.outbox.key, async () => {
     const generation = context.generation();
-    const target =
-      operation.operation === 'answer'
-        ? {
-            courseId: operation.courseId,
-            unitId: operation.unitId,
-            operation: 'answer' as const,
-            questionId: operation.questionId,
-          }
-        : {
-            courseId: operation.courseId,
-            unitId: operation.unitId,
-            operation: 'position' as const,
-            reachedId: operation.reachedId,
-          };
-    const existing = context.outbox.pending(generation, target)[0];
-    const reusable = existing && sameOperationPayload(existing, operation) ? existing : operation;
-    context.outbox.enqueue(generation, reusable);
-    await flushMemberQualificationOperations(context, target);
-    const record = await loadQualificationProgress(
-      context.loadClient,
-      context.isCurrent,
-      generation,
-      operation.courseId,
-      operation.unitId,
-    );
-    return context.remember(record);
+    const target = targetForOperation(operation);
+    enqueueReusableOperation(context.outbox, generation, operation);
+    const sent = await flushMemberQualificationOperations(context, target, { acknowledge: false });
+    const remembered = await loadAndRemember(context, generation, operation.courseId, operation.unitId);
+    for (const sentOperation of sent) context.outbox.acknowledge(generation, sentOperation.requestId);
+    return remembered;
   });
 }
 
@@ -91,7 +107,7 @@ export async function saveQualificationSnapshot(
     const generation = context.generation();
     const previous = context.known.get(key(courseId, unitId));
     if ((!previous || (snapshot.stepId && !previous.reached.has(snapshot.stepId))) && snapshot.stepId)
-      context.outbox.enqueue(generation, {
+      enqueueReusableOperation(context.outbox, generation, {
         operation: 'position',
         requestId: crypto.randomUUID(),
         courseId,
@@ -101,7 +117,7 @@ export async function saveQualificationSnapshot(
       });
     for (const [questionId, response] of Object.entries(snapshot.responses)) {
       if (previous && same(previous.progress.responses[questionId], response)) continue;
-      context.outbox.enqueue(generation, {
+      enqueueReusableOperation(context.outbox, generation, {
         operation: 'answer',
         requestId: crypto.randomUUID(),
         courseId,
@@ -114,14 +130,13 @@ export async function saveQualificationSnapshot(
         expectedUnitRevision: context.revisions.get(key(courseId, unitId)) ?? 0,
       });
     }
-    await flushMemberQualificationOperations(context, { courseId, unitId });
-    const record = await loadQualificationProgress(
-      context.loadClient,
-      context.isCurrent,
-      generation,
-      courseId,
-      unitId,
+    const sent = await flushMemberQualificationOperations(
+      context,
+      { courseId, unitId },
+      { acknowledge: false },
     );
-    return context.remember(record);
+    const remembered = await loadAndRemember(context, generation, courseId, unitId);
+    for (const sentOperation of sent) context.outbox.acknowledge(generation, sentOperation.requestId);
+    return remembered;
   });
 }

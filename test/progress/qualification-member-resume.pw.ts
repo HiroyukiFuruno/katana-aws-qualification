@@ -56,9 +56,9 @@ test('an offline member can retry a qualification answer without losing it', asy
     await page.getByRole('button', { name: '再試行', exact: true }).click();
     await expect(main.getByRole('button', { name: '回答を確認' })).toBeEnabled();
     await main.getByRole('button', { name: '回答を確認' }).click();
-    await expect(main.getByRole('status')).toHaveText('正解');
+    await expect(main.getByText('正解', { exact: true })).toBeVisible();
     await page.reload();
-    await expect(main.getByRole('status')).toHaveText('正解');
+    await expect(main.getByText('正解', { exact: true })).toBeVisible();
   } finally {
     await context.close();
   }

@@ -55,3 +55,31 @@ test('reopens a Japanese paragraph on the containing slide in every locale', () 
     ).toBeUndefined();
   }
 });
+
+test('recognizes legacy ordinal paragraph keys without warning', () => {
+  const courseId = 'clf-c02';
+  const unitId = 'cloud-concepts';
+  const canonical = JSON.parse(
+    fs.readFileSync(path.join(root, courseId, 'ja', `${unitId}.json`), 'utf8'),
+  ) as StudyUnit;
+  const manifest = paragraphManifestFor(courseId, unitId);
+  const slides = qualificationSlides(canonical, 'ja');
+  const reached = ['paragraph:value-and-elasticity:legacy-3'];
+  expect(
+    reachedProgress(
+      { stepId: 'value-and-elasticity/3', responses: {} },
+      reached,
+      canonical,
+      slides.map((slide) => slide.id),
+      manifest,
+    ).unresolvedReached,
+  ).toBeUndefined();
+  expect(
+    stepIdForReached(
+      canonical,
+      slides.map((slide) => slide.id),
+      reached,
+      manifest,
+    ),
+  ).toBe('value-and-elasticity/3');
+});

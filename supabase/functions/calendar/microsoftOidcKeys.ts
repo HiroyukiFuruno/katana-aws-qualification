@@ -1,3 +1,4 @@
+import { request } from './microsoftHttp.ts';
 import { MicrosoftIdTokenVerificationError } from './microsoftOidcTypes.ts';
 import type { FetchLike, MicrosoftAudience } from './microsoftTypes.ts';
 
@@ -13,7 +14,7 @@ export async function microsoftSigningKey(
 ) {
   let response: Response;
   try {
-    response = await fetcher(`${host}/${audience}/discovery/v2.0/keys`);
+    response = await request(fetcher, `${host}/${audience}/discovery/v2.0/keys`);
   } catch {
     throw new MicrosoftIdTokenVerificationError('key_unavailable');
   }

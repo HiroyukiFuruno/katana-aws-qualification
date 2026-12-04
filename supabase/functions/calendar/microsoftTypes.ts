@@ -26,6 +26,7 @@ export type MicrosoftFailureKind =
   | 'permission_denied'
   | 'calendar_unavailable'
   | 'throttled'
+  | 'timeout'
   | 'transient'
   | 'rejected'
   | 'protocol';

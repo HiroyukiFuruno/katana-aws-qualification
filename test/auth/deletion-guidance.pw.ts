@@ -31,5 +31,9 @@ test('account deletion guidance is visible on the privacy page in every supporte
     await expect(page.getByText(messages.calendarPrivacyUse, { exact: true })).toBeVisible();
     await expect(page.getByText(messages.calendarPrivacyStorage, { exact: true })).toBeVisible();
     await expect(page.getByText(messages.calendarPrivacyDeletion, { exact: true })).toBeVisible();
+    await expect(page.getByText(messages.calendarPrivacyGooglePolicy)).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: messages.calendarPrivacyGooglePolicyLink }),
+    ).toHaveAttribute('href', 'https://developers.google.com/terms/api-services-user-data-policy');
   }
 });

@@ -36,11 +36,18 @@ export function bearer(accessToken: string) {
   return { Authorization: `Bearer ${accessToken}` };
 }
 
-export async function request(fetcher: FetchLike, input: RequestInfo | URL, init?: RequestInit) {
+export async function request(
+  fetcher: FetchLike,
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeoutMs = 10_000,
+) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
-    return await fetcher(input, init);
+    return await fetcher(input, { ...init, signal });
   } catch {
-    throw new MicrosoftGraphError('transient', 503);
+    throw new MicrosoftGraphError(timeout.aborted ? 'timeout' : 'transient', 503);
   }
 }
 

@@ -33,6 +33,8 @@ function failure(error: unknown): ProviderFailure {
       return { kind: 'not-found' };
     case 'throttled':
       return { kind: 'throttled', retryAfterSeconds: error.retryAfterSeconds };
+    case 'timeout':
+      return { kind: 'timeout' };
     case 'transient':
       return { kind: error.status === 0 ? 'network' : 'upstream' };
     default:

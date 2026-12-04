@@ -133,12 +133,7 @@ export async function fundamentalsTranslationJobs(
     if (entry.isDirectory()) jobs.push(...(await fundamentalsTranslationJobs(filename)));
     else if (
       entry.name.endsWith('.json') &&
-      ![
-        'legacy-final.json',
-        'legacy-full-index.json',
-        'routeManifest.json',
-        'trustedCatalog.json',
-      ].includes(entry.name)
+      !['legacy-full-index.json', 'routeManifest.json', 'trustedCatalog.json'].includes(entry.name)
     ) {
       jobs.push({
         path: filename.slice('public/'.length),

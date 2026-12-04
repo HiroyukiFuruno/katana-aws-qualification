@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { createLessonAssets } from '../src/fundamentals/delivery/assets';
-import { loadLegacyFinalQuestions } from '../src/fundamentals/delivery/legacyFinalAsset';
 import legacy from '../src/fundamentals/delivery/legacyRecordAssets.json';
+import { loadStaticHistoricalDelivery } from './history-resume-static-loader';
 
 const LOCALES = ['ja', 'de', 'en', 'es', 'fr', 'it', 'ko', 'pt', 'zh-CN', 'zh-TW'] as const;
 
@@ -25,7 +25,7 @@ test.serial('serves all historical final questions from build-time static delive
   try {
     for (const reference of legacy.assets) {
       for (const locale of LOCALES) {
-        const assessment = await loadLegacyFinalQuestions(
+        const assessment = loadStaticHistoricalDelivery(
           reference.unit.id,
           reference.contentVersion,
           locale,

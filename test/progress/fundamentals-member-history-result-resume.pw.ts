@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import legacyFinal from '../../public/fundamentals/delivery/legacy-final.json' with { type: 'json' };
+import { loadStaticHistoricalDelivery } from '../../scripts/history-resume-static-loader';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { lessonQuestionRef } from '../../src/fundamentals/state/grade';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
@@ -10,11 +10,12 @@ import { createSessions, setRealSession } from './sessions';
 
 const currentAsset = lessonAssets.find((asset) => asset.unit.id === archivedAsset.unit.id);
 if (!currentAsset) throw new Error('Missing current lesson fixture for archived unit.');
-const legacyQuestions = legacyFinal.assets.find(
-  (asset) =>
-    asset.unitId === archivedAsset.unit.id && asset.contentVersion === archivedAsset.contentVersion,
-);
-if (!legacyQuestions) throw new Error('Missing localized historical final fixture.');
+const legacyFirstQuestion = loadStaticHistoricalDelivery(
+  archivedAsset.unit.id,
+  archivedAsset.contentVersion,
+  'ja',
+).finalQuestions[0];
+if (!legacyFirstQuestion) throw new Error('Missing localized historical final fixture.');
 
 test('a member opens a submitted archived result from the history link without changing current progress', async ({
   browser,

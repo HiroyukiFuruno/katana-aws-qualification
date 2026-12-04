@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import legacyFinal from '../../public/fundamentals/delivery/legacy-final.json' with { type: 'json' };
+import { loadStaticHistoricalDelivery } from '../../scripts/history-resume-static-loader';
 import type { DeliveryUnitAsset } from '../../src/fundamentals/delivery/artifactTypes';
 import { finishLessonFinal, lessonPrefix } from './fundamentals.helpers';
 import { archivedAsset, archivedGuestFinal } from './fundamentals-edition.fixture';
@@ -22,11 +22,11 @@ test('guest archived records remain resumable when the current index omits the o
     `/ja/study/fundamentals/cloud-concepts/final/1/?version=${archivedAsset.contentVersion}`,
   );
   await expect(page).toHaveURL(/\/ja\/study\/fundamentals\/cloud-concepts\/final\/1\/\?version=/);
-  const legacyQuestions = legacyFinal.assets.find(
-    (asset) =>
-      asset.unitId === archivedAsset.unit.id && asset.contentVersion === archivedAsset.contentVersion,
-  );
-  const firstQuestion = legacyQuestions?.finalQuestions.ja[0];
+  const firstQuestion = loadStaticHistoricalDelivery(
+    archivedAsset.unit.id,
+    archivedAsset.contentVersion,
+    'ja',
+  ).finalQuestions[0];
   if (!firstQuestion) throw new Error('Missing archived final question fixture.');
   await expect(page.locator('.lesson-assessment-prompt')).toHaveText(firstQuestion.prompt);
   for (const choice of firstQuestion.choices) {

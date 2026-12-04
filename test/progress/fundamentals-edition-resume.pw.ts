@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import legacyFinal from '../../public/fundamentals/delivery/legacy-final.json' with { type: 'json' };
+import { loadStaticHistoricalDelivery } from '../../scripts/history-resume-static-loader';
 import legacyRecordAssets from '../../src/fundamentals/delivery/legacyRecordAssets.json' with {
   type: 'json',
 };
@@ -105,12 +105,11 @@ for (const submitted of [false, true]) {
       await expect(page.locator('.lesson-result-score')).toContainText('12問中 12問正解');
     } else {
       await expect(page).toHaveURL(`${currentHref}final/12/?version=${archivedAsset.contentVersion}`);
-      const legacyQuestions = legacyFinal.assets.find(
-        (asset) =>
-          asset.unitId === archivedAsset.unit.id &&
-          asset.contentVersion === archivedAsset.contentVersion,
-      );
-      const question = legacyQuestions?.finalQuestions.ja[11];
+      const question = loadStaticHistoricalDelivery(
+        archivedAsset.unit.id,
+        archivedAsset.contentVersion,
+        'ja',
+      ).finalQuestions[11];
       if (!question) throw new Error('Missing archived final question fixture.');
       await expect(page.locator('.lesson-assessment-prompt')).toHaveText(question.prompt);
       for (const choice of question.choices) {

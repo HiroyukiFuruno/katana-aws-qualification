@@ -64,6 +64,9 @@ test('qualification slides keep their place and checkpoint response across navig
   await expect(stage.getByRole('status')).toHaveText('正解');
   await expect(group.locator('.choice-wrap > p')).toHaveCount(firstQuestion.choices.length);
   await next.click();
+  await expect(
+    stage.getByRole('group', { name: secureArchitecture.checkpoints[1].prompt }),
+  ).toBeVisible();
   await page.goBack();
   await expect(stage.getByRole('status')).toHaveText('正解');
   await page.getByRole('link', { name: '単元一覧へ', exact: true }).click();

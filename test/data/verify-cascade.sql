@@ -2,6 +2,12 @@ begin;
 set local role authenticated;
 select set_config('request.jwt.claims', jsonb_build_object('sub', :'user_b', 'role', 'authenticated')::text, true);
 select public.initialize_learning_state();
+select public.save_qualification_progress(
+  'saa-c03', 'cascade-unit',
+  jsonb_build_object('reached', jsonb_build_array('cascade-position'),
+    'answer', jsonb_build_object('questionId', 'cascade-question', 'selected', jsonb_build_array('A'),
+      'submitted', true, 'signature', 'v1-0123456789abcdef', 'expectedRevision', 0)),
+  0, 0, '50000000-0000-0000-0000-000000000004');
 select public.append_learning_event(jsonb_build_object(
   'event_id', '50000000-0000-0000-0000-000000000001', 'schema_version', 1,
   'certification_id', 'fundamentals', 'question_id', 'cascade-1', 'question_revision', 1,
@@ -30,6 +36,10 @@ begin
     or exists (select 1 from public.migration_items where user_id = (current_setting('request.jwt.claims')::jsonb ->> 'sub')::uuid)
     or exists (select 1 from public.roadmap_profiles where user_id = (current_setting('request.jwt.claims')::jsonb ->> 'sub')::uuid) then
     raise exception 'auth user deletion did not cascade all learning data';
+  end if;
+  if exists (select 1 from public.qualification_learning_progress where user_id = (current_setting('request.jwt.claims')::jsonb ->> 'sub')::uuid)
+    or exists (select 1 from public.qualification_learning_receipt where user_id = (current_setting('request.jwt.claims')::jsonb ->> 'sub')::uuid) then
+    raise exception 'auth user deletion did not cascade qualification progress';
   end if;
 end $$;
 rollback;

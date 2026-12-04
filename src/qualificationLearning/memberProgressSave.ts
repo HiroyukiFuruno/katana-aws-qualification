@@ -27,6 +27,11 @@ export type MemberProgressSaveContext = {
 };
 const key = (courseId: string, unitId: string) => `${courseId}.${unitId}`;
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+const sameOperationPayload = (left: QualificationOperation, right: QualificationOperation) => {
+  const { requestId: _left, ...leftPayload } = left;
+  const { requestId: _right, ...rightPayload } = right;
+  return same(leftPayload, rightPayload);
+};
 
 export async function flushMemberQualificationOperations(
   context: MemberProgressSaveContext,
@@ -46,11 +51,24 @@ export async function saveQualificationOperation(
 ) {
   return withOutboxLock(context.outbox.key, async () => {
     const generation = context.generation();
-    context.outbox.enqueue(generation, operation);
-    await flushMemberQualificationOperations(context, {
-      courseId: operation.courseId,
-      unitId: operation.unitId,
-    });
+    const target =
+      operation.operation === 'answer'
+        ? {
+            courseId: operation.courseId,
+            unitId: operation.unitId,
+            operation: 'answer' as const,
+            questionId: operation.questionId,
+          }
+        : {
+            courseId: operation.courseId,
+            unitId: operation.unitId,
+            operation: 'position' as const,
+            reachedId: operation.reachedId,
+          };
+    const existing = context.outbox.pending(generation, target)[0];
+    const reusable = existing && sameOperationPayload(existing, operation) ? existing : operation;
+    context.outbox.enqueue(generation, reusable);
+    await flushMemberQualificationOperations(context, target);
     const record = await loadQualificationProgress(
       context.loadClient,
       context.isCurrent,
@@ -79,6 +97,7 @@ export async function saveQualificationSnapshot(
         courseId,
         unitId,
         reachedId: snapshot.stepId,
+        expectedUnitRevision: context.revisions.get(key(courseId, unitId)) ?? 0,
       });
     for (const [questionId, response] of Object.entries(snapshot.responses)) {
       if (previous && same(previous.progress.responses[questionId], response)) continue;
@@ -92,6 +111,7 @@ export async function saveQualificationSnapshot(
         submitted: response.submitted,
         questionSignature: response.signature,
         expectedRevision: previous?.revisions[questionId] ?? 0,
+        expectedUnitRevision: context.revisions.get(key(courseId, unitId)) ?? 0,
       });
     }
     await flushMemberQualificationOperations(context, { courseId, unitId });

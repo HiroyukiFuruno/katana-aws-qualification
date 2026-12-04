@@ -1,5 +1,4 @@
 import {
-  MAX_ID_LENGTH,
   MAX_OPERATION_COUNT,
   type QualificationDiscardTarget,
   type QualificationOperation,
@@ -8,49 +7,9 @@ import {
   type QualificationOperationTarget,
   type StorageLike,
   type StoredOperations,
-  UUID_PATTERN,
+  validQualificationDiscardTarget,
 } from './memberOutboxTypes';
-
-function validId(value: unknown) {
-  return typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH;
-}
-function validDiscardTarget(value: unknown): value is QualificationDiscardTarget {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const item = value as Record<string, unknown>;
-  if (item.operation === 'answer') return Object.keys(item).length === 2 && validId(item.questionId);
-  return item.operation === 'position' && Object.keys(item).length === 2 && validId(item.reachedId);
-}
-
-function validOperation(value: unknown): value is QualificationOperation {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const item = value as Record<string, unknown>;
-  const base = ['operation', 'requestId', 'courseId', 'unitId'];
-  if (
-    !base.every((key) => key in item) ||
-    !UUID_PATTERN.test(String(item.requestId)) ||
-    ![item.courseId, item.unitId].every(
-      (id) => typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id),
-    )
-  )
-    return false;
-  if (item.operation === 'answer')
-    return (
-      Object.keys(item).length === 9 &&
-      validId(item.questionId) &&
-      Array.isArray(item.selectedChoices) &&
-      item.selectedChoices.length <= 32 &&
-      item.selectedChoices.every(validId) &&
-      new Set(item.selectedChoices).size === item.selectedChoices.length &&
-      typeof item.submitted === 'boolean' &&
-      typeof item.questionSignature === 'string' &&
-      /^v1-[0-9a-f]{16}$/.test(item.questionSignature) &&
-      Number.isSafeInteger(item.expectedRevision) &&
-      (item.expectedRevision as number) >= 0 &&
-      (!item.submitted || item.selectedChoices.length > 0)
-    );
-  return item.operation === 'position' && Object.keys(item).length === 5 && validId(item.reachedId);
-}
-
+import { validQualificationOperation } from './memberOutboxValidation';
 export class MemberQualificationOperationOutbox {
   readonly key: string;
 
@@ -60,7 +19,6 @@ export class MemberQualificationOperationOutbox {
   ) {
     this.key = `katana.qualification-operation-outbox.v1.${encodeURIComponent(userId)}`;
   }
-
   read(generation: number) {
     const raw = this.storage.getItem(this.key);
     if (raw === null) return [];
@@ -75,15 +33,14 @@ export class MemberQualificationOperationOutbox {
       !Number.isSafeInteger(value.generation) ||
       !Array.isArray(value.operations) ||
       value.operations.length > MAX_OPERATION_COUNT ||
-      !value.operations.every(validOperation)
+      !value.operations.every(validQualificationOperation)
     )
       throw new Error('Invalid qualification operation outbox.');
     if (value.generation !== generation) throw new QualificationOperationGenerationMismatchError();
     return value.operations;
   }
-
   write(generation: number, operations: QualificationOperation[]) {
-    if (operations.length > MAX_OPERATION_COUNT || !operations.every(validOperation))
+    if (operations.length > MAX_OPERATION_COUNT || !operations.every(validQualificationOperation))
       throw new Error('Invalid qualification operation.');
     if (!operations.length) {
       this.storage.removeItem(this.key);
@@ -96,7 +53,7 @@ export class MemberQualificationOperationOutbox {
   }
 
   enqueue(generation: number, operation: QualificationOperation) {
-    if (!validOperation(operation)) throw new Error('Invalid qualification operation.');
+    if (!validQualificationOperation(operation)) throw new Error('Invalid qualification operation.');
     const operations = this.read(generation);
     const existing = operations.find((item) => item.requestId === operation.requestId);
     if (existing) {
@@ -130,7 +87,8 @@ export class MemberQualificationOperationOutbox {
   }
 
   discard(generation: number, courseId: string, unitId: string, target: QualificationDiscardTarget) {
-    if (!validDiscardTarget(target)) throw new Error('Invalid qualification discard target.');
+    if (!validQualificationDiscardTarget(target))
+      throw new Error('Invalid qualification discard target.');
     this.write(
       generation,
       this.read(generation).filter(

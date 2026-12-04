@@ -8,6 +8,7 @@ import type {
   QualificationRecord,
   QualificationRepository,
 } from './qualificationProgressTypes';
+import { readyProgressView } from './qualificationReadyView';
 import type { StudyUnit } from './types';
 
 export function reachedProgress(
@@ -60,22 +61,25 @@ export async function retryQualificationSaveLatest(input: {
   } = input;
   const before = current.current;
   const next = pending.current;
-  if (before.status !== 'save-error' || !before.conflict || !next || busy.current) return undefined;
+  if (before.status !== 'save-error' || !before.conflict || busy.current) return undefined;
   const run = active.current;
   busy.current = true;
   setView({ ...before, status: 'saving' });
   try {
+    if (!next && !repository.retryPending) return undefined;
+    if (!next && repository.retryPending) {
+      const record = await repository.retryPending(target);
+      if (active.current !== run) return undefined;
+      const loaded = readyProgressView(record, canonical, stepIds, manifest, reachedProgress);
+      pending.current = undefined;
+      current.current = loaded;
+      setView(loaded);
+      return 'progress' in loaded ? loaded.progress : undefined;
+    }
+    if (!next) return undefined;
     const record: QualificationRecord | undefined = await repository.discardAndLoad(target);
     if (active.current !== run) return undefined;
-    const progress = record
-      ? decodeQualificationProgress(record.progress, canonical, stepIds)
-      : { stepId: stepIds[0], responses: {} };
-    const loaded: QualificationProgressView = {
-      status: 'ready',
-      revision: record?.revision ?? 0,
-      answerRevisions: record?.answerRevisions,
-      progress: reachedProgress(progress, record?.reached, canonical, stepIds, manifest),
-    };
+    const loaded = readyProgressView(record, canonical, stepIds, manifest, reachedProgress);
     current.current = loaded;
     setView(loaded);
     pending.current = next;

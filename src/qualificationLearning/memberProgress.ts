@@ -4,11 +4,13 @@ import {
   type QualificationOperation,
 } from './memberOutbox';
 import { discardAndLoadMemberProgress } from './memberProgressDiscard';
+import { saveQualificationAnswer, saveQualificationPosition } from './memberProgressOperations';
 import {
   initializeQualificationGeneration,
   loadQualificationProgressForUnit,
   pendingQualificationProgress,
 } from './memberProgressRecovery';
+import { retryPendingQualificationProgress } from './memberProgressRetry';
 import {
   type MemberQualificationProgressOptions,
   type QualificationProgressRecord,
@@ -19,7 +21,6 @@ import {
   flushMemberQualificationOperations as flushOperations,
   type KnownQualificationProgress,
   type MemberProgressSaveContext,
-  saveQualificationOperation,
   saveQualificationSnapshot,
 } from './memberProgressSave';
 import type { QualificationProgress } from './progressCodec';
@@ -68,7 +69,9 @@ export class MemberQualificationProgress {
       this.options.isCurrent,
       this.currentGeneration(),
       operation,
-      this.revisions.get(key(operation.courseId, operation.unitId)) ?? 0,
+      operation.expectedUnitRevision ??
+        this.revisions.get(key(operation.courseId, operation.unitId)) ??
+        0,
     );
   }
   private flush = (c: string, u: string) => flushOperations(this.context(), { courseId: c, unitId: u });
@@ -79,7 +82,7 @@ export class MemberQualificationProgress {
     );
     return this.generation;
   }
-  async load(courseId: string, unitId: string): Promise<QualificationProgressRecord> {
+  load = async (courseId: string, unitId: string) => {
     const record = await loadQualificationProgressForUnit(
       this.outbox,
       this.options.client,
@@ -90,60 +93,43 @@ export class MemberQualificationProgress {
       this.flush,
     );
     return this.remember(record);
-  }
-  async save(
+  };
+  save = async (
     courseId: string,
     unitId: string,
     snapshot: QualificationProgress,
     _expectedRevision: number,
-  ) {
-    return saveQualificationSnapshot(this.context(), courseId, unitId, snapshot);
-  }
-  async savePosition(courseId: string, unitId: string, reachedId: string) {
-    return saveQualificationOperation(this.context(), {
-      operation: 'position',
-      requestId: crypto.randomUUID(),
+  ) => saveQualificationSnapshot(this.context(), courseId, unitId, snapshot);
+  savePosition = async (courseId: string, unitId: string, reachedId: string) =>
+    saveQualificationPosition(
+      this.context(),
       courseId,
       unitId,
       reachedId,
-    });
-  }
-  async saveAnswer(
-    courseId: string,
-    unitId: string,
-    questionId: string,
-    selected: string[],
-    submitted: boolean,
-    signature: string,
-    expectedAnswerRevision: number,
-  ) {
-    return saveQualificationOperation(this.context(), {
-      operation: 'answer',
-      requestId: crypto.randomUUID(),
-      courseId,
-      unitId,
-      questionId,
-      selectedChoices: [...selected],
-      submitted,
-      questionSignature: signature,
-      expectedRevision: expectedAnswerRevision,
-    });
-  }
-  pending() {
-    return this.generation === undefined
-      ? Promise.resolve([])
-      : pendingQualificationProgress(this.outbox, this.generation);
-  }
-  async discardAndLoad(courseId: string, unitId: string, target: QualificationDiscardTarget) {
-    return discardAndLoadMemberProgress(
+      this.revisions.get(key(courseId, unitId)) ?? 0,
+    );
+  saveAnswer = async (...args: [string, string, string, string[], boolean, string, number]) =>
+    saveQualificationAnswer(this.context(), ...args, this.revisions.get(key(args[0], args[1])) ?? 0);
+  pending = () => pendingQualificationProgress(this.outbox, this.generation);
+  retryPending = (courseId: string, unitId: string, target: QualificationDiscardTarget) =>
+    retryPendingQualificationProgress(
       this.outbox,
       this.options.client,
       this.options.isCurrent,
       () => this.currentGeneration(),
+      () => this.context(),
       this.remember,
       courseId,
       unitId,
       target,
     );
-  }
+  discardAndLoad = (...args: [string, string, QualificationDiscardTarget]) =>
+    discardAndLoadMemberProgress(
+      this.outbox,
+      this.options.client,
+      this.options.isCurrent,
+      () => this.currentGeneration(),
+      this.remember,
+      ...args,
+    );
 }

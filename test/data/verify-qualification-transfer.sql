@@ -3,13 +3,24 @@ begin;
 set local role authenticated;
 select set_config('request.jwt.claims',jsonb_build_object('sub',:'user_a','role','authenticated')::text,true);
 select public.initialize_learning_state();
-do $$ declare s jsonb:=jsonb_build_object('reached',jsonb_build_array('p1'),'answers',jsonb_build_object('q1',jsonb_build_object('selected',jsonb_build_array('B'),'submitted',true,'signature','v1-0123456789abcdef'))); v jsonb; e jsonb; g bigint; begin
+do $$ declare s jsonb:=jsonb_build_object('reached',jsonb_build_array('p1'),'answers',jsonb_build_object('q1',jsonb_build_object('selected',jsonb_build_array('B'),'submitted',true,'signature','v1-0123456789abcdef'))); v jsonb; e jsonb; g bigint; message text; begin
   select generation into g from public.learning_state where user_id=auth.uid();
   v:=public.import_qualification_progress('saa-c03','secure-architecture',s,g,'e0000000-0000-0000-0000-000000000001');
   if v->>'revision'<>'1' or v->'progress'->'answers'->'q1'->>'revision'<>'1' then raise exception 'import'; end if;
   e:=public.import_qualification_progress('saa-c03','secure-architecture',s,g,'e0000000-0000-0000-0000-000000000001'); if e<>v then raise exception 'import retry'; end if;
   begin perform public.import_qualification_progress('saa-c03','secure-architecture',jsonb_set(s,'{reached,0}','"p2"'),0,'e0000000-0000-0000-0000-000000000001'); raise exception 'request reuse'; exception when unique_violation then null; end;
   begin perform public.import_qualification_progress('saa-c03','secure-architecture',s,g,'e0000000-0000-0000-0000-000000000002'); raise exception 'existing import'; exception when sqlstate 'PT412' then null; end;
+  begin
+    perform public.import_qualification_progress('saa-c03','oversized-count',jsonb_build_object('reached',jsonb_build_array(),'answers',(select jsonb_object_agg('q'||i,jsonb_build_object('selected',jsonb_build_array('A'),'submitted',false,'signature','v1-0123456789abcdef')) from generate_series(1,513) i)),g,'e0000000-0000-0000-0000-000000000003');
+    raise exception 'import accepted more than 512 answers';
+  exception when sqlstate '22023' then null; end;
+  begin
+    perform public.import_qualification_progress('saa-c03','oversized-json',jsonb_build_object('reached',jsonb_build_array(),'answers',(select jsonb_object_agg(repeat('q',200)||i,jsonb_build_object('selected',(select jsonb_agg(repeat('A',78)||lpad(i::text,2,'0')) from generate_series(1,32) i),'submitted',false,'signature','v1-0123456789abcdef')) from generate_series(1,100) i)),g,'e0000000-0000-0000-0000-000000000007');
+    raise exception 'import accepted oversized JSON';
+  exception when sqlstate '22023' then
+    get stacked diagnostics message=message_text;
+    if message<>'qualification progress is too large' then raise exception 'unexpected oversized JSON error: %',message; end if;
+  end;
   e:=public.export_qualification_progress(g); if not exists(select 1 from jsonb_array_elements(e) x where x->>'courseId'='saa-c03' and x->>'unitId'='secure-architecture') then raise exception 'export owner: %',e; end if; if e::text like '%request_id%' then raise exception 'export leaked: %',e; end if;
 end $$;
 rollback;

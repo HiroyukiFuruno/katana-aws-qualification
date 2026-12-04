@@ -70,18 +70,30 @@ export function useQualificationProgress(
           const progress = record
             ? decodeQualificationProgress(record.progress, request.canonical, request.stepIds)
             : initial;
-          setView({
-            status: 'ready',
-            revision: record?.revision ?? 0,
-            answerRevisions: record?.answerRevisions,
-            progress: reachedProgress(
-              progress,
-              record?.reached,
-              request.canonical,
-              request.stepIds,
-              manifest,
-            ),
-          });
+          const resolved = reachedProgress(
+            progress,
+            record?.reached,
+            request.canonical,
+            request.stepIds,
+            manifest,
+          );
+          setView(
+            record?.pendingConflict
+              ? {
+                  status: 'save-error',
+                  revision: record.revision,
+                  answerRevisions: record.answerRevisions,
+                  progress: resolved,
+                  conflict: true,
+                  conflictTarget: record.pendingConflict,
+                }
+              : {
+                  status: 'ready',
+                  revision: record?.revision ?? 0,
+                  answerRevisions: record?.answerRevisions,
+                  progress: resolved,
+                },
+          );
         },
         () => {
           if (active.current === run) setView({ status: 'load-error' });

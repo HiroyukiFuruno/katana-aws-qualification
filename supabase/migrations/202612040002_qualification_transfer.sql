@@ -11,6 +11,7 @@ begin
     perform public.validate_qualification_progress_patch(jsonb_build_object('answer',jsonb_build_object('questionId',v_answer.key,'selected',v_answer.value->'selected','submitted',v_answer.value->'submitted','signature',v_answer.value->'signature','expectedRevision',0)));
     v_progress:=jsonb_set(v_progress,array['answers',v_answer.key],jsonb_build_object('selected',v_answer.value->'selected','submitted',v_answer.value->'submitted','signature',v_answer.value->'signature','revision',1),true);
   end loop;
+  if (select count(*) from jsonb_object_keys(v_progress->'answers'))>512 or octet_length(v_progress::text)>262144 then raise exception 'qualification progress is too large' using errcode='22023'; end if;
   v_hash:=extensions.digest(jsonb_build_object('op','import','courseId',p_course_id,'unitId',p_unit_id,'snapshot',v_progress,'expectedGeneration',p_expected_generation)::text,'sha256');
   perform pg_advisory_xact_lock(hashtextextended(v_user_id::text||':request:'||p_request_id::text,0));
   select * into v_receipt from public.qualification_learning_receipt where user_id=v_user_id and request_id=p_request_id for update;

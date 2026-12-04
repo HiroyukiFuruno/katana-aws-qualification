@@ -16,6 +16,7 @@ function toQualificationRecord(record: MemberRecord) {
     answerRevisions: Object.fromEntries(
       Object.entries(record.progress.answers).map(([id, answer]) => [id, answer.revision]),
     ),
+    pendingConflict: record.pendingConflict,
   };
 }
 
@@ -82,6 +83,10 @@ export function useQualificationRepository(courseId: string, unitId: string) {
       async discardAndLoad(target?: QualificationConflictTarget) {
         if (!target) throw new Error('Qualification conflict target is required.');
         const record = await client.discardAndLoad(courseId, unitId, target);
+        return toQualificationRecord(record);
+      },
+      async retryPending(target: QualificationConflictTarget) {
+        const record = await client.retryPending(courseId, unitId, target);
         return toQualificationRecord(record);
       },
       dispose() {},

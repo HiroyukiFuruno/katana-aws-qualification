@@ -7,92 +7,107 @@ import {
   qualificationRecord,
 } from './qualification-member-progress-fixture';
 
-const record = (courseId: unknown, unitId: unknown, reached: string[], revision: number) =>
-  qualificationRecord(courseId, unitId, reached, revision);
-function recoveryClient(read: 'record' | 'error') {
-  return qualificationClient((name, args) => {
-    if (name === 'save_qualification_progress') throw new ProgressApiError(409, 'PT412');
-    if (read === 'error') throw new Error('read failed');
-    return record(args.p_course_id, args.p_unit_id, ['paragraph:two:p1'], 3);
-  });
-}
-
-test('CAS conflict can discard only one unit and load it while another unit remains pending', async () => {
-  const progress = new MemberQualificationProgress({
-    client: recoveryClient('record'),
-    storage: memoryStorage(),
-    userId: 'member-a',
-    isCurrent: () => true,
-  });
-  await progress.initialize();
-  await expect(progress.savePosition('saa-c03', 'one', 'paragraph:one:p1')).rejects.toMatchObject({
-    code: 'PT412',
-  });
-  await expect(progress.savePosition('saa-c03', 'two', 'paragraph:two:p1')).rejects.toMatchObject({
-    code: 'PT412',
-  });
-  const loaded = await progress.discardAndLoad('saa-c03', 'one', {
-    operation: 'position',
-    reachedId: 'paragraph:one:p1',
-  });
-  expect(loaded.progress.reached).toEqual(['paragraph:two:p1']);
-  expect((await progress.pending()).map((item) => item.unitId)).toEqual(['two']);
+const empty = (courseId: unknown, unitId: unknown, revision = 0) => ({
+  courseId,
+  unitId,
+  progress: { reached: [], answers: {} },
+  revision,
 });
+const memberProgress = (client: ProgressRpcClient, storage = memoryStorage()) =>
+  new MemberQualificationProgress({ client, storage, userId: 'member-a', isCurrent: () => true });
 
-test('failed current read keeps the conflicted pending write', async () => {
-  const progress = new MemberQualificationProgress({
-    client: recoveryClient('error'),
-    storage: memoryStorage(),
-    userId: 'member-a',
-    isCurrent: () => true,
+test('retrying the same answer reuses the pending request instead of duplicating it', async () => {
+  const disk = memoryStorage();
+  let attempts = 0;
+  const requestIds: unknown[] = [];
+  const client = qualificationClient((name, args) => {
+    if (name === 'initialize_learning_state') return 1;
+    if (name === 'save_qualification_progress') {
+      attempts++;
+      requestIds.push(args.p_request_id);
+      if (attempts === 1) throw new TypeError('network');
+      return { ...empty(args.p_course_id, args.p_unit_id, 1), progress: { reached: [], answers: {} } };
+    }
+    return empty(args.p_course_id, args.p_unit_id);
   });
+  const progress = memberProgress(client, disk);
   await progress.initialize();
-  await expect(progress.savePosition('saa-c03', 'one', 'paragraph:one:p1')).rejects.toMatchObject({
-    code: 'PT412',
-  });
   await expect(
-    progress.discardAndLoad('saa-c03', 'one', {
-      operation: 'position',
-      reachedId: 'paragraph:one:p1',
-    }),
-  ).rejects.toThrow('read failed');
-  expect(await progress.pending()).toHaveLength(1);
+    progress.saveAnswer('saa-c03', 'unit', 'question_1', ['a'], true, 'v1-0000000000000000', 0),
+  ).rejects.toThrow();
+  await progress.saveAnswer('saa-c03', 'unit', 'question_1', ['a'], true, 'v1-0000000000000000', 0);
+  expect(requestIds[0]).toBe(requestIds[1]);
+  expect(new Set(requestIds).size).toBe(1);
+  expect(await progress.pending()).toHaveLength(0);
 });
 
-test('owner change during current read keeps the conflicted pending write', async () => {
-  let current = true;
-  let releaseRead!: () => void;
-  const readStarted = new Promise<void>((resolve) => {
-    releaseRead = resolve;
+test('replaying an outbox after restart preserves the original unit revision', async () => {
+  const disk = memoryStorage();
+  const expected: unknown[] = [];
+  const record = (courseId: unknown, unitId: unknown, revision: number) =>
+    qualificationRecord(courseId, unitId, ['paragraph:intro:p1'], revision);
+  const firstClient = qualificationClient((name, args) => {
+    if (name === 'load_qualification_progress') return record(args.p_course_id, args.p_unit_id, 7);
+    if (name === 'save_qualification_progress') {
+      expected.push(args.p_expected_revision);
+      throw new TypeError('response lost after commit');
+    }
+    return record(args.p_course_id, args.p_unit_id, 7);
   });
-  const client: ProgressRpcClient = {
-    async rpc(name, args) {
-      if (name === 'initialize_learning_state') return 1;
-      if (name === 'save_qualification_progress') throw new ProgressApiError(409, 'PT412');
-      await readStarted;
-      return record(args.p_course_id, args.p_unit_id, ['paragraph:one:p1'], 2);
-    },
-    async select() {
-      return [];
-    },
-  };
-  const progress = new MemberQualificationProgress({
-    client,
-    storage: memoryStorage(),
-    userId: 'member-a',
-    isCurrent: () => current,
+  const first = memberProgress(firstClient, disk);
+  await first.initialize();
+  await first.load('saa-c03', 'unit');
+  await expect(first.savePosition('saa-c03', 'unit', 'paragraph:intro:p2')).rejects.toThrow();
+  const secondClient = qualificationClient((name, args) => {
+    if (name === 'save_qualification_progress') {
+      expected.push(args.p_expected_revision);
+      return record(args.p_course_id, args.p_unit_id, 8);
+    }
+    return record(args.p_course_id, args.p_unit_id, 8);
   });
+  const second = memberProgress(secondClient, disk);
+  await second.initialize();
+  await second.load('saa-c03', 'unit');
+  expect(expected).toEqual([7, 7]);
+});
+
+test('re-entry exposes a pending same-question conflict instead of failing load', async () => {
+  const disk = memoryStorage();
+  const client = qualificationClient((name, args) => {
+    if (name === 'save_qualification_progress') throw new ProgressApiError(412, 'PT412');
+    return empty(args.p_course_id, args.p_unit_id, 2);
+  });
+  const progress = memberProgress(client, disk);
   await progress.initialize();
-  await expect(progress.savePosition('saa-c03', 'one', 'paragraph:one:p1')).rejects.toMatchObject({
-    code: 'PT412',
+  await expect(
+    progress.saveAnswer('saa-c03', 'unit', 'question_1', ['a'], true, 'v1-0000000000000000', 0),
+  ).rejects.toMatchObject({ code: 'PT412' });
+  const reentered = memberProgress(client, disk);
+  await reentered.initialize();
+  const record = await reentered.load('saa-c03', 'unit');
+  expect(record.pendingConflict).toEqual({ operation: 'answer', questionId: 'question_1' });
+  expect(await reentered.pending()).toHaveLength(1);
+});
+
+test('a conflict for one question does not block an independent question update', async () => {
+  const disk = memoryStorage();
+  const sent: unknown[] = [];
+  const client = qualificationClient((name, args) => {
+    if (name === 'save_qualification_progress') {
+      sent.push(args.p_patch);
+      if ((args.p_patch as { answer: { questionId: string } }).answer.questionId === 'question_1')
+        throw new ProgressApiError(412, 'PT412');
+      return empty(args.p_course_id, args.p_unit_id, 1);
+    }
+    return empty(args.p_course_id, args.p_unit_id);
   });
-  const pendingRead = progress.discardAndLoad('saa-c03', 'one', {
-    operation: 'position',
-    reachedId: 'paragraph:one:p1',
-  });
-  await Promise.resolve();
-  current = false;
-  releaseRead();
-  await expect(pendingRead).rejects.toThrow('Progress owner changed.');
+  const progress = memberProgress(client, disk);
+  await progress.initialize();
+  await expect(
+    progress.saveAnswer('saa-c03', 'unit', 'question_1', ['a'], true, 'v1-0000000000000000', 0),
+  ).rejects.toMatchObject({ code: 'PT412' });
+  await progress.saveAnswer('saa-c03', 'unit', 'question_2', ['b'], true, 'v1-0000000000000000', 0);
+  expect(sent).toHaveLength(2);
+  expect((sent[1] as { answer: { questionId: string } }).answer.questionId).toBe('question_2');
   expect(await progress.pending()).toHaveLength(1);
 });

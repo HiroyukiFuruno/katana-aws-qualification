@@ -1,5 +1,6 @@
 import type { QualificationOperation } from './memberOutboxTypes';
 import type { QualificationProgress, QualificationProgressResponse } from './progressCodec';
+import type { QualificationConflictTarget } from './qualificationProgressTypes';
 
 export type QualificationAnswerRecord = QualificationProgressResponse & { revision: number };
 export type QualificationServerProgress = {
@@ -11,6 +12,7 @@ export type QualificationProgressRecord = {
   unitId: string;
   progress: QualificationServerProgress;
   revision: number;
+  pendingConflict?: QualificationConflictTarget;
 };
 export type QualificationPatch =
   | { reached: [string] }

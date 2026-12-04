@@ -19,7 +19,7 @@ export async function saveQualificationProgress(
   isCurrent: () => boolean,
   generation: number,
   operation: QualificationOperation,
-  expectedRevision = 0,
+  expectedRevision = operation.expectedUnitRevision ?? 0,
 ) {
   if (!isCurrent()) throw new Error('Progress owner changed.');
   const patch = patchForOperation(operation);

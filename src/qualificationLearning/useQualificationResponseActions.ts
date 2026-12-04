@@ -75,9 +75,12 @@ export function useQualificationResponseActions(input: {
     else if (updated.submitted) draft.save(id, updated);
   }
   async function retryCurrent() {
+    const target = 'conflictTarget' in saved.view ? saved.view.conflictTarget : undefined;
     const id = questionId;
-    if (!id || !saved.retrySaveLatest) return false;
-    const stored = await saved.retrySaveLatest({ operation: 'answer', questionId: id });
+    if (!saved.retrySaveLatest) return false;
+    const chosen = target ?? (id ? { operation: 'answer' as const, questionId: id } : undefined);
+    if (!chosen) return false;
+    const stored = await saved.retrySaveLatest(chosen);
     if (stored) afterSave(stored);
     return Boolean(stored);
   }

@@ -11,6 +11,7 @@ export type QualificationRecord = {
   progress: unknown;
   reached?: readonly string[];
   answerRevisions?: Record<string, number>;
+  pendingConflict?: QualificationConflictTarget;
 };
 export type QualificationRepository = {
   load(): Promise<QualificationRecord | undefined>;
@@ -23,6 +24,7 @@ export type QualificationRepository = {
     signature: string,
     expectedRevision: number,
   ): Promise<QualificationRecord>;
+  retryPending?(target: QualificationConflictTarget): Promise<QualificationRecord>;
   discardAndLoad(target?: QualificationConflictTarget): Promise<QualificationRecord | undefined>;
 };
 export type QualificationProgressView =
@@ -37,7 +39,9 @@ export type QualificationProgressView =
       status: 'save-error';
       revision: number;
       progress: QualificationProgress;
+      answerRevisions?: Record<string, number>;
       conflict: boolean;
+      conflictTarget?: QualificationConflictTarget;
       resolveError?: boolean;
     };
 export type QualificationResolutionRefs = {

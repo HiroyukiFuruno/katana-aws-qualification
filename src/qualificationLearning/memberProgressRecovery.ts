@@ -1,3 +1,4 @@
+import { ProgressApiError } from '../progress/api';
 import { withOutboxLock } from '../progress/retryOutboxStorage';
 import type { ProgressRpcClient } from '../progress/types';
 import type { MemberQualificationOperationOutbox } from './memberOutboxOperations';
@@ -36,8 +37,9 @@ export function discardAndLoadQualificationProgress(
 
 export function pendingQualificationProgress(
   outbox: MemberQualificationOperationOutbox,
-  generation: number,
+  generation?: number,
 ) {
+  if (generation === undefined) return Promise.resolve([]);
   return withOutboxLock(outbox.key, async () => outbox.read(generation));
 }
 
@@ -51,7 +53,21 @@ export function loadQualificationProgressForUnit(
   flush: (courseId: string, unitId: string) => Promise<void>,
 ) {
   return withOutboxLock(outbox.key, async () => {
-    await flush(courseId, unitId);
+    try {
+      await flush(courseId, unitId);
+    } catch (error) {
+      if (!(error instanceof ProgressApiError && error.code === 'PT412')) throw error;
+      const pending = outbox.pending(generation, { courseId, unitId })[0];
+      if (!pending) throw error;
+      const record = await loadQualificationProgress(client, isCurrent, generation, courseId, unitId);
+      return {
+        ...record,
+        pendingConflict:
+          pending.operation === 'answer'
+            ? { operation: 'answer' as const, questionId: pending.questionId }
+            : { operation: 'position' as const, reachedId: pending.reachedId },
+      };
+    }
     return loadQualificationProgress(client, isCurrent, generation, courseId, unitId);
   });
 }

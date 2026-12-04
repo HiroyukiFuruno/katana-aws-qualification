@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import type { Message } from '../messages';
 import { usePreferences } from '../preferences';
 import { CalendarConnectionPrivacy } from './CalendarConnectionPrivacy';
-import { CalendarDestinationPicker } from './CalendarDestinationPicker';
+import { CalendarDestinationConfirmation } from './CalendarDestinationConfirmation';
 import { calendarConnectionMessage } from './calendarConnectionOutcome';
 import {
   type CalendarLoginProvider,
+  providerNames,
   readStoredLastCalendarProvider,
   rememberStoredLastCalendarProvider,
   selectCalendarProviders,
@@ -13,11 +13,6 @@ import {
 import type { CalendarDestination } from './connectedCalendarClient';
 import type { CalendarConnectionRevision } from './connectedCalendarResponse';
 import { useCalendarConnections } from './useCalendarConnections';
-
-const providerNames = {
-  google: 'learningPlanCalendarGoogle',
-  outlook: 'learningPlanCalendarOutlook',
-} as const satisfies Record<CalendarDestination, Message>;
 
 type Client = NonNullable<ReturnType<typeof useCalendarConnections>['client']>;
 
@@ -42,12 +37,15 @@ export function CalendarProviderConnections({
     connection: CalendarConnectionRevision;
     calendar: { id: string; name: string };
     onRegistered(): void;
+    onConnectionChanged(calendarId?: string): void;
   }): ReactNode;
 }) {
   const { t, locale } = usePreferences();
   const { client, providers, choice, list, connect, updateLink, retryAvailability } =
     useCalendarConnections(accountId, true);
-  const [lastProvider, setLastProvider] = useState(() => readStoredLastCalendarProvider(accountId));
+  const [connectionRefresh, setConnectionRefresh] = useState(0),
+    [staleDestination, setStaleDestination] = useState<{ provider: string; id: string }>();
+  const [lastProvider] = useState(() => readStoredLastCalendarProvider(accountId));
   const available = providers?.filter(
     ({ available, connection, retained }) => available || connection || retained,
   );
@@ -56,10 +54,9 @@ export function CalendarProviderConnections({
     alternatives: secondary,
     manageable: connectedOrRetained,
   } = selectCalendarProviders(available ?? [], loginProvider, lastProvider);
-  const primaryProvider = primary?.connected && primary.available ? primary.provider : undefined;
   useEffect(() => {
-    if (primaryProvider && choice.status === 'idle') void list(primaryProvider);
-  }, [choice.status, list, primaryProvider]);
+    if (primary?.connected && primary.available && choice.status === 'idle') void list(primary.provider);
+  }, [choice.status, list, primary]);
   if (!client) return null;
   const startConnection = (provider: CalendarDestination) => {
     beforeAuthorize?.(provider);
@@ -168,25 +165,34 @@ export function CalendarProviderConnections({
           {t('learningPlanCalendarConnectedStatus', { provider: t(providerNames[choice.provider]) })}
         </p>
       )}
+      {connectionRefresh > 0 && choice.status === 'calendars' && (
+        <p role="alert">{t('learningPlanCalendarConnectionChanged')}</p>
+      )}
       {choice.status === 'calendars' && (
-        <CalendarDestinationPicker
-          key={`${choice.connectionId}:${choice.revision}`}
+        <CalendarDestinationConfirmation
           choice={choice}
           disabled={working}
+          refresh={connectionRefresh}
+          initialDestination={staleDestination}
         >
           {(calendar) =>
             confirmation({
               client,
               provider: choice.provider,
               connection: { connectionId: choice.connectionId, revision: choice.revision },
+              onConnectionChanged: (calendarId) => {
+                setStaleDestination({ provider: choice.provider, id: calendarId ?? '' });
+                setConnectionRefresh((value) => value + 1);
+                void list(choice.provider);
+              },
               calendar,
               onRegistered: () => {
+                setConnectionRefresh(0);
                 rememberStoredLastCalendarProvider(accountId, choice.provider);
-                setLastProvider(choice.provider);
               },
             })
           }
-        </CalendarDestinationPicker>
+        </CalendarDestinationConfirmation>
       )}
     </fieldset>
   );

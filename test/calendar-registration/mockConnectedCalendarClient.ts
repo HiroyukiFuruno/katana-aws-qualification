@@ -1,5 +1,14 @@
 type Provider = 'google' | 'outlook';
 
+export const staleActivity = {
+  id: 'lesson-1',
+  kind: 'lesson' as const,
+  title: 'Lesson',
+  href: '/learn/lesson-1',
+  minutes: 30,
+  date: '2026-12-04',
+};
+
 type HarnessWindow = Window & {
   providerHarness?: { calls: string[] };
   providerHarnessScenario?: {
@@ -13,6 +22,7 @@ type HarnessWindow = Window & {
     multiple: boolean;
     failAvailability: boolean;
     reauthorization: boolean;
+    staleConnection: boolean;
   };
 };
 
@@ -38,17 +48,32 @@ export function createConnectedCalendarClient() {
       return {
         connectionId: provider === 'google' ? 'g' : 'o',
         revision: 1,
-        calendars: harness().providerHarnessScenario?.multiple
-          ? [
-              { id: 'c1', name: 'One' },
-              { id: 'c2', name: 'Two' },
-            ]
-          : [{ id: 'c1', name: 'Only' }],
+        calendars:
+          harness().providerHarnessScenario?.multiple &&
+          !(
+            new URLSearchParams(location.search).get('scenario') === 'stale-missing' &&
+            (harness().providerHarness?.calls.filter((action) => action === 'calendars').length ?? 0) > 1
+          )
+            ? [
+                { id: 'c1', name: 'One' },
+                { id: 'c2', name: 'Two' },
+              ]
+            : [{ id: 'c1', name: 'Only' }],
       };
     },
     deliver: async () => {
       record('deliver');
-      return [];
+      if (
+        harness().providerHarnessScenario?.staleConnection &&
+        (harness().providerHarness?.calls.filter((action) => action === 'deliver').length ?? 0) === 1
+      )
+        record('stale-result');
+      if (
+        harness().providerHarnessScenario?.staleConnection &&
+        (harness().providerHarness?.calls.filter((action) => action === 'deliver').length ?? 0) === 1
+      )
+        return { status: 'stale-connection' as const };
+      return [{ activityId: 'lesson-1', status: 'created' as const }];
     },
     start: async () => {
       record('start');

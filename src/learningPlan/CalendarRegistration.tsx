@@ -6,13 +6,9 @@ import {
   calendarPreviewError,
   deliveryOutcomeMessage,
 } from './calendarConnectionOutcome';
-import type { CalendarPreviewInput, previewPlanCalendar } from './calendarPreview';
-import { registrationSchedule } from './calendarRegistrationHelpers';
-import type {
-  CalendarConfirmation,
-  CalendarDeliveryOutcome,
-  createConnectedCalendarClient,
-} from './connectedCalendarClient';
+import type { previewPlanCalendar } from './calendarPreview';
+import { type CalendarRegistrationProps, registrationSchedule } from './calendarRegistrationHelpers';
+import type { CalendarDeliveryOutcome } from './connectedCalendarClient';
 import { browserIanaTimeZone, validIanaTimeZone } from './connectedCalendarResponse';
 export function CalendarRegistration({
   client,
@@ -22,15 +18,8 @@ export function CalendarRegistration({
   disabled,
   onBusy,
   onRegistered,
-}: {
-  client: ReturnType<typeof createConnectedCalendarClient>;
-  destination: string;
-  request: CalendarConfirmation;
-  input: CalendarPreviewInput;
-  disabled: boolean;
-  onBusy(value: boolean): void;
-  onRegistered?(): void;
-}) {
+  onConnectionChanged,
+}: CalendarRegistrationProps) {
   const { locale, t } = usePreferences();
   const [review, setReview] = useState<ReturnType<typeof previewPlanCalendar>>();
   const [results, setResults] = useState<CalendarDeliveryOutcome[]>();
@@ -39,8 +28,7 @@ export function CalendarRegistration({
   const [problem, setProblem] = useState<Message>();
   const [destinationTimeZone, setDestinationTimeZone] = useState(browserIanaTimeZone);
   const outlookAllDay = request.provider === 'outlook' && request.mode.kind === 'all-day';
-  const connectionChanged = problem === 'learningPlanCalendarConnectionChanged';
-  const unavailable = disabled || busy || connectionChanged;
+  const unavailable = disabled || busy || problem === 'learningPlanCalendarConnectionChanged';
   const invalidTimeZone = outlookAllDay && !validIanaTimeZone(destinationTimeZone);
   async function confirm() {
     if (inFlight.current || unavailable || invalidTimeZone || !input.selected.size) return;
@@ -78,6 +66,7 @@ export function CalendarRegistration({
           onRegistered?.();
       } else {
         setProblem(calendarDeliveryProblem(result));
+        if (result.status === 'stale-connection') onConnectionChanged?.(request.calendarId);
       }
     } catch {
       setProblem('learningPlanCalendarConnectionError');
@@ -88,19 +77,21 @@ export function CalendarRegistration({
     }
   }
   const schedule = registrationSchedule(locale, review, request.mode);
+  const destinationReview = (
+    <p>
+      <strong>{t('learningPlanCalendarReviewDestination', { destination })}</strong>
+    </p>
+  );
   const canRetry = results?.some(
     ({ status }) => status === 'retryable' || (status === 'unknown' && request.provider === 'google'),
   );
-
   return (
     <section className="layout-stack" aria-busy={busy}>
       {problem && <p role="alert">{t(problem)}</p>}
       {busy && <p role="status">{t('learningPlanCalendarRegistering')}</p>}
       {!review || !schedule ? (
         <>
-          <p>
-            <strong>{t('learningPlanCalendarReviewDestination', { destination })}</strong>
-          </p>
+          {destinationReview}
           {outlookAllDay && invalidTimeZone && (
             <label>
               {t('learningPlanCalendarTimeZone')}
@@ -125,9 +116,7 @@ export function CalendarRegistration({
         </>
       ) : (
         <>
-          <p>
-            <strong>{t('learningPlanCalendarReviewDestination', { destination })}</strong>
-          </p>
+          {destinationReview}
           {request.mode.kind === 'timed' && <p>{request.mode.timeZone}</p>}
           {outlookAllDay && invalidTimeZone && (
             <label>
@@ -175,7 +164,7 @@ export function CalendarRegistration({
               onClick={() => {
                 setReview(undefined);
                 setResults(undefined);
-                if (!connectionChanged) setProblem(undefined);
+                if (problem !== 'learningPlanCalendarConnectionChanged') setProblem(undefined);
               }}
             >
               {t('back')}

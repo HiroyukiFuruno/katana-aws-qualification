@@ -76,3 +76,53 @@ test('reauthorization preserves the pending return before starting OAuth', async
     .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'start').length))
     .toBe(1);
 });
+
+test('stale connection refreshes calendars without auto-delivering', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=stale');
+  const action = page.getByRole('button', { name: 'Add activities to a calendar' });
+  await action.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'calendars').length),
+    )
+    .toBe(2);
+  await expect(action).toBeVisible();
+  expect(
+    await page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'deliver').length),
+  ).toBe(1);
+  await action.click();
+  await expect
+    .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'deliver').length))
+    .toBe(2);
+});
+
+test('stale connection keeps the selected calendar when it still exists', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=stale-multiple');
+  await expect(page.getByRole('combobox')).toBeVisible();
+  await page.getByRole('combobox').selectOption('c2');
+  await page.getByRole('button', { name: 'Add activities to a calendar' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('combobox')).toHaveValue('c2');
+});
+
+test('stale connection requires re-selection when the selected calendar disappears', async ({
+  page,
+}) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=stale-missing');
+  await expect(page.getByRole('combobox')).toBeVisible();
+  await page.getByRole('combobox').selectOption('c2');
+  await page.getByRole('button', { name: 'Add activities to a calendar' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('combobox')).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Add activities to a calendar' })).toHaveCount(0);
+  await page.getByRole('combobox').selectOption('c1');
+  await expect(page.getByRole('button', { name: 'Add activities to a calendar' })).toBeVisible();
+});
+
+test('stale selection is never restored across providers with the same calendar id', async ({
+  page,
+}) => {
+  await page.goto('/test/calendar-registration/provider-scope-harness.html');
+  await expect(page.getByTestId('provider-scope-selection')).toHaveCount(0);
+});

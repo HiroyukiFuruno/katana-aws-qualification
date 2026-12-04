@@ -1,5 +1,10 @@
 import type { CalendarDestination, DestinationAvailability } from './connectedCalendarResponse';
 
+export const providerNames = {
+  google: 'learningPlanCalendarGoogle',
+  outlook: 'learningPlanCalendarOutlook',
+} as const;
+
 export type CalendarLoginProvider = CalendarDestination | 'github' | 'facebook';
 
 export type CalendarProviderSelection = {

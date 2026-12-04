@@ -19,6 +19,22 @@ test('re-entry merge can remove only the selected question', () => {
   expect(merged.responses).toEqual({ q2: answer(['new']) });
 });
 
+test('position conflict keeps latest answers while applying local position', () => {
+  const latest = {
+    stepId: 's2',
+    responses: { q1: answer(['server']) },
+    unresolvedReached: ['paragraph:unknown:p1'],
+  };
+  const local = { stepId: 's1', responses: { q1: answer(['old']) } };
+  expect(
+    mergeConflictAnswer(latest, local, { operation: 'position', reachedId: 'paragraph:s1:p1' }),
+  ).toEqual({
+    stepId: 's1',
+    responses: { q1: answer(['server']) },
+    unresolvedReached: ['paragraph:unknown:p1'],
+  });
+});
+
 test('re-entry stored-answer choice discards the persisted answer target', async () => {
   let discarded: unknown;
   let view: unknown;

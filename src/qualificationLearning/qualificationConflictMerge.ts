@@ -6,7 +6,7 @@ export function mergeConflictAnswer(
   local: QualificationProgress,
   target: QualificationConflictTarget,
 ) {
-  if (target.operation !== 'answer') return local;
+  if (target.operation !== 'answer') return { ...base, stepId: local.stepId };
   const responses = { ...base.responses };
   if (local.responses[target.questionId])
     responses[target.questionId] = local.responses[target.questionId];

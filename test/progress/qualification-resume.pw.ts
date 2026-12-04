@@ -79,3 +79,36 @@ test('a guest can resolve a concurrent save using the stored progress', async ({
   await expect(second.locator('input[value="b"]')).toBeChecked();
   await expect(second.getByText(messages.ja.progressStorageConflictTitle)).toHaveCount(0);
 });
+
+test('a guest position conflict keeps another tab answer after using current progress', async ({
+  context,
+  page,
+}) => {
+  await page.goto('/ja/privacy/');
+  await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
+  const second = await context.newPage();
+  const startUrl = qualificationSlideHref('ja', 'saa-c03', 'secure-architecture');
+  const checkpointUrl = qualificationSlideHref(
+    'ja',
+    'saa-c03',
+    'secure-architecture',
+    'check/saa-secure-1',
+  );
+  await page.goto(startUrl);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+  await second.goto(checkpointUrl);
+  await expect(second.locator('input[value="b"]')).toBeEnabled();
+
+  await second.locator('input[value="b"]').check();
+  await second.getByRole('button', { name: '回答を確認' }).click();
+  await expect(second.getByRole('main').getByRole('status')).toHaveText('正解');
+
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByText(messages.ja.progressStorageConflictTitle)).toBeVisible();
+  await page.getByRole('button', { name: messages.ja.progressStorageConflictUseCurrent }).click();
+
+  await page.goto(checkpointUrl);
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('正解');
+  await expect(page.locator('input[value="b"]')).toBeChecked();
+  await second.close();
+});

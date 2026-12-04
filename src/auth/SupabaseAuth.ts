@@ -1,6 +1,14 @@
 import type { GoTrueClient, Provider } from '@supabase/auth-js';
 import type { Locale } from '../locales';
 import { accountFrom } from './account';
+import {
+  clearCurrentAuthProvider,
+  confirmSignIn,
+  currentAuthProvider,
+  discardPendingAuthStart,
+  rememberAuthStart,
+  sessionIdFromAccessToken,
+} from './currentProvider';
 import { type AccountDeletionBackend, requestAccountDeletion } from './deletion';
 import { callbackCode, callbackPath } from './navigation';
 import type { Account, AccountAuth, AuthProvider } from './types';
@@ -20,6 +28,15 @@ export class SupabaseAuth implements AccountAuth {
     const { data, error } = await this.client.getUser();
     if (error) throw error;
     return accountFrom(data.user);
+  }
+
+  async getCurrentProvider(expectedAccountId: string) {
+    const { data: session, error } = await this.client.getSession();
+    if (error || !session.session?.access_token) return 'unknown' as const;
+    const { data, error: userError } = await this.client.getUser(session.session.access_token);
+    if (userError || data.user?.id !== expectedAccountId) return 'unknown' as const;
+    const sessionId = sessionIdFromAccessToken(session.session.access_token);
+    return sessionId ? currentAuthProvider(expectedAccountId, sessionId) : 'unknown';
   }
 
   subscribe(listener: (account: Account | null) => void) {
@@ -46,14 +63,26 @@ export class SupabaseAuth implements AccountAuth {
     const { data, error } = await this.client.signInWithOAuth(this.options(providerId, locale));
     if (error) throw error;
     if (!data.url) throw new Error('Missing authorization URL');
+    rememberAuthStart(providerId, 'signin');
     return data.url;
   }
 
   async completeCallback(search: string) {
-    const { data, error } = await this.client.exchangeCodeForSession(callbackCode(search));
-    if (error) throw error;
-    if (!data.user) throw new Error('Missing authenticated user');
-    return accountFrom(data.user);
+    try {
+      const { data, error } = await this.client.exchangeCodeForSession(callbackCode(search));
+      if (error) throw error;
+      if (!data.user) throw new Error('Missing authenticated user');
+      const sessionId =
+        data.session?.user?.id === data.user.id && data.session.access_token
+          ? sessionIdFromAccessToken(data.session.access_token)
+          : undefined;
+      if (sessionId) confirmSignIn(data.user.id, sessionId);
+      else discardPendingAuthStart();
+      return accountFrom(data.user);
+    } catch (error) {
+      discardPendingAuthStart();
+      throw error;
+    }
   }
 
   async refresh() {
@@ -63,8 +92,18 @@ export class SupabaseAuth implements AccountAuth {
   }
 
   async signOut() {
+    let sessionId: string | undefined;
+    try {
+      const { data } = await this.client.getSession();
+      sessionId = data.session?.access_token
+        ? sessionIdFromAccessToken(data.session.access_token)
+        : undefined;
+    } catch {
+      sessionId = undefined;
+    }
     const { error } = await this.client.signOut();
     if (error) throw error;
+    clearCurrentAuthProvider(sessionId);
   }
 
   async getAccessToken(expectedAccountId: string) {
@@ -80,9 +119,11 @@ export class SupabaseAuth implements AccountAuth {
   async deleteAccount(expectedAccountId: string) {
     if (!this.deletionBackend) throw new Error('Account deletion is unavailable');
     const token = await this.getAccessToken(expectedAccountId);
+    const sessionId = sessionIdFromAccessToken(token);
     await requestAccountDeletion(this.deletionBackend, token);
     const { error: signOutError } = await this.client.signOut({ scope: 'local' });
     if (signOutError) throw signOutError;
+    clearCurrentAuthProvider(sessionId);
   }
 
   async linkIdentity(providerId: string, locale: Locale) {
@@ -90,6 +131,7 @@ export class SupabaseAuth implements AccountAuth {
     const { data, error } = await this.client.linkIdentity(this.options(providerId, locale));
     if (error) throw error;
     if (!data.url) throw new Error('Missing authorization URL');
+    rememberAuthStart(providerId, 'link');
     return data.url;
   }
 

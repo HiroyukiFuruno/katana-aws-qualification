@@ -85,9 +85,35 @@ test('history loads grading data without requesting or exposing retired lesson s
         index.units.find((unit) => unit.unitId === entry.unit.id)?.contentVersion,
       );
       if (entry.contentVersion !== current.contentVersion) {
-        await expect(assets.unit(entry.unit.id, entry.contentVersion)).rejects.toThrow(
-          'no longer published',
+        const historical = await assets.unit(entry.unit.id, entry.contentVersion);
+        expect(historical.contentVersion).toBe(entry.contentVersion);
+        expect(historical.contentHash).toBe(entry.contentHash);
+        expect(
+          historical.finalQuestions.map(
+            ({ id, revision, version, correct, requiredChoices, selectionPolarity, choices }) => ({
+              id,
+              revision,
+              version,
+              correct,
+              requiredChoices,
+              selectionPolarity,
+              choiceIds: choices.map(({ id: choiceId }) => choiceId),
+            }),
+          ),
+        ).toEqual(
+          archived.finalQuestions.map(
+            ({ id, revision, version, correct, requiredChoices, selectionPolarity, choices }) => ({
+              id,
+              revision,
+              version,
+              correct,
+              requiredChoices,
+              selectionPolarity,
+              choiceIds: choices.map(({ id: choiceId }) => choiceId),
+            }),
+          ),
         );
+        expect('blocks' in historical.steps[0]).toBe(true);
         expect('blocks' in archived.steps[0]).toBe(false);
       }
     }

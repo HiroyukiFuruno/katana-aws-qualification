@@ -85,9 +85,11 @@ export function useLessonUnit(
       setAsset(undefined);
     }
     if (services) {
-      void services.assets
-        .unit(unitId, contentVersion, locale)
-        .then(async (asset) => {
+      void (async () => {
+        try {
+          const draft = contentVersion === undefined ? await services.resolveDraft(unitId) : undefined;
+          const requestedVersion = contentVersion ?? draft?.candidates[0]?.contentVersion;
+          const asset = await services.assets.unit(unitId, requestedVersion, locale);
           if (!current || latestAssetRequest.current !== request) return;
           setAsset(asset);
           if (
@@ -100,13 +102,15 @@ export function useLessonUnit(
             );
             return;
           }
-          const snapshot = await services.load(asset);
+          const snapshot = await services.load(asset, {
+            allowHistoricalDraft: contentVersion !== undefined,
+          });
           if (current && latestAssetRequest.current === request)
             setLoaded({ asset, snapshot, services, version });
-        })
-        .catch((cause: unknown) => {
+        } catch (cause: unknown) {
           if (current && latestAssetRequest.current === request) setError(cause);
-        });
+        }
+      })();
     }
     return () => {
       current = false;

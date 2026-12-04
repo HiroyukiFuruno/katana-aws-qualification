@@ -26,4 +26,6 @@ export const dataMigrations = [
   '202611290003_calendar_connections.sql',
   '202612040001_qualification_progress.sql',
   '202612040002_qualification_transfer.sql',
+  '202612050001_fundamentals_resume_rpc.sql',
+  '202612050002_fundamentals_history_current_index_tolerance.sql',
 ] as const;

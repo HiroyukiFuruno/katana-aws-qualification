@@ -12,3 +12,11 @@ export class GuestLessonConflictError extends Error {
     this.name = 'GuestLessonConflictError';
   }
 }
+
+export class MemberDraftConflictError extends Error {
+  readonly code = 'DRAFT_CONFLICT';
+  constructor() {
+    super('The saved lesson draft is retained but cannot be selected automatically.');
+    this.name = 'MemberDraftConflictError';
+  }
+}

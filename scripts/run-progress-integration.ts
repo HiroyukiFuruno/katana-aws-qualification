@@ -4,6 +4,12 @@ import { resolve } from 'node:path';
 import { serveProgressGateway } from '../test/progress/gateway';
 import { authOrigin, gatewayOrigin, restOrigin } from '../test/progress/settings';
 import { dataMigrations } from './data-migrations.ts';
+import {
+  classifyProgressArgs,
+  fixturePlaywrightSuites,
+  normalProgressEnvironment,
+  progressEnvironmentForArgs,
+} from './progress-playwright-suites.ts';
 
 async function available(url: string) {
   try {
@@ -12,7 +18,6 @@ async function available(url: string) {
     return false;
   }
 }
-
 async function requireServices() {
   const missing = [];
   if (!(await available(`${authOrigin}/health`))) missing.push('GoTrue 54430');
@@ -20,7 +25,6 @@ async function requireServices() {
   if (missing.length)
     throw new Error(`Progress integration services are not ready: ${missing.join(', ')}`);
 }
-
 async function waitForRest() {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
@@ -29,13 +33,21 @@ async function waitForRest() {
   }
   throw new Error('PostgREST did not become ready.');
 }
-
 const dataRoot = resolve(import.meta.dir, '..');
 const compose = ['compose', '-f', `${dataRoot}/test/data/compose.yml`];
 const logFile = 'test-results/progress/integration.log';
-
-function run(command: string, args: string[], capture = false) {
-  const result = spawnSync(command, args, capture ? { encoding: 'utf8' } : { stdio: 'inherit' });
+function run(
+  command: string,
+  args: string[],
+  capture = false,
+  environment?: Record<string, string | undefined>,
+) {
+  const env = environment ? { ...process.env, ...environment } : undefined;
+  const result = spawnSync(
+    command,
+    args,
+    capture ? { encoding: 'utf8', env } : { stdio: 'inherit', env },
+  );
   if (capture) {
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
     appendFileSync(logFile, output);
@@ -44,7 +56,6 @@ function run(command: string, args: string[], capture = false) {
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed: ${result.status}`);
 }
-
 function applyMigrations() {
   for (const migration of dataMigrations) {
     run(
@@ -68,7 +79,6 @@ function applyMigrations() {
     );
   }
 }
-
 function verifyNoOrphanedLearningData() {
   run(
     'docker',
@@ -95,7 +105,6 @@ function verifyNoOrphanedLearningData() {
     true,
   );
 }
-
 async function waitForGateway() {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
@@ -121,11 +130,21 @@ if (process.argv[2] === 'gateway') {
     await requireServices();
     gateway = spawn('bun', ['scripts/run-progress-integration.ts', 'gateway'], { stdio: 'inherit' });
     await waitForGateway();
-    run(
-      'bunx',
-      ['playwright', 'test', '--config=playwright.progress.config.ts', ...process.argv.slice(2)],
-      true,
-    );
+    const requestedArgs = process.argv.slice(2);
+    const { shouldRunFixtures, shard } = classifyProgressArgs(requestedArgs);
+    const play = (args: string[], environment: Record<string, string | undefined>) =>
+      run(
+        'bunx',
+        ['playwright', 'test', '--config=playwright.progress.config.ts', ...args],
+        true,
+        environment,
+      );
+    if (!shouldRunFixtures) play(requestedArgs, progressEnvironmentForArgs(requestedArgs));
+    else {
+      play(requestedArgs, normalProgressEnvironment);
+      if (!shard || shard === '1/3')
+        for (const suite of fixturePlaywrightSuites()) play(suite.args, suite.environment);
+    }
     verifyNoOrphanedLearningData();
   } finally {
     gateway?.kill('SIGTERM');

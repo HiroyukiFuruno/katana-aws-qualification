@@ -4,7 +4,7 @@ import { saveGuestLessonResponse, startGuestLessonFinal, submitGuestLessonFinal 
 import { guestLessonSnapshot } from './guestSnapshot';
 import { recordGuestLessonStep } from './guestStep';
 import type { GuestLessonStorage } from './guestStorage';
-import type { MemberLessonRepository } from './memberTypes';
+import type { LessonLoadOptions, MemberLessonRepository } from './memberTypes';
 
 export type LessonLearningRepository = Pick<
   MemberLessonRepository,
@@ -16,7 +16,8 @@ export function createGuestLessonRepository(storage: GuestLessonStorage): Lesson
     return guestLessonSnapshot(await storage.change(asset, update), asset);
   }
   return {
-    load: async (asset) => guestLessonSnapshot(await storage.read(asset), asset),
+    load: async (asset, _options?: LessonLoadOptions) =>
+      guestLessonSnapshot(await storage.read(asset), asset),
     async recordStep(asset, input) {
       let feedback: { isCorrect: boolean; explanationRef: string } | undefined;
       const snapshot = await change(asset, (source) => {

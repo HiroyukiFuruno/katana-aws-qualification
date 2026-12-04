@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { loadStaticHistoricalDelivery } from '../../scripts/history-resume-static-loader';
 import legacyRecordAssets from '../../src/fundamentals/delivery/legacyRecordAssets.json' with {
   type: 'json',
 };
+import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { readLessonRecordAsset } from '../../src/fundamentals/delivery/recordAsset';
 import { lessonQuestionRef } from '../../src/fundamentals/state/grade';
 import {
@@ -73,7 +75,7 @@ function archivedGuestFinal(submitted: boolean) {
 }
 
 for (const submitted of [false, true]) {
-  test(`an archived ${submitted ? 'result' : 'draft'} stays unchanged while its old URL opens the current lesson`, async ({
+  test(`an archived ${submitted ? 'result' : 'draft'} resumes its original asset without changing the current lesson`, async ({
     page,
   }) => {
     const raw = JSON.stringify(archivedGuestFinal(submitted));
@@ -97,22 +99,47 @@ for (const submitted of [false, true]) {
       await expect(archive).toContainText('最終問題を受験中');
     }
 
+    const explicitRetiredHref = lessonPath({
+      locale: 'ja',
+      unitId: archivedAsset.unit.id,
+      stage: 'slides',
+      position: 1,
+      contentVersion: archivedAsset.contentVersion,
+    });
+    await page.goto(explicitRetiredHref);
+    await expect(page).toHaveURL(explicitRetiredHref);
+    await expect(page.locator('.lesson-slide-meta')).toBeVisible();
+
     await page.goto(`${currentHref}?version=${archivedAsset.contentVersion}`);
+    await expect(page).toHaveURL(`${currentHref}?version=${archivedAsset.contentVersion}`);
+    if (submitted) {
+      await expect(page).toHaveURL(`${currentHref}result/?version=${archivedAsset.contentVersion}`);
+      await expect(page.locator('.lesson-result-pass')).toBeVisible();
+      await expect(page.locator('.lesson-result-score')).toContainText('12問中 12問正解');
+    } else {
+      await expect(page).toHaveURL(`${currentHref}final/12/?version=${archivedAsset.contentVersion}`);
+      const question = loadStaticHistoricalDelivery(
+        archivedAsset.unit.id,
+        archivedAsset.contentVersion,
+        'ja',
+      ).finalQuestions[11];
+      if (!question) throw new Error('Missing archived final question fixture.');
+      await expect(page.locator('.lesson-assessment-prompt')).toHaveText(question.prompt);
+      for (const choice of question.choices) {
+        await expect(page.locator('label').filter({ hasText: choice.text })).toBeVisible();
+        await expect(
+          page.locator(`fieldset input[name="${question.id}"][value="${choice.id}"]`),
+        ).toBeChecked({ checked: question.correct.includes(choice.id) });
+      }
+    }
+    expect(await page.evaluate((key) => localStorage.getItem(key), archivedKey)).toBe(raw);
+    expect(await page.evaluate((key) => localStorage.getItem(key), currentKey)).toBeNull();
+
+    await page.goto(currentHref);
     await expect(page).toHaveURL(`${currentHref}slides/1/`);
     await expect(page.locator('.lesson-slide-meta')).toBeVisible();
     await expect(page.locator('.lesson-result-pass')).toHaveCount(0);
     await expect(page.locator('fieldset input:checked')).toHaveCount(0);
-    expect(await page.evaluate((key) => localStorage.getItem(key), archivedKey)).toBe(raw);
-    expect(await page.evaluate((key) => localStorage.getItem(key), currentKey)).toBeNull();
-
-    await page.getByRole('button', { name: '学習を終了', exact: true }).click();
-    await archive.locator('summary').click();
-    const resume = archive.getByRole('link', { name: '学習を続ける', exact: true });
-    await expect(resume).toHaveAttribute('href', currentHref);
-    await resume.click();
-    await expect(page.locator('.lesson-slide-meta')).toBeVisible();
-    await expect(page).toHaveURL(`${currentHref}slides/1/`);
-    expect(new URL(page.url()).search).toBe('');
     expect(await page.evaluate((key) => localStorage.getItem(key), archivedKey)).toBe(raw);
     expect(await page.evaluate((key) => localStorage.getItem(key), currentKey)).toBeNull();
   });

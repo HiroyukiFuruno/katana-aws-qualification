@@ -126,13 +126,14 @@ export function assertLessonNarrativeAlignment(unit: NarrativeUnit, texts: strin
 export async function fundamentalsTranslationJobs(
   directory = 'public/fundamentals',
 ): Promise<{ path: string; data: NarrativeJson }[]> {
+  if (directory.includes('/legacy-full') || directory.endsWith('/legacy-full')) return [];
   const jobs: { path: string; data: NarrativeJson }[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const filename = join(directory, entry.name);
     if (entry.isDirectory()) jobs.push(...(await fundamentalsTranslationJobs(filename)));
     else if (
       entry.name.endsWith('.json') &&
-      !['routeManifest.json', 'trustedCatalog.json'].includes(entry.name)
+      !['legacy-full-index.json', 'routeManifest.json', 'trustedCatalog.json'].includes(entry.name)
     ) {
       jobs.push({
         path: filename.slice('public/'.length),

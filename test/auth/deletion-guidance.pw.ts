@@ -27,5 +27,9 @@ test('account deletion guidance is visible on the privacy page in every supporte
   })) {
     await page.goto(locale === 'en' ? '/privacy/' : `/${locale}/privacy/`);
     await expect(page.getByText(messages.accountPrivacyDeletion, { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: messages.calendarPrivacyTitle })).toBeVisible();
+    await expect(page.getByText(messages.calendarPrivacyUse, { exact: true })).toBeVisible();
+    await expect(page.getByText(messages.calendarPrivacyStorage, { exact: true })).toBeVisible();
+    await expect(page.getByText(messages.calendarPrivacyDeletion, { exact: true })).toBeVisible();
   }
 });

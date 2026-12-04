@@ -102,6 +102,8 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
   await expect(completion).toHaveCount(0);
 
   await page.goto(lesson);
+  await expect(page.locator('.qualification-checkpoint').getByRole('status')).toHaveText(t.incorrect);
+  await page.getByRole('button', { name: t.lessonCheckpointRetry, exact: true }).click();
   for (const [index, question] of unit.checkpoints.entries()) {
     const last = index === unit.checkpoints.length - 1;
     const saved = last

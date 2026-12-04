@@ -1,7 +1,11 @@
 import { profileKey } from '../assessment';
 import type { Attempt } from '../attempts';
 import { historyKey } from '../history';
-import { guestLessonPrefix, legacyIncorrectIndex } from '../learningStorage';
+import {
+  guestLessonPrefix,
+  legacyIncorrectIndex,
+  qualificationProgressPrefix,
+} from '../learningStorage';
 import type { GuestProgressRepository } from './guest';
 import { clearGuestExams, readGuestExam, saveGuestExam } from './guestExam';
 import { clearGuestLearningMemory } from './guestMemoryLifecycle';
@@ -50,6 +54,7 @@ export function resetGuestProgress(guest: GuestProgressRepository) {
   guest.purge(legacyIncorrectIndex);
   resetGuestExamDrafts(guest);
   guest.purgeMatching(guestLessonPrefix);
+  guest.purgeMatching(qualificationProgressPrefix);
   clearGuestLearningMemory();
 }
 

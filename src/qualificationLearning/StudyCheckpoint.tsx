@@ -12,11 +12,13 @@ export function StudyCheckpointForm({
   question,
   response,
   waiting = false,
+  lockSelection = false,
   onChange,
 }: {
   question: StudyCheckpoint;
   response?: StudyCheckpointResponse;
   waiting?: boolean;
+  lockSelection?: boolean;
   onChange?: (response: StudyCheckpointResponse) => void;
 }) {
   const { t } = usePreferences();
@@ -44,7 +46,7 @@ export function StudyCheckpointForm({
         if (!waiting && complete && !submitted) update({ selected, submitted: true });
       }}
     >
-      <fieldset disabled={submitted}>
+      <fieldset disabled={submitted || lockSelection}>
         <legend>{question.prompt}</legend>
         <p>{t('choose', { count: question.correct.length })}</p>
         {choices.map(({ id, text, explanation }) => {
@@ -72,11 +74,9 @@ export function StudyCheckpointForm({
           <p className={correct ? 'good-text' : 'bad-text'} role="status">
             {t(correct ? 'correct' : 'incorrect')}
           </p>
-          {!correct && (
-            <button type="button" onClick={() => update(unanswered)} disabled={waiting}>
-              {t('lessonCheckpointRetry')}
-            </button>
-          )}
+          <button type="button" onClick={() => update(unanswered)} disabled={waiting}>
+            {t('lessonCheckpointRetry')}
+          </button>
         </>
       ) : (
         <button type="submit" className="primary" disabled={waiting || !complete}>

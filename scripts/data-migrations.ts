@@ -23,4 +23,6 @@ export const dataMigrations = [
   '202611280003_fundamentals_catalog_network_revision.sql',
   '202611290001_learning_plans.sql',
   '202611290002_learning_plan_completions.sql',
+  '202612040001_qualification_progress.sql',
+  '202612040002_qualification_transfer.sql',
 ] as const;

@@ -6,11 +6,12 @@ import studyCopy from './copy.json' with { type: 'json' };
 import { LearningArticle, LearningDirectory, type LearningRoute } from './LearningViews';
 import { studyUnitLoader } from './loadStudyUnit';
 import { QualificationLessonSlides } from './QualificationLessonSlides';
+import { QualificationRecordsPanel } from './QualificationRecordsPanel';
 import type { StudyUnit } from './types';
 
 type ScreenProps = { route: LearningRoute; locale: Locale; requestedStep?: string };
 
-type View = { mode: 'loading' | 'failed' } | { mode: 'ready'; unit: StudyUnit };
+type View = { mode: 'loading' | 'failed' } | { mode: 'ready'; unit: StudyUnit; canonical: StudyUnit };
 
 function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
   const { state: auth } = useAccount();
@@ -22,9 +23,15 @@ function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
     let active = true;
     const load = studyUnitLoader(route.courseId, locale, route.unitId ?? '');
     if (!load) throw new Error(`Published qualification unit is missing: ${path}`);
-    void load().then(
-      (unit) => {
-        if (active) setView({ mode: 'ready', unit });
+    const canonicalLoad =
+      locale === 'ja' || !route.slides
+        ? load
+        : studyUnitLoader(route.courseId, 'ja', route.unitId ?? '');
+    if (!canonicalLoad) throw new Error(`Published Japanese qualification unit is missing: ${path}`);
+    const localized = load();
+    void Promise.all([localized, canonicalLoad === load ? localized : canonicalLoad()]).then(
+      ([unit, canonical]) => {
+        if (active) setView({ mode: 'ready', unit, canonical });
       },
       () => {
         if (active) setView({ mode: 'failed' });
@@ -33,7 +40,7 @@ function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
     return () => {
       active = false;
     };
-  }, [path, route.courseId, locale, route.unitId]);
+  }, [path, route.courseId, locale, route.unitId, route.slides]);
 
   if (view.mode === 'ready') {
     return route.slides ? (
@@ -41,6 +48,7 @@ function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
         key={auth.status === 'ready' ? (auth.account?.id ?? 'guest') : auth.status}
         route={route}
         unit={view.unit}
+        canonical={view.canonical}
         locale={locale}
         requestedStep={requestedStep}
       />
@@ -69,7 +77,12 @@ function UnitScreen({ route, locale, requestedStep }: ScreenProps) {
 }
 
 export default function LearningScreen({ route, locale, requestedStep }: ScreenProps) {
-  if (!route.unitId) return <LearningDirectory route={route} locale={locale} />;
+  if (!route.unitId)
+    return (
+      <LearningDirectory route={route} locale={locale}>
+        <QualificationRecordsPanel locale={locale} />
+      </LearningDirectory>
+    );
   return (
     <UnitScreen
       key={`${locale}/${route.courseId}/${route.unitId}`}

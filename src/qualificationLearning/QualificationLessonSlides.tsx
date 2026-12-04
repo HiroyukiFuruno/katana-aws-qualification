@@ -1,80 +1,68 @@
-import { useMemo, useState } from 'react';
 import { LessonSlideShell } from '../fundamentals/learner/LessonSlideShell';
 import { GlossaryLinks } from '../GlossaryLinks';
 import { imageSlot } from '../images/catalog';
 import { ImageSlot } from '../images/ImageSlot';
-import { PlanCompletionNotice, usePlanCompletion } from '../learningPlan/PlanCompletionNotice';
-import { type Locale, localePath } from '../locales';
+import { PlanCompletionNotice } from '../learningPlan/PlanCompletionNotice';
+import type { Locale } from '../locales';
 import { usePreferences } from '../preferences';
-import { isCorrectAnswer } from '../questions';
-import { shuffle } from '../randomization';
 import studyCopy from './copy.json' with { type: 'json' };
 import type { LearningRoute } from './LearningViews';
-import {
-  qualificationExamHref,
-  qualificationPrerequisitePath,
-  qualificationSlideHref,
-  qualificationUnitHref,
-} from './routes';
-import { StudyCheckpointForm, type StudyCheckpointResponse } from './StudyCheckpoint';
+import { qualificationPrerequisitePath } from './routes';
+import { StudyCheckpointForm } from './StudyCheckpoint';
 import { StudySectionMaterial } from './StudySectionMaterial';
-import { qualificationSlideIndex, qualificationSlides } from './slideSteps';
 import type { StudyUnit } from './types';
+import { useQualificationSlideController } from './useQualificationSlideController';
 
 export function QualificationLessonSlides({
   route,
   unit,
+  canonical,
   locale,
   requestedStep,
 }: {
   route: LearningRoute;
   unit: StudyUnit;
+  canonical: StudyUnit;
   locale: Locale;
   requestedStep?: string;
 }) {
   const { t } = usePreferences();
   const copy = studyCopy[locale];
-  const steps = useMemo(() => qualificationSlides(unit, locale), [unit, locale]);
-  const [choices] = useState(() =>
-    Object.fromEntries(unit.checkpoints.map((question) => [question.id, shuffle(question.choices)])),
-  );
-  const [responses, setResponses] = useState<Record<string, StudyCheckpointResponse>>({});
-  const completion = usePlanCompletion('lesson', unit.id, route.courseId);
-  const position = qualificationSlideIndex(steps, requestedStep);
-  const step = steps[position];
-  const previous = steps[position - 1];
-  const next = steps[position + 1];
-  const unitIds = Object.keys(route.course.units);
-  const nextUnitId = unitIds[unitIds.indexOf(unit.id) + 1];
-  const catalogHref = localePath(locale, route.page);
-  const articleHref = qualificationUnitHref(locale, route.courseId, unit.id);
-  const href = (stepId: string) => qualificationSlideHref(locale, route.courseId, unit.id, stepId);
-  const leave = () => location.assign(catalogHref);
-  const response = step.kind === 'checkpoint' ? responses[step.question.id] : undefined;
+  const {
+    steps,
+    choices,
+    completion,
+    saved,
+    position,
+    step,
+    previous,
+    next,
+    nextUnitId,
+    catalogHref,
+    articleHref,
+    href,
+    response,
+    draftConflict,
+    discardDraft,
+    applyDraft,
+    moveTo,
+    advance,
+    updateResponse,
+    retryCurrent,
+    retrySave,
+    loadStored,
+    retryAccess,
+    leave,
+  } = useQualificationSlideController(route, unit, canonical, locale, requestedStep);
 
-  function moveTo(id: string) {
-    history.pushState(null, '', href(id));
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }
-
-  function advance() {
-    if (next) moveTo(next.id);
-    else if (nextUnitId) location.assign(qualificationSlideHref(locale, route.courseId, nextUnitId));
-    else location.assign(qualificationExamHref(locale, route.courseId));
-  }
-
-  function updateResponse(id: string, updated: StudyCheckpointResponse) {
-    const next = { ...responses, [id]: updated };
-    setResponses(next);
-    if (
-      updated.submitted &&
-      unit.checkpoints.every((question) => {
-        const answer = next[question.id];
-        return answer?.submitted && isCorrectAnswer(question, answer.selected);
-      })
-    )
-      completion.report();
-  }
+  const retryLoad =
+    saved.view.status === 'load-error' || completion.retryLoad
+      ? () => {
+          if (saved.view.status === 'load-error') saved.reload();
+          if (completion.retryLoad) completion.retryLoad();
+          else retryAccess?.();
+        }
+      : undefined;
 
   return (
     <LessonSlideShell
@@ -90,15 +78,56 @@ export function QualificationLessonSlides({
       catalogHref={catalogHref}
       catalogLabel={copy.back}
       onCatalog={leave}
-      saving={completion.saving}
+      saving={completion.saving || saved.view.status === 'saving'}
+      error={
+        saved.view.status === 'save-error'
+          ? t(saved.view.conflict ? 'progressStorageConflictTitle' : 'studySaveFailed')
+          : undefined
+      }
+      onRetry={saved.view.status === 'save-error' && !saved.view.conflict ? retrySave : undefined}
       previousHref={previous ? href(previous.id) : undefined}
       onPrevious={previous ? () => moveTo(previous.id) : undefined}
       onNext={
-        completion.saving || (step.kind === 'checkpoint' && !response?.submitted) ? undefined : advance
+        completion.saving ||
+        saved.view.status !== 'ready' ||
+        draftConflict ||
+        (step.kind === 'checkpoint' && !response?.submitted)
+          ? undefined
+          : advance
       }
       nextLabel={next ? undefined : nextUnitId ? copy.nextUnit : t('exam')}
     >
       <div className="qualification-lesson qualification-slide">
+        {'progress' in saved.view && saved.view.progress.unresolvedReached?.length ? (
+          <p className="notice" role="status">
+            {t('qualificationPositionUnresolved')}
+          </p>
+        ) : null}
+        {draftConflict && saved.view.status === 'ready' && (
+          <div className="notice layout-stack" role="alert">
+            <p>{t('progressStorageConflictDescription')}</p>
+            <p>{t('progressStorageConflictChoiceDescription')}</p>
+            <button type="button" onClick={discardDraft}>
+              {t('progressStorageConflictUseStored')}
+            </button>
+            <button type="button" onClick={applyDraft}>
+              {t('progressStorageConflictUseCurrent')}
+            </button>
+          </div>
+        )}
+        {saved.view.status === 'save-error' && saved.view.conflict && (
+          <div className="notice layout-stack">
+            <p>{t('progressStorageConflictDescription')}</p>
+            <p>{t('qualificationUseSavedWarning')}</p>
+            {saved.view.resolveError && <p role="alert">{t('progressStorageConflictFailed')}</p>}
+            <button type="button" onClick={() => void loadStored()}>
+              {t('progressStorageConflictUseStored')}
+            </button>
+            <button type="button" onClick={() => void retryCurrent()}>
+              {t('progressStorageConflictUseCurrent')}
+            </button>
+          </div>
+        )}
         {position === 0 && (
           <>
             <p className="qualification-objective">{unit.objective}</p>
@@ -129,8 +158,14 @@ export function QualificationLessonSlides({
               key={step.question.id}
               question={{ ...step.question, choices: choices[step.question.id] }}
               response={response}
-              waiting={completion.waiting}
-              onChange={(updated) => updateResponse(step.question.id, updated)}
+              waiting={completion.waiting || saved.view.status !== 'ready' || draftConflict}
+              lockSelection={
+                saved.view.status === 'loading' ||
+                saved.view.status === 'saving' ||
+                saved.view.status === 'save-error' ||
+                draftConflict
+              }
+              onChange={(updated) => void updateResponse(step.question.id, updated)}
             />
             {response?.submitted && (
               <ImageSlot
@@ -144,7 +179,7 @@ export function QualificationLessonSlides({
         {position === 0 && <GlossaryLinks locale={locale} terms={unit.glossaryTerms} />}
         <PlanCompletionNotice
           retry={completion.retry}
-          retryLoad={completion.retryLoad}
+          retryLoad={retryLoad}
           scopeUnavailable={completion.scopeUnavailable}
           restartHref={unit.checkpoints[0] && href(`check/${unit.checkpoints[0].id}`)}
         />

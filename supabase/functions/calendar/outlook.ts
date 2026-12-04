@@ -1,4 +1,5 @@
 import { validIanaTimeZone } from './deliveryTiming.ts';
+import { MicrosoftEventInputError } from './microsoftEvent.ts';
 import { MicrosoftIdTokenVerificationError, MicrosoftIdTokenVerifier } from './microsoftOidcVerifier.ts';
 import {
   type MicrosoftAudience,
@@ -85,7 +86,6 @@ function timing(event: CalendarEvent) {
   if (!from || !to || from >= to) return undefined;
   return { timeZone: 'UTC', timing: { kind: 'timed' as const, start: from, end: to } };
 }
-
 export function createOutlookAdapter(config: Config, fetcher: Fetcher = fetch): CalendarProviderAdapter {
   const provider = new MicrosoftOutlookCalendarProvider(config);
   const verifier = new MicrosoftIdTokenVerifier(config);
@@ -143,7 +143,7 @@ export function createOutlookAdapter(config: Config, fetcher: Fetcher = fetch): 
         );
         return { kind: 'created', ...result };
       } catch (error) {
-        return error instanceof TypeError ? { kind: 'invalid-input' } : failure(error);
+        return error instanceof MicrosoftEventInputError ? { kind: 'invalid-input' } : failure(error);
       }
     },
   };

@@ -1,4 +1,4 @@
-import { microsoftEventBody } from './microsoftEvent.ts';
+import { MicrosoftEventInputError, microsoftEventBody } from './microsoftEvent.ts';
 import {
   bearer,
   exchangeMicrosoftToken,
@@ -108,7 +108,7 @@ export class MicrosoftCalendarClient {
     event: MicrosoftEvent,
     fetcher: FetchLike = fetch,
   ): Promise<{ eventId: string }> {
-    if (!event.calendarId) throw new TypeError('calendarId is required');
+    if (!event.calendarId) throw new MicrosoftEventInputError('calendarId is required');
     const response = await request(
       fetcher,
       graphUrl(`/me/calendars/${encodeURIComponent(event.calendarId)}/events`),

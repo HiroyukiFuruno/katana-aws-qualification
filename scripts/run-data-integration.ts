@@ -59,6 +59,10 @@ function psql(userA: string, userB: string) {
     '/verification/verify-learning-plan-rollback.sql',
     '-f',
     '/verification/verify-calendar-connections.sql',
+    '-f',
+    '/verification/verify-qualification-progress.sql',
+    '-f',
+    '/verification/verify-qualification-transfer.sql',
   ]);
 }
 

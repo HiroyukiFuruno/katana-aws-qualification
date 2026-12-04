@@ -23,10 +23,21 @@ const files = [
   'playwright.account-merge.config.ts',
   'package.json',
   'bun.lock',
-  'patches/@supabase%2Fauth-js@2.119.2.patch',
   '.github/workflows/account-merge.yml',
   'node_modules/@supabase/auth-js/package.json',
 ];
+
+function patchedDependencyFiles() {
+  const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
+    patchedDependencies?: Record<string, unknown>;
+  };
+  const paths = Object.values(manifest.patchedDependencies ?? {});
+  if (
+    paths.some((path) => typeof path !== 'string' || !path.startsWith('patches/') || path.includes('..'))
+  )
+    throw new Error('package.json has an invalid patched dependency path');
+  return paths as string[];
+}
 
 function collect(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -38,7 +49,7 @@ function collect(directory: string): string[] {
 
 function hashes(): Record<string, string> {
   return Object.fromEntries(
-    [...files, ...directories.flatMap(collect)]
+    [...files, ...patchedDependencyFiles(), ...directories.flatMap(collect)]
       .sort()
       .map((path) => [path, createHash('sha256').update(readFileSync(path)).digest('hex')]),
   );

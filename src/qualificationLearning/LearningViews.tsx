@@ -19,12 +19,21 @@ function ExamLink({ courseId, locale }: { courseId: string; locale: Locale }) {
   return <a href={qualificationExamHref(locale, courseId)}>{messages[locale].exam}</a>;
 }
 
-export function LearningDirectory({ route, locale }: { route: LearningRoute; locale: Locale }) {
+export function LearningDirectory({
+  route,
+  locale,
+  children,
+}: {
+  route: LearningRoute;
+  locale: Locale;
+  children?: ReactNode;
+}) {
   return (
     <main className="shell qualification-lesson" id="main">
       <h1>{route.course.title}</h1>
       <p>{route.course.description}</p>
       {route.course.examStatus && <p className="notice">{route.course.examStatus}</p>}
+      {children}
       <div className="entry-grid study-paths">
         {Object.entries(route.course.units).map(([id, unit]) => (
           <section key={id} className="entry-card qualification-entry">
@@ -118,3 +127,4 @@ export function LearningArticle({
     </main>
   );
 }
+import type { ReactNode } from 'react';

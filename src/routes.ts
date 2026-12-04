@@ -25,6 +25,10 @@ export const publishedPages = [
   ...publicLessonPageNames,
 ];
 
+export const searchIndexablePages = publishedPages.filter(
+  (page) => !publicLessonPageNames.includes(page) && !qualificationLearningPages.includes(page),
+);
+
 export const accountTitle: Record<string, Message> = {
   login: 'accountSignIn',
   'auth/callback': 'accountLoading',

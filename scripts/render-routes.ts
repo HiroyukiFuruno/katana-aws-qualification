@@ -5,24 +5,20 @@ import { imageSlotMarkup } from '../src/images/staticMarkup.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { type Message, messages } from '../src/messages.ts';
 import { qualificationLearningRoute } from '../src/qualificationLearning/routes.ts';
-import { accountTitle, privateLessonPages, publishedLocalesFor, publishedPages } from '../src/routes.ts';
+import {
+  accountTitle,
+  privateLessonPages,
+  publishedLocalesFor,
+  publishedPages,
+  searchIndexablePages,
+} from '../src/routes.ts';
 import { localizedBuildContent } from './localized-build-content.ts';
+import { indexTitles } from './search-page-titles.ts';
 
 const origin = 'https://kaq.katana-projects.org';
 const template = await readFile('dist/index.html', 'utf8');
-const indexTitles = {
-  '': 'landingSearchTitle',
-  study: 'study',
-  'study/fundamentals': 'learnFundamentals',
-  'study/questions': 'qualificationStudy',
-  'study/exams': 'exam',
-  assessment: 'skillsAssessment',
-  certifications: 'certGuides',
-  'certifications/overview': 'certOverviewSearchTitle',
-  glossary: 'glossary',
-  privacy: 'privacy',
-} satisfies Record<string, Message>;
 const published: string[] = [];
+const indexablePages = new Set(searchIndexablePages);
 function escapeHtml(value: string) {
   return value
     .replaceAll('&', '&amp;')
@@ -45,6 +41,7 @@ for (const locale of locales) {
     const supported = publishedLocalesFor(entry);
     if (!supported.includes(locale)) continue;
     const path = localePath(locale, entry);
+    const indexable = indexablePages.has(entry);
     const lesson = await content.lessonFor(entry);
     const applied = appliedPageMetadata(locale, entry);
     const qualification = qualificationLearningRoute(locale, entry);
@@ -52,7 +49,7 @@ for (const locale of locales) {
       ? dictionary[indexTitles[entry as keyof typeof indexTitles]]
       : (applied?.title ?? qualification?.title ?? (await content.titleFor(entry)));
     if (!baseTitle) throw new Error(`Missing title for ${entry}`);
-    const alternateLinks = [...supported, 'x-default']
+    const alternateLinks = (indexable ? [...supported, 'x-default'] : [])
       .map(
         (alternate) =>
           `<link rel="alternate" hreflang="${alternate}" href="${origin}${localePath(alternate === 'x-default' ? 'en' : alternate, entry)}">`,
@@ -84,13 +81,15 @@ for (const locale of locales) {
       )
       .replace(
         /<link rel="canonical" href="[^"]*">/,
-        `<link rel="canonical" href="${origin}${path}">\n${alternateLinks}`,
+        indexable
+          ? `<link rel="canonical" href="${origin}${path}">\n${alternateLinks}`
+          : '<meta name="robots" content="noindex, follow">',
       )
       .replace('<div id="root"></div>', `<div id="root">${staticLessonBody}</div>`);
     const directory = join('dist', path);
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, 'index.html'), html);
-    published.push(origin + path);
+    if (indexable) published.push(origin + path);
   }
 }
 

@@ -104,17 +104,12 @@ export function stepIdForReached(
     for (const id of stepIds) {
       const position = canonicalPosition(unit, id, manifest);
       const order = position && positionOrder(unit, position);
-      if (
-        !position ||
-        order === undefined ||
-        (position.kind === 'paragraph' &&
-          target.kind === 'paragraph' &&
-          position.sectionId !== target.sectionId) ||
-        (position.kind !== target.kind && target.kind === 'checkpoint') ||
-        order > targetOrder ||
-        (position.kind === 'checkpoint' && position.questionId !== target.questionId)
-      )
+      if (!position || order === undefined || order > targetOrder) continue;
+      if (target.kind === 'checkpoint') {
+        if (position.kind !== 'checkpoint' || position.questionId !== target.questionId) continue;
+      } else if (position.kind !== 'paragraph' || position.sectionId !== target.sectionId) {
         continue;
+      }
       if (!selected || order > selected.order) selected = { id, order };
     }
   }

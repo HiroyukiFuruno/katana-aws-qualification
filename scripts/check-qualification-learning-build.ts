@@ -78,10 +78,11 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
     assert(route, `${locale}/${page}`);
     const path = localePath(locale, page);
     const html = await readFile(join('dist', path, 'index.html'), 'utf8');
-    assert(html.includes(`<link rel="canonical" href="${origin}${path}">`), path);
-    assert(html.includes('<h1>') && sitemap.includes(`<loc>${origin}${path}</loc>`), path);
-    for (const other of locales)
-      assert(html.includes(`hreflang="${other}" href="${origin}${localePath(other, page)}"`), path);
+    assert(html.includes('<h1>'), path);
+    assert(html.includes('<meta name="robots" content="noindex, follow">'), path);
+    assert(!html.includes('rel="canonical"'), path);
+    assert(!html.includes('hreflang='), path);
+    assert(!sitemap.includes(`<loc>${origin}${path}</loc>`), path);
     await checkQualificationSlideEntry(locale, route, html, sitemap);
     if (!route.unitId) continue;
     const assetPath = `src/qualificationLearning/content/${route.courseId}/${locale}/${route.unitId}.json`;

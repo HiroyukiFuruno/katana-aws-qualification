@@ -54,3 +54,15 @@ export type QualificationResolutionRefs = {
   stepIds: readonly string[];
   manifest: ParagraphManifest | undefined;
 };
+
+export type QualificationRecoveryContext = {
+  repository: QualificationRepository;
+  canonical: StudyUnit;
+  stepIds: readonly string[];
+  manifest: ParagraphManifest | undefined;
+  active: MutableRefObject<number>;
+  current: MutableRefObject<QualificationProgressView>;
+  pending: MutableRefObject<QualificationProgress | undefined>;
+  busy: MutableRefObject<boolean>;
+  setView: Dispatch<SetStateAction<QualificationProgressView>>;
+};

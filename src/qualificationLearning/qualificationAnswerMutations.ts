@@ -8,10 +8,14 @@ export async function saveChangedQualificationAnswers(
   answerRevisions: Record<string, number> | undefined,
   changed: string[],
   onTarget: (questionId: string) => void,
+  skipQuestionIds: readonly string[] = [],
+  onSaved?: (questionId: string) => void,
 ) {
   let record: QualificationRecord | undefined;
   if (!repository.saveAnswer) return record;
+  const skipped = new Set(skipQuestionIds);
   for (const questionId of changed) {
+    if (skipped.has(questionId)) continue;
     onTarget(questionId);
     const response = next.responses[questionId] ?? {
       selected: [],
@@ -25,6 +29,7 @@ export async function saveChangedQualificationAnswers(
       response.signature,
       answerRevisions?.[questionId] ?? 0,
     );
+    onSaved?.(questionId);
   }
   return record;
 }

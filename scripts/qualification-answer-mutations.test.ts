@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
 import { saveChangedQualificationAnswers } from '../src/qualificationLearning/qualificationAnswerMutations';
+import {
+  retainSavedAnswersForRetry,
+  saveQualificationAnswerChanges,
+} from '../src/qualificationLearning/qualificationAnswerSave';
 
 const record = (revision = 1) => ({ revision, progress: {}, reached: [] });
 const base = {
@@ -58,4 +62,68 @@ test('removed answer is sent as an unsubmitted empty response', async () => {
     () => {},
   );
   expect(saved).toEqual(['q1', [], false, 'v1-0000000000000000', 3]);
+});
+
+test('position retry skips an answer that already succeeded', async () => {
+  const calls: string[] = [];
+  const repository = {
+    saveAnswer: async (id: string) => {
+      calls.push(id);
+      return record();
+    },
+  };
+  const saved: string[] = [];
+  await saveChangedQualificationAnswers(
+    repository,
+    base,
+    { ...base, stepId: 's2' },
+    { q1: 0 },
+    ['q1'],
+    () => {},
+    [],
+    (questionId) => saved.push(questionId),
+  );
+  await saveChangedQualificationAnswers(
+    repository,
+    base,
+    { ...base, stepId: 's2' },
+    { q1: 0 },
+    ['q1'],
+    () => {},
+    saved,
+  );
+  expect(calls).toEqual(['q1']);
+});
+
+test('stored-progress recovery clears the saved-answer suppression before a later answer', async () => {
+  const calls: string[] = [];
+  const repository = {
+    saveAnswer: async (id: string) => {
+      calls.push(id);
+      return record();
+    },
+  };
+  const savedAnswers = new Map([['q1', JSON.stringify(base.responses.q1)]]);
+  const fingerprint = (response: typeof base.responses.q1 | undefined) => JSON.stringify(response);
+  const clearSavedAnswers = () => savedAnswers.clear();
+  clearSavedAnswers();
+  await saveQualificationAnswerChanges({
+    repository,
+    before: base,
+    next: { ...base, responses: { q1: { ...base.responses.q1, selected: ['b'] } } },
+    answerRevisions: { q1: 1 },
+    savedAnswers,
+    fingerprint,
+    onTarget: () => {},
+  });
+  expect(calls).toEqual(['q1']);
+});
+
+test('a fresh save after reload does not reuse the failed operation fingerprint', () => {
+  const saved = new Map([['q1', 'saved']]);
+  const pending = { ...base };
+  retainSavedAnswersForRetry(saved, pending, pending);
+  expect(saved.size).toBe(1);
+  retainSavedAnswersForRetry(saved, pending, { ...pending });
+  expect(saved.size).toBe(0);
 });

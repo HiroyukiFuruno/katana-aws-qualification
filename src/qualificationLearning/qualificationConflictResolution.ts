@@ -8,6 +8,7 @@ import type {
   QualificationConflictTarget,
   QualificationProgressView,
   QualificationRecord,
+  QualificationRecoveryContext,
   QualificationRepository,
 } from './qualificationProgressTypes';
 import { readyProgressView } from './qualificationReadyView';
@@ -30,19 +31,12 @@ export function reachedProgress(
   };
 }
 
-export async function retryQualificationSaveLatest(input: {
-  target: QualificationConflictTarget;
-  repository: QualificationRepository;
-  canonical: StudyUnit;
-  stepIds: readonly string[];
-  manifest: ParagraphManifest | undefined;
-  active: MutableRefObject<number>;
-  current: MutableRefObject<QualificationProgressView>;
-  pending: MutableRefObject<QualificationProgress | undefined>;
-  busy: MutableRefObject<boolean>;
-  setView: Dispatch<SetStateAction<QualificationProgressView>>;
-  save: (next: QualificationProgress) => Promise<QualificationProgress | undefined>;
-}) {
+export async function retryQualificationSaveLatest(
+  input: QualificationRecoveryContext & {
+    target: QualificationConflictTarget;
+    save: (next: QualificationProgress) => Promise<QualificationProgress | undefined>;
+  },
+) {
   const {
     target,
     repository,

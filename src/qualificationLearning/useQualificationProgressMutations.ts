@@ -2,20 +2,28 @@ import { type Dispatch, type MutableRefObject, type SetStateAction, useCallback,
 import { ProgressApiError } from '../progress/api';
 import { QualificationProgressConflict } from './guestProgress';
 import { decodeQualificationProgress, type QualificationProgress } from './progressCodec';
-import { saveChangedQualificationAnswers } from './qualificationAnswerMutations';
 import {
-  loadQualificationStored,
-  reachedProgress,
-  retryQualificationSaveLatest,
-} from './qualificationConflictResolution';
+  changedQualificationAnswerIds,
+  retainSavedAnswersForRetry,
+  saveQualificationAnswerChanges,
+  useSavedAnswerScope,
+} from './qualificationAnswerSave';
+import { reachedProgress } from './qualificationConflictResolution';
 import type { ParagraphManifest } from './qualificationManifest';
-import { storedConflictTarget } from './qualificationMutationTarget';
+import {
+  qualificationProgressRecoveryActions,
+  retryQualificationSave,
+} from './qualificationProgressRecoveryActions';
 import type {
   QualificationConflictTarget,
   QualificationProgressView,
   QualificationRepository,
 } from './qualificationProgressTypes';
 import type { StudyUnit } from './types';
+
+const responseFingerprint = (response: QualificationProgress['responses'][string] | undefined) =>
+  JSON.stringify(response ?? { selected: [], submitted: false, signature: '' });
+
 export function useQualificationProgressMutations(
   repository: QualificationRepository | null,
   canonical: StudyUnit,
@@ -29,6 +37,10 @@ export function useQualificationProgressMutations(
   setView: Dispatch<SetStateAction<QualificationProgressView>>,
 ) {
   const pendingTarget = useRef<QualificationConflictTarget | undefined>(undefined);
+  const { savedAnswers: savedAnswerFingerprints, clearSavedAnswers } = useSavedAnswerScope(
+    repository,
+    canonical.id,
+  );
   const save = useCallback(
     async (
       next: QualificationProgress,
@@ -38,33 +50,49 @@ export function useQualificationProgressMutations(
       if (!repository || before.status !== 'ready' || busy.current) return undefined;
       const run = active.current;
       busy.current = true;
+      retainSavedAnswersForRetry(savedAnswerFingerprints, pending.current, next);
       pending.current = next;
+      for (const [questionId, fingerprint] of savedAnswerFingerprints) {
+        if (fingerprint !== responseFingerprint(next.responses[questionId]))
+          savedAnswerFingerprints.delete(questionId);
+      }
       setView({ ...before, status: 'saving', progress: optimistic ? next : before.progress });
       try {
-        const changed = Object.keys({ ...before.progress.responses, ...next.responses }).filter(
-          (id) => JSON.stringify(before.progress.responses[id]) !== JSON.stringify(next.responses[id]),
-        );
-        const target: QualificationConflictTarget = changed.length
-          ? { operation: 'answer', questionId: changed[0] }
-          : { operation: 'position', reachedId: positionKeyForStep?.(next.stepId) ?? next.stepId };
-        pendingTarget.current = target;
-        let record = await saveChangedQualificationAnswers(
-          repository,
+        const answerChanges = changedQualificationAnswerIds(
           before.progress,
           next,
-          before.answerRevisions,
-          changed,
-          (questionId) => {
-            pendingTarget.current = { operation: 'answer', questionId };
-          },
+          savedAnswerFingerprints,
         );
+        const target: QualificationConflictTarget = answerChanges.length
+          ? { operation: 'answer', questionId: answerChanges[0] }
+          : { operation: 'position', reachedId: positionKeyForStep?.(next.stepId) ?? next.stepId };
+        pendingTarget.current = target;
+        let record = (
+          await saveQualificationAnswerChanges({
+            repository,
+            before: before.progress,
+            next,
+            answerRevisions: before.answerRevisions,
+            savedAnswers: savedAnswerFingerprints,
+            fingerprint: responseFingerprint,
+            onTarget: (questionId) => {
+              pendingTarget.current = { operation: 'answer', questionId };
+            },
+          })
+        ).record;
         const reachedChanged = next.stepId !== before.progress.stepId;
-        if (reachedChanged && repository.savePosition && positionKeyForStep)
+        if (reachedChanged && repository.savePosition && positionKeyForStep) {
+          pendingTarget.current = {
+            operation: 'position',
+            reachedId: positionKeyForStep(next.stepId) ?? next.stepId,
+          };
           record = await repository.savePosition(positionKeyForStep(next.stepId) ?? next.stepId);
+        }
         if (!record) record = await repository.save(before.revision, next);
         if (active.current !== run) return undefined;
         const progress = decodeQualificationProgress(record.progress, canonical, stepIds);
         pending.current = undefined;
+        savedAnswerFingerprints.clear();
         setView({
           status: 'ready',
           revision: record.revision,
@@ -99,41 +127,14 @@ export function useQualificationProgressMutations(
       pending,
       busy,
       setView,
+      savedAnswerFingerprints,
     ],
   );
-  const retrySave = useCallback(async () => {
-    const before = current.current;
-    if (before.status !== 'save-error' || !pending.current) return undefined;
-    current.current = { ...before, status: 'ready' };
-    return save(pending.current);
-  }, [save, current, pending]);
-  const loadStored = useCallback(
-    () =>
-      repository
-        ? loadQualificationStored({
-            target: storedConflictTarget(
-              pendingTarget,
-              current,
-              current.current.status === 'save-error' ? current.current.progress.stepId : '',
-            ),
-            repository,
-            canonical,
-            stepIds,
-            manifest,
-            active,
-            current,
-            pending,
-            busy,
-            setView,
-          })
-        : Promise.resolve(false),
-    [repository, canonical, stepIds, manifest, active, current, pending, busy, setView],
-  );
-  const retrySaveLatest = useCallback(
-    (target: QualificationConflictTarget) =>
-      retryQualificationSaveLatest({
-        target,
-        repository: repository as QualificationRepository,
+  const recovery = repository
+    ? qualificationProgressRecoveryActions({
+        repository,
+        pendingTarget,
+        clearSavedAnswers,
         canonical,
         stepIds,
         manifest,
@@ -143,8 +144,7 @@ export function useQualificationProgressMutations(
         busy,
         setView,
         save,
-      }),
-    [repository, canonical, stepIds, manifest, active, current, pending, busy, setView, save],
-  );
-  return { save, retrySave, retrySaveLatest, loadStored };
+      })
+    : { loadStored: () => Promise.resolve(false), retrySaveLatest: async () => undefined };
+  return { save, retrySave: () => retryQualificationSave({ current, pending, save }), ...recovery };
 }

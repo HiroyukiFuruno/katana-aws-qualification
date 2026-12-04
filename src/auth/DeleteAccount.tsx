@@ -35,7 +35,12 @@ export function DeleteAccount() {
         <div className="layout-stack" role="alert">
           <p>{t('accountDeleteConfirmWarning')}</p>
           <div className="layout-stack">
-            <button type="button" disabled={busy} onClick={() => void removeAccount()}>
+            <button
+              className="danger"
+              type="button"
+              disabled={busy}
+              onClick={() => void removeAccount()}
+            >
               {t('accountDeleteConfirm')}
             </button>
             <button type="button" disabled={busy} onClick={() => setConfirming(false)}>

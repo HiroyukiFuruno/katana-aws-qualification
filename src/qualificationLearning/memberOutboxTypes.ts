@@ -1,12 +1,5 @@
 import type { QualificationProgress } from './progressCodec';
 
-export type PendingQualificationWrite = {
-  requestId: string;
-  courseId: string;
-  unitId: string;
-  snapshot: QualificationProgress;
-  expectedRevision: number;
-};
 export type QualificationAnswerOperation = {
   operation: 'answer';
   requestId: string;
@@ -66,14 +59,4 @@ export function isQualificationSnapshot(value: unknown): value is QualificationP
     typeof record.responses === 'object' &&
     !Array.isArray(record.responses)
   );
-}
-export class QualificationOutboxGenerationAheadError extends Error {
-  constructor() {
-    super('Qualification progress outbox is newer than the server generation.');
-    this.name = 'QualificationOutboxGenerationAheadError';
-  }
-}
-export function qualificationProgressOutboxKey(userId: string, courseId?: string, unitId?: string) {
-  const suffix = courseId === undefined || unitId === undefined ? '' : `.${courseId}.${unitId}`;
-  return `katana.qualification-progress-outbox.v1.${encodeURIComponent(userId)}${suffix}`;
 }

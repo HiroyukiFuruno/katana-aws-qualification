@@ -9,12 +9,24 @@ import {
   paragraphManifestFor,
   readParagraphManifest,
   serializeParagraphManifest,
+  slideForPosition,
 } from '../src/qualificationLearning/qualificationPosition';
 import type { StudyUnit } from '../src/qualificationLearning/types';
 
 const root = path.join(process.cwd(), 'src/qualificationLearning/content');
 const digest = (value: unknown) =>
   crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const locales = ['ja', 'en', 'de', 'es', 'fr', 'it', 'ko', 'pt', 'zh-CN', 'zh-TW'] as const;
+const qualificationUnits = () =>
+  fs.readdirSync(root).flatMap((courseId) => {
+    const directory = path.join(root, courseId, 'ja');
+    return fs.existsSync(directory)
+      ? fs
+          .readdirSync(directory)
+          .filter((file) => file.endsWith('.json'))
+          .map((file) => [courseId, file.slice(0, -5)] as const)
+      : [];
+  });
 test('manifest is persistent JSON and missing or invalid manifests fail closed', () => {
   const unit = JSON.parse(
     fs.readFileSync(path.join(root, 'saa-c03/ja/secure-architecture.json'), 'utf8'),
@@ -53,15 +65,7 @@ test('manifest keeps IDs across insertion, deletion, and reorder in multiple sec
   expect(deleted.sections[1].paragraphs.every(({ status }) => status === 'active')).toBe(true);
 });
 test('sidecar checksums match every Japanese paragraph in all 65 units', () => {
-  const units = fs.readdirSync(root).flatMap((courseId) => {
-    const directory = path.join(root, courseId, 'ja');
-    return fs.existsSync(directory)
-      ? fs
-          .readdirSync(directory)
-          .filter((file) => file.endsWith('.json'))
-          .map((file) => [courseId, file.slice(0, -5)] as const)
-      : [];
-  });
+  const units = qualificationUnits();
   expect(units).toHaveLength(65);
   for (const [courseId, unitId] of units) {
     const unit = JSON.parse(
@@ -80,5 +84,33 @@ test('sidecar checksums match every Japanese paragraph in all 65 units', () => {
         );
       });
     });
+  }
+});
+
+test('all 65 units keep section, paragraph, checkpoint order and locale positions', () => {
+  const units = qualificationUnits();
+  expect(units).toHaveLength(65);
+  for (const [courseId, unitId] of units) {
+    const canonical = JSON.parse(
+      fs.readFileSync(path.join(root, courseId, 'ja', `${unitId}.json`), 'utf8'),
+    ) as StudyUnit;
+    for (const locale of locales) {
+      const localized = JSON.parse(
+        fs.readFileSync(path.join(root, courseId, locale, `${unitId}.json`), 'utf8'),
+      ) as StudyUnit;
+      expect(localized.sections.map(({ id }) => id)).toEqual(canonical.sections.map(({ id }) => id));
+      expect(localized.sections.map(({ paragraphs }) => paragraphs.length)).toEqual(
+        canonical.sections.map(({ paragraphs }) => paragraphs.length),
+      );
+      expect(localized.checkpoints.map(({ id }) => id)).toEqual(
+        canonical.checkpoints.map(({ id }) => id),
+      );
+      const manifest = paragraphManifestFor(courseId, unitId);
+      for (const section of canonical.sections)
+        for (let paragraph = 1; paragraph <= section.paragraphs.length; paragraph += 1) {
+          const position = canonicalPosition(canonical, `${section.id}/${paragraph}`, manifest);
+          expect(position && slideForPosition(localized, locale, position)).toBeDefined();
+        }
+    }
   }
 });

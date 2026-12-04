@@ -45,7 +45,14 @@ test('a member keeps an unsubmitted choice across course tabs and grades it once
   await expect(page.locator('input[name="answer"]').first()).toBeChecked();
   await expect.poll(() => learningEvents(session).then((events) => events.length)).toBe(0);
 
-  await page.getByRole('button', { name: '採点する', exact: true }).click();
+  const grade = page.getByRole('button', { name: '採点する', exact: true });
+  const choices = page.locator('input[name="answer"]');
+  for (let index = 0; index < (await choices.count()); index += 1) {
+    if (await grade.isEnabled()) break;
+    await choices.nth(index).check();
+  }
+  await expect(grade).toBeEnabled();
+  await grade.click();
   await expect(
     page.locator('section[aria-labelledby="question-title"]').getByRole('status'),
   ).toBeVisible();

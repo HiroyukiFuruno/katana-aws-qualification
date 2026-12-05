@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 
 const compose = ['compose', '-f', 'test/auth/compose.yml'];
-const integrationLog = 'test-results/auth/deletion-integration.log';
+const runnerResults = 'auth-runner-results';
+const integrationLog = `${runnerResults}/deletion-integration.log`;
 
 function run(command: string, args: string[], logFile?: string) {
   const result = spawnSync(command, args, logFile ? { encoding: 'utf8' } : { stdio: 'inherit' });
@@ -16,6 +17,7 @@ function run(command: string, args: string[], logFile?: string) {
 }
 
 try {
+  mkdirSync(runnerResults, { recursive: true });
   mkdirSync('test-results/auth/tls', { recursive: true });
   writeFileSync(integrationLog, '');
   run('openssl', [
@@ -47,8 +49,8 @@ try {
   }
   run('bunx', ['playwright', 'test', ...process.argv.slice(2)], integrationLog);
 } finally {
-  mkdirSync('test-results/auth', { recursive: true });
+  mkdirSync(runnerResults, { recursive: true });
   const logs = spawnSync('docker', [...compose, 'logs', '--no-color'], { encoding: 'utf8' });
-  writeFileSync('test-results/auth/services.log', logs.stdout + logs.stderr);
+  writeFileSync(`${runnerResults}/services.log`, logs.stdout + logs.stderr);
   run('docker', [...compose, 'down']);
 }

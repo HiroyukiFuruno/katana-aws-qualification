@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { usePlanCompletion } from '../learningPlan/PlanCompletionNotice';
 import { type Locale, localePath } from '../locales';
+import { useProgress } from '../progress/ProgressProvider';
 import { shuffle } from '../randomization';
 import type { LearningRoute } from './LearningViews';
+import { draftScope, shouldPersistQualificationDraft } from './qualificationDraftPersistence';
+import { qualificationDraftResponse } from './qualificationDraftResponse';
 import { canonicalPosition, paragraphManifestFor, positionKey } from './qualificationPosition';
 import { qualificationSlideHref, qualificationUnitHref } from './routes';
 import { qualificationSlideIndex, qualificationSlides } from './slideSteps';
@@ -24,7 +27,10 @@ export function useQualificationSlideController(
   const steps = useMemo(() => qualificationSlides(unit, locale), [unit, locale]);
   const stepIds = useMemo(() => steps.map((step) => step.id), [steps]);
   const access = useQualificationRepository(route.courseId, unit.id);
-  const draft = useQualificationDraft();
+  const progressAccess = useProgress();
+  const owner = progressAccess.store?.getSnapshot().owner;
+  const persistentDraft = shouldPersistQualificationDraft(owner);
+  const draft = useQualificationDraft(draftScope(owner, route.courseId, unit.id), persistentDraft);
   const manifest = paragraphManifestFor(route.courseId, unit.id);
   const saved = useQualificationProgress(
     access.repository,
@@ -79,8 +85,11 @@ export function useQualificationSlideController(
   );
   const questionId = step.kind === 'checkpoint' ? step.question.id : undefined;
   const storedResponse = questionId ? responses[questionId] : undefined;
-  const response = questionId ? (draft.drafts[questionId] ?? storedResponse) : undefined;
-  const draftConflict = Boolean(questionId && draft.conflicts(questionId, storedResponse));
+  const compatibleDraft = qualificationDraftResponse(questionId, draft.drafts, canonical);
+  const response = questionId ? (compatibleDraft ?? storedResponse) : undefined;
+  const draftConflict = Boolean(
+    questionId && compatibleDraft && draft.conflicts(questionId, storedResponse),
+  );
   const { updateResponse, afterSave, clearPending, retryCurrent } = useQualificationResponseActions({
     unit,
     canonical,
@@ -90,7 +99,6 @@ export function useQualificationSlideController(
     draft,
     completion,
   });
-
   const { moveTo, advance, retrySave, loadStored, discardDraft, applyDraft } =
     useQualificationSlideActions({
       route,
@@ -112,7 +120,6 @@ export function useQualificationSlideController(
       draft,
       updateResponse,
     });
-
   return {
     steps,
     choices,

@@ -12,8 +12,10 @@ test.use({ viewport: { width: 320, height: 720 } });
 test('qualification slides keep their place and checkpoint response across navigation', async ({
   page,
 }) => {
-  await page.goto(course);
+  await page.goto('/ja/study/saa-c03/');
   await page.getByRole('button', { name: '必要なもののみ' }).click();
+  await page.locator('input[type="checkbox"]').check();
+  await page.goto(course);
   await page.getByRole('link', { name: secureArchitecture.title, exact: true }).click();
   await expect(page).toHaveURL(`${unit}slides/`);
   const stage = page.getByRole('main');
@@ -56,6 +58,13 @@ test('qualification slides keep their place and checkpoint response across navig
   await expect(next).toBeDisabled();
   const correct = group.locator(`input[value="${firstQuestion.correct[0]}"]`);
   await correct.check();
+  await page.reload();
+  await expect(page).toHaveURL(/step=check%2Fsaa-secure-1/);
+  await expect(
+    page
+      .getByRole('group', { name: firstQuestion.prompt })
+      .locator(`input[value="${firstQuestion.correct[0]}"]`),
+  ).toBeChecked();
   await page.getByRole('link', { name: '前へ', exact: true }).click();
   await expect(stage.getByRole('heading', { level: 1 })).toHaveText('通信経路と制御点を対応付ける');
   await next.click();

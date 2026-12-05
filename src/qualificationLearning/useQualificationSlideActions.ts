@@ -76,10 +76,12 @@ export function useQualificationSlideActions(input: {
     }
   }
   async function loadStored() {
+    const target = 'conflictTarget' in saved.view ? saved.view.conflictTarget : undefined;
+    const targetQuestionId = target?.operation === 'answer' ? target.questionId : undefined;
     if (!(await saved.loadStored())) return;
     clearPending();
     pendingDestination.current = undefined;
-    if (questionId) draft.discard(questionId);
+    if (targetQuestionId) draft.discard(targetQuestionId);
   }
   function discardDraft() {
     if (questionId) draft.discard(questionId);

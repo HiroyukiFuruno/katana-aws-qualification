@@ -1,0 +1,256 @@
+-- Non-destructive cutover rehearsal.  No user identifiers are emitted.
+create extension if not exists dblink;
+insert into auth.users(id, email)
+values ('78787878-7878-4787-8787-787878787878', 'cutover-guard@example.test');
+insert into public.learning_state(user_id)
+values ('78787878-7878-4787-8787-787878787878');
+insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
+values ('fundamentals.cutover-guard', 'guard-v1', extensions.digest('cutover-guard', 'sha256'),
+  '[{"position":0,"kind":"slide","id":"guard-slide","required":true}]'::jsonb, '[]'::jsonb);
+insert into public.fundamentals_unit_progress(
+  user_id, unit_id, content_version, completed_slide_ids, furthest_plan_position, revision
+) values (
+  '78787878-7878-4787-8787-787878787878', 'fundamentals.cutover-guard', 'guard-v1',
+  '["guard-slide"]', 1, 1
+);
+insert into auth.users(id, email)
+values ('80808080-8080-4808-8080-808080808080', 'cutover-guard-events@example.test');
+insert into public.learning_state(user_id)
+values ('80808080-8080-4808-8080-808080808080');
+insert into public.learning_events(
+  user_id, event_id, payload_hash, schema_version, certification_id, question_id,
+  question_revision, source_version, category, mode, answered_at, selected,
+  correct, is_correct, duration_ms, attempt_number, prior_incorrect_count,
+  review_correct, reward, fundamentals_session_id, learning_context,
+  selection_polarity, required_choices
+) values (
+  '80808080-8080-4808-8080-808080808080',
+  '88888888-8888-4888-8888-888888888888',
+  extensions.digest('cutover-event', 'sha256'), 1, 'fundamentals',
+  'cutover-question', 1, 'guard-v1', 'cutover', 'study', clock_timestamp(),
+  '["choice-a"]'::jsonb, '["choice-a"]'::jsonb, true, 1000, 1, 0, null, 1,
+  null,
+  '{"kind":"lesson-checkpoint","unitId":"fundamentals.cutover-guard","contentVersion":"guard-v1","stepId":"guard-slide","position":0}'::jsonb,
+  'correct', 1
+);
+insert into public.fundamentals_final_sessions(
+  user_id, session_id, unit_id, content_version, catalog_hash, start_hash,
+  question_order, responses, position, state, score, required_score, passed,
+  submitted_at, submitted_received_at, submission_hash, revision
+) values (
+  '78787878-7878-4787-8787-787878787878', '77777777-7777-4777-8777-777777777777',
+  'fundamentals.cutover-guard', 'guard-v1', extensions.digest('cutover-guard', 'sha256'),
+  extensions.digest('cutover-guard-start', 'sha256'), '[]'::jsonb, '{}'::jsonb, 0, 'submitted', 0,
+  10, false, clock_timestamp(), clock_timestamp(), extensions.digest('cutover-guard-submission', 'sha256'), 1
+);
+insert into auth.users(id, email)
+values ('79797979-7979-4797-8797-797979797979', 'cutover-guard-second@example.test');
+insert into public.learning_state(user_id)
+values ('79797979-7979-4797-8797-797979797979');
+update public.learning_state set generation = 1
+ where user_id = '79797979-7979-4797-8797-797979797979';
+insert into public.fundamentals_unit_progress(
+  user_id, unit_id, content_version, completed_slide_ids, furthest_plan_position, revision
+) values (
+  '79797979-7979-4797-8797-797979797979', 'fundamentals.cutover-guard', 'guard-v1',
+  '["guard-slide"]', 1, 1
+);
+-- Simulate a missed shadow row: the guard must reject retirement until the
+-- explicit all-source backfill has repaired it.
+delete from public.fundamentals_progress_current_candidate
+ where user_id = '78787878-7878-4787-8787-787878787878'
+   and unit_id = 'fundamentals.cutover-guard';
+delete from public.fundamentals_progress_current_candidate
+ where user_id = '79797979-7979-4797-8797-797979797979'
+   and unit_id = 'fundamentals.cutover-guard';
+
+set role service_role;
+select set_config('request.jwt.claim.role', 'service_role', false);
+do $test$
+declare v_result jsonb;
+begin
+  select public.audit_fundamentals_progress_current_candidate(0) into v_result;
+  if (v_result->>'mismatchRows')::integer = 0 then
+    raise exception 'audit did not block before backfill: %', v_result;
+  end if;
+  begin
+    perform public.assert_fundamentals_progress_current_candidate_retirement(0);
+    raise exception 'retirement passed before backfill';
+  exception when sqlstate 'PT409' then null; end;
+  begin
+    perform public.retire_fundamentals_progress_current_candidate(0);
+    raise exception 'formal retirement passed before backfill';
+  exception when sqlstate 'PT409' then null; end;
+  if to_regclass('public.fundamentals_unit_progress') is null then
+    raise exception 'failed retirement did not roll back the legacy source';
+  end if;
+  select public.backfill_fundamentals_progress_current_candidate(0) into v_result;
+  if v_result->>'phase' <> 'backfilled' or v_result->>'sourceRows' <> '3' then
+    raise exception 'backfill result is invalid: %', v_result;
+  end if;
+  select public.audit_fundamentals_progress_current_candidate(0) into v_result;
+  if v_result->>'phase' <> 'verified' or v_result->>'mismatchRows' <> '0' then
+    raise exception 'clean audit did not verify: %', v_result;
+  end if;
+  select public.assert_fundamentals_progress_current_candidate_retirement(0) into v_result;
+  if v_result->>'dropAllowedInRehearsal' <> 'true' then
+    raise exception 'verified retirement gate did not open: %', v_result;
+  end if;
+end $test$;
+reset role;
+update public.fundamentals_unit_progress
+   set completed_slide_ids = '["guard-slide", "guard-slide-2"]', revision = revision + 1
+ where user_id = '78787878-7878-4787-8787-787878787878'
+   and unit_id = 'fundamentals.cutover-guard';
+delete from public.fundamentals_progress_current_candidate
+ where user_id = '78787878-7878-4787-8787-787878787878'
+   and unit_id = 'fundamentals.cutover-guard';
+set role service_role;
+select set_config('request.jwt.claim.role', 'service_role', false);
+do $test$
+declare v_result jsonb;
+begin
+  select public.audit_fundamentals_progress_current_candidate(0) into v_result;
+  if v_result->>'phase' <> 'backfilled' or (v_result->>'mismatchRows')::integer = 0 then
+    raise exception 'source mutation was not detected: %', v_result;
+  end if;
+  begin
+    perform public.assert_fundamentals_progress_current_candidate_retirement(0);
+    raise exception 'retirement passed after source mutation';
+  exception when sqlstate 'PT409' then null; end;
+  select public.rollback_fundamentals_progress_current_candidate_cutover(0) into v_result;
+  if v_result->>'phase' <> 'rolled_back' then raise exception 'rollback failed: %', v_result; end if;
+  perform public.backfill_fundamentals_progress_current_candidate(0);
+  select public.audit_fundamentals_progress_current_candidate(0) into v_result;
+  if v_result->>'phase' <> 'verified' then raise exception 'repair audit failed: %', v_result; end if;
+end $test$;
+
+reset role;
+do $test$
+declare v_event_count integer;
+begin
+  select count(*) into v_event_count
+    from public.learning_events
+   where user_id = '80808080-8080-4808-8080-808080808080'
+     and learning_context->>'unitId' = 'fundamentals.cutover-guard';
+  if v_event_count <> 1 then raise exception 'events-only source was not retained'; end if;
+  if not exists (
+    select 1 from public.fundamentals_progress_current_candidate c
+     where c.user_id = '80808080-8080-4808-8080-808080808080'
+       and c.unit_id = 'fundamentals.cutover-guard'
+       and c.source_watermarks->>'events' = '1'
+  ) then
+    raise exception 'events-only candidate watermark missing';
+  end if;
+end $test$;
+
+-- A separate connection holding the cutover lock must prevent audit from
+-- observing a moving source. The timeout is intentional and bounded.
+select dblink_connect(
+  'cutover_guard_lock',
+  'host=database port=5432 dbname=kaq_data user=supabase_auth_admin password=integration-only'
+);
+select dblink_exec(
+  'cutover_guard_lock',
+  $$begin; do $lock$ begin perform pg_advisory_xact_lock(hashtextextended('fundamentals:current-candidate:cutover', 207007)); end $lock$;$$
+);
+set role service_role;
+select set_config('request.jwt.claim.role', 'service_role', false);
+select set_config('statement_timeout', '100ms', false);
+do $test$
+begin
+  begin
+    perform public.audit_fundamentals_progress_current_candidate(0);
+    raise exception 'audit ignored a lock held by another connection';
+  exception when sqlstate '57014' then null;
+  end;
+end $test$;
+select dblink_exec('cutover_guard_lock', 'commit');
+select dblink_disconnect('cutover_guard_lock');
+select set_config('statement_timeout', '0', false);
+select public.audit_fundamentals_progress_current_candidate(0);
+reset role;
+
+-- An actual legacy DML must wait on the same lock. After the owner commits,
+-- audit must observe the source change before the explicit repair.
+select dblink_connect(
+  'cutover_guard_dml',
+  'host=database port=5432 dbname=kaq_data user=supabase_auth_admin password=integration-only'
+);
+begin;
+select pg_advisory_xact_lock(hashtextextended('fundamentals:current-candidate:cutover', 207007));
+select dblink_send_query(
+  'cutover_guard_dml',
+  $$update public.fundamentals_unit_progress
+       set revision = revision + 1
+     where user_id = '78787878-7878-4787-8787-787878787878'
+       and unit_id = 'fundamentals.cutover-guard'$$
+);
+do $wait$
+declare v_waiting boolean := false;
+begin
+  for i in 1..50 loop
+    select exists (
+      select 1 from pg_stat_activity
+       where query like '%fundamentals_unit_progress%'
+         and wait_event_type = 'Lock'
+    ) into v_waiting;
+    exit when v_waiting;
+    perform pg_sleep(0.01);
+  end loop;
+  if not v_waiting then raise exception 'legacy DML did not wait for cutover lock'; end if;
+end $wait$;
+commit;
+select dblink_get_result('cutover_guard_dml');
+select dblink_disconnect('cutover_guard_dml');
+set role service_role;
+select set_config('request.jwt.claim.role', 'service_role', false);
+do $test$
+declare v_result jsonb;
+begin
+  select public.audit_fundamentals_progress_current_candidate(0) into v_result;
+  if (v_result->>'mismatchRows')::integer = 0 then
+    raise exception 'audit missed committed legacy DML: %', v_result;
+  end if;
+  perform public.backfill_fundamentals_progress_current_candidate(0);
+  select public.audit_fundamentals_progress_current_candidate(0) into v_result;
+  if v_result->>'phase' <> 'verified' then raise exception 'DML repair audit failed: %', v_result; end if;
+end $test$;
+reset role;
+
+-- A failed/rolled-back rehearsal must not remove either source or candidate.
+reset role;
+begin;
+  drop table public.fundamentals_unit_progress;
+do $rehearsal$
+begin
+  if to_regclass('public.fundamentals_unit_progress') is not null then
+    raise exception 'source table was not dropped inside rehearsal';
+  end if;
+  if not exists (select 1 from public.fundamentals_progress_current_candidate where unit_id = 'fundamentals.cutover-guard') then
+    raise exception 'candidate row disappeared during rehearsal';
+  end if;
+end $rehearsal$;
+rollback;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"78787878-7878-4787-8787-787878787878","role":"authenticated"}', false);
+do $test$
+begin
+  if to_regclass('public.fundamentals_unit_progress') is null then
+    raise exception 'rollback did not restore legacy source';
+  end if;
+  if jsonb_array_length(public.load_fundamentals_progress_current_candidate(0)) <> 1 then
+    raise exception 'rollback lost candidate row';
+  end if;
+end $test$;
+reset role;
+
+do $test$
+begin
+  if has_function_privilege('anon', 'public.backfill_fundamentals_progress_current_candidate(bigint)', 'execute')
+     or has_function_privilege('authenticated', 'public.audit_fundamentals_progress_current_candidate(bigint)', 'execute') then
+    raise exception 'cutover guard leaked to client roles';
+  end if;
+end $test$;
+reset role;
+select 'cutover guard: backfill, audit mismatch, rollback and transactional retirement rehearsal verified' as verification;

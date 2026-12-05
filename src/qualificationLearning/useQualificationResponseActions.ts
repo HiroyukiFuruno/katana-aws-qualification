@@ -51,28 +51,29 @@ export function useQualificationResponseActions(input: {
     }
   }
   async function updateResponse(id: string, updated: StudyCheckpointResponse) {
+    const question = canonical.checkpoints.find((item) => item.id === id);
+    if (!question) throw new Error('Missing canonical qualification checkpoint.');
+    const signed = { ...updated, signature: studyCheckpointSignature(question) };
     const progress = 'progress' in saved.view ? saved.view.progress : undefined;
     if (!progress && saved.view.status === 'load-error') {
-      draft.save(id, updated);
+      draft.save(id, signed);
       return;
     }
     if (!progress || saved.view.status !== 'ready') {
-      draft.save(id, updated);
+      draft.save(id, signed);
       return;
     }
-    const question = canonical.checkpoints.find((item) => item.id === id);
-    if (!question) throw new Error('Missing canonical qualification checkpoint.');
     const responses = {
       ...progress.responses,
-      [id]: { ...updated, signature: studyCheckpointSignature(question) },
+      [id]: signed,
     };
-    pendingCompletion.current = updated.submitted && allCorrect({ stepId, responses });
+    pendingCompletion.current = signed.submitted && allCorrect({ stepId, responses });
     // 保存完了前は未提出draftとして表示し、失敗時だけ提出済み入力を復元する。
-    draft.save(id, updated.submitted ? { ...updated, submitted: false } : updated);
-    pendingDraft.current = { id, selected: updated.selected, submitted: updated.submitted };
-    const stored = await saved.save({ stepId, responses }, !updated.submitted);
+    draft.save(id, signed.submitted ? { ...signed, submitted: false, pending: true } : signed);
+    pendingDraft.current = { id, selected: signed.selected, submitted: signed.submitted };
+    const stored = await saved.save({ stepId, responses }, !signed.submitted);
     if (stored) afterSave(stored);
-    else if (updated.submitted) draft.save(id, updated);
+    else if (signed.submitted) draft.save(id, signed);
   }
   async function retryCurrent() {
     const target = 'conflictTarget' in saved.view ? saved.view.conflictTarget : undefined;

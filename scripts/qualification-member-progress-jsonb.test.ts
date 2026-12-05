@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { ProgressApiError } from '../src/progress/api';
 import {
   QualificationOperationGenerationMismatchError,
   qualificationOperationOutboxKey,
@@ -56,6 +57,39 @@ test('different questions remain pending independently after one send fails', as
   expect(
     (await progress.pending()).map((item) => item.operation === 'answer' && item.questionId),
   ).toEqual(['q2']);
+});
+
+test('snapshot keeps only the later conflicting answer pending after an earlier answer succeeds', async () => {
+  let saves = 0;
+  const progress = new MemberQualificationProgress({
+    client: client(state(), () => {
+      saves += 1;
+      if (saves >= 2) throw new ProgressApiError(412, 'PT412');
+    }),
+    storage: memoryStorage(),
+    userId: 'member-a',
+    isCurrent: () => true,
+  });
+  await progress.initialize();
+  await expect(
+    progress.save(
+      'saa-c03',
+      'unit',
+      {
+        stepId: '',
+        responses: {
+          q1: { selected: ['a'], submitted: true, signature: 'v1-0123456789abcdef' },
+          q2: { selected: ['b'], submitted: true, signature: 'v1-0123456789abcdef' },
+        },
+      },
+      0,
+    ),
+  ).rejects.toMatchObject({ code: 'PT412' });
+  expect(
+    (await progress.pending()).map((item) => item.operation === 'answer' && item.questionId),
+  ).toEqual(['q2']);
+  const recovered = await progress.load('saa-c03', 'unit');
+  expect(recovered.pendingConflict).toEqual({ operation: 'answer', questionId: 'q2' });
 });
 
 test('owner change is rejected while preserving the unsent operation', async () => {

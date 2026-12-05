@@ -4,6 +4,7 @@ import { type Locale, localePath } from '../locales';
 import { useProgress } from '../progress/ProgressProvider';
 import { shuffle } from '../randomization';
 import type { LearningRoute } from './LearningViews';
+import { qualificationDisplayedStep } from './qualificationDisplayedStep';
 import { draftScope, shouldPersistQualificationDraft } from './qualificationDraftPersistence';
 import { qualificationDraftResponse } from './qualificationDraftResponse';
 import { canonicalPosition, paragraphManifestFor, positionKey } from './qualificationPosition';
@@ -16,7 +17,7 @@ import { useQualificationProgress } from './useQualificationProgress';
 import { useQualificationRepository } from './useQualificationRepository';
 import { useQualificationResponseActions } from './useQualificationResponseActions';
 import { useQualificationSlideActions } from './useQualificationSlideActions';
-import { useQualificationStepUrl } from './useQualificationStepUrl';
+import { useQualificationStepNavigation } from './useQualificationStepNavigation';
 
 export function useQualificationSlideController(
   route: LearningRoute,
@@ -31,7 +32,11 @@ export function useQualificationSlideController(
   const progressAccess = useProgress();
   const owner = progressAccess.store?.getSnapshot().owner;
   const persistentDraft = shouldPersistQualificationDraft(owner);
-  const draft = useQualificationDraft(draftScope(owner, route.courseId, unit.id), persistentDraft);
+  const draft = useQualificationDraft(
+    draftScope(owner, route.courseId, unit.id),
+    persistentDraft,
+    access.repository?.getGeneration?.(),
+  );
   const manifest = paragraphManifestFor(route.courseId, unit.id);
   const saved = useQualificationProgress(
     access.repository,
@@ -53,28 +58,23 @@ export function useQualificationSlideController(
   const localNavigationVersion = useRef(0);
   const [localStep, setLocalStep] = useState<string | undefined>(undefined);
   const progress = 'progress' in saved.view ? saved.view.progress : undefined;
-  const responses = progress?.responses ?? {};
-  const localStepForDisplay =
-    saved.refreshVersion === localNavigationVersion.current &&
-    (requestedStep === undefined || requestedStep === internalStep.current)
-      ? localStep
-      : undefined;
-  const externalRefresh = saved.refreshVersion !== localNavigationVersion.current;
-  const requestedStepForDisplay =
-    localStepForDisplay ??
-    (externalRefresh && requestedStep === internalStep.current ? undefined : requestedStep);
+  const requestedStepForDisplay = qualificationDisplayedStep(
+    saved.refreshVersion,
+    localNavigationVersion.current,
+    requestedStep,
+    internalStep.current,
+    localStep,
+  );
   const position = qualificationSlideIndex(steps, requestedStepForDisplay ?? progress?.stepId);
   const step = steps[position];
-  const next = steps[position + 1];
   const unitIds = Object.keys(route.course.units);
-  const nextUnitId = unitIds[unitIds.indexOf(unit.id) + 1];
+  const nextUnitId = unitIds.at(unitIds.indexOf(unit.id) + 1);
   const catalogHref = localePath(locale, route.page);
-  const articleHref = qualificationUnitHref(locale, route.courseId, unit.id);
   const href = useCallback(
     (stepId: string) => qualificationSlideHref(locale, route.courseId, unit.id, stepId),
     [locale, route.courseId, unit.id],
   );
-  useQualificationStepUrl(
+  useQualificationStepNavigation(
     progress?.stepId,
     requestedStep,
     internalStep,
@@ -85,10 +85,10 @@ export function useQualificationSlideController(
   );
   const questionId = step.kind === 'checkpoint' ? step.question.id : undefined;
   const compatibleDraft = qualificationDraftResponse(questionId, draft.drafts, canonical);
-  const response = questionId ? (compatibleDraft ?? responses[questionId]) : undefined;
+  const response = questionId ? (compatibleDraft ?? progress?.responses[questionId]) : undefined;
   useQualificationDraftReconciliation(saved.view, draft.discardMatching);
   const draftConflict = Boolean(
-    questionId && compatibleDraft && draft.conflicts(questionId, responses[questionId]),
+    questionId && compatibleDraft && draft.conflicts(questionId, progress?.responses[questionId]),
   );
   const { updateResponse, afterSave, clearPending, retryCurrent } = useQualificationResponseActions({
     unit,
@@ -103,7 +103,7 @@ export function useQualificationSlideController(
     useQualificationSlideActions({
       route,
       locale,
-      next,
+      next: steps[position + 1],
       nextUnitId,
       progress,
       saved,
@@ -129,10 +129,10 @@ export function useQualificationSlideController(
     position,
     step,
     previous: steps[position - 1],
-    next,
+    next: steps[position + 1],
     nextUnitId,
     catalogHref,
-    articleHref,
+    articleHref: qualificationUnitHref(locale, route.courseId, unit.id),
     href,
     response,
     draftConflict,

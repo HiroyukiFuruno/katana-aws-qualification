@@ -1,5 +1,6 @@
 import { canPersistGuestProgress } from '../progress/guest';
 import type { ProgressOwner } from '../progress/types';
+import { studyCheckpointSignature } from './progressCodec';
 import { qualificationDraftPrefix } from './qualificationDraftReset';
 import type { StudyCheckpointResponse } from './StudyCheckpoint';
 import type { StudyCheckpoint } from './types';
@@ -32,6 +33,11 @@ export function isQualificationDraftCompatible(
     typeof response.submitted !== 'boolean' ||
     !Array.isArray(response.selected) ||
     !response.selected.every((choice): choice is string => typeof choice === 'string')
+  )
+    return false;
+  if (
+    typeof response.signature !== 'string' ||
+    response.signature !== studyCheckpointSignature(question)
   )
     return false;
   const choices = new Set(question.choices.map((choice) => choice.id));

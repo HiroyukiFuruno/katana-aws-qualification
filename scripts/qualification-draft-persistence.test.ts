@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { studyCheckpointSignature } from '../src/qualificationLearning/progressCodec';
 import {
   clearGuestQualificationDraftStorage,
   draftScope,
@@ -32,9 +33,28 @@ test('invalid or legacy draft JSON is ignored without throwing', () => {
     parseQualificationDrafts(
       JSON.stringify({ q1: { selected: ['a'], submitted: false, extra: 'ignored' }, q2: null }),
     ),
-  ).toEqual({
-    q1: { selected: ['a'], submitted: false },
-  });
+  ).toEqual({});
+  const signed = 'v1-0000000000000000';
+  expect(
+    parseQualificationDrafts(
+      JSON.stringify({
+        version: 1,
+        generation: 7,
+        drafts: { q1: { selected: ['a'], submitted: false, signature: signed } },
+      }),
+      7,
+    ),
+  ).toEqual({ q1: { selected: ['a'], submitted: false, signature: signed } });
+  expect(
+    parseQualificationDrafts(
+      JSON.stringify({
+        version: 1,
+        generation: 6,
+        drafts: { q1: { selected: ['a'], submitted: false, signature: signed } },
+      }),
+      7,
+    ),
+  ).toEqual({});
 });
 
 test('draft scope keeps units isolated and guest persistence follows consent', () => {
@@ -61,13 +81,23 @@ test('draft answers are restored only for canonical choices', () => {
     ],
     correct: ['a'],
   };
-  expect(isQualificationDraftCompatible({ selected: ['a'], submitted: false }, question)).toBe(true);
-  expect(isQualificationDraftCompatible({ selected: ['x'], submitted: false }, question)).toBe(false);
-  expect(isQualificationDraftCompatible({ selected: ['a', 'a'], submitted: false }, question)).toBe(
+  const signature = studyCheckpointSignature(question);
+  expect(
+    isQualificationDraftCompatible({ selected: ['a'], submitted: false, signature }, question),
+  ).toBe(true);
+  expect(isQualificationDraftCompatible({ selected: ['a'], submitted: false }, question)).toBe(false);
+  expect(
+    isQualificationDraftCompatible({ selected: ['x'], submitted: false, signature }, question),
+  ).toBe(false);
+  expect(
+    isQualificationDraftCompatible({ selected: ['a', 'a'], submitted: false, signature }, question),
+  ).toBe(false);
+  expect(isQualificationDraftCompatible({ selected: ['b'], submitted: true, signature }, question)).toBe(
+    true,
+  );
+  expect(isQualificationDraftCompatible({ selected: [], submitted: true, signature }, question)).toBe(
     false,
   );
-  expect(isQualificationDraftCompatible({ selected: ['b'], submitted: true }, question)).toBe(true);
-  expect(isQualificationDraftCompatible({ selected: [], submitted: true }, question)).toBe(false);
 });
 
 test('consent withdrawal removes the existing session draft', () => {

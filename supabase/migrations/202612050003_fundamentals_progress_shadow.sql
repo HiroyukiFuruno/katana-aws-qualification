@@ -333,7 +333,9 @@ declare
   v_expected_watermarks jsonb;
   v_progress_count integer;
   v_session_count integer;
-  v_dirty boolean;
+  v_dirty_any boolean;
+  v_shadow_generation bigint;
+  v_after_generation bigint;
   v_detected boolean;
   v_final_match boolean;
   v_retry_performed boolean := false;
@@ -343,10 +345,11 @@ begin
   if p_expected_generation is null or v_generation <> p_expected_generation then
     raise exception 'stale learning state' using errcode = 'PT409';
   end if;
-  select snapshot into v_before from public.fundamentals_progress_shadow
+  select snapshot, generation into v_before, v_shadow_generation from public.fundamentals_progress_shadow
    where user_id = p_user_id and unit_id = p_unit_id;
   select exists (select 1 from public.fundamentals_progress_shadow_dirty
-    where user_id = p_user_id and unit_id = p_unit_id) into v_dirty;
+    where user_id = p_user_id and unit_id = p_unit_id)
+    into v_dirty_any;
   select count(*) into v_progress_count from public.fundamentals_unit_progress
    where user_id = p_user_id and unit_id = p_unit_id;
   select count(*) into v_session_count from public.fundamentals_final_sessions
@@ -367,11 +370,12 @@ begin
   ) into v_expected_watermarks;
   v_expected_watermarks := coalesce(v_expected_snapshot->'provenance'->'watermarks',
     jsonb_build_object('progress', '[]'::jsonb, 'sessions', '{}'::jsonb));
-  v_detected := v_before is distinct from v_expected_snapshot or v_dirty or
+  v_detected := v_before is distinct from v_expected_snapshot or v_dirty_any or
+    (v_before is not null and v_shadow_generation is distinct from v_generation) or
     v_before->'provenance'->'watermarks' is distinct from v_expected_watermarks;
   v_retry_performed := v_detected;
   perform public.refresh_fundamentals_progress_shadow(p_user_id, p_unit_id, v_generation);
-  select snapshot into v_after from public.fundamentals_progress_shadow
+  select snapshot, generation into v_after, v_after_generation from public.fundamentals_progress_shadow
    where user_id = p_user_id and unit_id = p_unit_id;
   -- A source write may commit after the first source read but before the
   -- refresh acquires its advisory lock. Re-read once and repair again so the
@@ -391,11 +395,12 @@ begin
     v_expected_watermarks := coalesce(v_expected_snapshot->'provenance'->'watermarks',
       jsonb_build_object('progress', '[]'::jsonb, 'sessions', '{}'::jsonb));
     perform public.refresh_fundamentals_progress_shadow(p_user_id, p_unit_id, v_generation);
-    select snapshot into v_after from public.fundamentals_progress_shadow
+    select snapshot, generation into v_after, v_after_generation from public.fundamentals_progress_shadow
      where user_id = p_user_id and unit_id = p_unit_id;
   end if;
   v_final_match := case when v_expected_snapshot is null then v_after is null else
-    coalesce((select count(*) from jsonb_object_keys(v_after->'answers'->'final')) = v_session_count, false)
+    coalesce(v_after_generation = v_generation, false)
+    and coalesce((select count(*) from jsonb_object_keys(v_after->'answers'->'final')) = v_session_count, false)
     and not exists (select 1 from public.fundamentals_final_sessions s
       where s.user_id = p_user_id and s.unit_id = p_unit_id
         and ((v_after->'answers'->'final'->s.session_id::text->>'catalogHash') is distinct from encode(s.catalog_hash, 'hex')
@@ -407,7 +412,8 @@ begin
   return jsonb_build_object(
     'unitId', p_unit_id, 'generation', v_generation, 'sourceProgressCount', v_progress_count,
     'sourceSessionCount', v_session_count, 'shadowPresent', v_after is not null,
-    'dirtyBeforeRepair', v_dirty, 'differenceDetected', v_detected, 'repaired', v_detected,
+    'shadowGeneration', v_after_generation, 'dirtyBeforeRepair', v_dirty_any,
+    'differenceDetected', v_detected, 'repaired', v_detected,
     'watermarksMatch', coalesce(v_after->'provenance'->'watermarks' = v_expected_watermarks, false),
     'finalSessionsMatch', v_final_match,
     'snapshotMatches', coalesce(v_after is not distinct from v_expected_snapshot, false),

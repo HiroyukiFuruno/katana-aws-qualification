@@ -126,6 +126,25 @@ begin
   end if;
 end $test$;
 
+reset role;
+do $test$
+declare v_audit jsonb;
+begin
+  update public.fundamentals_progress_shadow
+     set generation = 1
+   where user_id = '90909090-9090-4090-8090-909090909090'
+     and unit_id = 'fundamentals.formal-shadow';
+  select public.audit_fundamentals_progress_shadow(
+    '90909090-9090-4090-8090-909090909090', 'fundamentals.formal-shadow', 0
+  ) into v_audit;
+  if v_audit->>'differenceDetected' <> 'true'
+     or v_audit->>'repaired' <> 'true'
+     or v_audit->>'shadowGeneration' <> '0'
+     or v_audit->>'snapshotMatches' <> 'true' then
+    raise exception 'shadow generation mismatch was not repaired: %', v_audit;
+  end if;
+end $test$;
+
 set local lock_timeout = '7s';
 update public.fundamentals_unit_progress
    set revision = 3

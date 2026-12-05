@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { lessonOutboxKey } from '../../src/fundamentals/state/outboxCodec';
 import {
+  acceptTermsIfNeeded,
   lessonAssets,
   lessonCatalogCard,
   nextButton,
@@ -41,9 +42,13 @@ test('an offline member exit retains the final response until the resumed lesson
   try {
     const page = await context.newPage();
     await page.goto('/ja/study/fundamentals/');
+    await acceptTermsIfNeeded(page);
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await setRealSession(page, session);
+    await page.reload();
+    await acceptTermsIfNeeded(page);
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+    await acceptTermsIfNeeded(page);
     await walkLessonReading(page, asset);
     await nextButton(page).click();
     const question = await visibleLessonQuestion(page, asset.finalQuestions);

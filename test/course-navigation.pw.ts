@@ -43,7 +43,7 @@ test('tab navigation updates URL and browser back/reload restore the selected ta
   await expect(page.getByTestId('draft')).toHaveText('closed');
   await page.getByRole('button', { name: 'Study' }).click();
   await expect.poll(() => page.evaluate(() => history.state?.marker)).toBe('keep');
-  await expect(page).toHaveURL(/course-navigation-harness\.html\?ref=dashboard#course$/);
+  await expect(page).toHaveURL(/course-navigation-harness\.html\?mode=study&ref=dashboard#course$/);
   await expect(page.getByTestId('page')).toHaveText('study');
   await page.getByRole('button', { name: 'Reset URL' }).click();
   await expect.poll(() => page.evaluate(() => history.state?.marker)).toBe('keep');

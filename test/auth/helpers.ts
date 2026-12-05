@@ -26,6 +26,34 @@ export async function signIn(page: Page, username = 'learner') {
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
   await expect(page).toHaveURL(/\/ja\/dashboard\/$/);
   await expect(page.locator('header a.brand')).toHaveAttribute('href', '/ja/dashboard/');
+  const accountMenu = page.getByRole('button', { name: 'アカウントメニュー' });
+  await expect(accountMenu).toBeVisible();
+  const expectedNames = { learner: 'Test Learner', other: 'Other Learner' } as const;
+  const expectedName = expectedNames[username as keyof typeof expectedNames];
+  if (expectedName) await expect(accountMenu).toContainText(expectedName);
+}
+
+export async function acceptTerms(page: Page) {
+  await page.goto('/ja/study/saa-c03/?mode=exam');
+  let agree = page.getByRole('button', { name: '規約に同意して開始', exact: true });
+  const retry = page.getByRole('button', { name: '再試行', exact: true });
+  try {
+    await agree.waitFor({ state: 'visible', timeout: 5000 });
+  } catch {
+    if ((await retry.count()) > 0) {
+      await retry.click();
+      agree = page.getByRole('button', { name: '規約に同意して開始', exact: true });
+      try {
+        await agree.waitFor({ state: 'visible', timeout: 5000 });
+      } catch {
+        return;
+      }
+    } else {
+      return;
+    }
+  }
+  await agree.click();
+  await expect(agree).toHaveCount(0);
 }
 
 export async function runAdapter<T>(

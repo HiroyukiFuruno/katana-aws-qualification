@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { localePath } from '../../locales';
+import { type Locale, localePath } from '../../locales';
 import { usePreferences } from '../../preferences';
+import { TermsEntry } from '../../terms/TermsEntry';
 import { isLegacyLessonVersion } from '../delivery/legacyRecordAsset';
 import { lessonPath, lessonRouteAt } from '../delivery/navigation';
 import { stepHref } from '../delivery/planNavigation';
@@ -12,78 +13,103 @@ import { LessonUnit } from './LessonUnit';
 
 export function LessonExperience() {
   const url = useLessonLocation();
-  const { locale, t } = usePreferences();
-  const { services, status, cleanupError, retry, migrationAccess } = useLessonServices();
-  const [legacyError, setLegacyError] = useState<unknown>();
-  const legacyQuery =
-    url.pathname === localePath(locale, 'study/fundamentals') &&
+  const { locale } = usePreferences();
+  const fundamentalsPath = localePath(locale, 'study/fundamentals');
+  const legacyUnit =
+    (url.pathname === fundamentalsPath || url.pathname === fundamentalsPath.slice(0, -1)) &&
     url.searchParams.getAll('unit').length === 1 &&
     url.searchParams.getAll('review').length <= 1 &&
-    [...url.searchParams.keys()].every((key) => key === 'unit' || key === 'review');
-  const legacyUnit = legacyQuery ? url.searchParams.get('unit') : null;
-  const review = url.searchParams.get('review') === '1';
+    [...url.searchParams.keys()].every((key) => key === 'unit' || key === 'review')
+      ? url.searchParams.get('unit')
+      : null;
+  if (legacyUnit)
+    return (
+      <TermsEntry locale={locale}>
+        <GatedLessonRedirect
+          locale={locale}
+          unitId={legacyUnit}
+          mode="legacy"
+          review={url.searchParams.get('review') === '1'}
+        />
+      </TermsEntry>
+    );
+  const compatibility = compatibilityFor(url);
+  if (compatibility) {
+    return (
+      <TermsEntry locale={locale}>
+        <GatedLessonRedirect {...compatibility} locale={locale} />
+      </TermsEntry>
+    );
+  }
+  return <LessonExperienceContent />;
+}
+
+function compatibilityFor(url: URL) {
   const route = lessonRouteAt(url.pathname, url.search);
-  const explicitHistorical = Boolean(
+  const historical = Boolean(
     route?.contentVersion && isLegacyLessonVersion(route.unitId, route.contentVersion),
   );
-  const unknownVersionUnitId =
-    route?.contentVersion &&
-    !explicitHistorical &&
-    (() => {
-      try {
-        return contentVersionForUnit(route.unitId) !== route.contentVersion ? route.unitId : undefined;
-      } catch {
-        return undefined;
-      }
-    })();
-  const redirectedUnitId =
-    !explicitHistorical && isRetiredLessonPath(url.pathname) ? route?.unitId : undefined;
+  let unknown: string | undefined;
+  if (route?.contentVersion && !historical)
+    try {
+      if (contentVersionForUnit(route.unitId) !== route.contentVersion) unknown = route.unitId;
+    } catch {}
+  const retired = !historical && isRetiredLessonPath(url.pathname) ? route?.unitId : undefined;
+  return retired
+    ? { mode: 'retired' as const, unitId: retired }
+    : unknown
+      ? { mode: 'unknown' as const, unitId: unknown }
+      : null;
+}
+
+type GatedLessonRedirectProps = {
+  locale: Locale;
+  unitId: string;
+  mode: 'legacy' | 'retired' | 'unknown';
+  review?: boolean;
+};
+function GatedLessonRedirect({ locale, unitId, mode, review = false }: GatedLessonRedirectProps) {
+  const { t } = usePreferences();
+  const { services, status } = useLessonServices();
+  const [error, setError] = useState<unknown>();
   useEffect(() => {
     let current = true;
-    if (!services || !legacyUnit) return;
-    void services.assets
-      .unit(legacyUnit, undefined, locale)
-      .then((asset) => {
-        if (!current) return;
-        const first = asset.steps[0];
-        if (!first) throw new Error('A lesson reading slide is missing.');
-        navigateLesson(
-          review
-            ? stepHref(locale, first, asset)
-            : lessonPath({ locale, unitId: legacyUnit, stage: 'resume' }),
-          true,
-        );
-      })
+    if (mode === 'unknown') return navigateLesson(lessonPath({ locale, unitId, stage: 'resume' }), true);
+    if (!services || status !== 'ready') return;
+    const load =
+      mode === 'legacy'
+        ? services.assets.unit(unitId, undefined, locale).then((asset) => {
+            const first = asset.steps[0];
+            if (!first) throw new Error('A lesson reading slide is missing.');
+            return review
+              ? stepHref(locale, first, asset)
+              : lessonPath({ locale, unitId, stage: 'resume' });
+          })
+        : services.assets.index().then((index) => {
+            const currentUnit = index.units.find((unit) => unit.unitId === unitId);
+            if (currentUnit?.state !== 'published')
+              throw new Error('The lesson is no longer published.');
+            return lessonPath({ locale, unitId, stage: 'resume' });
+          });
+    void load
+      .then((asset) => current && navigateLesson(asset, true))
       .catch((cause: unknown) => {
-        if (current) setLegacyError(cause);
+        if (current) setError(cause);
       });
     return () => {
       current = false;
     };
-  }, [services, legacyUnit, review, locale]);
-  useEffect(() => {
-    let current = true;
-    if (!services || !redirectedUnitId) return;
-    void services.assets
-      .index(locale)
-      .then((index) => {
-        const currentUnit = index.units.find((unit) => unit.unitId === redirectedUnitId);
-        if (currentUnit?.state !== 'published') throw new Error('The lesson is no longer published.');
-        if (!current) return;
-        navigateLesson(lessonPath({ locale, unitId: redirectedUnitId, stage: 'resume' }), true);
-      })
-      .catch((cause: unknown) => {
-        if (current) setLegacyError(cause);
-      });
-    return () => {
-      current = false;
-    };
-  }, [services, redirectedUnitId, locale]);
-  useEffect(() => {
-    if (!unknownVersionUnitId) return;
-    navigateLesson(lessonPath({ locale, unitId: unknownVersionUnitId, stage: 'resume' }), true);
-  }, [locale, unknownVersionUnitId]);
-  if (cleanupError || legacyError || status === 'error') {
+  }, [services, status, unitId, mode, review, locale]);
+  if (error || status === 'error') return <p role="alert">{t('fundamentalsLoadError')}</p>;
+  return <p role="status">{t('fundamentalsLoading')}</p>;
+}
+
+function LessonExperienceContent() {
+  const url = useLessonLocation();
+  const { locale, t } = usePreferences();
+  const { services, status, cleanupError, retry, migrationAccess } = useLessonServices();
+  const route = lessonRouteAt(url.pathname, url.search);
+  if (cleanupError || status === 'error') {
     return (
       <main id="main" className="shell">
         <p role="alert">{t('fundamentalsLoadError')}</p>
@@ -96,7 +122,7 @@ export function LessonExperience() {
       </main>
     );
   }
-  if (!services || status !== 'ready' || legacyUnit || redirectedUnitId || unknownVersionUnitId) {
+  if (!services || status !== 'ready') {
     return (
       <main id="main" className="shell">
         <p role="status">{t('fundamentalsLoading')}</p>
@@ -110,13 +136,14 @@ export function LessonExperience() {
         <a href={localePath(locale, 'study/fundamentals')}>{t('fundamentalsBackToCatalog')}</a>
       </main>
     );
-  return route ? (
-    <LessonUnit
-      key={`${route.unitId}:${route.contentVersion ?? 'current'}`}
-      services={services}
-      route={route}
-    />
-  ) : (
-    <LessonCatalogPage services={services} migrationAccess={migrationAccess} />
+  if (!route) return <LessonCatalogPage services={services} migrationAccess={migrationAccess} />;
+  return (
+    <TermsEntry locale={route.locale}>
+      <LessonUnit
+        key={`${route.unitId}:${route.contentVersion ?? 'current'}`}
+        services={services}
+        route={route}
+      />
+    </TermsEntry>
   );
 }

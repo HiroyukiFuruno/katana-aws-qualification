@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 const checkpoint = '/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1';
@@ -11,6 +12,7 @@ async function openCheckpoint(
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await setRealSession(page, session);
   await page.goto(checkpoint);
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('main').locator('input[value="a"]')).toBeEnabled();
 }
 
@@ -47,7 +49,8 @@ test('member draft from before reset is not restored after the server generation
   }, member.userId);
   expect(oldDraft.value).toBeTruthy();
   await page.context().setOffline(false);
-  await page.goto('/ja/study/saa-c03/');
+  await page.goto('/ja/study/saa-c03/?mode=study');
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '設定', exact: true }).click();
   await page.getByRole('button', { name: '学習データをリセット' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '削除する' }).click();

@@ -13,6 +13,7 @@ import {
   openDashboardSettingsCategory,
   openDashboardWidgetSettings,
 } from './dashboard-actions';
+import { acceptTermsIfNeeded } from './fundamentals.helpers';
 import { createSessions, setRealSession } from './sessions';
 
 test('unconsented guest does not read saved learning records for dashboard data', async ({
@@ -27,6 +28,7 @@ test('unconsented guest does not read saved learning records for dashboard data'
     const requests: string[] = [];
     page.on('request', (request) => requests.push(request.url()));
     await page.goto('/ja/dashboard/');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('checkbox', { name: dashboardText.progressStorageAllow })).toBeVisible();
     await expect(page.getByRole('link', { name: dashboardText.accountCreateCta })).toBeVisible();
     await expect(page.locator('.dashboard-widget')).toHaveCount(0);
@@ -37,7 +39,6 @@ test('unconsented guest does not read saved learning records for dashboard data'
     await context.close();
   }
 });
-
 test('consented guest dashboard aggregates persisted public-question attempts without a cookie', async ({
   browser,
 }) => {
@@ -65,7 +66,6 @@ test('consented guest dashboard aggregates persisted public-question attempts wi
     await context.close();
   }
 });
-
 test('member dashboard is isolated from another member and retained guest history', async ({
   browser,
 }) => {
@@ -82,20 +82,23 @@ test('member dashboard is isolated from another member and retained guest histor
     await expectDashboardMetrics(firstPage, '2', '50%');
 
     await setRealSession(firstPage, second);
+    await acceptTermsIfNeeded(firstPage);
     await expectDashboardMetrics(firstPage, '0', dashboardText.dashboardNotMeasured);
     await setRealSession(firstPage, first);
+    await acceptTermsIfNeeded(firstPage);
     await expectDashboardMetrics(firstPage, '2', '50%');
 
     const secondPage = await secondContext.newPage();
     await secondPage.goto('/ja/dashboard/');
+    await acceptTermsIfNeeded(secondPage);
     await setRealSession(secondPage, second);
     await secondPage.reload();
+    await acceptTermsIfNeeded(secondPage);
     await expectDashboardMetrics(secondPage, '0', dashboardText.dashboardNotMeasured);
   } finally {
     await Promise.all([firstContext.close(), secondContext.close()]);
   }
 });
-
 test('member settings persist independently and widget overrides differ from global filters', async ({
   browser,
 }) => {
@@ -131,8 +134,10 @@ test('member settings persist independently and widget overrides differ from glo
 
     const secondPage = await secondContext.newPage();
     await secondPage.goto('/ja/dashboard/');
+    await acceptTermsIfNeeded(secondPage);
     await setRealSession(secondPage, second);
     await secondPage.reload();
+    await acceptTermsIfNeeded(secondPage);
     const secondSettings = await openDashboardSettingsCategory(
       secondPage,
       'dashboardSettingsFilters',

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { loadStaticHistoricalDelivery } from '../../scripts/history-resume-static-loader';
 import type { DeliveryUnitAsset } from '../../src/fundamentals/delivery/artifactTypes';
-import { finishLessonFinal, lessonPrefix } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, finishLessonFinal, lessonPrefix } from './fundamentals.helpers';
 import { archivedAsset, archivedGuestFinal } from './fundamentals-edition.fixture';
 
 test('guest archived records remain resumable when the current index omits the old version', async ({
@@ -10,6 +10,7 @@ test('guest archived records remain resumable when the current index omits the o
   const key = `${lessonPrefix}${archivedAsset.unit.id}.${archivedAsset.contentVersion}`;
   const raw = JSON.stringify(archivedGuestFinal(false));
   await page.goto('/ja/study/fundamentals/');
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
   await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
@@ -21,6 +22,7 @@ test('guest archived records remain resumable when the current index omits the o
   await page.goto(
     `/ja/study/fundamentals/cloud-concepts/final/1/?version=${archivedAsset.contentVersion}`,
   );
+  await acceptTermsIfNeeded(page);
   await expect(page).toHaveURL(/\/ja\/study\/fundamentals\/cloud-concepts\/final\/1\/\?version=/);
   const firstQuestion = loadStaticHistoricalDelivery(
     archivedAsset.unit.id,

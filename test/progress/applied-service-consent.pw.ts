@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { messages } from '../../src/messages';
 import { lesson, questionUrl, selectAnswer, slides } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 
 test('re-enabling guest progress storage preserves answers completed while storage was off', async ({
   page,
@@ -11,6 +12,7 @@ test('re-enabling guest progress storage preserves answers completed while stora
   const completed = page.getByRole('status').filter({ hasText: '学習完了' });
   const [first, second, last] = lesson.assessment;
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await consent.check();
   await page.goto(questionUrl(first));

@@ -57,9 +57,9 @@ export function CalendarProviderConnections({
     if (primary?.connected && primary.available && choice.status === 'idle') void list(primary.provider);
   }, [choice.status, list, primary]);
   if (!client) return null;
-  const startConnection = (provider: CalendarDestination) => {
+  const startConnection = (provider: CalendarDestination, forceConsent = false) => {
     beforeAuthorize?.(provider);
-    void connect(provider, locale);
+    void connect(provider, locale, forceConsent);
   };
   const providerButton = (entry: NonNullable<typeof available>[number], primary = false) =>
     !entry.available ? null : (
@@ -69,7 +69,7 @@ export function CalendarProviderConnections({
         onClick={() => {
           if (entry.connected) {
             void list(entry.provider);
-          } else startConnection(entry.provider);
+          } else startConnection(entry.provider, entry.reauthorization === true);
         }}
       >
         {t(entry.connected ? 'learningPlanCalendarChooseProvider' : 'learningPlanCalendarConnect', {

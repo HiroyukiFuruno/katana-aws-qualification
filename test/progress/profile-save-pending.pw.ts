@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { profileRows } from './api';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -30,6 +31,7 @@ test('profile edits wait for real save acknowledgment and keep both earned quali
     await page.goto('/ja/assessment/');
     await setRealSession(page, session);
     await page.reload();
+    await acceptTermsIfNeeded(page);
     const checkbox = (id: string) =>
       page.locator('.earned-directory label').filter({ hasText: id }).locator('input');
     const saa = checkbox('SAA-C03');

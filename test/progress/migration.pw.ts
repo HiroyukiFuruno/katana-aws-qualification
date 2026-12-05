@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { answerCurrentQuestion, startStudy } from './course';
+import { acceptTermsIfNeeded, answerCurrentQuestion, startStudy } from './course';
 import { createSessions, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -65,7 +65,8 @@ test('member import prompt writes only after explicit import and removes verifie
     });
     await page.goto('/ja/study/saa-c03/');
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await expect(page.getByText(/この端末の記録1件/)).toBeVisible();
     await expect.poll(() => manifests(session)).toEqual([]);
@@ -115,7 +116,8 @@ test('unresolved legacy cookie remains on the device after a rejected import', a
     ]);
     await page.goto('/ja/study/saa-c03/');
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await expect.poll(() => manifests(session, 'wrong-cookie-v1')).toEqual([]);
     await page.getByRole('button', { name: '自分の記録を取り込む' }).click();

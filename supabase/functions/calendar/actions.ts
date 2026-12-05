@@ -23,6 +23,11 @@ export type CalendarEnvironment = {
   providers: Partial<
     Record<CalendarProvider, CalendarProviderAdapter & Pick<CalendarDeliveryDependencies, 'lookupEvent'>>
   >;
+  reauthorization?: {
+    userId: string;
+    expiresAt: number;
+    adapter: CalendarProviderAdapter & Pick<CalendarDeliveryDependencies, 'lookupEvent'>;
+  };
   vault: Awaited<ReturnType<typeof createCalendarVault>>;
 };
 
@@ -34,9 +39,16 @@ export async function calendarAction(
   respond: (status: number, body: object) => Response,
 ) {
   if (input.action === 'availability') {
-    const providers = await calendarAvailability(rpc, principal, (provider) =>
-      Boolean(env.providers[provider]),
-    );
+    const providers = await calendarAvailability(rpc, principal, (provider) => {
+      const reauthorization =
+        provider === 'google' &&
+        env.reauthorization?.userId === principal.owner &&
+        env.reauthorization.expiresAt > Date.now();
+      return {
+        available: Boolean(env.providers[provider]) || reauthorization,
+        ...(reauthorization ? { reauthorization: true } : {}),
+      };
+    });
     return respond(200, { providers });
   }
 
@@ -45,7 +57,14 @@ export async function calendarAction(
     return respond(200, await disconnectCalendar(rpc, principal, provider, input));
   if (input.action === 'forget')
     return respond(200, await forgetCalendarLink(rpc, principal, provider, input));
-  const adapter = env.providers[provider];
+  const reauthorization =
+    provider === 'google' &&
+    (input.action === 'start' || input.action === 'complete' || input.action === 'calendars') &&
+    env.reauthorization?.userId === principal.owner &&
+    env.reauthorization.expiresAt > Date.now()
+      ? env.reauthorization.adapter
+      : undefined;
+  const adapter = env.providers[provider] ?? reauthorization;
   if (!adapter) return respond(503, { status: 'provider-unavailable' });
   if (input.action === 'start' || input.action === 'complete') {
     const dependencies = {

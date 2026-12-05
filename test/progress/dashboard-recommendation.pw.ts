@@ -6,11 +6,11 @@ import {
   seedGuestDashboardAttempts,
   dashboardText as t,
 } from './dashboard.helpers';
+import { acceptTermsIfNeeded } from './fundamentals.helpers';
 import { addMilestone } from './milestones.helpers';
 import { activeUserId, createSessions, setRealSession } from './sessions';
 
 test.use({ viewport: { width: 320, height: 700 } });
-
 test('next action respects guest consent and connects a real incorrect answer to review', async ({
   page,
 }) => {
@@ -71,7 +71,6 @@ test('next action respects guest consent and connects a real incorrect answer to
   await expect(page).toHaveURL(/\/ja\/study\/saa-c03\/\?mode=review$/u);
   await expect(page.locator('.review-list li')).toHaveCount(2);
 });
-
 test('a saved lesson resumes at the next step, and unreadable records offer a retry', async ({
   page,
 }) => {
@@ -98,7 +97,6 @@ test('a saved lesson resumes at the next step, and unreadable records offer a re
     '/ja/study/fundamentals/',
   );
 });
-
 test('this week and the next action stay scoped to the active account', async ({ page }) => {
   const [first, second] = await createSessions();
   await page.goto('/ja/dashboard/');
@@ -109,6 +107,7 @@ test('this week and the next action stay scoped to the active account', async ({
   const overview = page.getByRole('region', { name: t.dashboardOverviewTitle });
   await expect(next.getByRole('link', { name: t.review, exact: true })).toBeVisible();
   await setRealSession(page, first);
+  await acceptTermsIfNeeded(page);
   await expect.poll(() => activeUserId(page)).toBe(first.userId);
   await expect(next.getByRole('link', { name: t.dashboardRecommendationStart })).toBeVisible();
   await expect(overview.getByText(t.dashboardOverviewEmpty)).toBeVisible();
@@ -133,15 +132,15 @@ test('this week and the next action stay scoped to the active account', async ({
   await expect(week).toContainText('今週は VPC の経路を確認する');
   await saveMemberDashboardAttempts(page);
   await expect(next.getByRole('link', { name: t.review, exact: true })).toBeVisible();
-
   await setRealSession(page, second);
+  await acceptTermsIfNeeded(page);
   await expect.poll(() => activeUserId(page)).toBe(second.userId);
   await expect(week.getByText(t.dashboardRecommendationNoWeek)).toBeVisible();
   await expect(next.getByRole('link', { name: t.dashboardRecommendationStart })).toBeVisible();
   await expect(overview.getByText(t.dashboardOverviewEmpty)).toBeVisible();
   await expect(week).not.toContainText('今週は VPC の経路を確認する');
-
   await setRealSession(page, first);
+  await acceptTermsIfNeeded(page);
   await expect.poll(() => activeUserId(page)).toBe(first.userId);
   await expect(next.getByRole('link', { name: t.review, exact: true })).toBeVisible();
   await page.reload();

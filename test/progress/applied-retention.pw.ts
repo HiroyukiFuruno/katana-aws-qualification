@@ -7,6 +7,7 @@ import {
 import { retentionDelay, retentionRetryDelay } from '../../src/applied/serviceLessons/serviceRetention';
 import { messages } from '../../src/messages';
 import { lesson, questionUrl, selectAnswer, slides } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 const t = messages.ja;
@@ -46,6 +47,7 @@ test('the delayed VPC check opens at the due date, resumes the second question a
   await page.clock.setFixedTime(new Date(observed));
   await page.setViewportSize({ width: 320, height: 752 });
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
   await page.getByRole('checkbox', { name: t.progressStorageAllow }).check();
   await complete(page);
@@ -107,6 +109,7 @@ test('signed-in accounts do not share the same browser retention record', async 
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
   await setRealSession(page, first);
   await page.reload();
+  await acceptTermsIfNeeded(page);
   await complete(page);
   const firstKey = keyFor({ kind: 'member', userId: first.userId });
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), firstKey)).toBeTruthy();
@@ -121,6 +124,7 @@ test('revoking storage hides an open retention question immediately', async ({ p
   const observed = Date.now();
   await page.clock.setFixedTime(new Date(observed));
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
   const consent = page.getByRole('checkbox', { name: t.progressStorageAllow });
   await consent.check();

@@ -5,6 +5,7 @@ import lesson from '../../src/applied/serviceLessons/content/ec2-alb-multi-az/ja
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 
 const article = 'study/applied/services/ec2-alb-multi-az';
 const slides = localePath('ja', `${article}/slides`);
@@ -33,6 +34,7 @@ test('a single service lesson is discoverable from both EC2 and ALB and shows it
   }
   for (const { step, file } of figures) {
     await page.goto(stepUrl(step));
+    await acceptTermsIfNeeded(page);
     await page.locator('html').evaluate((html) => {
       html.style.fontSize = '200%';
     });
@@ -91,12 +93,14 @@ test('EC2 and ALB decisions require evidence for each failure condition and resu
   page,
 }) => {
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
   const main = page.getByRole('main');
   const missingSkill = 'all-targets-availability';
   for (const item of lesson.assessment.filter(({ skillId }) => skillId !== missingSkill)) {
     await page.goto(stepUrl(`check/${item.id}`));
+    await acceptTermsIfNeeded(page);
     await selectAnswer(page, item);
     await expect(main.getByRole('status')).toHaveText(messages.ja.correct);
   }
@@ -107,6 +111,7 @@ test('EC2 and ALB decisions require evidence for each failure condition and resu
   if (!skill || !initial || !retry) throw new Error('Missing independent all-targets failure decision');
   await expect(main.getByRole('listitem').filter({ hasText: skill.outcome })).toBeVisible();
   await page.goto(stepUrl(`check/${initial.id}`));
+  await acceptTermsIfNeeded(page);
   const { actionId, reasonId } = initial.accepted[0];
   const wrongAction = initial.actions.find(({ id }) => id !== actionId);
   if (!wrongAction) throw new Error('Missing incorrect action for the all-targets failure decision');

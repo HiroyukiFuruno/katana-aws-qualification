@@ -4,6 +4,7 @@ import unit from '../../src/qualificationLearning/content/clf-c02/ja/cloud-conce
   type: 'json',
 };
 import { qualificationSlideHref } from '../../src/qualificationLearning/routes';
+import { acceptTermsIfNeeded } from './course';
 import { activeUserId, createSessions, setRealSession } from './sessions';
 import { gatewayOrigin } from './settings';
 
@@ -38,6 +39,8 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/ja/dashboard/plan/');
   await setRealSession(page, member);
+  await page.reload();
+  await acceptTermsIfNeeded(page);
   await expect.poll(() => activeUserId(page)).toBe(member.userId);
   const cookie = page.getByRole('button', { name: t.cookieNecessary, exact: true });
   if (await cookie.isVisible()) await cookie.click();
@@ -52,6 +55,7 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
   const activity = week.getByRole('listitem').filter({ hasText: unit.title });
   const completion = activity.getByText(t.dashboardPlanCompleted, { exact: true });
   await page.goto(dashboard);
+  await acceptTermsIfNeeded(page);
   await expect(activity).toBeVisible();
   await expect(completion).toHaveCount(0);
 
@@ -68,6 +72,7 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
     ],
   });
   await page.goto(lesson);
+  await acceptTermsIfNeeded(page);
   await answer(page, unit.checkpoints[0], false, async () => {
     const submit = page.getByRole('button', { name: t.lessonCheckpointSubmit, exact: true });
     const notice = page.getByRole('alert').filter({ hasText: t.progressCloudLoadFailed });
@@ -98,10 +103,12 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
   });
   await fault.detach();
   await page.goto(dashboard);
+  await acceptTermsIfNeeded(page);
   await expect(activity).toBeVisible();
   await expect(completion).toHaveCount(0);
 
   await page.goto(lesson);
+  await acceptTermsIfNeeded(page);
   await expect(page.locator('.qualification-checkpoint').getByRole('status')).toHaveText(t.incorrect);
   await page.getByRole('button', { name: t.lessonCheckpointRetry, exact: true }).click();
   for (const [index, question] of unit.checkpoints.entries()) {
@@ -117,9 +124,12 @@ test('weekly plan counts only verified lesson answers for the signed-in learner'
   }
 
   await page.goto(dashboard);
+  await acceptTermsIfNeeded(page);
   await expect(completion).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await setRealSession(page, other);
+  await page.reload();
+  await acceptTermsIfNeeded(page);
   await expect.poll(() => activeUserId(page)).toBe(other.userId);
   await expect(week.getByText(t.dashboardRecommendationNoWeek)).toBeVisible();
   await expect(activity).toHaveCount(0);

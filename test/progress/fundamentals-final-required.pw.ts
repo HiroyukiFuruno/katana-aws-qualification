@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import {
+  acceptTermsIfNeeded,
   lessonAssets,
   nextButton,
   selectLessonAnswer,
@@ -13,7 +14,10 @@ test('every final question requires its specified selection count before next or
 }) => {
   const asset = lessonAssets[0];
   if (!asset) throw new Error('Missing first lesson fixture.');
-  await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+  const resume = lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' });
+  await page.goto(resume);
+  await acceptTermsIfNeeded(page);
+  if (new URL(page.url()).pathname !== new URL(resume, 'http://test').pathname) await page.goto(resume);
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await walkLessonReading(page, asset);
   await nextButton(page).click();

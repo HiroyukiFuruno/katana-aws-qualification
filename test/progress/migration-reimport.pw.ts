@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { fixtureKey, gatewayOrigin } from './settings';
-import { createSessions, setRealSession, type RealSession } from './sessions';
+import { acceptTermsIfNeeded } from './course';
 import { historyKey, items, learningEvents, manifests, validAttempt } from './migration-history.helpers';
+import { createSessions, type RealSession, setRealSession } from './sessions';
+import { fixtureKey, gatewayOrigin } from './settings';
 
 type EventRow = {
   event_id: string;
@@ -36,7 +37,8 @@ test('history re-import keeps prior IDs and payloads after source rewrites', asy
       value: initialRaw,
     });
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await expect(page.getByRole('button', { name: '自分の記録を取り込む' })).toBeVisible();
     await page.getByRole('button', { name: '自分の記録を取り込む' }).click();
@@ -68,7 +70,8 @@ test('history re-import keeps prior IDs and payloads after source rewrites', asy
       value: rewrittenRaw,
     });
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await page.getByRole('button', { name: '自分の記録を取り込む' }).click();
     await expect.poll(() => eventRows(session)).toHaveLength(2);
@@ -85,7 +88,8 @@ test('history re-import keeps prior IDs and payloads after source rewrites', asy
       value: reformattedRaw,
     });
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await page.getByRole('button', { name: '自分の記録を取り込む' }).click();
     await expect.poll(() => eventRows(session)).toHaveLength(2);

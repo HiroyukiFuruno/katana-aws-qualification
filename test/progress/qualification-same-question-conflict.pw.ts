@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 const checkpoint = '/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1';
@@ -14,6 +15,7 @@ test('same-question CAS conflict can keep the current answer', async ({ browser 
       await page.getByRole('button', { name: '必要なもののみ' }).click();
       await setRealSession(page, member);
       await page.goto(checkpoint);
+      await acceptTermsIfNeeded(page);
       await expect(page.locator('input[value="b"]')).toBeEnabled();
     }
     await pages[0].locator('input[value="b"]').check();
@@ -39,6 +41,7 @@ test('re-entering after a conflict can discard the persisted answer target', asy
       await page.getByRole('button', { name: '必要なもののみ' }).click();
       await setRealSession(page, member);
       await page.goto(checkpoint);
+      await acceptTermsIfNeeded(page);
       await expect(page.locator('input[value="b"]')).toBeEnabled();
     }
     await pages[0].locator('input[value="b"]').check();

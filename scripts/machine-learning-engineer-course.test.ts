@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { certifications, studyCourses } from '../src/certifications';
 import { newExam } from '../src/exam';
+import { localePath, locales } from '../src/locales';
+import { examDomainOf, type Question, questionGroupKey, questionKey } from '../src/questions';
 import { routeAt } from '../src/routes';
-import { locales, localePath } from '../src/locales';
-import { type Question, examDomainOf, questionGroupKey, questionKey } from '../src/questions';
 
 const findCourse = () => {
   const course = certifications.find(({ id }) => id === 'mla-c01')?.course;
@@ -58,4 +58,16 @@ test('MLA-C02 retains its English source and separate history while supporting a
   const attempt = newExam(questions, course.exam, 0);
   expect(attempt.order).toHaveLength(85);
   expect(attempt.deadline).toBe(170 * 60_000);
+});
+
+test('every study course has a localized study route', () => {
+  expect(studyCourses).toHaveLength(14);
+  for (const certification of studyCourses) {
+    for (const locale of locales) {
+      expect(routeAt(localePath(locale, `study/${certification.id}`))).toEqual({
+        locale,
+        page: `study/${certification.id}`,
+      });
+    }
+  }
 });

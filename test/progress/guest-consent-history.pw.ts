@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './fundamentals.helpers';
 import {
   progressAttempts,
   saveGuestAttempt,
@@ -15,7 +16,8 @@ test('guest consent merges a disk attempt with an unsaved memory attempt without
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await page.goto('/ja/study/saa-c03/');
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.locator('.metrics strong').first()).toHaveText('0');
     const fixture = await seedDiskWrongAttempt(page);
     expect(fixture.seeded.isCorrect).toBe(false);

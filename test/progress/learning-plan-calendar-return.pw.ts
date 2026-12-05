@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { messages } from '../../src/messages';
 import { savedPlan } from './calendar-return-plan';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 const t = messages.ja;
@@ -13,6 +14,7 @@ async function createSavedPlan(page: Page, user: Awaited<ReturnType<typeof creat
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
   await setRealSession(page, user);
   await reloadAuthenticatedPlan(page);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('combobox', { name: t.learningPlanCertification }).selectOption('clf-c02');
   await page.getByLabel(t.learningPlanStart).fill('2027-01-04');
   await page.getByRole('button', { name: t.learningPlanCreate, exact: true }).click();

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 
 const directory = '/ja/study/applied/';
 const article = `${directory}private-app-s3/`;
@@ -23,6 +24,7 @@ async function openStudyMenu(page: Page) {
 test('320pxで学ぶメニューから応用学習を開き、AWSサービスを選べる', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/ja/study/');
+  await acceptTermsIfNeeded(page);
   await allowNecessaryCookies(page);
   const menu = await openStudyMenu(page);
   await expect(menu.getByRole('link', { name: '応用学習', exact: true })).toHaveAttribute(
@@ -61,6 +63,7 @@ test('320pxで学ぶメニューから応用学習を開き、AWSサービスを
 test('ゲストの同意後にスライドと回答を保存し、解説表示に学習完了を付けない', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(article);
+  await acceptTermsIfNeeded(page);
   await allowNecessaryCookies(page);
   const launch = page.getByRole('main').getByRole('link', { name: 'スライドで読む', exact: true });
   await expect(launch).toHaveAttribute('href', slides);
@@ -77,17 +80,20 @@ test('ゲストの同意後にスライドと回答を保存し、解説表示�
 
   const egress = 'インターネットへの発信も必要になったら';
   await page.goto(`${slides}?step=s3-route`);
+  await acceptTermsIfNeeded(page);
   await next.click();
   await expect(page.getByRole('heading', { name: egress })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: egress })).toBeVisible();
   await expect(page).toHaveURL(slides);
   await page.goto(`${slides}?step=additional-egress`);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('link', { name: '前へ', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: secondHeading })).toBeVisible();
 
   await page.goto(`${slides}?step=verify`);
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('heading', { name: reviewHeading })).toBeVisible();
   await expect(page.getByRole('main').locator('img')).toHaveAttribute(
     'src',
@@ -111,6 +117,7 @@ test('ゲストの同意後にスライドと回答を保存し、解説表示�
   const storageConsent = page.getByLabel('ゲストの学習記録をこの端末に保存する');
   await storageConsent.uncheck();
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('heading', { name: firstHeading })).toBeVisible();
   await next.click();
   await expect(page.getByRole('heading', { name: secondHeading })).toBeVisible();
@@ -121,6 +128,7 @@ test('ゲストの同意後にスライドと回答を保存し、解説表示�
 
 test('保存に同意していないゲストの閲覧位置を再読み込み後に復元しない', async ({ page }) => {
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await allowNecessaryCookies(page);
   await expect(page.getByRole('heading', { name: firstHeading })).toBeVisible();
   await expect(page.getByLabel('ゲストの学習記録をこの端末に保存する')).not.toBeChecked();

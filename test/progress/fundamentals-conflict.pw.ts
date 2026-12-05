@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { learningEvents } from './api';
 import {
+  acceptTermsIfNeeded,
   lessonAssets,
   nextButton,
   selectLessonAnswer,
@@ -22,15 +23,23 @@ test('a stale member final reloads canonical selections before another save', as
       await page.goto('/ja/study/fundamentals/');
       await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
       await setRealSession(page, session);
+      await page.reload();
+      await acceptTermsIfNeeded(page);
     }
-    await first.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+    const resumePath = lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' });
+    await first.goto(resumePath);
+    await acceptTermsIfNeeded(first);
+    if (new URL(first.url()).pathname !== resumePath) await first.goto(resumePath);
     await walkLessonReading(first, asset);
     await nextButton(first).click();
     await expect(first.locator('fieldset')).toBeVisible();
     const question = await visibleLessonQuestion(first, asset.finalQuestions);
     const wrong = question.choices.find((choice) => !question.correct.includes(choice.id));
     if (!wrong) throw new Error('Missing conflict fixture choice.');
-    await second.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'final', position: 1 }));
+    const finalPath = lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'final', position: 1 });
+    await second.goto(finalPath);
+    await acceptTermsIfNeeded(second);
+    if (new URL(second.url()).pathname !== finalPath) await second.goto(finalPath);
     await expect(second.locator('fieldset')).toBeVisible();
     await expect(second.locator(`fieldset input[name="${question.id}"]`).first()).toBeVisible();
     await expect(nextButton(second)).toBeDisabled();

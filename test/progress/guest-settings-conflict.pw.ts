@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 
 const consentLabel = 'ゲストの学習記録をこの端末に保存する';
 const profileKey = 'katana.certification-profile.v1';
@@ -8,6 +9,7 @@ const pendingProfile = JSON.stringify({ earned: ['dva-c03'], answers: {}, option
 
 async function seedStoredProfile(page: Page) {
   await page.goto('/ja/assessment/');
+  await acceptTermsIfNeeded(page);
   await page.evaluate(
     ({ key, value, consent }) => {
       localStorage.setItem(key, value);

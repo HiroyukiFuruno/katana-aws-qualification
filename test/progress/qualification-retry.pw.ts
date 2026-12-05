@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 
 test('a learner can retry a wrong qualification checkpoint without reloading', async ({ page }) => {
   await page.goto('/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1');
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   const main = page.getByRole('main');
   await main.locator('input[value="a"]').check();

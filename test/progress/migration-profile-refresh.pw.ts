@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { profileRows } from './api';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -30,6 +31,7 @@ test('profile import refreshes the active revision before the next assessment sa
     await page.goto('/ja/assessment/');
     await setRealSession(page, session);
     await page.reload();
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await page.getByRole('button', { name: '自分の記録を取り込む' }).click();
     await expect(page.getByText('取り込みを確認しました。')).toBeVisible();

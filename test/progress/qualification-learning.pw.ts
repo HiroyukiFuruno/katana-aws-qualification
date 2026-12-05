@@ -1,4 +1,5 @@
 import { expect, type Locator, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import { answerExamQuestion, expectGuestKeys } from './guest-exam.helpers';
 import { qualificationLearningCases } from './qualification-learning.cases';
 
@@ -30,6 +31,7 @@ for (const {
   }) => {
     const learningIndex = `/ja/study/${courseId}/learn/`;
     await page.goto(learningIndex);
+    await acceptTermsIfNeeded(page);
     const necessaryCookies = page.getByRole('button', { name: '必要なもののみ' });
     await necessaryCookies.click();
     await page.getByRole('link', { name: firstTitle, exact: true }).click();
@@ -64,6 +66,7 @@ for (const {
       await expectTeachingFigure(comparison);
     }
     await page.goto(learningIndex);
+    await acceptTermsIfNeeded(page);
     const examRequests: string[] = [];
     page.on('request', (request) => {
       if (teachingAsset.test(new URL(request.url()).pathname)) examRequests.push(request.url());

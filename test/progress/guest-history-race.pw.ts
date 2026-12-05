@@ -21,8 +21,10 @@ async function grade(page: Page) {
 
 test('two consented tabs append separate answers from the same stale history', async ({ browser }) => {
   const context = await browser.newContext();
+  let first: Page | undefined;
+  let second: Page | undefined;
   try {
-    const first = await context.newPage();
+    first = await context.newPage();
     await first.goto('/ja/study/saa-c03/');
     await allowGuestStorage(first);
     await startStudy(first);
@@ -30,8 +32,9 @@ test('two consented tabs append separate answers from the same stale history', a
     await grade(first);
     await first.getByRole('button', { name: '次の問題' }).click();
 
-    const second = await context.newPage();
+    second = await context.newPage();
     await second.goto('/ja/study/saa-c03/');
+    await allowGuestStorage(second);
     await startStudy(second);
     await Promise.all([selectAnswer(first), selectAnswer(second)]);
     await Promise.all([grade(first), grade(second)]);
@@ -46,6 +49,7 @@ test('two consented tabs append separate answers from the same stale history', a
     await first.reload();
     await expect(first.locator('.metrics strong').first()).toHaveText('3');
   } finally {
+    await Promise.all([first?.close(), second?.close()]);
     await context.close();
   }
 });

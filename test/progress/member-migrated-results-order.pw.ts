@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { learningEvents } from './api';
-import { openExam } from './course';
+import { acceptTermsIfNeeded, openExam } from './course';
 import { rows } from './migration-completed-exam.helpers';
 import { historyKey, validAttempt } from './migration-history.helpers';
 import { createSessions, setRealSession } from './sessions';
@@ -34,6 +34,9 @@ test('migrated submitted exams without session dates use actual answer chronolog
     });
     await setRealSession(page, session);
     await page.reload();
+    await acceptTermsIfNeeded(page);
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await page.getByRole('button', { name: '自分の記録を取り込む' }).click();
     await expect.poll(() => learningEvents(session)).toHaveLength(2);

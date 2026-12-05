@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { studyCourses } from '../../src/certifications';
 import { localePath, locales } from '../../src/locales';
 import de from '../../src/locales/de.json' with { type: 'json' };
 import en from '../../src/locales/en.json' with { type: 'json' };
@@ -58,6 +59,27 @@ test('unknown and empty course modes remain behind the terms gate', async ({ pag
   for (const mode of ['', 'invalid', 'EXAM', 'exam&mode=review']) {
     await page.goto(`/ja/study/saa-c03/?mode=${mode}`);
     await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
+  }
+});
+
+test('all fourteen certification overviews lead to the gated study entry', async ({ page }) => {
+  for (const { id } of studyCourses) {
+    await page.goto(`/ja/study/${id}/`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: '教材を開く' }).click();
+    await expect(page).toHaveURL(new RegExp(`/ja/study/${id}/learn/\\?mode=study$`));
+    await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
+  }
+});
+
+test('MLA-C02 overview uses the current locale focus', async ({ page }) => {
+  for (const locale of locales) {
+    await page.goto(localePath(locale, 'study/mla-c02'));
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('main article p').first()).not.toHaveText('');
+    if (locale !== 'ja') {
+      await expect(page.getByText('モデルの構築・デプロイ・監視', { exact: true })).toHaveCount(0);
+    }
   }
 });
 

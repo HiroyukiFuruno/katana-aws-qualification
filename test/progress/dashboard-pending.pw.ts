@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { lessonOutboxKey } from '../../src/fundamentals/state/outboxCodec';
 import { allowDashboardGuestStorage, dashboardText, expectDashboardMetrics } from './dashboard.helpers';
+import { acceptTermsIfNeeded } from './fundamentals.helpers';
 import { createSessions, setRealSession } from './sessions';
 
 test('dashboard reports only current-owner pending lesson work without replay or local aggregation', async ({
@@ -8,7 +9,9 @@ test('dashboard reports only current-owner pending lesson work without replay or
 }) => {
   const [first, second] = await createSessions();
   await page.goto('/ja/dashboard/');
+  await acceptTermsIfNeeded(page);
   await setRealSession(page, first);
+  await acceptTermsIfNeeded(page);
   await expectDashboardMetrics(page, '0', dashboardText.dashboardNotMeasured);
   const key = lessonOutboxKey(first.userId);
   const raw = JSON.stringify({
@@ -39,6 +42,7 @@ test('dashboard reports only current-owner pending lesson work without replay or
   ).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('{');
   await setRealSession(page, second);
+  await acceptTermsIfNeeded(page);
   await expectDashboardMetrics(page, '0', dashboardText.dashboardNotMeasured);
   await expect(
     page.getByRole('alert').filter({ hasText: dashboardText.dashboardPendingReadFailed }),

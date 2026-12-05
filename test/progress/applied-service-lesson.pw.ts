@@ -4,6 +4,7 @@ import { termAnchor } from '../../src/glossaryAnchor';
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
 import { directory, lesson, questionUrl, selectAnswer, slides } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 test.use({ viewport: { width: 320, height: 844 } });
@@ -12,10 +13,12 @@ test('the VPC service lesson gates explanations and records every required decis
   page,
 }) => {
   await page.goto(directory);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.getByRole('button', { name: 'Amazon VPC', exact: true }).click();
   await page.getByRole('link', { name: lesson.title, exact: true }).click();
   await expect(page).toHaveURL(slides);
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('main').getByText(lesson.objective, { exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
   await page.getByRole('button', { name: messages.ja.lessonNext, exact: true }).click();
@@ -29,15 +32,18 @@ test('the VPC service lesson gates explanations and records every required decis
     .toBeLessThanOrEqual(320);
 
   await page.goto(`${slides}?step=result`);
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('status').filter({ hasText: '確認が必要な技能' })).toBeVisible();
   await expect(page.getByText('学習完了', { exact: true })).toHaveCount(0);
   const retry = lesson.reassessment[0];
   const retryUrl = `${slides}?${new URLSearchParams({ step: `retry/${retry.id}` })}`;
   await page.goto(retryUrl);
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('status').filter({ hasText: '確認が必要な技能' })).toBeVisible();
   await expect(page.getByText(retry.scenario, { exact: true })).toHaveCount(0);
   for (const [index, question] of lesson.assessment.entries()) {
     await page.goto(questionUrl(question));
+    await acceptTermsIfNeeded(page);
     if (index === 0) {
       await page.getByText(messages.ja.glossary, { exact: true }).click();
       const term = lesson.glossaryTerms[0];
@@ -67,6 +73,7 @@ test('the VPC service lesson gates explanations and records every required decis
   await expect(page.getByRole('status').filter({ hasText: '学習完了' })).toBeVisible();
   await expect(page.getByRole('button', { name: '別の設問で再確認する' })).toHaveCount(0);
   await page.goto(localePath('en', `study/applied/services/${lesson.id}/slides`));
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('status').filter({ hasText: 'Unit completed' })).toBeVisible();
 });
 
@@ -74,6 +81,7 @@ test('exhausted VPC attempts can be restarted without losing other skills or pas
   page,
 }) => {
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   const consent = page.getByRole('checkbox', { name: messages.ja.progressStorageAllow });
   await consent.check();
@@ -81,12 +89,15 @@ test('exhausted VPC attempts can be restarted without losing other skills or pas
   const reassessment = lesson.reassessment[0];
   const wrong = { actionId: first.accepted[0].actionId, reasonId: first.reasons[1].id };
   await page.goto(questionUrl(first));
+  await acceptTermsIfNeeded(page);
   await selectAnswer(page, first, wrong);
   for (const question of otherSkills) {
     await page.goto(questionUrl(question));
+    await acceptTermsIfNeeded(page);
     await selectAnswer(page, question);
   }
   await page.goto(`${slides}?step=result`);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '別の設問で再確認する' }).click();
   const wrongAgain = {
     actionId: reassessment.actions[1].id,
@@ -100,6 +111,7 @@ test('exhausted VPC attempts can be restarted without losing other skills or pas
   await page.reload();
   await expect(page.getByText(lesson.objective, { exact: true })).toBeVisible();
   await page.goto(questionUrl(first));
+  await acceptTermsIfNeeded(page);
   await selectAnswer(page, first);
   await page.goto(`${slides}?step=result`);
   await expect(page.getByRole('status').filter({ hasText: '学習完了' })).toBeVisible();
@@ -112,9 +124,12 @@ test('VPC records keep a rejected pairing separate between signed-in accounts', 
   const [first, second] = await createSessions();
   const question = lesson.assessment[0];
   await page.goto(questionUrl(question));
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await setRealSession(page, first);
+  await acceptTermsIfNeeded(page);
   await page.reload();
+  await acceptTermsIfNeeded(page);
   const incorrect = { actionId: question.accepted[0].actionId, reasonId: question.reasons[1].id };
   await selectAnswer(page, question, incorrect);
   await expect(page.getByRole('main').getByRole('status')).toHaveText(messages.ja.incorrect);
@@ -122,7 +137,9 @@ test('VPC records keep a rejected pairing separate between signed-in accounts', 
   await expect(page.getByRole('main').getByRole('status')).toHaveText(messages.ja.incorrect);
 
   await setRealSession(page, second);
+  await acceptTermsIfNeeded(page);
   await page.reload();
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('main').getByText(question.explanation, { exact: true })).toHaveCount(0);
   await expect(
     page.getByRole('main').getByRole('button', { name: messages.ja.lessonCheckpointSubmit }),

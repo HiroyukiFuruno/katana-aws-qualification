@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { messages } from '../../src/messages';
 import {
+  acceptTermsIfNeeded,
   lessonAssets,
   lessonSlideCount,
   selectLessonAnswer,
@@ -14,6 +15,7 @@ for (const asset of lessonAssets) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
     await acceptNecessaryCookies(page);
+    await acceptTermsIfNeeded(page);
     await walkReadingWithGeometry(page, asset);
   });
 }
@@ -28,6 +30,7 @@ for (const mode of [
       await page.setViewportSize({ width: mode.width, height: mode.height });
       await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
       await acceptNecessaryCookies(page);
+      await acceptTermsIfNeeded(page);
       if (mode.zoom)
         await page.evaluate(() => {
           document.documentElement.style.fontSize = '200%';
@@ -48,6 +51,7 @@ test('a short mobile viewport scrolls the entire lesson and starts the next slid
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
   await acceptNecessaryCookies(page);
+  await acceptTermsIfNeeded(page);
   const stage = page.locator('.lesson-slide-stage');
   await expect(stage).toBeVisible();
   await page.evaluate(() => {
@@ -75,6 +79,7 @@ test('the introduction opens objectives in place and reaches the first topic wit
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
   await acceptNecessaryCookies(page);
+  await acceptTermsIfNeeded(page);
   const objectives = page.locator('.lesson-slide-content details').filter({ hasText: '学習目標' });
   await expect(objectives.locator('li')).toHaveCount(4);
   await expect(objectives.locator('li').first()).toBeHidden();
@@ -100,6 +105,7 @@ test('a long German database lesson shows the comparison first and keeps the ful
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(lessonPath({ locale: 'de', unitId: asset.unit.id, stage: 'resume' }));
   await acceptNecessaryCookies(page);
+  await acceptTermsIfNeeded(page);
   for (const step of visibleLessonSteps(asset)) {
     if (step.id === target.id) break;
     if (step.kind === 'checkpoint') {

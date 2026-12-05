@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 const lesson = '/ja/study/saa-c03/learn/secure-architecture/slides/';
+
+async function openLesson(page: Parameters<typeof setRealSession>[0], path = lesson) {
+  await page.goto(path);
+  await acceptTermsIfNeeded(page);
+}
 
 test('the same member resumes the furthest position after changing devices', async ({ browser }) => {
   const [member] = await createSessions();
@@ -15,11 +21,11 @@ test('the same member resumes the furthest position after changing devices', asy
       await page.getByRole('button', { name: '必要なもののみ' }).click();
       await setRealSession(page, member);
     }
-    await phonePage.goto(lesson);
+    await openLesson(phonePage);
     await phonePage.getByRole('button', { name: '次へ', exact: true }).click();
     await expect(phonePage.getByRole('progressbar')).toHaveAttribute('value', '2');
 
-    await computerPage.goto(lesson);
+    await openLesson(computerPage);
     await expect(computerPage.getByRole('progressbar')).toHaveAttribute('value', '2');
     await computerPage.getByRole('button', { name: '次へ', exact: true }).click();
     await expect(computerPage.getByRole('progressbar')).toHaveAttribute('value', '3');
@@ -30,7 +36,7 @@ test('the same member resumes the furthest position after changing devices', asy
     await expect(phonePage.getByRole('progressbar')).toHaveAttribute('value', '4');
     await phonePage.getByRole('link', { name: '前へ', exact: true }).click();
     await expect(phonePage.getByRole('progressbar')).toHaveAttribute('value', '3');
-    await phonePage.goto(lesson);
+    await openLesson(phonePage);
     await expect(phonePage.getByRole('progressbar')).toHaveAttribute('value', '4');
   } finally {
     await Promise.all([phone.close(), computer.close()]);
@@ -47,8 +53,8 @@ test('answering different questions on two devices keeps both answers', async ({
       await page.getByRole('button', { name: '必要なもののみ' }).click();
       await setRealSession(page, member);
     }
-    await pages[0].goto(`${lesson}?step=check%2Fsaa-secure-1`);
-    await pages[1].goto(`${lesson}?step=check%2Fsaa-secure-2`);
+    await openLesson(pages[0], `${lesson}?step=check%2Fsaa-secure-1`);
+    await openLesson(pages[1], `${lesson}?step=check%2Fsaa-secure-2`);
     await expect(pages[0].locator('input[value="b"]')).toBeEnabled();
     await expect(pages[1].locator('input[value="c"]')).toBeEnabled();
     await pages[0].locator('input[value="b"]').check();
@@ -57,18 +63,18 @@ test('answering different questions on two devices keeps both answers', async ({
     await expect(pages[1].getByRole('main').getByRole('status')).toHaveText('正解');
     await pages[0].getByRole('button', { name: '回答を確認' }).click();
     await expect(pages[0].getByRole('main').getByRole('status')).toHaveText('正解');
-    await pages[0].goto(`${lesson}?step=check%2Fsaa-secure-2`);
+    await openLesson(pages[0], `${lesson}?step=check%2Fsaa-secure-2`);
     await expect(pages[0].getByRole('main').getByRole('status')).toHaveText('正解');
     await expect(pages[0].locator('input[value="c"]')).toBeChecked();
-    await pages[0].goto(`${lesson}?step=check%2Fsaa-secure-1`);
+    await openLesson(pages[0], `${lesson}?step=check%2Fsaa-secure-1`);
     await pages[0].getByRole('button', { name: 'もう一度回答' }).click();
     await pages[0].locator('input[value="a"]').check();
     await pages[0].getByRole('button', { name: '回答を確認' }).click();
     await expect(pages[0].getByRole('main').getByRole('status')).toHaveText('不正解');
-    await pages[1].goto(`${lesson}?step=check%2Fsaa-secure-1`);
+    await openLesson(pages[1], `${lesson}?step=check%2Fsaa-secure-1`);
     await expect(pages[1].getByRole('main').getByRole('status')).toHaveText('不正解');
     await expect(pages[1].locator('input[value="a"]')).toBeChecked();
-    await pages[1].goto(`${lesson}?step=check%2Fsaa-secure-2`);
+    await openLesson(pages[1], `${lesson}?step=check%2Fsaa-secure-2`);
     await expect(pages[1].getByRole('main').getByRole('status')).toHaveText('正解');
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
@@ -105,8 +111,8 @@ test('delayed real answer acknowledgement does not lose a concurrent answer', as
       delayed = false;
       await route.fulfill({ response });
     });
-    await pages[0].goto(`${lesson}?step=check%2Fsaa-secure-1`);
-    await pages[1].goto(`${lesson}?step=check%2Fsaa-secure-2`);
+    await openLesson(pages[0], `${lesson}?step=check%2Fsaa-secure-1`);
+    await openLesson(pages[1], `${lesson}?step=check%2Fsaa-secure-2`);
     await pages[0].locator('input[value="b"]').check();
     const firstSubmit = pages[0].getByRole('button', { name: '回答を確認' }).click();
     await saveHeld;
@@ -116,9 +122,9 @@ test('delayed real answer acknowledgement does not lose a concurrent answer', as
     releaseSave();
     await firstSubmit;
     await expect(pages[0].getByRole('main').getByRole('status')).toHaveText('正解');
-    await pages[0].goto(`${lesson}?step=check%2Fsaa-secure-2`);
+    await openLesson(pages[0], `${lesson}?step=check%2Fsaa-secure-2`);
     await expect(pages[0].getByRole('main').getByRole('status')).toHaveText('正解');
-    await pages[0].goto(`${lesson}?step=check%2Fsaa-secure-1`);
+    await openLesson(pages[0], `${lesson}?step=check%2Fsaa-secure-1`);
     await expect(pages[0].getByRole('main').getByRole('status')).toHaveText('正解');
   } finally {
     releaseSave();

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import secureArchitecture from '../../src/qualificationLearning/content/saa-c03/ja/secure-architecture.json' with {
   type: 'json',
 };
+import { acceptTermsIfNeeded } from './course';
 
 const course = '/ja/study/saa-c03/learn/';
 const unit = `${course}secure-architecture/`;
@@ -12,10 +13,12 @@ test.use({ viewport: { width: 320, height: 720 } });
 test('qualification slides keep their place and checkpoint response across navigation', async ({
   page,
 }) => {
+  await page.goto('/ja/privacy/');
+  await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
   await page.goto('/ja/study/saa-c03/');
-  await page.getByRole('button', { name: '必要なもののみ' }).click();
-  await page.locator('input[type="checkbox"]').check();
   await page.goto(course);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+  await acceptTermsIfNeeded(page);
   await page.getByRole('link', { name: secureArchitecture.title, exact: true }).click();
   await expect(page).toHaveURL(`${unit}slides/`);
   const stage = page.getByRole('main');
@@ -84,6 +87,7 @@ test('qualification slides keep their place and checkpoint response across navig
 
 test('non-Japanese qualification slides use the shared English diagram', async ({ page }) => {
   await page.goto('/zh-TW/study/saa-c03/learn/secure-architecture/slides/?step=secure-vpc-path');
+  await acceptTermsIfNeeded(page);
   const figure = page.locator('.qualification-figure');
   await expect(figure).toHaveAttribute('lang', 'en');
   const image = figure.getByRole('img');
@@ -102,6 +106,7 @@ for (const [unitId, questionId, figureId] of [
   test(`${questionId} shows its reference diagram with the explanation`, async ({ page }) => {
     const url = `/ja/study/mla-c01/learn/${unitId}/slides/?${new URLSearchParams({ step: `check/${questionId}` })}`;
     await page.goto(url);
+    await acceptTermsIfNeeded(page);
     await page.getByRole('button', { name: '必要なもののみ' }).click();
     const stage = page.getByRole('main');
     const picture = stage.locator(`[data-figure="${figureId}"]`);

@@ -5,6 +5,7 @@ import lesson from '../../src/applied/serviceLessons/content/cloudwatch-order-ap
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 
 const article = 'study/applied/services/cloudwatch-order-api-observability';
 const slides = localePath('ja', `${article}/slides`);
@@ -25,8 +26,10 @@ test('CloudWatch shows the observation boundaries and compares missing and measu
   await guide.getByRole('button', { name: 'Amazon CloudWatch', exact: true }).click();
   await guide.getByRole('link', { name: lesson.title, exact: true }).click();
   await expect(page).toHaveURL(slides);
+  await acceptTermsIfNeeded(page);
   for (const id of figures) {
     await page.goto(stepUrl(id));
+    await acceptTermsIfNeeded(page);
     await page.locator('html').evaluate((html) => {
       html.style.fontSize = '200%';
     });
@@ -86,12 +89,14 @@ test('a CloudWatch learner must choose a missing-data policy under a different r
   page,
 }) => {
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
   const main = page.getByRole('main');
   const missingSkill = 'missing-policy';
   for (const question of lesson.assessment) {
     await page.goto(stepUrl(`check/${question.id}`));
+    await acceptTermsIfNeeded(page);
     if (question.skillId === missingSkill) {
       const { actionId, reasonId } = question.accepted[0];
       const wrong = question.reasons.find(({ id }) => id !== reasonId);

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { localePath } from '../../src/locales';
+import { acceptTermsIfNeeded } from './course';
 
 const article = 'study/applied/services/vpc-private-egress';
 
@@ -35,6 +36,7 @@ async function expectVpcBoundaries(figure: Page) {
 
 test('the VPC diagram can be enlarged in either theme at mobile width', async ({ page }) => {
   await page.goto(localePath('ja', article));
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   for (const theme of ['light', 'dark']) {
     await page.evaluate((theme) => localStorage.setItem('katana-site-theme', theme), theme);
@@ -73,6 +75,7 @@ test('the VPC diagram can be enlarged in either theme at mobile width', async ({
     await figure.close();
   }
   await page.goto(localePath('en', article));
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('main').locator('figure')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('main').locator('figure img')).toHaveAttribute(
     'src',

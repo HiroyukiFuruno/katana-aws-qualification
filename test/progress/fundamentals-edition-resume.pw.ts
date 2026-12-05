@@ -13,7 +13,7 @@ import {
 } from '../../src/fundamentals/state/guestFinal';
 import { initialGuestLesson } from '../../src/fundamentals/state/guestInitial';
 import { recordGuestLessonStep } from '../../src/fundamentals/state/guestStep';
-import { lessonAssets, lessonPrefix } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets, lessonPrefix } from './fundamentals.helpers';
 
 const legacy = legacyRecordAssets.assets[0];
 if (!legacy) throw new Error('Missing legacy lesson fixture');
@@ -107,11 +107,12 @@ for (const submitted of [false, true]) {
       contentVersion: archivedAsset.contentVersion,
     });
     await page.goto(explicitRetiredHref);
+    await acceptTermsIfNeeded(page);
     await expect(page).toHaveURL(explicitRetiredHref);
     await expect(page.locator('.lesson-slide-meta')).toBeVisible();
 
     await page.goto(`${currentHref}?version=${archivedAsset.contentVersion}`);
-    await expect(page).toHaveURL(`${currentHref}?version=${archivedAsset.contentVersion}`);
+    await acceptTermsIfNeeded(page);
     if (submitted) {
       await expect(page).toHaveURL(`${currentHref}result/?version=${archivedAsset.contentVersion}`);
       await expect(page.locator('.lesson-result-pass')).toBeVisible();

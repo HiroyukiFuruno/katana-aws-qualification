@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { answerCurrentQuestion, openMemberCourse, startStudy } from './course';
+import { acceptTermsIfNeeded, answerCurrentQuestion, openMemberCourse, startStudy } from './course';
 import { attempt, keys, seedLegacyRecords } from './guest-reset.helpers';
 import { createSessions, setRealSession } from './sessions';
 
@@ -12,7 +12,8 @@ test('guest reset removes every legacy learning record and stays clear after rel
     await context.addCookies([
       { name: 'saa_study_incorrect_v1', value: 'mock-secure-01', url: 'http://127.0.0.1:5273/' },
     ]);
-    await page.goto('/ja/study/saa-c03/');
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await seedLegacyRecords(page);
     await page.reload();
     await expect(page.locator('.metrics')).toContainText('1');

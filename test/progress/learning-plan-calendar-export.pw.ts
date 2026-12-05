@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 const t = messages.ja;
@@ -29,6 +30,7 @@ test('a saved plan exports only the selected activities, in the selected timing 
     await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
     await setRealSession(page, member);
     await page.reload();
+    await acceptTermsIfNeeded(page);
     await page.getByRole('combobox', { name: t.learningPlanCertification }).selectOption('clf-c02');
     await page.getByLabel(t.learningPlanStart).fill('2027-01-04');
     await page.getByRole('button', { name: t.learningPlanCreate, exact: true }).click();

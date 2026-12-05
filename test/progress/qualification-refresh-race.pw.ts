@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { qualificationSlideHref } from '../../src/qualificationLearning/routes';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 test('an answer changed during focus refresh is saved after the refresh completes', async ({ page }) => {
@@ -36,6 +37,7 @@ test('an answer changed during focus refresh is saved after the refresh complete
     await page.getByRole('button', { name: '必要なもののみ' }).click();
     await setRealSession(page, member);
     await page.goto(checkpoint);
+    await acceptTermsIfNeeded(page);
     await expect(page.locator('input[value="b"]')).toBeEnabled();
     hold = true;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -50,6 +52,7 @@ test('an answer changed during focus refresh is saved after the refresh complete
     await page.reload();
     await setRealSession(page, member);
     await page.goto(checkpoint);
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('main').getByRole('status')).toHaveText('正解');
   } finally {
     releaseLoad();

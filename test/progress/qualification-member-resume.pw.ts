@@ -1,9 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 import { gatewayOrigin } from './settings';
 
 const checkpoint = '/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1';
+
+async function openCheckpoint(page: Parameters<typeof setRealSession>[0]) {
+  await page.goto(checkpoint);
+  await acceptTermsIfNeeded(page);
+}
 
 test('a member resumes an answered qualification checkpoint on another device without leaking it to another account', async ({
   browser,
@@ -17,7 +23,7 @@ test('a member resumes an answered qualification checkpoint on another device wi
       await page.getByRole('button', { name: '必要なもののみ' }).click();
     }
     await setRealSession(pages[0], first);
-    await pages[0].goto(checkpoint);
+    await openCheckpoint(pages[0]);
     const main = pages[0].getByRole('main');
     await main.locator('input[value="b"]').check();
     await main.getByRole('button', { name: '回答を確認' }).click();
@@ -25,12 +31,12 @@ test('a member resumes an answered qualification checkpoint on another device wi
     await expect(pages[0].getByRole('button', { name: '次へ', exact: true })).toBeEnabled();
 
     await setRealSession(pages[1], first);
-    await pages[1].goto(checkpoint);
+    await openCheckpoint(pages[1]);
     await expect(pages[1].getByRole('main').getByRole('status')).toHaveText('正解');
     await expect(pages[1].locator('input[value="b"]')).toBeChecked();
 
     await setRealSession(pages[2], second);
-    await pages[2].goto(checkpoint);
+    await openCheckpoint(pages[2]);
     await expect(pages[2].getByRole('main').getByRole('status')).toHaveCount(0);
     await expect(pages[2].locator('input[value="b"]')).not.toBeChecked();
   } finally {
@@ -46,7 +52,7 @@ test('an offline member can retry a qualification answer without losing it', asy
     await page.goto('/ja/');
     await page.getByRole('button', { name: '必要なもののみ' }).click();
     await setRealSession(page, member);
-    await page.goto(checkpoint);
+    await openCheckpoint(page);
     const main = page.getByRole('main');
     await expect(main.locator('input[value="b"]')).toBeEnabled();
     await context.setOffline(true);
@@ -73,7 +79,7 @@ test('a member can recover from a second device saving the same unit first', asy
       await page.goto('/ja/');
       await page.getByRole('button', { name: '必要なもののみ' }).click();
       await setRealSession(page, member);
-      await page.goto(checkpoint);
+      await openCheckpoint(page);
       await expect(page.locator('input[value="b"]')).toBeEnabled();
     }
     await pages[0].locator('input[value="b"]').check();
@@ -95,7 +101,7 @@ for (const choice of ['a', 'b']) {
     await page.goto('/ja/');
     await page.getByRole('button', { name: '必要なもののみ' }).click();
     await setRealSession(page, member);
-    await page.goto(checkpoint);
+    await openCheckpoint(page);
     const main = page.getByRole('main');
     await main.locator('input[value="b"]').check();
     await main.getByRole('button', { name: '回答を確認' }).click();
@@ -113,7 +119,7 @@ for (const choice of ['a', 'b']) {
         },
       ],
     });
-    await page.goto(checkpoint);
+    await openCheckpoint(page);
     await expect(page.getByText(messages.ja.progressCloudLoadFailed)).toBeVisible();
     await main.locator(`input[value="${choice}"]`).check();
     await fault.send('Network.emulateNetworkConditionsByRule', { matchedNetworkConditions: [] });

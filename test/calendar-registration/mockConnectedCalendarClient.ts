@@ -16,6 +16,7 @@ type HarnessWindow = Window & {
       provider: Provider;
       available: boolean;
       connected: boolean;
+      reauthorization?: boolean;
       connection?: { connectionId: string; revision: number };
       retained?: { connectionId: string; revision: number };
     }[];
@@ -76,8 +77,8 @@ export function createConnectedCalendarClient() {
         return { status: 'stale-connection' as const };
       return [{ activityId: 'lesson-1', status: 'created' as const }];
     },
-    start: async () => {
-      record('start');
+    start: async (provider: Provider, _locale: string, forceConsent: boolean) => {
+      record(`start:${provider}:${forceConsent ? 'force' : 'normal'}`);
       return { status: 'service-unavailable' as const };
     },
     updateLink: async () => {

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { lessonOutboxKey } from '../../src/fundamentals/state/outboxCodec';
 import {
+  acceptTermsIfNeeded,
   lessonAssets,
   lessonCatalogCard,
   nextButton,
@@ -18,9 +19,13 @@ test('storage exhaustion keeps the unpersisted final answer on screen and allows
   if (!asset) throw new Error('Missing lesson fixture.');
   const [session] = await createSessions();
   await page.goto('/ja/study/fundamentals/');
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await setRealSession(page, session);
+  await page.reload();
+  await acceptTermsIfNeeded(page);
   await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+  await acceptTermsIfNeeded(page);
   await walkLessonReading(page, asset);
   await nextButton(page).click();
   const question = await visibleLessonQuestion(page, asset.finalQuestions);

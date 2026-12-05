@@ -3,6 +3,7 @@ import type { Locale } from '../../src/locales';
 import ja from '../../src/locales/ja.json' with { type: 'json' };
 import { messages } from '../../src/messages';
 import { showDashboardWidget } from './dashboard-actions';
+import { acceptTermsIfNeeded } from './fundamentals.helpers';
 
 const historyKey = 'saa-study.attempts.v1';
 const consentKey = 'katana.learning-progress-consent.v1';
@@ -66,6 +67,7 @@ export async function clearGuestConsent(page: Page) {
 
 export async function allowDashboardGuestStorage(page: Page, locale: Locale = 'ja') {
   const text = messages[locale];
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('heading', { name: text.dashboardTitle, exact: true })).toBeVisible();
   const necessary = page.getByRole('button', { name: text.cookieNecessary, exact: true });
   if (await necessary.isVisible()) await necessary.click();

@@ -93,7 +93,7 @@ function App() {
       <>
         {!lesson && <SiteHeader section={section} subpage={courseId} />}
         {!lesson && <SitePreferenceNotice />}
-        {lesson ? <TermsEntry locale={locale}>{lessonContent}</TermsEntry> : lessonContent}
+        {lessonContent}
         {!lesson && <SiteFooter />}
         <CookieConsent />
       </>

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import { qualificationLearningCases } from './qualification-learning.cases';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -6,6 +7,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 for (const { courseId, firstTitle, prompt, answer } of qualificationLearningCases) {
   test(`${courseId} teaches in slides before its first checkpoint`, async ({ page }) => {
     await page.goto(`/ja/study/${courseId}/learn/`);
+    await acceptTermsIfNeeded(page);
     await page.getByRole('button', { name: '必要なもののみ' }).click();
     await page.getByRole('link', { name: firstTitle, exact: true }).click();
     await expect(page).toHaveURL(/\/slides\/$/);

@@ -10,8 +10,8 @@ test('make a plan with only the qualification and start date, then refine its da
 }) => {
   const t = messages.ja;
   await page.goto('/ja/dashboard/');
-  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
+  await acceptTermsIfNeeded(page);
   await page.getByRole('link', { name: t.learningPlanTitle, exact: true }).click();
   await expect(page).toHaveURL('/ja/dashboard/plan/');
   await page.getByLabel(t.learningPlanCertification).selectOption('soa-c03');
@@ -44,8 +44,8 @@ test('advanced networking exposes the conflicting AWS dates beside its usable st
 }) => {
   const t = messages.ja;
   await page.goto('/ja/dashboard/plan/');
-  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
+  await acceptTermsIfNeeded(page);
   await page.getByLabel(t.learningPlanCertification).selectOption('ans-c01');
   await page.getByLabel(t.learningPlanStart).fill('2027-01-04');
   await page.getByRole('button', { name: t.learningPlanCreate, exact: true }).click();
@@ -65,10 +65,10 @@ for (const locale of locales) {
     const t = messages[locale];
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(localePath(locale, 'dashboard'));
+    await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
     await acceptTermsIfNeeded(page);
     await page.getByRole('link', { name: t.learningPlanTitle, exact: true }).click();
     await expect(page).toHaveURL(localePath(locale, 'dashboard/plan'));
-    await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
     await page.getByLabel(t.learningPlanCertification).selectOption('clf-c02');
     await page.getByLabel(t.learningPlanStart).fill('2027-01-04');
     const submit = page.getByRole('button', { name: t.learningPlanCreate, exact: true });

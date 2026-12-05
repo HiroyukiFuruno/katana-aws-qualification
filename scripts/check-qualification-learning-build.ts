@@ -11,17 +11,17 @@ import {
 } from '../src/images/catalog.ts';
 import { localePath, locales } from '../src/locales.ts';
 import {
+  qualificationExamHref,
   qualificationLearningPages,
   qualificationLearningRoute,
   qualificationPrerequisitePath,
+  qualificationSlideHref,
 } from '../src/qualificationLearning/routes.ts';
 import type { StudyUnit } from '../src/qualificationLearning/types.ts';
 import { isAnswerComplete, isCorrectAnswer, parseQuestions } from '../src/questions.ts';
 
-import {
-  checkQualificationSlideEntry,
-  checkQualificationSlideSteps,
-} from './check-qualification-slides.ts';
+import { checkQualificationSlideSteps } from './check-qualification-slides.ts';
+import { checkStaticQualificationOverview } from './check-qualification-static.ts';
 
 const origin = 'https://kaq.katana-projects.org';
 const teachingPaths = Object.values(imageCatalog.assets)
@@ -83,8 +83,20 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
     assert(!html.includes('rel="canonical"'), path);
     assert(!html.includes('hreflang='), path);
     assert(!sitemap.includes(`<loc>${origin}${path}</loc>`), path);
-    await checkQualificationSlideEntry(locale, route, html, sitemap);
-    if (!route.unitId) continue;
+    if (!route.unitId) {
+      checkStaticQualificationOverview(
+        html,
+        path,
+        route.course.title,
+        route.course.description,
+        undefined,
+        false,
+      );
+      for (const unitId of Object.keys(route.course.units))
+        assert(html.includes(`href="${qualificationSlideHref(locale, route.courseId, unitId)}"`), path);
+      assert(html.includes(`href="${qualificationExamHref(locale, route.courseId)}"`), path);
+      continue;
+    }
     const assetPath = `src/qualificationLearning/content/${route.courseId}/${locale}/${route.unitId}.json`;
     const unit = (await read(assetPath)) as StudyUnit;
     assert.equal(unit.id, route.unitId, assetPath);
@@ -100,6 +112,7 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
       { title: unit.title, objective: unit.objective },
       assetPath,
     );
+    checkStaticQualificationOverview(html, path, unit.title, unit.objective, unit);
     assert(unit.sections.length >= 3 && unit.checkpoints.length >= 3, assetPath);
     checkQualificationSlideSteps(locale, route.courseId, unit, assetPath);
     if (locale === 'ja') {
@@ -112,21 +125,11 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
     for (const item of unit.prerequisites)
       await access(join('dist', qualificationPrerequisitePath(locale, item), 'index.html'));
     for (const term of unit.glossaryTerms) assert(glossary.has(term), `${assetPath}/${term}`);
-    for (const section of unit.sections) {
+    for (const section of unit.sections)
       assert(section.paragraphs.length && section.sources.length, `${assetPath}/${section.id}`);
-      const slot = imageSlot('qualification', route.courseId, unit.id, section.id);
-      const figure = imageForSlot(slot, locale);
-      if (!figure) continue;
-      const placement = imagePlacement(slot);
-      assert(
-        placement?.identifier &&
-          html.includes(`data-figure="${placement.identifier}"`) &&
-          html.includes(`src="${figure.src}"`) &&
-          html.includes(`href="${figure.src}"`),
-        assetPath,
-      );
-      observedPlacements.add(slot);
-    }
+    for (const section of unit.sections)
+      if (imageForSlot(imageSlot('qualification', route.courseId, unit.id, section.id)))
+        observedPlacements.add(imageSlot('qualification', route.courseId, unit.id, section.id));
     for (const question of unit.checkpoints) {
       assert(
         isAnswerComplete(question, question.correct) && isCorrectAnswer(question, question.correct),
@@ -140,7 +143,6 @@ for (const locale of ['ja' as const, ...locales.filter((value) => value !== 'ja'
     }
   }
 }
-
 assert.deepEqual([...observedPlacements].sort(), imagePlacementsFor('qualification').sort());
 
 console.log(

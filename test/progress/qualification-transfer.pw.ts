@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 const course = '/ja/study/saa-c03/learn/';
@@ -13,6 +14,7 @@ test('guest qualification progress can be exported and safely imported into an a
   await page.goto('/ja/privacy/');
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
   await page.goto(checkpoint);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.locator('input[value="b"]').check();
   await page.getByRole('button', { name: '回答を確認' }).click();
@@ -37,6 +39,9 @@ test('guest qualification progress can be exported and safely imported into an a
   expect(guestText).not.toContain(member.userId);
   await setRealSession(page, member);
   await page.goto(course);
+  const cookieSettings = page.getByRole('button', { name: '必要なもののみ' });
+  if (await cookieSettings.isVisible().catch(() => false)) await cookieSettings.click();
+  await acceptTermsIfNeeded(page);
   const entry = page.getByRole('region', {
     name: /端末の記録を引き継ぐ.*セキュアなアーキテクチャを設計する/,
   });
@@ -70,6 +75,7 @@ test('import never overwrites existing member progress or deletes the guest reco
     await memberPage.getByRole('button', { name: '必要なもののみ' }).click();
     await setRealSession(memberPage, member);
     await memberPage.goto(checkpoint);
+    await acceptTermsIfNeeded(memberPage);
     await memberPage.locator('input[value="b"]').check();
     await memberPage.getByRole('button', { name: '回答を確認' }).click();
     await expect(memberPage.getByRole('main').getByRole('status')).toHaveText('正解');
@@ -78,6 +84,7 @@ test('import never overwrites existing member progress or deletes the guest reco
     await guestPage.goto('/ja/privacy/');
     await guestPage.getByLabel('ゲストの学習記録をこの端末に保存する').check();
     await guestPage.goto(checkpoint);
+    await acceptTermsIfNeeded(guestPage);
     await guestPage.getByRole('button', { name: '必要なもののみ' }).click();
     await guestPage.locator('input[value="a"]').check();
     await guestPage.getByRole('button', { name: '回答を確認' }).click();

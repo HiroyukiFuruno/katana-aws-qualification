@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { answerCurrentQuestion, startStudy } from './course';
+import { acceptTermsIfNeeded, answerCurrentQuestion, startStudy } from './course';
 
 const progressConsent = 'katana.learning-progress-consent.v1';
 const analyticsConsent = 'katana-aws:analytics-consent';
@@ -12,7 +12,8 @@ test('guest progress permission persists only learning data and does not grant a
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await page.goto('/ja/study/saa-c03/');
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     const permission = page.getByLabel('ゲストの学習記録をこの端末に保存する');
     await permission.check();
     await expect

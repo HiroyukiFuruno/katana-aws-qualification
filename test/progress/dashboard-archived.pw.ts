@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { dashboardText, expectDashboardMetrics } from './dashboard.helpers';
 import { setDashboardDensity, showDashboardWidget } from './dashboard-actions';
-import { lessonAssets, lessonPrefix } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets, lessonPrefix } from './fundamentals.helpers';
 import { archivedAsset, archivedGuestFinal } from './fundamentals-edition.fixture';
 import { createSessions, setRealSession } from './sessions';
 
@@ -19,6 +19,7 @@ for (const owner of ['guest', 'member'] as const) {
     const key = `${lessonPrefix}${archivedAsset.unit.id}.${archivedAsset.contentVersion}`;
     const raw = JSON.stringify(archivedGuestFinal(true));
     await page.goto('/ja/study/fundamentals/');
+    await acceptTermsIfNeeded(page);
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
     await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
@@ -26,6 +27,7 @@ for (const owner of ['guest', 'member'] as const) {
     if (owner === 'member') {
       const [session] = await createSessions();
       await setRealSession(page, session);
+      await acceptTermsIfNeeded(page);
       const prompt = page.getByRole('region', {
         name: `端末の記録を引き継ぐ · ${archivedAsset.unit.title}`,
       });
@@ -33,6 +35,7 @@ for (const owner of ['guest', 'member'] as const) {
       await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
     }
     await page.goto('/ja/dashboard/');
+    await acceptTermsIfNeeded(page);
     await expectDashboardMetrics(page, '16', '100%');
     await setDashboardDensity(page, 'full');
     await showDashboardWidget(page, dashboardText.dashboardWidgetExams);

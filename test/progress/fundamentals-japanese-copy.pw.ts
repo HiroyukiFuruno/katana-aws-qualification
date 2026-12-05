@@ -1,8 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { imageForSlot, imagePlacementsFor } from '../../src/images/catalog';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
+import { imageForSlot, imagePlacementsFor } from '../../src/images/catalog';
 import { messages } from '../../src/messages';
-import { lessonAssets, selectLessonAnswer, visibleLessonSteps } from './fundamentals.helpers';
+import {
+  acceptTermsIfNeeded,
+  lessonAssets,
+  selectLessonAnswer,
+  visibleLessonSteps,
+} from './fundamentals.helpers';
 import { acceptNecessaryCookies } from './fundamentals-mobile.helpers';
 
 test('Japanese deployment slides use natural headings and explain the canary example', async ({
@@ -12,6 +17,7 @@ test('Japanese deployment slides use natural headings and explain the canary exa
   if (!asset) throw new Error('Missing release lesson fixture.');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+  await acceptTermsIfNeeded(page);
   await acceptNecessaryCookies(page);
   const visible = visibleLessonSteps(asset);
   const misconception = visible.findIndex((step) => step.kind === 'misconception');
@@ -53,8 +59,10 @@ test('Japanese deployment slides use natural headings and explain the canary exa
 
 test('lesson recovery actions fit and have breathing room on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.goto('/ja/study/fundamentals/');
+  await page.goto('/ja/study/questions/');
   await acceptNecessaryCookies(page);
+  await acceptTermsIfNeeded(page);
+  await page.goto('/ja/study/fundamentals/');
   const firstLesson = page.locator('.lesson-catalog-card a').first();
   await expect(firstLesson).toBeVisible();
   await page.context().setOffline(true);
@@ -86,6 +94,7 @@ for (const slot of imagePlacementsFor('fundamentals')) {
       await page.setViewportSize({ width: 320, height: 700 });
       await page.goto(lessonPath({ locale, unitId, stage: 'resume' }));
       await acceptNecessaryCookies(page);
+      await acceptTermsIfNeeded(page);
       for (const step of steps.slice(0, target)) {
         if (step.kind === 'checkpoint') {
           const question = asset.checkpoints.find((item) => item.id === step.assessmentId);

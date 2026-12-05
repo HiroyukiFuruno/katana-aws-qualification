@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -50,7 +51,8 @@ test('imports a real draft response, removes the source, and resumes it', async 
       },
     });
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=exam');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await expect(page.getByText(/この端末の記録1件/)).toBeVisible();
     await page.getByRole('button', { name: '模擬試験', exact: true }).click();

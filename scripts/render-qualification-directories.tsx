@@ -1,12 +1,29 @@
 import { readFile } from 'node:fs/promises';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Locale } from '../src/locales.ts';
-import { LearningArticle, LearningDirectory } from '../src/qualificationLearning/LearningViews.tsx';
+import { LearningDirectory } from '../src/qualificationLearning/LearningViews.tsx';
 import {
   qualificationLearningPages,
   qualificationLearningRoute,
 } from '../src/qualificationLearning/routes.ts';
 import type { StudyUnit } from '../src/qualificationLearning/types.ts';
+
+function StaticQualificationOverview({
+  route,
+  unit,
+}: {
+  route: NonNullable<ReturnType<typeof qualificationLearningRoute>>;
+  unit?: StudyUnit;
+}) {
+  return (
+    <main className="shell qualification-lesson" id="main">
+      <article>
+        <h1>{unit?.title ?? route.course.title}</h1>
+        <p data-static-overview="true">{unit?.objective ?? route.course.description}</p>
+      </article>
+    </main>
+  );
+}
 
 export async function renderQualificationDirectories(
   locale: Locale,
@@ -27,8 +44,8 @@ export async function renderQualificationDirectories(
       locale,
       page,
       renderToStaticMarkup(
-        unit ? (
-          <LearningArticle route={route} unit={unit} locale={locale} />
+        route.unitId ? (
+          <StaticQualificationOverview route={route} unit={unit} />
         ) : (
           <LearningDirectory route={route} locale={locale} />
         ),

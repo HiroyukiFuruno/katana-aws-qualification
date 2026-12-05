@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
-import { lessonAssets, walkLessonReading } from '../progress/fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets, walkLessonReading } from '../progress/fundamentals.helpers';
 import { acceptNecessaryCookies } from '../progress/fundamentals-mobile.helpers';
 
 test('another tab refreshes the catalog summary and reset clears the guest record', async ({
@@ -19,6 +19,7 @@ test('another tab refreshes the catalog summary and reset clears the guest recor
   const other = await context.newPage();
   await other.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
   await acceptNecessaryCookies(other);
+  await acceptTermsIfNeeded(other);
   await walkLessonReading(other, asset);
   await other.getByRole('link', { name: '基礎学習の目次', exact: true }).click();
   await expect(card.locator('.lesson-catalog-status')).toContainText('学習中');

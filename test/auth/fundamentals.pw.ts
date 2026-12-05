@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import type { DeliveryUnitAsset } from '../../src/fundamentals/delivery/artifactTypes';
 import { stepHref } from '../../src/fundamentals/delivery/planNavigation';
 import {
+  acceptTermsIfNeeded,
   finishLessonFinal,
   lessonAssets,
   lessonCatalogCard,
@@ -20,6 +21,7 @@ async function openConsentedLesson(page: Page, asset: DeliveryUnitAsset) {
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
   const card = lessonCatalogCard(page, asset);
   await card.getByRole('link').click();
+  await acceptTermsIfNeeded(page);
   const first = asset.steps[0];
   if (!first) throw new Error('Missing first lesson step.');
   await expect(page).toHaveURL(new RegExp(`${stepHref('ja', first, asset)}$`));
@@ -130,6 +132,7 @@ test('catalog navigation opens the first slide and preserves fixed step metadata
   await acceptNecessaryCookies(page);
   const card = lessonCatalogCard(page, asset);
   await card.getByRole('link').click();
+  await acceptTermsIfNeeded(page);
   const first = asset.steps[0];
   if (!first) throw new Error('Missing first lesson step.');
   await expect(page).toHaveURL(new RegExp(`${stepHref('ja', first, asset)}$`));

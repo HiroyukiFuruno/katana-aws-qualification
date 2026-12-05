@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { learningEvents, replayRpc } from './api';
-import { lessonAssets, lessonPrefix } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets, lessonPrefix } from './fundamentals.helpers';
 import { archivedAsset, archivedGuestFinal } from './fundamentals-edition.fixture';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 
@@ -34,6 +34,7 @@ for (const submitted of [false, true]) {
     await page.reload();
     expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
     await setRealSession(page, a);
+    await acceptTermsIfNeeded(page);
     const prompt = page.getByRole('region', {
       name: `端末の記録を引き継ぐ · ${currentAsset.unit.title}`,
     });
@@ -56,6 +57,7 @@ for (const submitted of [false, true]) {
     await page.goto(
       `/ja/study/fundamentals/${currentAsset.unit.id.replace('fundamentals.', '')}/?version=${currentAsset.contentVersion}`,
     );
+    await acceptTermsIfNeeded(page);
     await expect(page).toHaveURL(
       `/ja/study/fundamentals/${currentAsset.unit.id.replace('fundamentals.', '')}/slides/1/?version=${currentAsset.contentVersion}`,
     );

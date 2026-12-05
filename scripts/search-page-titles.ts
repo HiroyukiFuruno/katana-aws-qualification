@@ -11,4 +11,5 @@ export const indexTitles = {
   'certifications/overview': 'certOverviewSearchTitle',
   glossary: 'glossary',
   privacy: 'privacy',
+  terms: 'termsOfUse',
 } satisfies Record<string, Message>;

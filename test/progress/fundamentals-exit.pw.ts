@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import {
+  acceptTermsIfNeeded,
   lessonAssets,
   lessonCatalogCard,
   lessonSlideCount,
@@ -18,6 +19,7 @@ const exitLabel = '学習を終了';
 
 async function openConsentedGuest(page: Parameters<typeof lessonCatalogCard>[0]) {
   await page.goto('/ja/study/fundamentals/');
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
 }
@@ -43,6 +45,7 @@ test('a consented guest exits reading to the catalog and resumes the same step',
     const page = await context.newPage();
     await openConsentedGuest(page);
     await lessonCatalogCard(page, asset).getByRole('link').click();
+    await acceptTermsIfNeeded(page);
     await nextButton(page).click();
     await expect(page.locator('.lesson-slide-meta')).toContainText(
       `STEP 2 / ${lessonSlideCount(asset)}`,
@@ -50,6 +53,7 @@ test('a consented guest exits reading to the catalog and resumes the same step',
     await page.getByRole('button', { name: exitLabel, exact: true }).click();
     await expect(page).toHaveURL(/\/study\/fundamentals\/$/);
     await lessonCatalogCard(page, asset).getByRole('link').click();
+    await acceptTermsIfNeeded(page);
     await expect(page.locator('.lesson-slide-meta')).toContainText(
       `STEP 2 / ${lessonSlideCount(asset)}`,
     );
@@ -61,6 +65,7 @@ test('a consented guest exits reading to the catalog and resumes the same step',
 test('a revisited checkpoint requires a new confirmation before proceeding', async ({ page }) => {
   await openConsentedGuest(page);
   await lessonCatalogCard(page, asset).getByRole('link').click();
+  await acceptTermsIfNeeded(page);
   const { question, step } = await reachFirstCheckpoint(page);
   await expect(nextButton(page)).toBeDisabled();
   await selectLessonAnswer(page, question, question.correct);
@@ -86,9 +91,13 @@ test('a member keeps an in-progress final answer after exiting and resuming', as
   try {
     const page = await context.newPage();
     await page.goto('/ja/study/fundamentals/');
+    await acceptTermsIfNeeded(page);
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await setRealSession(page, session);
+    await page.reload();
+    await acceptTermsIfNeeded(page);
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+    await acceptTermsIfNeeded(page);
     await walkLessonReading(page, asset);
     await nextButton(page).click();
     const question = await visibleLessonQuestion(page, asset.finalQuestions);
@@ -96,6 +105,7 @@ test('a member keeps an in-progress final answer after exiting and resuming', as
     await page.getByRole('button', { name: exitLabel, exact: true }).click();
     await expect(page).toHaveURL(/\/study\/fundamentals\/$/);
     await lessonCatalogCard(page, asset).getByRole('link').click();
+    await acceptTermsIfNeeded(page);
     await expect(page).toHaveURL(/\/final\/1\/$/);
     await expect(
       page.locator(`fieldset input[name="${question.id}"][value="${question.correct[0]}"]`),

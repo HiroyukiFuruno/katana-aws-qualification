@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { stepHref } from '../../src/fundamentals/delivery/planNavigation';
 import {
+  acceptTermsIfNeeded,
   finishLessonFinal,
   lessonAssets,
   lessonPrefix,
@@ -20,7 +21,10 @@ test('a transient mobile guest keeps slide progress through SPA catalog navigati
   try {
     const page = await context.newPage();
     await page.goto(lessonPath({ locale: 'ja', unitId: first.unit.id, stage: 'resume' }));
+    await acceptTermsIfNeeded(page);
+    await page.goto(lessonPath({ locale: 'ja', unitId: first.unit.id, stage: 'resume' }));
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
+    await acceptTermsIfNeeded(page);
     await expect(page.locator('.lesson-slide-meta')).toContainText(
       `STEP 1 / ${lessonSlideCount(first)}`,
     );
@@ -62,6 +66,7 @@ for (const asset of lessonAssets) {
   }) => {
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
+    await acceptTermsIfNeeded(page);
     await walkLessonReading(page, asset);
     expect(await page.locator('fieldset').count()).toBe(0);
   });
@@ -74,6 +79,7 @@ test('a consented guest passes only one complete final attempt and reloads that 
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
   await page.locator('.lesson-catalog-card').first().getByRole('link').click();
+  await acceptTermsIfNeeded(page);
   await walkLessonReading(page, first);
   await finishLessonFinal(page, first, 10);
   await expect(page.locator('.lesson-result-pass')).toBeVisible();

@@ -4,6 +4,7 @@ import { object } from '../../src/fundamentals/state/codecPrimitives';
 import { validateLessonCommand } from '../../src/fundamentals/state/outboxCodec';
 import { learningEvents } from './api';
 import {
+  acceptTermsIfNeeded,
   finishLessonFinal,
   lessonAssets,
   lessonPrefix,
@@ -35,6 +36,7 @@ test('member lesson checkpoints and one final persist in real DB without a guest
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await setRealSession(page, a);
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+    await acceptTermsIfNeeded(page);
     await walkLessonReading(page, asset);
     await finishLessonFinal(page, asset, 10);
     await expect(page.locator('.lesson-result-pass')).toBeVisible();
@@ -75,6 +77,7 @@ test('a real offline member step retries its immutable outbox command and resume
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await setRealSession(page, session);
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+    await acceptTermsIfNeeded(page);
     await expectStep(page, 1);
     await context.setOffline(true);
     await nextButton(page).click();
@@ -116,6 +119,7 @@ test('native back and forward recover an earlier offline command before another 
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await setRealSession(page, session);
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
+    await acceptTermsIfNeeded(page);
     await nextButton(page).click();
     await expectStep(page, 2);
     await context.setOffline(true);

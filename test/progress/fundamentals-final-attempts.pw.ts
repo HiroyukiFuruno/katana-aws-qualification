@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { finishLessonFinal, lessonAssets, walkLessonReading } from './fundamentals.helpers';
+import {
+  acceptTermsIfNeeded,
+  finishLessonFinal,
+  lessonAssets,
+  walkLessonReading,
+} from './fundamentals.helpers';
 
 test('final scores never pool attempts and a later failed retry preserves the earlier passing receipt', async ({
   page,
@@ -9,6 +14,7 @@ test('final scores never pool attempts and a later failed retry preserves the ea
   await page.goto('/ja/study/fundamentals/');
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await page.locator('.lesson-catalog-card').first().getByRole('link').click();
+  await acceptTermsIfNeeded(page);
   await walkLessonReading(page, asset);
   await finishLessonFinal(page, asset, 6);
   await expect(page.locator('.lesson-result-fail')).toHaveText(/未合格/);

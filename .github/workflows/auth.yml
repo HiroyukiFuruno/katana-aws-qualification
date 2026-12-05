@@ -31,6 +31,20 @@ on:
 permissions:
   contents: read
 jobs:
+  auth_check:
+    name: auth checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '26'
+      - run: bun install --frozen-lockfile
+      - run: bun run check
   auth_integration:
     name: auth integration
     runs-on: ubuntu-latest
@@ -44,7 +58,6 @@ jobs:
         with:
           node-version: '26'
       - run: bun install --frozen-lockfile
-      - run: bun run check
       - run: bunx playwright install --with-deps chromium
       - run: bun run auth:calendar-login-provider
       - run: bun run test:calendar-registration
@@ -76,13 +89,15 @@ jobs:
   auth_required:
     name: auth
     runs-on: ubuntu-latest
-    needs: [auth_integration, facebook_disabled]
+    needs: [auth_check, auth_integration, facebook_disabled]
     if: ${{ always() }}
     steps:
       - name: Require all auth jobs to pass
         env:
           KAQ_AUTH_RESULT: ${{ needs.auth_integration.result }}
+          KAQ_AUTH_CHECK_RESULT: ${{ needs.auth_check.result }}
           KAQ_FACEBOOK_DISABLED_RESULT: ${{ needs.facebook_disabled.result }}
         run: |
+          test "$KAQ_AUTH_CHECK_RESULT" = success
           test "$KAQ_AUTH_RESULT" = success
           test "$KAQ_FACEBOOK_DISABLED_RESULT" = success

@@ -4,6 +4,7 @@ import {
   qualificationLearningPath,
   qualificationSlideHref,
 } from '../../src/qualificationLearning/routes';
+import { acceptTermsIfNeeded } from './course';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -17,6 +18,7 @@ for (const [courseId, course] of Object.entries(catalog.ja)) {
       await page.goto('/ja/privacy/');
       await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
       await page.goto(learningIndex);
+      await acceptTermsIfNeeded(page);
       await page.getByRole('button', { name: '必要なもののみ' }).click();
       await page.getByRole('link', { name: unit.title, exact: true }).click();
       await expect(page).toHaveURL(slides);
@@ -34,6 +36,7 @@ for (const [courseId, course] of Object.entries(catalog.ja)) {
       await expect(progress).toHaveAttribute('value', '2');
 
       await page.goto(learningIndex);
+      await acceptTermsIfNeeded(page);
       await page.getByRole('link', { name: unit.title, exact: true }).click();
       await expect(page).toHaveURL(slides);
       await expect(progress).toHaveAttribute('value', '2');

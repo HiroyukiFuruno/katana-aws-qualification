@@ -6,7 +6,6 @@ import type { ServiceLesson } from '../src/applied/serviceLessons/types.ts';
 import { imageForSlot, imagePlacementsFor, imageSlot } from '../src/images/catalog.ts';
 import { localePath, locales } from '../src/locales.ts';
 
-const origin = 'https://kaq.katana-projects.org';
 const readHtml = (path: string) => readFile(`dist${path}index.html`, 'utf8');
 
 export async function checkAppliedServiceLessons(sitemap: string) {
@@ -25,26 +24,20 @@ export async function checkAppliedServiceLessons(sitemap: string) {
       const slidePath = appliedSlideHref(entry.href);
       const article = await readHtml(entry.href);
       const slides = await readHtml(slidePath);
-      assert(
-        directory.includes(`href="${entry.href}"`) && directory.includes(`href="${slidePath}"`),
-        entry.href,
-      );
-      assert(article.includes(`href="${slidePath}"`) && article.includes('<article'), entry.href);
+      assert(directory.includes(`href="${entry.href}"`), entry.href);
       assert(article.includes('content="noindex, follow"'), entry.href);
-      assert(!article.includes('rel="canonical"') && !article.includes('hreflang='), entry.href);
-      assert(!sitemap.includes(`<loc>${origin}${entry.href}</loc>`), entry.href);
+      assert(!article.includes('<link rel="canonical"') && !sitemap.includes(entry.href), entry.href);
+      assert(article.includes('<div id="root">'), entry.href);
       assert(slides.includes('content="noindex, nofollow"') && !sitemap.includes(slidePath), slidePath);
       assert(lesson.practice.length > 0 && lesson.assessment.length > 0, entry.href);
       for (const item of [...lesson.practice, ...lesson.assessment, ...lesson.reassessment])
         assert(!article.includes(item.explanation) && !slides.includes(item.explanation), item.id);
       for (const { slug } of lesson.prerequisites) {
         const path = localePath(locale, `study/fundamentals/${slug}`);
-        assert(article.includes(`href="${path}"`), path);
         await access(`dist${path}index.html`);
       }
       for (const { id } of lesson.relatedCases) {
         const path = localePath(locale, `${appliedIndexPage}/${id}`);
-        assert(article.includes(`href="${path}"`), path);
         await access(`dist${path}index.html`);
       }
       for (const term of lesson.glossaryTerms) assert(glossary.has(term), `${locale}/${term}`);
@@ -54,7 +47,6 @@ export async function checkAppliedServiceLessons(sitemap: string) {
         if (!image) continue;
         observedImages.add(slot);
         assert(image.language === (locale === 'ja' ? 'ja' : 'en'), slot);
-        assert(article.includes(`src="${image.src}"`), slot);
         await access(`dist${image.src}`);
       }
     }

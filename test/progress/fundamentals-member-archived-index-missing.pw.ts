@@ -3,7 +3,7 @@ import { loadStaticHistoricalDelivery } from '../../scripts/history-resume-stati
 import type { DeliveryUnitAsset } from '../../src/fundamentals/delivery/artifactTypes';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { replayRpc } from './api';
-import { finishLessonFinal, lessonAssets } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, finishLessonFinal, lessonAssets } from './fundamentals.helpers';
 import { archivedAsset } from './fundamentals-edition.fixture';
 import { createSessions, setRealSession } from './sessions';
 
@@ -77,6 +77,7 @@ test('member archived records remain resumable when the current index omits the 
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await setRealSession(page, member);
   await page.goto('/ja/study/fundamentals/');
+  await acceptTermsIfNeeded(page);
   const archive = page.locator('.lesson-archived-records');
   await expect(archive).toBeVisible();
   await archive.evaluate((element) => element.setAttribute('open', ''));
@@ -85,6 +86,7 @@ test('member archived records remain resumable when the current index omits the 
   await page.goto(
     `/ja/study/fundamentals/cloud-concepts/final/1/?version=${archivedAsset.contentVersion}`,
   );
+  await acceptTermsIfNeeded(page);
   const firstQuestion = loadStaticHistoricalDelivery(
     archivedAsset.unit.id,
     archivedAsset.contentVersion,

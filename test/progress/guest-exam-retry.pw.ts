@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import {
   allowGuestStorage,
   answerExamQuestion,
@@ -94,8 +95,9 @@ test('guest exam retries after history quota failure using the updated prepared 
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await page.goto('/ja/study/saa-c03/');
+    await page.goto('/ja/study/saa-c03/?mode=study');
     await allowGuestStorage(page);
+    await acceptTermsIfNeeded(page);
     await startCustomExam(page, 1);
     await answerExamQuestion(page);
     const before = await readDraft(page);

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { learningEvents, profileRows } from './api';
-import { answerCurrentQuestion, openMemberCourse, startStudy } from './course';
+import { acceptTermsIfNeeded, answerCurrentQuestion, openMemberCourse, startStudy } from './course';
 import { createSessions, setRealSession } from './sessions';
 
 test('a cloud roadmap profile and attempts are removed together by reset', async ({ browser }) => {
@@ -11,6 +11,7 @@ test('a cloud roadmap profile and attempts are removed together by reset', async
     await page.goto('/ja/assessment/');
     await setRealSession(page, session);
     await page.reload();
+    await acceptTermsIfNeeded(page);
     await page.getByRole('button', { name: '必要なもののみ' }).click();
     const certification = page.locator('.earned-directory input[type="checkbox"]').first();
     if (!(await certification.isChecked())) {

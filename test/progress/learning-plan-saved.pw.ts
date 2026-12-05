@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from './course';
 import { addMilestone, milestoneRows, openMemberMilestones } from './milestones.helpers';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 
@@ -11,6 +12,7 @@ async function openPlan(page: Page, session: RealSession) {
   await page.goto(planPath);
   await setRealSession(page, session);
   await page.reload();
+  await acceptTermsIfNeeded(page);
   const consent = page.getByRole('button', { name: t.cookieNecessary, exact: true });
   if (await consent.isVisible()) await consent.click();
   await expect(page.getByRole('heading', { name: t.learningPlanTitle, exact: true })).toBeVisible();

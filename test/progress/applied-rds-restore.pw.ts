@@ -5,6 +5,7 @@ import lesson from '../../src/applied/serviceLessons/content/rds-postgresql-pitr
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 
 const article = 'study/applied/services/rds-postgresql-pitr-cutover';
 const slides = localePath('ja', `${article}/slides`);
@@ -27,6 +28,7 @@ test('RDS keeps the write destinations distinct and shows the available restore 
   await expect(page).toHaveURL(slides);
   for (const id of figures) {
     await page.goto(stepUrl(id));
+    await acceptTermsIfNeeded(page);
     await page.locator('html').evaluate((html) => {
       html.style.fontSize = '200%';
     });
@@ -92,12 +94,14 @@ test('RDS requires a different recovery decision with no new writes before the l
   page,
 }) => {
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
   const main = page.getByRole('main');
   const missingSkill = 'recover-after-cutover';
   for (const question of lesson.assessment) {
     await page.goto(stepUrl(`check/${question.id}`));
+    await acceptTermsIfNeeded(page);
     if (question.skillId === missingSkill) {
       const { actionId, reasonId } = question.accepted[0];
       const wrong = question.actions.find(({ id }) => id !== actionId);
@@ -125,6 +129,7 @@ test('Spanish RDS assessment protects orders accepted after cutover', async ({ p
   const step = 'check/protect-new-orders-on-failed-cutover';
   const spanishSlides = localePath('es', `${article}/slides`);
   await page.goto(`${spanishSlides}?${new URLSearchParams({ step })}`);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: messages.es.cookieNecessary }).click();
   const main = page.getByRole('main');
   await expect(

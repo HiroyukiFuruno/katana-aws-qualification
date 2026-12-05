@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 
 const profileKey = 'katana.certification-profile.v1';
 
@@ -16,6 +17,7 @@ test('consented guest profile normalizes legacy certification ids across reload'
   try {
     const page = await context.newPage();
     await page.goto('/ja/assessment/');
+    await acceptTermsIfNeeded(page);
     await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), {
       key: profileKey,
       value: { earned: ['dva-c02', 'sap-c02'], answers: {} },

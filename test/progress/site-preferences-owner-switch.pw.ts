@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PsqlSession, sql } from '../data/verify-concurrency';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 import { expectSaved, openSitePreferences } from './site-preferences.helpers';
 
@@ -59,6 +60,7 @@ test('an old locked save cannot overwrite the next authenticated owner', async (
     await expect.poll(() => blockingPid(holderPid)).toMatch(/^\d+$/);
 
     await setRealSession(page, secondSession);
+    await acceptTermsIfNeeded(page);
     await expect(appearance).toHaveCount(1);
     await expect(deletion).toHaveCount(1);
     await expect(confirmation).toHaveCount(0);

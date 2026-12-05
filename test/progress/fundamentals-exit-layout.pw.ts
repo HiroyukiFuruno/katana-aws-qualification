@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { localePath, locales } from '../../src/locales';
 import { messages } from '../../src/messages';
-import { lessonAssets } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets } from './fundamentals.helpers';
 import { appOrigin } from './settings';
 
 const asset = lessonAssets[0];
@@ -16,6 +16,7 @@ for (const locale of locales) {
         await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
         await page.evaluate((theme) => localStorage.setItem('katana-site-theme', theme), theme);
         await page.goto(lessonPath({ locale, unitId: asset.unit.id, stage: 'resume' }));
+        await acceptTermsIfNeeded(page);
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         const exit = page.getByRole('button', { name: messages[locale].lessonExit, exact: true });
         await expect(exit).toBeEnabled();

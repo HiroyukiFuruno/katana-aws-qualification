@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { answerCurrentQuestion, startStudy } from './course';
-import { createSessions, setRealSession } from './sessions';
+import { acceptTermsIfNeeded, answerCurrentQuestion, startStudy } from './course';
 import { historyKey, items, learningEvents, manifests, validAttempt } from './migration-history.helpers';
+import { createSessions, setRealSession } from './sessions';
 
 test('normal legacy history imports its real question event and survives reload', async ({
   browser,
@@ -17,7 +17,8 @@ test('normal legacy history imports its real question event and survives reload'
       value: raw,
     });
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await expect.poll(() => manifests(session)).toEqual([]);
     await expect.poll(() => learningEvents(session)).toEqual([]);
@@ -43,7 +44,7 @@ test('normal legacy history imports its real question event and survives reload'
     await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), historyKey)).toBeNull();
     await page.goto('/ja/study/saa-c03/');
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
     await expect(page.locator('.metrics strong').first()).toHaveText('1');
   } finally {
     await context.close();
@@ -62,7 +63,8 @@ test('mixed legacy history imports valid rows and retains the corrupt source', a
       value: raw,
     });
     await setRealSession(page, session);
-    await page.reload();
+    await page.goto('/ja/study/saa-c03/?mode=study');
+    await acceptTermsIfNeeded(page);
     await expect(page.getByRole('heading', { name: '端末の記録を引き継ぐ' })).toBeVisible();
     await expect(page.getByText(/この端末の記録1件/)).toBeVisible();
     await expect.poll(() => manifests(session)).toEqual([]);

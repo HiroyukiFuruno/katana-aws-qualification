@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { draftScope } from '../../src/qualificationLearning/qualificationDraftPersistence';
 import { qualificationDraftPrefix } from '../../src/qualificationLearning/qualificationDraftReset';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -17,6 +18,7 @@ test('an incompatible stale draft is removed so another tab answer refreshes', a
       await setRealSession(page, member);
     }
     await pages[0].goto(checkpoint);
+    await acceptTermsIfNeeded(pages[0]);
     const generation = await pages[0].evaluate(
       async ({ key, origin }) => {
         const auth = await import('/src/auth/client.ts');
@@ -56,6 +58,7 @@ test('an incompatible stale draft is removed so another tab answer refreshes', a
       },
     );
     await pages[1].goto(checkpoint);
+    await acceptTermsIfNeeded(pages[1]);
     await pages[1].locator('input[value="b"]').check();
     await pages[1].getByRole('button', { name: '回答を確認' }).click();
     await expect(pages[1].getByRole('main').getByRole('status')).toHaveText('正解');

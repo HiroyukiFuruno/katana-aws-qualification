@@ -4,7 +4,8 @@ import lesson from '../../src/applied/serviceLessons/content/s3-protected-attach
 };
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
-import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded, selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded as acceptCourseTerms } from './course';
 
 const slides = localePath('ja', 'study/applied/services/s3-protected-attachment-recovery/slides');
 
@@ -23,6 +24,7 @@ test('S3 requires reasoning before explanations and persists completion after in
   await guide.getByRole('button', { name: 'Amazon S3', exact: true }).click();
   await guide.getByRole('link', { name: lesson.title, exact: true }).click();
   await expect(page).toHaveURL(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
 
   const next = page.getByRole('button', { name: messages.ja.lessonNext, exact: true });
@@ -56,6 +58,7 @@ test('passing delete-marker recovery does not pass overwrite or permanent-deleti
   page,
 }) => {
   await page.goto(slides);
+  await acceptCourseTerms(page);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
   const initialSkills = new Set([
@@ -66,6 +69,7 @@ test('passing delete-marker recovery does not pass overwrite or permanent-deleti
   ]);
   for (const question of lesson.assessment.filter(({ skillId }) => initialSkills.has(skillId))) {
     await page.goto(stepUrl(`check/${question.id}`));
+    await acceptCourseTerms(page);
     await selectAnswer(page, question);
   }
 
@@ -81,6 +85,7 @@ test('passing delete-marker recovery does not pass overwrite or permanent-deleti
     await expect(main.getByRole('listitem').filter({ hasText: skill.outcome })).toBeVisible();
   for (const question of lesson.assessment.filter(({ skillId }) => !initialSkills.has(skillId))) {
     await page.goto(stepUrl(`check/${question.id}`));
+    await acceptCourseTerms(page);
     await selectAnswer(page, question);
   }
   await page.goto(stepUrl('result'));

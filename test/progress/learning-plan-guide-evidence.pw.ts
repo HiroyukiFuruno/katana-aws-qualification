@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { type Locale, localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from './course';
 
 test.use({ viewport: { width: 320, height: 800 } });
 
@@ -9,6 +10,7 @@ async function openGuide(page: Page, locale: Locale, certification: string) {
   await page.goto(localePath(locale, 'dashboard/plan'));
   const cookies = page.getByRole('button', { name: t.cookieNecessary, exact: true });
   await cookies.click();
+  await acceptTermsIfNeeded(page);
   await page
     .getByRole('combobox', { name: t.learningPlanCertification, exact: true })
     .selectOption(certification);

@@ -1,12 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const compose = ['compose', '-f', 'test/auth/compose.yml'];
 const runnerResults = 'auth-runner-results';
 const integrationLog = `${runnerResults}/deletion-integration.log`;
 
-function run(command: string, args: string[], logFile?: string) {
-  const result = spawnSync(command, args, logFile ? { encoding: 'utf8' } : { stdio: 'inherit' });
+function run(command: string, args: string[], logFile?: string, input?: string) {
+  const result = spawnSync(
+    command,
+    args,
+    logFile ? { encoding: 'utf8', input } : { stdio: 'inherit', input },
+  );
   if (logFile) {
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
     appendFileSync(logFile, output);
@@ -43,6 +47,34 @@ try {
   chmodSync('test-results/auth/tls/server.key', 0o644);
   try {
     run('docker', [...compose, 'up', '-d', '--wait', '--wait-timeout', '60']);
+    const fixtureMigrations = [
+      'supabase/migrations/202611200001_learning_schema.sql',
+      'supabase/migrations/202611200002_learning_writes.sql',
+      'supabase/migrations/202611210003_dashboard_settings.sql',
+      'supabase/migrations/202611220005_site_preferences.sql',
+      'supabase/migrations/202612050004_terms_acceptances.sql',
+    ];
+    const termsSql = fixtureMigrations.map((path) => readFileSync(path, 'utf8')).join('\n');
+    run(
+      'docker',
+      [
+        ...compose,
+        'exec',
+        '-T',
+        'database',
+        'psql',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-U',
+        'supabase_auth_admin',
+        '-d',
+        'kaq_auth',
+        '-f',
+        '-',
+      ],
+      integrationLog,
+      `${termsSql}\nNOTIFY pgrst, 'reload schema';\n`,
+    );
   } catch (error) {
     spawnSync('docker', [...compose, 'logs', '--no-color', 'kaq-idp'], { stdio: 'inherit' });
     throw error;

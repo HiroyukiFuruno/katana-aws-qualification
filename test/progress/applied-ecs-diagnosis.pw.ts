@@ -5,6 +5,7 @@ import lesson from '../../src/applied/serviceLessons/content/ecs-task-revision-d
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 
 const article = 'study/applied/services/ecs-task-revision-diagnosis';
 const slides = localePath('ja', `${article}/slides`);
@@ -25,8 +26,10 @@ test('ECS diagrams show both availability zones and three comparable conditions 
   await guide.getByRole('button', { name: 'Amazon ECS', exact: true }).click();
   await guide.getByRole('link', { name: lesson.title, exact: true }).click();
   await expect(page).toHaveURL(slides);
+  await acceptTermsIfNeeded(page);
   for (const step of steps) {
     await page.goto(slideUrl(step));
+    await acceptTermsIfNeeded(page);
     await page.locator('html').evaluate((html) => {
       html.style.fontSize = '200%';
     });
@@ -100,12 +103,14 @@ test('ECS coaches a new rollback decision when an earlier deployment has never s
   page,
 }) => {
   await page.goto(slides);
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: messages.ja.cookieNecessary }).click();
   await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
   const main = page.getByRole('main');
   const missingSkill = 'choose-revision-rollback';
   for (const question of lesson.assessment) {
     await page.goto(slideUrl(`check/${question.id}`));
+    await acceptTermsIfNeeded(page);
     if (question.skillId === missingSkill) {
       await expect(main.getByText(/ヘルスチェックは新旧とも正常/u)).toBeVisible();
       await selectAnswer(page, question, { actionId: 'a3', reasonId: 'r1' });

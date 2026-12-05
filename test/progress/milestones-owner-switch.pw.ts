@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { messages } from '../../src/messages';
 import { PsqlSession, sql } from '../data/verify-concurrency';
+import { acceptTermsIfNeeded } from './course';
 import { addMilestone, milestoneRow, milestoneRows, openMemberMilestones } from './milestones.helpers';
 import { activeUserId, createSessions, setRealSession } from './sessions';
 
@@ -50,6 +51,7 @@ test('a locked owner-A milestone save cannot surface after switching the real br
     await expect.poll(() => blockingPid(holderPid)).toMatch(/^\d+$/);
     await setRealSession(page, second);
     await expect.poll(() => activeUserId(page)).toBe(second.userId);
+    await acceptTermsIfNeeded(page);
     const tabs = page.getByRole('tablist', {
       name: messages.ja.dashboardSectionTabs,
       exact: true,

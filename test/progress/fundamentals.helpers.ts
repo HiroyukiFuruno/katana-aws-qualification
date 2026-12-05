@@ -7,6 +7,8 @@ import { parseDeliveryUnit } from '../../src/fundamentals/delivery/loadUnit';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { stepHref } from '../../src/fundamentals/delivery/planNavigation';
 import { lessonSlidePresentation } from '../../src/fundamentals/learner/lessonSlidePresentation';
+import { localeForPath } from '../../src/locales';
+import { messages } from '../../src/messages';
 
 const root = resolve(import.meta.dirname, '../../public/fundamentals/delivery');
 const index = parseDeliveryIndex(JSON.parse(readFileSync(`${root}/index.json`, 'utf8')));
@@ -26,6 +28,19 @@ export function lessonSlideCount(asset: DeliveryUnitAsset) {
 export function lessonCatalogCard(page: Page, asset: DeliveryUnitAsset) {
   const href = lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' });
   return page.locator('.lesson-catalog-card').filter({ has: page.locator(`a[href="${href}"]`) });
+}
+
+export async function acceptTermsIfNeeded(page: Page) {
+  const locale = localeForPath(new URL(page.url()).pathname);
+  const agree = page.getByRole('button', { name: messages[locale].termsAgree, exact: true });
+  const appeared = await agree.waitFor({ state: 'visible', timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (appeared) {
+    await agree.click();
+    await expect(agree).toBeHidden();
+  }
 }
 
 export function nextButton(page: Page) {

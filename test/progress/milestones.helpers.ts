@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { type Locale, localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
 import type { Milestone, MilestoneKind } from '../../src/milestones/types';
+import { acceptTermsIfNeeded } from './course';
 import { type RealSession, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -19,6 +20,7 @@ export async function openMemberMilestones(page: Page, session: RealSession, loc
   await page.goto(localePath(locale, 'dashboard'));
   await setRealSession(page, session);
   await page.reload();
+  await acceptTermsIfNeeded(page);
   const necessary = page.getByRole('button', { name: text.cookieNecessary, exact: true });
   if (await necessary.isVisible()) await necessary.click();
   const tabs = page.getByRole('tablist', { name: text.dashboardSectionTabs, exact: true });

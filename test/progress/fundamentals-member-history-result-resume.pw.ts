@@ -4,7 +4,7 @@ import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { lessonQuestionRef } from '../../src/fundamentals/state/grade';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { replayRpc } from './api';
-import { lessonAssets } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets } from './fundamentals.helpers';
 import { archivedAsset } from './fundamentals-edition.fixture';
 import { startCurrentDraft } from './fundamentals-history-resume.helpers';
 import { createSessions, setRealSession } from './sessions';
@@ -80,7 +80,7 @@ test('a member opens a submitted archived result from the history link without c
     await page.goto('/ja/study/fundamentals/');
     const archive = page.locator('.lesson-archived-records');
     await expect(archive).toBeVisible();
-    await archive.locator('summary').click();
+    if (!(await archive.getAttribute('open'))) await archive.locator('summary').click();
     const resume = archive.getByRole('link', { name: '学習を続ける', exact: true });
     await expect(resume).toHaveAttribute(
       'href',
@@ -92,6 +92,7 @@ test('a member opens a submitted archived result from the history link without c
       }),
     );
     await resume.click();
+    await acceptTermsIfNeeded(page);
     await expect(page).toHaveURL(
       lessonPath({
         locale: 'ja',

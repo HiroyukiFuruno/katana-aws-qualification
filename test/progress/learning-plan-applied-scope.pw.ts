@@ -4,6 +4,7 @@ import lesson from '../../src/applied/serviceLessons/content/s3-protected-attach
 };
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -61,6 +62,7 @@ test('a changed SAA scope does not prevent the unchanged SOA plan from recording
     (response) => response.url().endsWith('/rpc/learning_plan_completion_scope') && response.ok(),
   );
   await setRealSession(page, member);
+  await acceptTermsIfNeeded(page);
   await scope;
   const consent = page.getByRole('button', { name: t.cookieNecessary, exact: true });
   if (await consent.isVisible()) await consent.click();

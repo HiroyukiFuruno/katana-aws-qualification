@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './course';
 import { evaluateQualificationProgress } from './qualification-snapshot-conflict.helpers';
 import { createSessions, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
@@ -11,6 +12,7 @@ test('real snapshot keeps the later conflicting answer pending after q1 succeeds
   try {
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     await Promise.all(pages.map((page) => page.goto('/ja/')));
+    await Promise.all(pages.map((page) => acceptTermsIfNeeded(page)));
     await Promise.all(pages.map((page) => setRealSession(page, member)));
     const setup = { key: fixtureKey('anon'), origin: gatewayOrigin, userId: member.userId };
     const signatures = await evaluateQualificationProgress(pages[0], setup, 'prepare');

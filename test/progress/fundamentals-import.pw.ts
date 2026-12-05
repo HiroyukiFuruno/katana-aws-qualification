@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { learningEvents } from './api';
 import {
+  acceptTermsIfNeeded,
   finishLessonFinal,
   lessonAssets,
   lessonPrefix,
@@ -24,6 +25,7 @@ for (const submitted of [true, false]) {
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
     await page.locator('.lesson-catalog-card').first().getByRole('link').click();
+    await acceptTermsIfNeeded(page);
     await walkLessonReading(page, asset);
     if (submitted) {
       await finishLessonFinal(page, asset, 10);
@@ -41,6 +43,7 @@ for (const submitted of [true, false]) {
     const raw = await page.evaluate((key) => localStorage.getItem(key), key);
     expect(raw).not.toBeNull();
     await setRealSession(page, session);
+    await acceptTermsIfNeeded(page);
     const prompt = page.getByRole('region', { name: `端末の記録を引き継ぐ · ${asset.unit.title}` });
     await expect(prompt).toBeVisible();
     expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
@@ -49,6 +52,7 @@ for (const submitted of [true, false]) {
     await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
     await expect(prompt).toHaveCount(0);
     await page.locator('.lesson-catalog-card').first().getByRole('link').click();
+    await acceptTermsIfNeeded(page);
     if (submitted) {
       await expect(page).toHaveURL(/\/result\/$/);
       await expect(page.locator('.lesson-result-score')).toContainText('12問中 10問正解');

@@ -10,6 +10,17 @@ const article = `${directory}services/${lesson.id}/`;
 export const slides = `${article}slides/`;
 type Question = (typeof lesson.assessment)[number];
 
+export async function acceptTermsIfNeeded(page: Page) {
+  const agree = page.getByRole('button', { name: /規約に同意して開始/ });
+  const appeared = await agree.waitFor({ state: 'visible', timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!appeared) return;
+  await agree.click();
+  await expect(agree).toBeHidden();
+}
+
 export function questionUrl(question: Question) {
   return `${slides}?${new URLSearchParams({ step: `check/${question.id}` })}`;
 }

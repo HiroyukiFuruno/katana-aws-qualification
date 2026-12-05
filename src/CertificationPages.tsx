@@ -2,7 +2,7 @@ import { CertificationDirectory } from './CertificationDirectory';
 import { CertificationOverviewLink } from './CertificationOverviewContent';
 import { officialGuideLink } from './certificationGuides';
 import { examPrices, pricingUrl } from './certificationPricing';
-import { certifications, levelMessage } from './certifications';
+import { certifications, levelMessage, studyCourses } from './certifications';
 import { localePath } from './locales';
 import { PageIntro } from './PageIntro';
 import { usePreferences } from './preferences';
@@ -12,10 +12,11 @@ import { useContent } from './useContent';
 export function CertificationPages({ id }: { id?: string }) {
   const { locale, t } = usePreferences();
   const { content } = useContent();
-  const certification = certifications.find((entry) => entry.id === id);
+  const certification = [...certifications, ...studyCourses].find((entry) => entry.id === id);
+  const listedCertification = certifications.some((entry) => entry.id === id);
   const guide = certification && content.guides[certification.id];
 
-  if (!certification || !guide) {
+  if (!certification || (listedCertification && !guide)) {
     return (
       <main id="main" className="shell study-directory">
         <PageIntro>
@@ -29,6 +30,36 @@ export function CertificationPages({ id }: { id?: string }) {
           </div>
         </PageIntro>
         <CertificationDirectory mode="certifications" />
+      </main>
+    );
+  }
+
+  if (!guide) {
+    return (
+      <main id="main" className="shell">
+        <PageIntro>
+          <div className="intro">
+            <p>
+              <a href={localePath(locale, 'certifications')}>{t('backCertGuides')}</a>
+            </p>
+            <p className="eyebrow">
+              {certification.id.toUpperCase()} · {t(levelMessage[certification.level])}
+              {certification.beta ? ` · ${t('beta')}` : ''}
+            </p>
+            <h1>{content.certifications[certification.id].name}</h1>
+          </div>
+        </PageIntro>
+        <article className="card">
+          <p>{content.certifications[certification.id].focus}</p>
+          <div className="exam-actions">
+            <a
+              className="entry-action"
+              href={`${qualificationLearningPath(locale, certification.id) ?? localePath(locale, `study/${certification.id}`)}?mode=study`}
+            >
+              {t('openCourse')}
+            </a>
+          </div>
+        </article>
       </main>
     );
   }
@@ -95,10 +126,7 @@ export function CertificationPages({ id }: { id?: string }) {
           {certification.course && (
             <a
               className="entry-action"
-              href={
-                qualificationLearningPath(locale, certification.id) ??
-                localePath(locale, `study/${certification.id}`)
-              }
+              href={`${qualificationLearningPath(locale, certification.id) ?? localePath(locale, `study/${certification.id}`)}?mode=study`}
             >
               {t('openCourse')}
             </a>

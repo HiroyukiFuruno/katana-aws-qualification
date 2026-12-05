@@ -4,7 +4,7 @@ import { lessonOutboxKey } from '../../src/fundamentals/state/outboxCodec';
 import type { LessonCommand } from '../../src/fundamentals/state/outboxTypes';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { replayRpc } from './api';
-import { lessonAssets, lessonPrefix } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets, lessonPrefix } from './fundamentals.helpers';
 import { archivedAsset, archivedGuestFinal } from './fundamentals-edition.fixture';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 
@@ -60,6 +60,7 @@ test('an archived stale command requires explicit reload and preserves the archi
     raw: rawGuest,
   });
   await setRealSession(page, member);
+  await acceptTermsIfNeeded(page);
   const prompt = page.getByRole('region', {
     name: `端末の記録を引き継ぐ · ${currentAsset.unit.title}`,
   });
@@ -116,6 +117,7 @@ test('a valid unknown version opens the current unit, while mixed query data is 
     contentVersion: unknown,
   });
   await page.goto(href);
+  await acceptTermsIfNeeded(page);
   await expect(page.locator('.lesson-slide-meta')).toBeVisible();
   const path = new URL(page.url()).pathname;
   expect(

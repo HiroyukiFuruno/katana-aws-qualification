@@ -15,6 +15,7 @@ export function SiteFooter() {
           <a href={localePath(locale, 'certifications')}>{t('certGuides')}</a>
           <a href={localePath(locale, 'glossary')}>{t('glossary')}</a>
           <a href={localePath(locale, 'privacy')}>{t('privacy')}</a>
+          <a href={localePath(locale, 'terms')}>{t('termsOfUse')}</a>
           <button type="button" onClick={openCookieSettings}>
             {t('cookieTitle')}
           </button>

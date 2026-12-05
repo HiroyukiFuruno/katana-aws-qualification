@@ -3,8 +3,8 @@ import { lessonOutboxKey } from '../../src/fundamentals/state/outboxCodec';
 import type { LessonCommand } from '../../src/fundamentals/state/outboxTypes';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { replayRpc } from './api';
-import { archivedAsset } from './fundamentals-edition.fixture';
 import { lessonAssets } from './fundamentals.helpers';
+import { archivedAsset } from './fundamentals-edition.fixture';
 import { createSessions } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 

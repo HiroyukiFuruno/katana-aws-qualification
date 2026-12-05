@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { localePath } from '../../src/locales';
+import { acceptTermsIfNeeded } from './course';
 
 const article = 'study/applied/services/s3-protected-attachment-recovery';
 const slides = localePath('ja', `${article}/slides`);
@@ -70,6 +71,7 @@ test('S3 diagrams show the access boundary and the retained file versions at mob
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   for (const { step, file } of figures) {
     await page.goto(stepUrl(step));
+    await acceptTermsIfNeeded(page);
     await page.locator('html').evaluate((html) => {
       html.style.fontSize = '200%';
     });

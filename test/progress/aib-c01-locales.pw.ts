@@ -2,9 +2,11 @@ import { expect, type Page, test } from '@playwright/test';
 import { parseQuestions, type Question, questionKey } from '../../src/questions';
 import { applyQuestionTranslation } from '../../src/questionTranslations';
 import { examSessions, learningEventRows } from './api';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, setRealSession } from './sessions';
 
-const course = '/study/ai-business-strategist/';
+const coursePath = '/study/ai-business-strategist/';
+const course = `${coursePath}?mode=study`;
 const bankPath = '/courses/ai-business-strategist/';
 const practiceChoices = 'input[name="answer"]';
 const examChoices = 'input[name="exam-answer"]';
@@ -29,7 +31,9 @@ function findQuestion(questions: Question[], prompt: string) {
 
 async function switchLocale(page: Page, locale: 'en' | 'fr') {
   await page.locator('#site-locale').selectOption(locale);
-  await expect(page).toHaveURL((url) => url.pathname === (locale === 'en' ? course : `/fr${course}`));
+  await expect(page).toHaveURL(
+    (url) => url.pathname === (locale === 'en' ? coursePath : `/fr${coursePath}`),
+  );
 }
 
 test('AIB-C01 keeps member review and full exam answers when switching languages', async ({ page }) => {
@@ -39,6 +43,7 @@ test('AIB-C01 keeps member review and full exam answers when switching languages
   if (await cookies.isVisible()) await cookies.click();
   await setRealSession(page, session);
   await page.reload();
+  await acceptTermsIfNeeded(page);
 
   const japanese = await bank(page);
   const english = await translate(page, japanese, 'en');

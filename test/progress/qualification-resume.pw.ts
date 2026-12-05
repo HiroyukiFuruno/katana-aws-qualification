@@ -1,11 +1,20 @@
 import { expect, test } from '@playwright/test';
 import { messages } from '../../src/messages';
 import { qualificationSlideHref } from '../../src/qualificationLearning/routes';
+import { acceptTermsIfNeeded } from './course';
+
+async function openLesson(page: Parameters<typeof acceptTermsIfNeeded>[0], path: string) {
+  await page.goto(path);
+  await acceptTermsIfNeeded(page);
+}
 
 test('a guest who permits storage can resume an answered qualification checkpoint', async ({ page }) => {
   await page.goto('/ja/privacy/');
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
-  await page.goto('/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1');
+  await openLesson(
+    page,
+    '/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1',
+  );
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   const main = page.getByRole('main');
   await main.locator('input[value="b"]').check();
@@ -24,7 +33,10 @@ test('a guest who permits storage can resume an answered qualification checkpoin
 });
 
 test('without guest storage permission a qualification answer is temporary', async ({ page }) => {
-  await page.goto('/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1');
+  await openLesson(
+    page,
+    '/ja/study/saa-c03/learn/secure-architecture/slides/?step=check%2Fsaa-secure-1',
+  );
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   const main = page.getByRole('main');
   await main.locator('input[value="b"]').check();
@@ -38,11 +50,11 @@ test('without guest storage permission a qualification answer is temporary', asy
 test('guest slide position resumes on a fresh unit visit', async ({ page }) => {
   await page.goto('/ja/privacy/');
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
-  await page.goto('/ja/study/saa-c03/learn/secure-architecture/slides/');
+  await openLesson(page, '/ja/study/saa-c03/learn/secure-architecture/slides/');
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.getByRole('button', { name: '次へ', exact: true }).click();
   await expect(page.getByRole('progressbar')).toHaveAttribute('value', '2');
-  await page.goto('/ja/study/saa-c03/learn/secure-architecture/slides/');
+  await openLesson(page, '/ja/study/saa-c03/learn/secure-architecture/slides/');
   await expect(page.getByRole('progressbar')).toHaveAttribute('value', '2');
 });
 
@@ -51,12 +63,18 @@ test('switching language keeps a saved answer when the Japanese source is unchan
 }) => {
   await page.goto('/ja/privacy/');
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
-  await page.goto(qualificationSlideHref('ja', 'saa-c03', 'secure-architecture', 'check/saa-secure-1'));
+  await openLesson(
+    page,
+    qualificationSlideHref('ja', 'saa-c03', 'secure-architecture', 'check/saa-secure-1'),
+  );
   await page.getByRole('button', { name: '必要なもののみ' }).click();
   await page.getByRole('main').locator('input[value="b"]').check();
   await page.getByRole('button', { name: '回答を確認' }).click();
   await expect(page.getByRole('main').getByRole('status')).toHaveText('正解');
-  await page.goto(qualificationSlideHref('en', 'saa-c03', 'secure-architecture', 'check/saa-secure-1'));
+  await openLesson(
+    page,
+    qualificationSlideHref('en', 'saa-c03', 'secure-architecture', 'check/saa-secure-1'),
+  );
   await expect(page.getByRole('main').getByRole('status')).toHaveText(messages.en.correct);
 });
 
@@ -65,9 +83,9 @@ test('a guest can resolve a concurrent save using the stored progress', async ({
   await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
   const second = await context.newPage();
   const url = qualificationSlideHref('ja', 'saa-c03', 'secure-architecture', 'check/saa-secure-1');
-  await page.goto(url);
+  await openLesson(page, url);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
-  await second.goto(url);
+  await openLesson(second, url);
   await expect(page.locator('input[value="b"]')).toBeEnabled();
   await expect(second.locator('input[value="a"]')).toBeEnabled();
   await page.locator('input[value="b"]').check();
@@ -94,9 +112,9 @@ test('a guest position conflict keeps another tab answer after using current pro
     'secure-architecture',
     'check/saa-secure-1',
   );
-  await page.goto(startUrl);
+  await openLesson(page, startUrl);
   await page.getByRole('button', { name: '必要なもののみ' }).click();
-  await second.goto(checkpointUrl);
+  await openLesson(second, checkpointUrl);
   await expect(second.locator('input[value="b"]')).toBeEnabled();
 
   await second.locator('input[value="b"]').check();
@@ -107,7 +125,7 @@ test('a guest position conflict keeps another tab answer after using current pro
   await expect(page.getByText(messages.ja.progressStorageConflictTitle)).toBeVisible();
   await page.getByRole('button', { name: messages.ja.progressStorageConflictUseCurrent }).click();
 
-  await page.goto(checkpointUrl);
+  await openLesson(page, checkpointUrl);
   await expect(page.getByRole('main').getByRole('status')).toHaveText('正解');
   await expect(page.locator('input[value="b"]')).toBeChecked();
   await second.close();

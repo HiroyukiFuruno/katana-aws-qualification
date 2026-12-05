@@ -5,6 +5,7 @@ import lesson from '../../src/applied/serviceLessons/content/iam-ecs-s3-access/j
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 
 const article = 'study/applied/services/iam-ecs-s3-access';
 const slides = localePath('ja', `${article}/slides`);
@@ -21,7 +22,10 @@ test('IAM teaches role boundaries and assesses each skill independently of the V
   await expect(guide.locator('a[href*="/vpc-private-egress/"]')).toHaveCount(0);
   await guide.getByRole('link', { name: lesson.title, exact: true }).click();
   await expect(page).toHaveURL(slides);
-  await page.getByRole('checkbox', { name: messages.ja.progressStorageAllow }).check();
+  await acceptTermsIfNeeded(page);
+  const storage = page.getByRole('checkbox', { name: messages.ja.progressStorageAllow });
+  await expect(storage).toBeVisible();
+  await storage.check();
   const next = page.getByRole('button', { name: messages.ja.lessonNext, exact: true });
   await next.click();
   await page.locator('html').evaluate((html) => {
@@ -40,6 +44,7 @@ test('IAM teaches role boundaries and assesses each skill independently of the V
   for (const question of lesson.assessment) {
     const query = new URLSearchParams({ step: `check/${question.id}` });
     await page.goto(`${slides}?${query}`);
+    await acceptTermsIfNeeded(page);
     await selectAnswer(page, question);
     await expect(page.getByRole('main').getByRole('status')).toHaveText(messages.ja.correct);
   }

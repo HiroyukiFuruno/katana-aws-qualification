@@ -7,7 +7,7 @@ export function coursePageFromSearch(search: string): CoursePage {
 
 export function coursePageSearch(search: string, page: CoursePage) {
   const params = new URLSearchParams(search);
-  if (page === 'study') params.delete('mode');
+  if (page === 'study') params.set('mode', 'study');
   else params.set('mode', page);
   const value = params.toString();
   return value ? `?${value}` : '';

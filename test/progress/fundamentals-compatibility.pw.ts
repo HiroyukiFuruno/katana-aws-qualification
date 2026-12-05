@@ -10,11 +10,10 @@ import { initialGuestLesson } from '../../src/fundamentals/state/guestInitial';
 import { recordGuestLessonStep } from '../../src/fundamentals/state/guestStep';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { learningEventRows, replayRpc } from './api';
-import { lessonAssets, lessonPrefix } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, lessonAssets, lessonPrefix } from './fundamentals.helpers';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 
 const label = '以前の回答を表示しています。内容を確認してから進んでください。';
-
 const lessonKey = ({ unit, contentVersion }: LessonRecordAsset) =>
   `${lessonPrefix}${unit.id}.${contentVersion}`;
 
@@ -83,6 +82,7 @@ for (const questionId of [
   for (const kind of ['guest', 'member'] as const) {
     test(`a ${kind} resumes a compatible answer (${questionId})`, async ({ page }) => {
       await page.goto('/ja/study/fundamentals/');
+      await acceptTermsIfNeeded(page);
       await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
       const oldBytes = JSON.stringify(savedGuestSource(previous, questionId, true));
       const newBytes = JSON.stringify(savedGuestSource(current, questionId, false));
@@ -113,6 +113,7 @@ for (const questionId of [
           position: target.position,
         }),
       );
+      await acceptTermsIfNeeded(page);
       await expect(page.getByText(label, { exact: true })).toBeVisible();
       const choices = page.locator(`fieldset input[name="${questionId}"]`);
       for (const { id } of currentQuestion.choices) {

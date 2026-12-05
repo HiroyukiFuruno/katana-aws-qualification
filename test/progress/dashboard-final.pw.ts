@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { dashboardText } from './dashboard.helpers';
 import { setDashboardDensity, showDashboardWidget } from './dashboard-actions';
 import {
+  acceptTermsIfNeeded,
   finishLessonFinal,
   lessonAssets,
   lessonCatalogCard,
@@ -22,6 +23,7 @@ test('fundamentals final result and dashboard keep final-test scope separate', a
     const necessary = page.getByRole('button', { name: '必要なもののみ', exact: true });
     if (await necessary.isVisible()) await necessary.click();
     await lessonCatalogCard(page, asset).getByRole('link').click();
+    await acceptTermsIfNeeded(page);
     await walkLessonReading(page, asset);
     await finishLessonFinal(page, asset, 10);
     await expect(page.locator('.lesson-result-score')).toContainText('12問中 10問正解');

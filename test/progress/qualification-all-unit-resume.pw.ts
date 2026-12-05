@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import catalog from '../../src/qualificationLearning/catalog.json' with { type: 'json' };
 import { qualificationSlideHref } from '../../src/qualificationLearning/routes';
 import type { StudyUnit } from '../../src/qualificationLearning/types';
+import { acceptTermsIfNeeded } from './course';
 
 for (const [courseId, course] of Object.entries(catalog.ja)) {
   for (const unitId of Object.keys(course.units)) {
@@ -17,6 +18,7 @@ for (const [courseId, course] of Object.entries(catalog.ja)) {
       await page.goto('/ja/privacy/');
       await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
       await page.goto(qualificationSlideHref('ja', courseId, unitId, `check/${question.id}`));
+      await acceptTermsIfNeeded(page);
       await page.getByRole('button', { name: '必要なもののみ' }).click();
       const main = page.getByRole('main');
       for (const id of question.correct) await main.locator(`input[value="${id}"]`).check();

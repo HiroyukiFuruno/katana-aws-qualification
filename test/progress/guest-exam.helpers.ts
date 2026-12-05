@@ -1,12 +1,22 @@
 import { expect, type Page } from '@playwright/test';
-import { openExam } from './course';
+import { acceptTermsIfNeeded, openExam } from './course';
 
 export const historyKey = 'saa-study.attempts.v1';
 export const examKey = 'saa-study.exam.v1';
 const progressConsentKey = 'katana.learning-progress-consent.v1';
 
 export async function allowGuestStorage(page: Page) {
-  await page.getByLabel('ゲストの学習記録をこの端末に保存する').check();
+  const study = new URL(page.url());
+  study.searchParams.set('mode', 'study');
+  await page.goto(study.toString());
+  await acceptTermsIfNeeded(page);
+  const storage = page.getByLabel('ゲストの学習記録をこの端末に保存する');
+  if (!(await storage.isVisible().catch(() => false))) {
+    await page.goto(study.toString());
+    await acceptTermsIfNeeded(page);
+  }
+  await expect(storage).toBeVisible();
+  await storage.check();
   await expect
     .poll(() => page.evaluate((key) => localStorage.getItem(key), progressConsentKey))
     .toBe('granted');

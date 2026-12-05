@@ -4,7 +4,7 @@ import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { lessonQuestionRef } from '../../src/fundamentals/state/grade';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { learningEvents, replayRpc } from './api';
-import { finishLessonFinal, lessonAssets } from './fundamentals.helpers';
+import { acceptTermsIfNeeded, finishLessonFinal, lessonAssets } from './fundamentals.helpers';
 import { archivedAsset } from './fundamentals-edition.fixture';
 import { createSessions, setRealSession } from './sessions';
 
@@ -56,6 +56,7 @@ test('a member reopens an old final draft, saves answers, and is graded by the o
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
     await setRealSession(page, member);
     await page.goto(`/ja/study/fundamentals/cloud-concepts/`);
+    await acceptTermsIfNeeded(page);
     await expect(page).toHaveURL(
       lessonPath({
         locale: 'ja',
@@ -78,14 +79,17 @@ test('a member reopens an old final draft, saves answers, and is graded by the o
     await page.goto('/ja/study/fundamentals/');
     const archive = page.locator('.lesson-archived-records');
     await expect(archive).toBeVisible();
-    await archive.locator('summary').click();
+    if (!(await archive.getAttribute('open'))) await archive.locator('summary').click();
     await expect(archive.getByRole('link', { name: '学習を続ける', exact: true })).toHaveCount(1);
     await page.goto(lessonPath({ locale: 'ja', unitId: currentAsset.unit.id, stage: 'resume' }));
+    await acceptTermsIfNeeded(page);
     await expect(page).toHaveURL(
       lessonPath({
         locale: 'ja',
-        unitId: currentAsset.unit.id,
-        stage: 'resume',
+        unitId: archivedAsset.unit.id,
+        stage: 'final',
+        position: 1,
+        contentVersion: archivedAsset.contentVersion,
       }),
     );
     await expect(page.locator('fieldset')).toBeVisible();

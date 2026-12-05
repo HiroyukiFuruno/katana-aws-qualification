@@ -5,6 +5,7 @@ import lesson from '../../src/applied/serviceLessons/content/s3-protected-attach
 import appliedCopy from '../../src/applied/serviceLessons/copy.json' with { type: 'json' };
 import { messages } from '../../src/messages';
 import { selectAnswer } from './applied-service-lesson.helpers';
+import { acceptTermsIfNeeded } from './course';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 import { fixtureKey, gatewayOrigin } from './settings';
 
@@ -12,6 +13,10 @@ const t = messages.ja;
 const slides = `/ja/study/applied/services/${lesson.id}/slides/`;
 const certification = 'saa-c03';
 const recoverySkill = 'object-recovery';
+
+function successfulRpc(page: Page, method: string) {
+  return page.waitForResponse((response) => response.url().endsWith(`/rpc/${method}`) && response.ok());
+}
 
 async function rpc(owner: RealSession, method: string, body: object) {
   const response = await fetch(`${gatewayOrigin}/rest/v1/rpc/${method}`, {
@@ -42,13 +47,10 @@ function plan(certificationId: string, today: string, status: 'active' | 'cancel
 
 async function reachIndependentRecovery(page: Page, member: RealSession, captureScope = false) {
   await page.goto(slides);
-  const scope = captureScope
-    ? page.waitForResponse(
-        (response) => response.url().endsWith('/rpc/learning_plan_completion_scope') && response.ok(),
-      )
-    : undefined;
+  const scope = captureScope ? successfulRpc(page, 'learning_plan_completion_scope') : undefined;
   await setRealSession(page, member);
   await scope;
+  await acceptTermsIfNeeded(page);
   const consent = page.getByRole('button', { name: t.cookieNecessary, exact: true });
   if (await consent.isVisible()) await consent.click();
   for (const question of lesson.assessment) {
@@ -93,9 +95,7 @@ test('an applied lesson counts for the planned qualification after the independe
       },
     ],
   });
-  const saved = page.waitForResponse(
-    (response) => response.url().endsWith('/rpc/record_learning_plan_completion') && response.ok(),
-  );
+  const saved = successfulRpc(page, 'record_learning_plan_completion');
   await selectAnswer(page, independent);
   const footer = page.locator('.lesson-slide-actions');
   await expect(footer.getByRole('status')).toHaveText(t.lessonSaving);
@@ -116,9 +116,7 @@ test('an applied lesson counts for the planned qualification after the independe
   const week = page.getByRole('region', { name: t.dashboardRecommendationWeek });
   const activity = week.getByRole('listitem').filter({ hasText: lesson.title });
   await expect(activity.getByText(t.dashboardPlanCompleted, { exact: true })).toBeVisible();
-  const initialScope = page.waitForResponse(
-    (response) => response.url().endsWith('/rpc/learning_plan_completion_scope') && response.ok(),
-  );
+  const initialScope = successfulRpc(page, 'learning_plan_completion_scope');
   await page.goto(`${slides}?step=result`);
   expect((await initialScope).request().postDataJSON().p_expected_generation).toBe(generation);
   const documentHandle = await page.evaluateHandle(() => document);
@@ -132,9 +130,7 @@ test('an applied lesson counts for the planned qualification after the independe
     (response) =>
       response.status() === 409 && response.url().endsWith('/rpc/learning_plan_completion_scope'),
   );
-  const initialized = page.waitForResponse(
-    (response) => response.url().endsWith('/rpc/initialize_learning_state') && response.ok(),
-  );
+  const initialized = successfulRpc(page, 'initialize_learning_state');
   await page.getByRole('button', { name: appliedCopy.ja.restartAssessment, exact: true }).click();
   for (const [index, question] of lesson.assessment.entries()) {
     await selectAnswer(page, question);

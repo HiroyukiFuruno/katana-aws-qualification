@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from './fundamentals.helpers';
 import { allowGuestStorage, answerExamQuestion, examKey, startCustomExam } from './guest-exam.helpers';
 
 const consentLabel = 'ゲストの学習記録をこの端末に保存する';
@@ -9,7 +10,8 @@ test('guest exam consent withdrawal keeps disk draft immutable and restores it a
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    await page.goto('/ja/study/saa-c03/');
+    await page.goto('/ja/study/saa-c03/?mode=exam');
+    await acceptTermsIfNeeded(page);
     await allowGuestStorage(page);
     await startCustomExam(page, 2);
     await answerExamQuestion(page);
@@ -48,7 +50,8 @@ test('guest exam consent changes synchronize across two native storage tabs', as
   const context = await browser.newContext();
   try {
     const first = await context.newPage();
-    await first.goto('/ja/study/saa-c03/');
+    await first.goto('/ja/study/saa-c03/?mode=exam');
+    await acceptTermsIfNeeded(first);
     await allowGuestStorage(first);
     await startCustomExam(first, 2);
     await answerExamQuestion(first);
@@ -62,7 +65,8 @@ test('guest exam consent changes synchronize across two native storage tabs', as
     if (!savedDraft) throw new Error('The first tab did not save its guest draft.');
 
     const second = await context.newPage();
-    await second.goto('/ja/study/saa-c03/');
+    await second.goto('/ja/study/saa-c03/?mode=exam');
+    await acceptTermsIfNeeded(second);
     const secondConsent = second.getByLabel(consentLabel);
     await expect(secondConsent).toBeChecked();
     await secondConsent.uncheck();

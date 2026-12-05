@@ -1,0 +1,197 @@
+-- The formal shadow uses one advisory key per user/unit. Verify that a
+-- waiting source trigger and a waiting backfill do not lose source watermarks.
+create extension if not exists dblink;
+begin;
+insert into auth.users (id, email) values
+  ('92929292-9292-4292-8292-929292929292', 'fundamentals-formal-concurrency@example.test');
+insert into public.learning_state(user_id) values ('92929292-9292-4292-8292-929292929292');
+insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
+values
+  ('fundamentals.formal-concurrency', 'v1', extensions.digest('formal-concurrency-v1', 'sha256'),
+    '[{"position":0,"kind":"slide","id":"concurrency-slide-1","required":true}]'::jsonb,
+    (select jsonb_agg(jsonb_build_object('position', item - 1, 'questionId', 'concurrency-q' || item,
+      'revision', 1, 'sourceVersion', 'v1', 'category', 'formal', 'selectionPolarity', 'correct',
+      'requiredChoices', 1, 'choiceIds', '["a","b"]'::jsonb, 'correctChoiceIds', '["a"]'::jsonb)
+      order by item) from generate_series(1, 12) questions(item))),
+  ('fundamentals.formal-concurrency', 'v2', extensions.digest('formal-concurrency-v2', 'sha256'),
+    '[{"position":0,"kind":"slide","id":"concurrency-slide-2","required":true}]'::jsonb,
+    (select jsonb_agg(jsonb_build_object('position', item - 1, 'questionId', 'concurrency-q' || item,
+      'revision', 1, 'sourceVersion', 'v2', 'category', 'formal', 'selectionPolarity', 'correct',
+      'requiredChoices', 1, 'choiceIds', '["a","b"]'::jsonb, 'correctChoiceIds', '["a"]'::jsonb)
+      order by item) from generate_series(1, 12) questions(item)));
+insert into public.fundamentals_unit_progress(user_id, unit_id, content_version, completed_slide_ids, revision)
+values
+  ('92929292-9292-4292-8292-929292929292', 'fundamentals.formal-concurrency', 'v1', '["concurrency-slide-1"]', 1),
+  ('92929292-9292-4292-8292-929292929292', 'fundamentals.formal-concurrency', 'v2', '["concurrency-slide-2"]', 1);
+commit;
+
+do $test$
+declare
+  v_waiting boolean := false;
+  v_lock boolean;
+  v_snapshot jsonb;
+  v_result text;
+begin
+  perform dblink_connect('formal-concurrent-a', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-concurrent-a');
+  perform dblink_connect('formal-concurrent-b', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-concurrent-b');
+  perform dblink_connect('formal-concurrent-observer', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-concurrent-observer');
+  perform dblink_exec('formal-concurrent-a', 'begin');
+  select result into v_lock from dblink('formal-concurrent-a', $$select pg_try_advisory_xact_lock(hashtextextended(
+    '92929292-9292-4292-8292-929292929292:fundamentals.formal-concurrency', 207005))$$) as row(result boolean);
+  if not v_lock then raise exception 'source lock fixture was not acquired'; end if;
+  perform dblink_exec('formal-concurrent-a', $$update public.fundamentals_unit_progress
+    set completed_slide_ids = '["concurrency-slide-1", "a"]'::jsonb, revision = 3
+    where user_id = '92929292-9292-4292-8292-929292929292'
+      and unit_id = 'fundamentals.formal-concurrency' and content_version = 'v1'$$);
+  perform dblink_exec('formal-concurrent-b', 'begin');
+  perform dblink_send_query('formal-concurrent-b', $$select pg_advisory_xact_lock(hashtextextended(
+    '92929292-9292-4292-8292-929292929292:fundamentals.formal-concurrency', 207005))$$);
+  for i in 1..100 loop
+    select result into v_waiting from dblink('formal-concurrent-observer', $$select exists (
+      select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
+       where a.application_name = 'formal-concurrent-b' and l.locktype = 'advisory' and not l.granted)$$) as row(result boolean);
+    exit when v_waiting;
+    perform pg_sleep(0.02);
+  end loop;
+  if not v_waiting then raise exception 'second source update did not wait for unit shadow lock'; end if;
+  perform dblink_exec('formal-concurrent-a', 'commit');
+  for i in 1..100 loop
+    exit when dblink_is_busy('formal-concurrent-b') = 0;
+    perform pg_sleep(0.02);
+  end loop;
+  perform result from dblink_get_result('formal-concurrent-b') as row(result text);
+  perform result from dblink_get_result('formal-concurrent-b') as row(result text);
+  perform dblink_exec('formal-concurrent-b', $$update public.fundamentals_unit_progress
+    set completed_slide_ids = '["concurrency-slide-2", "b"]'::jsonb, revision = 2
+    where user_id = '92929292-9292-4292-8292-929292929292'
+      and unit_id = 'fundamentals.formal-concurrency' and content_version = 'v2'$$);
+  perform dblink_exec('formal-concurrent-b', 'commit');
+  select snapshot into v_snapshot from public.fundamentals_progress_shadow
+   where user_id = '92929292-9292-4292-8292-929292929292'
+     and unit_id = 'fundamentals.formal-concurrency';
+  if v_snapshot->>'status' <> 'needs_review'
+     or (v_snapshot->'provenance'->'watermarks'->'progress' @> '[{"contentVersion":"v1","revision":3}]'::jsonb) is not true
+     or (v_snapshot->'provenance'->'watermarks'->'progress' @> '[{"contentVersion":"v2","revision":2}]'::jsonb) is not true then
+    raise exception 'concurrent source update lost a watermark: %', v_snapshot;
+  end if;
+  perform dblink_disconnect('formal-concurrent-a');
+  perform dblink_disconnect('formal-concurrent-b');
+  perform dblink_disconnect('formal-concurrent-observer');
+exception when others then
+  begin perform dblink_exec('formal-concurrent-a', 'rollback'); exception when others then null; end;
+  begin perform dblink_exec('formal-concurrent-b', 'rollback'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-concurrent-a'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-concurrent-b'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-concurrent-observer'); exception when others then null; end;
+  raise;
+end $test$;
+
+do $test$
+declare
+  v_waiting boolean := false;
+  v_lock boolean;
+  v_snapshot jsonb;
+  v_result text;
+begin
+  perform dblink_connect('formal-backfill-a', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-backfill-a');
+  perform dblink_connect('formal-backfill-b', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-backfill-b');
+  perform dblink_connect('formal-backfill-observer', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-backfill-observer');
+  perform dblink_exec('formal-backfill-a', 'begin');
+  select result into v_lock from dblink('formal-backfill-a', $$select pg_try_advisory_xact_lock(hashtextextended(
+    '92929292-9292-4292-8292-929292929292:fundamentals.formal-concurrency', 207005))$$) as row(result boolean);
+  if not v_lock then raise exception 'backfill lock fixture was not acquired'; end if;
+  perform dblink_exec('formal-backfill-a', $$update public.fundamentals_unit_progress
+    set completed_slide_ids = '["concurrency-slide-1", "refresh"]'::jsonb, revision = 4
+    where user_id = '92929292-9292-4292-8292-929292929292'
+      and unit_id = 'fundamentals.formal-concurrency' and content_version = 'v1'$$);
+  perform dblink_exec('formal-backfill-b', 'begin');
+  perform dblink_send_query('formal-backfill-b', $$select pg_advisory_xact_lock(hashtextextended(
+    '92929292-9292-4292-8292-929292929292:fundamentals.formal-concurrency', 207005))$$);
+  for i in 1..100 loop
+    select result into v_waiting from dblink('formal-backfill-observer', $$select exists (
+      select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
+       where a.application_name = 'formal-backfill-b' and l.locktype = 'advisory' and not l.granted)$$) as row(result boolean);
+    exit when v_waiting;
+    perform pg_sleep(0.02);
+  end loop;
+  if not v_waiting then raise exception 'backfill did not wait for source refresh lock'; end if;
+  perform dblink_exec('formal-backfill-a', 'commit');
+  for i in 1..100 loop
+    exit when dblink_is_busy('formal-backfill-b') = 0;
+    perform pg_sleep(0.02);
+  end loop;
+  perform result from dblink_get_result('formal-backfill-b') as row(result text);
+  perform result from dblink_get_result('formal-backfill-b') as row(result text);
+  perform dblink_exec('formal-backfill-b', 'set role service_role');
+  select result into v_result from dblink('formal-backfill-b', 'select public.backfill_fundamentals_progress_shadow_all()') as row(result text);
+  if v_result::bigint < 1 then raise exception 'backfill did not process a source unit: %', v_result; end if;
+  perform dblink_exec('formal-backfill-b', 'commit');
+  select snapshot into v_snapshot from public.fundamentals_progress_shadow
+   where user_id = '92929292-9292-4292-8292-929292929292'
+     and unit_id = 'fundamentals.formal-concurrency';
+  if (v_snapshot->'provenance'->'watermarks'->'progress' @> '[{"contentVersion":"v1","revision":4}]'::jsonb) is not true
+     or (v_snapshot->'provenance'->'watermarks'->'progress' @> '[{"contentVersion":"v2","revision":2}]'::jsonb) is not true then
+    raise exception 'backfill regressed a concurrent source watermark: %', v_snapshot;
+  end if;
+  perform dblink_disconnect('formal-backfill-a');
+  perform dblink_disconnect('formal-backfill-b');
+  perform dblink_disconnect('formal-backfill-observer');
+exception when others then
+  begin perform dblink_exec('formal-backfill-a', 'rollback'); exception when others then null; end;
+  begin perform dblink_exec('formal-backfill-b', 'rollback'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-backfill-a'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-backfill-b'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-backfill-observer'); exception when others then null; end;
+  raise;
+end $test$;
+
+do $test$
+declare
+  v_rpc jsonb;
+  v_revision bigint;
+  v_count text;
+  v_dirty boolean;
+begin
+  perform dblink_connect('formal-rpc-lock-a', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-rpc-lock-a');
+  perform dblink_connect('formal-rpc-lock-b', 'host=database dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=formal-rpc-lock-b');
+  perform dblink_exec('formal-rpc-lock-a', 'begin');
+  perform dblink_exec('formal-rpc-lock-a', 'lock table public.fundamentals_progress_shadow in access exclusive mode');
+  perform dblink_exec('formal-rpc-lock-b', 'begin');
+  perform dblink_exec('formal-rpc-lock-b', 'set role authenticated');
+  perform result from dblink('formal-rpc-lock-b', $$select set_config('request.jwt.claims',
+    '{"sub":"92929292-9292-4292-8292-929292929292","role":"authenticated"}', false)$$) as row(result text);
+  perform dblink_exec('formal-rpc-lock-b', 'set local lock_timeout = ''100ms''');
+  select result into v_rpc from dblink('formal-rpc-lock-b', $$select public.record_fundamentals_step(
+    'fundamentals.formal-concurrency', 'v1', 'slide', 'concurrency-slide-1', null,
+    4, 0, '94949494-9494-4494-8494-949494949494', 5)$$) as row(result jsonb);
+  if v_rpc is null then raise exception 'existing RPC returned no response under shadow lock'; end if;
+  perform dblink_exec('formal-rpc-lock-b', 'commit');
+  perform dblink_exec('formal-rpc-lock-a', 'commit');
+  select revision into v_revision from public.fundamentals_unit_progress
+   where user_id = '92929292-9292-4292-8292-929292929292'
+     and unit_id = 'fundamentals.formal-concurrency' and content_version = 'v1';
+  if v_revision <> 5 then raise exception 'existing RPC write was aborted by shadow lock: %', v_revision; end if;
+  select exists (select 1 from public.fundamentals_progress_shadow_dirty
+    where user_id = '92929292-9292-4292-8292-929292929292'
+      and unit_id = 'fundamentals.formal-concurrency') into v_dirty;
+  if not v_dirty then raise exception 'shadow lock failure was not recorded as dirty'; end if;
+  perform dblink_exec('formal-rpc-lock-b', 'set role service_role');
+  select result into v_count from dblink('formal-rpc-lock-b', 'select public.backfill_fundamentals_progress_shadow_all()') as row(result text);
+  if v_count::bigint < 1 then raise exception 'dirty backfill did not process the source unit'; end if;
+  perform dblink_disconnect('formal-rpc-lock-a');
+  perform dblink_disconnect('formal-rpc-lock-b');
+  if exists (select 1 from public.fundamentals_progress_shadow_dirty
+    where user_id = '92929292-9292-4292-8292-929292929292'
+      and unit_id = 'fundamentals.formal-concurrency') then
+    raise exception 'successful backfill did not clear dirty marker';
+  end if;
+exception when others then
+  begin perform dblink_exec('formal-rpc-lock-a', 'rollback'); exception when others then null; end;
+  begin perform dblink_exec('formal-rpc-lock-b', 'rollback'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-rpc-lock-a'); exception when others then null; end;
+  begin perform dblink_disconnect('formal-rpc-lock-b'); exception when others then null; end;
+  raise;
+end $test$;
+
+delete from auth.users where id = '92929292-9292-4292-8292-929292929292';
+select 'formal shadow concurrency: source revisions, backfill wait, and existing RPC under shadow lock preserved data without deadlock.' as verification;

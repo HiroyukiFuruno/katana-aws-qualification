@@ -16,6 +16,20 @@ function apiKey() {
   return `${header}.${payload}.${createHmac('sha256', jwtSecret).update(`${header}.${payload}`).digest('base64url')}`;
 }
 
+function jwtForRole(role: 'service_role' | 'authenticated' | 'anon', subject?: string) {
+  const encode = (value: string) => Buffer.from(value).toString('base64url');
+  const header = encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = encode(
+    JSON.stringify({
+      role,
+      aud: 'authenticated',
+      ...(subject ? { sub: subject } : {}),
+      exp: 4_102_444_800,
+    }),
+  );
+  return `${header}.${payload}.${createHmac('sha256', jwtSecret).update(`${header}.${payload}`).digest('base64url')}`;
+}
+
 export async function request(path: string, options: RequestOptions = {}) {
   return fetch(`${restUrl}${path}`, {
     method: options.method ?? 'GET',
@@ -26,6 +40,15 @@ export async function request(path: string, options: RequestOptions = {}) {
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
+}
+
+export async function requestAsRole(
+  path: string,
+  role: 'service_role' | 'authenticated' | 'anon',
+  subject?: string,
+  options: Omit<RequestOptions, 'token'> = {},
+) {
+  return request(path, { ...options, token: jwtForRole(role, subject) });
 }
 
 export async function waitForRest() {
@@ -41,7 +64,7 @@ export async function waitForRest() {
   throw new Error('PostgREST did not become ready');
 }
 
-async function signUp(label: string): Promise<AuthSession> {
+export async function createSession(label = 'data-user'): Promise<AuthSession> {
   const response = await fetch(`${authUrl}/signup`, {
     method: 'POST',
     headers: { apikey: apiKey(), 'Content-Type': 'application/json' },
@@ -58,7 +81,7 @@ async function signUp(label: string): Promise<AuthSession> {
 }
 
 export function createSessions() {
-  return Promise.all([signUp('data-user-a'), signUp('data-user-b')]);
+  return Promise.all([createSession('data-user-a'), createSession('data-user-b')]);
 }
 
 function event(eventId: string) {

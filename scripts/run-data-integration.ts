@@ -4,6 +4,7 @@ import { verifyAssessmentPresentationPostgrest } from '../test/data/verify-asses
 import { verifyCertificationMilestonesPostgrest } from '../test/data/verify-certification-milestones-rest.ts';
 import { verifyConcurrentRevisions } from '../test/data/verify-concurrency.ts';
 import { verifyDashboardPostgrest } from '../test/data/verify-dashboard-rest.ts';
+import { verifyFundamentalsShadowAdminRest } from '../test/data/verify-fundamentals-shadow-admin-rest.ts';
 import { verifyLearningPlanTrackingPostgrest } from '../test/data/verify-learning-plan-tracking-rest.ts';
 import { verifyLearningPlansPostgrest } from '../test/data/verify-learning-plans-rest.ts';
 import { verifyMilestoneClient } from '../test/data/verify-milestone-client.ts';
@@ -47,6 +48,10 @@ function psql(userA: string, userB: string) {
     '/verification/verify-fundamentals.sql',
     '-f',
     '/verification/verify-fundamentals-import.sql',
+    '-f',
+    '/verification/verify-fundamentals-progress-shadow-formal.sql',
+    '-f',
+    '/verification/verify-fundamentals-progress-shadow-formal-concurrency.sql',
     '-f',
     '/verification/verify-dashboard.sql',
     '-f',
@@ -102,6 +107,7 @@ try {
   await verifyLearningPlansPostgrest();
   await verifyLearningPlanTrackingPostgrest();
   await verifyMilestoneClient();
+  await verifyFundamentalsShadowAdminRest();
 } finally {
   run('docker', [...compose, 'down', '--volumes']);
 }

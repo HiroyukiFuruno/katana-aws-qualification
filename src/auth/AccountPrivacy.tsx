@@ -1,4 +1,5 @@
 import { usePreferences } from '../preferences';
+import { DeleteAccount } from './DeleteAccount';
 import { accountSettingsPath } from './navigation';
 
 export function AccountPrivacy() {
@@ -21,6 +22,7 @@ export function AccountPrivacy() {
       <h3 id="account-deletion">{t('accountDeletionGuideTitle')}</h3>
       <p>{t('accountPrivacyDeletion')}</p>
       <a href={accountSettingsPath(locale)}>{t('accountSettings')}</a>
+      <DeleteAccount />
     </section>
   );
 }

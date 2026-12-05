@@ -58,6 +58,8 @@ test('member acceptance is owner- and version-scoped across direct learning URLs
     }
     await firstPage.goto('/ja/dashboard/');
     await expect(firstPage.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
+    await firstPage.goto('/ja/privacy/');
+    await expect(firstPage.getByRole('button', { name: 'アカウントを削除' })).toBeVisible();
     await firstPage.goto('/ja/login/');
     await expect(firstPage.getByRole('button', { name: '規約に同意して開始' })).toHaveCount(0);
     await firstPage.goto('/ja/auth/callback/');
@@ -76,6 +78,9 @@ test('member acceptance is owner- and version-scoped across direct learning URLs
 
     await openAsMember(secondPage, second);
     expect(await termsRpc(second, 'load_terms_acceptance')).toBe(false);
+    await secondPage.goto('/ja/');
+    await expect(secondPage).toHaveURL(/\/ja\/$/);
+    await openAsMember(secondPage, second);
     await secondPage.getByRole('button', { name: '規約に同意して開始' }).click();
     await expect(secondPage.locator('input[value="b"]')).toBeVisible();
     expect(await termsRpc(second, 'load_terms_acceptance')).toBe(true);

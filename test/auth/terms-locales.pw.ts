@@ -54,6 +54,13 @@ test('every locale exposes terms and blocks a direct learning URL before consent
   }
 });
 
+test('unknown and empty course modes remain behind the terms gate', async ({ page }) => {
+  for (const mode of ['', 'invalid', 'EXAM', 'exam&mode=review']) {
+    await page.goto(`/ja/study/saa-c03/?mode=${mode}`);
+    await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
+  }
+});
+
 test('every locale keeps the requested direct URL after consent', async ({ page }) => {
   for (const locale of locales) {
     const copy = messages[locale];

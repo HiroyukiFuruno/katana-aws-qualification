@@ -11,14 +11,17 @@ const version = 'terms-publication';
 function useMemberTermsAccepted() {
   const { state, service, authStore } = useAccount();
   const accountId = state.account?.id;
-  const [accepted, setAccepted] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<{ accountId: string | undefined; accepted: boolean | null }>({
+    accountId: undefined,
+    accepted: null,
+  });
   useEffect(() => {
     if (state.status !== 'ready') {
-      setAccepted(null);
+      setStatus({ accountId, accepted: null });
       return;
     }
     if (!accountId || !service) {
-      setAccepted(false);
+      setStatus({ accountId, accepted: false });
       return;
     }
     const configuration = authConfiguration({
@@ -26,11 +29,11 @@ function useMemberTermsAccepted() {
       key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     });
     if (!configuration) {
-      setAccepted(null);
+      setStatus({ accountId, accepted: null });
       return;
     }
     let active = true;
-    setAccepted(null);
+    setStatus({ accountId, accepted: null });
     const client = createProgressApi(
       configuration,
       () => service.getAccessToken(accountId),
@@ -42,16 +45,16 @@ function useMemberTermsAccepted() {
     client
       .rpc<unknown>('load_terms_acceptance', { p_terms_version: version })
       .then((value) => {
-        if (active) setAccepted(value === true);
+        if (active) setStatus({ accountId, accepted: value === true });
       })
       .catch(() => {
-        if (active) setAccepted(null);
+        if (active) setStatus({ accountId, accepted: null });
       });
     return () => {
       active = false;
     };
   }, [accountId, authStore, service, state.status]);
-  return accepted;
+  return status.accountId === accountId ? status.accepted : null;
 }
 
 export function useAcceptedMemberHomeRedirect(routePage: string, locale: Locale) {

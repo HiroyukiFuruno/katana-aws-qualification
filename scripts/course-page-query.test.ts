@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { coursePageFromSearch, coursePageSearch } from '../src/coursePageQuery';
 
-test('course tab query keeps unrelated parameters and removes mode for study', () => {
-  expect(coursePageSearch('?ref=dashboard&mode=exam', 'study')).toBe('?ref=dashboard');
+test('course tab query keeps unrelated parameters and preserves interactive study mode', () => {
+  expect(coursePageSearch('?ref=dashboard&mode=exam', 'study')).toBe('?ref=dashboard&mode=study');
   expect(coursePageSearch('?ref=dashboard', 'review')).toBe('?ref=dashboard&mode=review');
 });
 

@@ -8,6 +8,7 @@ const implementations = [
   '/ja/study/applied/services/cloudwatch-order-api-observability/slides/',
   '/ja/study/clf-c02/learn/cloud-concepts/slides/',
   '/ja/assessment/',
+  '/ja/account/settings/',
   exam,
 ];
 

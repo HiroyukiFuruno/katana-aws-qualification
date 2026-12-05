@@ -51,9 +51,7 @@ export const publicOverviewPages = new Set([
 ]);
 
 export function hasInteractiveMode(search: string) {
-  return ['study', 'exam', 'review', 'settings'].includes(
-    new URLSearchParams(search).get('mode')?.replace(/\/$/u, '') ?? '',
-  );
+  return new URLSearchParams(search).has('mode');
 }
 
 export const accountTitle: Record<string, Message> = {

@@ -15,15 +15,22 @@ export async function openMemberCourse(page: Page, session: RealSession) {
 export async function acceptTermsIfNeeded(page: Page) {
   const terms = page.locator('main section[aria-labelledby="terms-required"]');
   const agree = terms.getByRole('button').first();
+  const url = new URL(page.url());
+  const interactiveRoute =
+    url.searchParams.has('mode') ||
+    url.pathname.includes('/slides') ||
+    /\/(dashboard|study\/questions|study\/exams|assessment)(\/|$)/.test(url.pathname);
   const acceptedContent = page.locator(
-    'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.progress-status,.qualification-lesson,.study-directory), .question-set-picker',
+    interactiveRoute
+      ? 'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.lesson-slide-stage,.progress-status), main:has(.metrics), .course-nav, .question-set-picker'
+      : 'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.lesson-slide-stage,.progress-status,.qualification-lesson,.study-directory), main:has(.entry-action,.metrics), .course-nav, .question-set-picker',
   );
   await expect
     .poll(
       async () => {
         if ((await terms.count()) > 0) return 'required';
-        if ((await page.locator('main[aria-busy="true"]').count()) > 0) return 'checking';
         if ((await acceptedContent.count()) > 0) return 'accepted';
+        if ((await page.locator('main[aria-busy="true"]').count()) > 0) return 'checking';
         if ((await page.locator('main.landing, main.glossary-page').count()) > 0) return 'accepted';
         return 'loading';
       },

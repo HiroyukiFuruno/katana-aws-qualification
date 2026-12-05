@@ -56,3 +56,18 @@ test('accepting terms preserves the requested exam and does not enable analytics
   await expect(page.locator('main')).not.toHaveAttribute('aria-busy', 'true');
   await expect(agree).toHaveCount(0);
 });
+
+test('direct qualification unit access hides the lesson until terms are accepted', async ({ page }) => {
+  const unit = '/ja/study/saa-c03/learn/secure-architecture/';
+  await page.goto(unit);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
+  await expect(page.locator('.qualification-lesson')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: /請求書API/u })).toHaveCount(0);
+
+  await page.getByRole('button', { name: '規約に同意して開始' }).click();
+  await expect(page.locator('.qualification-lesson')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'セキュアなアーキテクチャを設計する' })).toBeVisible();
+  await expect(page.getByRole('group', { name: /請求書API/u })).toBeVisible();
+});

@@ -139,6 +139,19 @@ begin
 end $test$;
 set local lock_timeout = '0';
 
+set local lock_timeout = '100ms';
+update public.fundamentals_unit_progress
+   set revision = 4
+ where user_id = '90909090-9090-4090-8090-909090909090'
+   and unit_id = 'fundamentals.formal-shadow' and content_version = 'v1';
+do $test$
+begin
+  if current_setting('lock_timeout') <> '100ms' then
+    raise exception 'shadow trigger extended caller lock_timeout: %', current_setting('lock_timeout');
+  end if;
+end $test$;
+set local lock_timeout = '0';
+
 reset role;
 insert into public.fundamentals_unit_progress(
   user_id, unit_id, content_version, completed_slide_ids, revision
@@ -154,7 +167,7 @@ begin
   select public.load_fundamentals_progress_shadow(0) into v_rows;
   if v_rows->0->'snapshot'->>'status' <> 'needs_review' or
      v_rows->0->'snapshot'->'reached' <> '[]'::jsonb or
-     v_rows->0->'snapshot'->'byVersion'->'v1'->>'revision' <> '3' or
+     v_rows->0->'snapshot'->'byVersion'->'v1'->>'revision' <> '4' or
      v_rows->0->'snapshot'->'byVersion'->'v2'->>'revision' <> '1' then
     raise exception 'mixed versions were merged instead of held: %', v_rows;
   end if;

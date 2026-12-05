@@ -171,22 +171,32 @@ end $$;
 
 create function public.sync_fundamentals_progress_shadow() returns trigger
 language plpgsql security definer set search_path = public, auth as $$
-declare v_user_id uuid; v_unit_id text; v_generation bigint; v_lock_timeout text := current_setting('lock_timeout', true);
+declare
+  v_user_id uuid;
+  v_unit_id text;
+  v_generation bigint;
+  v_lock_timeout text := current_setting('lock_timeout', true);
+  v_effective_lock_timeout text;
 begin
+  v_effective_lock_timeout := case
+    when v_lock_timeout is null or v_lock_timeout in ('0', '0ms') then '250ms'
+    when v_lock_timeout::interval > interval '250ms' then '250ms'
+    else v_lock_timeout
+  end;
   v_user_id := case when tg_op = 'DELETE' then old.user_id else new.user_id end;
   v_unit_id := case when tg_op = 'DELETE' then old.unit_id else new.unit_id end;
   select generation into v_generation from public.learning_state where user_id = v_user_id;
   if found then
     -- A shadow refresh is observational; do not make a legacy save wait
     -- indefinitely behind another unit operation.
-    perform set_config('lock_timeout', '250ms', true);
+    perform set_config('lock_timeout', v_effective_lock_timeout, true);
     perform public.refresh_fundamentals_progress_shadow(v_user_id, v_unit_id, v_generation);
     perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
   end if;
   if tg_op = 'UPDATE' and (old.user_id, old.unit_id) is distinct from (new.user_id, new.unit_id) then
     select generation into v_generation from public.learning_state where user_id = old.user_id;
     if found then
-      perform set_config('lock_timeout', '250ms', true);
+      perform set_config('lock_timeout', v_effective_lock_timeout, true);
       perform public.refresh_fundamentals_progress_shadow(old.user_id, old.unit_id, v_generation);
       perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
     end if;
@@ -196,7 +206,10 @@ exception when others then
   -- Shadow is observational. A failed aggregate must not abort the legacy
   -- learning write or cause the client to discard its outbox operation.
   begin
-    perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
+    -- Keep the bounded timeout while recording the dirty marker. Restoring
+    -- the caller setting before this write could make a blocked dirty row
+    -- hold the legacy save indefinitely.
+    perform set_config('lock_timeout', v_effective_lock_timeout, true);
     select generation into v_generation from public.learning_state where user_id = v_user_id;
     if found then
       insert into public.fundamentals_progress_shadow_dirty(user_id, unit_id, generation, reason)
@@ -204,6 +217,7 @@ exception when others then
       on conflict (user_id, unit_id) do update set
         generation = excluded.generation, updated_at = clock_timestamp();
     end if;
+    perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
   exception when others then
     perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
     raise warning 'fundamentals shadow dirty marker failed for unit %: %', v_unit_id, sqlerrm;

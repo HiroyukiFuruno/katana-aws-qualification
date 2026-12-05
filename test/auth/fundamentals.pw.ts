@@ -132,6 +132,7 @@ test('catalog navigation opens the first slide and preserves fixed step metadata
   await acceptNecessaryCookies(page);
   const card = lessonCatalogCard(page, asset);
   await card.getByRole('link').click();
+  await acceptTermsIfNeeded(page);
   const first = asset.steps[0];
   if (!first) throw new Error('Missing first lesson step.');
   await expect(page).toHaveURL(new RegExp(`${stepHref('ja', first, asset)}$`));

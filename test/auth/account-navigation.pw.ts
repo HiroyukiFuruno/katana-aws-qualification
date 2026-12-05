@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './helpers';
+import { acceptTerms, signIn } from './helpers';
 
 test('guest avatar menu is hidden until opened and supports keyboard and outside dismissal', async ({
   page,
@@ -29,6 +29,7 @@ test('verified account menu exposes settings and logout without guest registrati
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
+  await acceptTerms(page);
   await expect(page.getByRole('heading', { name: 'アカウント設定' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '連携解除', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'アカウントを削除', exact: true })).toHaveCount(0);
@@ -54,6 +55,14 @@ test('guest settings is gated and the legacy dashboard anchor redirects to local
 }) => {
   await page.goto('/ja/account/settings/');
   await expect(page).toHaveURL(/\/ja\/account\/settings\/$/);
+  await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
+
+  await page.goto('/ja/dashboard/#account-settings');
+  await expect(page).toHaveURL(/\/ja\/dashboard\/#account-settings$/);
+  await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
+  await acceptTerms(page);
+  await page.goto('/ja/dashboard/#account-settings');
+  await expect(page).toHaveURL(/\/ja\/account\/settings\/$/);
   await expect(page.getByRole('heading', { name: 'アカウント設定' })).toBeVisible();
   const main = page.getByRole('main');
   await expect(main.getByRole('link', { name: 'ログイン', exact: true })).toHaveAttribute(
@@ -62,10 +71,6 @@ test('guest settings is gated and the legacy dashboard anchor redirects to local
   );
   await expect(main.getByRole('button', { name: '連携解除' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'アカウントを削除' })).toHaveCount(0);
-
-  await page.goto('/ja/dashboard/#account-settings');
-  await expect(page).toHaveURL(/\/ja\/account\/settings\/$/);
-  await expect(page.getByRole('heading', { name: 'アカウント設定' })).toBeVisible();
 });
 
 test('mobile light and dark layouts retain a usable avatar menu and SSO registration path', async ({

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { messages } from '../../src/messages';
 import { parseQuestions, questionKey } from '../../src/questions';
+import { acceptTerms } from './helpers';
 
 const bank = parseQuestions(
   JSON.parse(readFileSync('public/courses/ans-c01/full-mock-2026-11.json', 'utf8')),
@@ -23,6 +24,8 @@ for (const [id, revision] of [
     if (!question) throw new Error(`Missing ANS-C01 question: ${id}`);
     await page.goto('/ja/study/ans-c01/');
     await page.getByRole('button', { name: messages.ja.cookieNecessary, exact: true }).click();
+    await acceptTerms(page);
+    await page.goto('/ja/study/ans-c01/?mode=exam');
     await page.getByLabel('ゲストの学習記録をこの端末に保存する', { exact: true }).check();
     await page.evaluate(
       ({ key, selected }) => {
@@ -59,6 +62,8 @@ test('ANS-C01 practice displays every infrastructure diagram only after answer r
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/ja/study/ans-c01/');
   await page.getByRole('button', { name: messages.ja.cookieNecessary, exact: true }).click();
+  await acceptTerms(page);
+  await page.goto('/ja/study/ans-c01/?mode=study');
   await page.getByRole('combobox', { name: messages.ja.selection, exact: true }).selectOption('0');
   await page.getByRole('button', { name: messages.ja.startStudy, exact: true }).click();
   const figure = page.locator('.question-figure');

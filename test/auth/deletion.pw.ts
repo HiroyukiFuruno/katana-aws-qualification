@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { activeSession, setSession, signIn } from './deletion-helpers';
-import { authOrigin, appOrigin, integrationProvider, testKey } from './settings';
+import { acceptTerms } from './helpers';
+import { appOrigin, authOrigin, integrationProvider, testKey } from './settings';
 
 const endpoint = `${authOrigin}/functions/v1/delete-account`;
 
@@ -25,6 +26,8 @@ test('the deletion endpoint rejects unauthenticated, cross-origin, and body-inje
 
 test('cancelling account deletion hides its confirmation', async ({ page }) => {
   await signIn(page, 'learner');
+  await acceptTerms(page);
+  await page.goto('/ja/account/settings/');
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   await page.getByRole('button', { name: 'アカウントを削除', exact: true }).click();
   const warning = page.getByText(
@@ -42,6 +45,8 @@ test('a disposable real user can delete only the authenticated account through t
   request,
 }) => {
   await signIn(page, 'delete-account');
+  await acceptTerms(page);
+  await page.goto('/ja/account/settings/');
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
   const disposable = await activeSession(page);
   await page.getByRole('button', { name: 'アカウントを削除', exact: true }).click();
@@ -54,8 +59,12 @@ test('a disposable real user can delete only the authenticated account through t
   const otherPage = await otherContext.newPage();
   try {
     await signIn(otherPage, 'other');
+    await acceptTerms(otherPage);
+    await otherPage.goto('/ja/account/settings/');
     const other = await activeSession(otherPage);
     await setSession(page, other);
+    await acceptTerms(page);
+    await page.goto('/ja/account/settings/');
     await expect(page.getByText('other@example.test', { exact: true })).toBeVisible();
     await expect(warning).toHaveCount(0);
     const mismatch = await page.evaluate(

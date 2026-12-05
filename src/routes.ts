@@ -1,4 +1,4 @@
-import { appliedSlidePages, appliedStudyPages } from './applied/routes.ts';
+import { appliedIndexPage, appliedSlidePages, appliedStudyPages } from './applied/routes.ts';
 import { serviceLessonPages, serviceLessonSlidePages } from './applied/serviceLessons/routes.ts';
 import { certifications, studyCourses } from './certifications.ts';
 import { privateLessonPageNames, publicLessonPageNames } from './fundamentals/delivery/routePages.ts';
@@ -26,7 +26,12 @@ export const publishedPages = [
 ];
 
 export const searchIndexablePages = publishedPages.filter(
-  (page) => !publicLessonPageNames.includes(page) && !qualificationLearningPages.includes(page),
+  (page) =>
+    !publicLessonPageNames.includes(page) &&
+    !qualificationLearningPages.includes(page) &&
+    (page === appliedIndexPage || !appliedStudyPages.includes(page)) &&
+    !serviceLessonPages.includes(page) &&
+    !['study/questions', 'study/exams', 'assessment'].includes(page),
 );
 
 export const accountTitle: Record<string, Message> = {

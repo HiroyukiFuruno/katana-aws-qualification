@@ -94,14 +94,10 @@ for (const locale of locales) {
     assert.equal(checks.length, entry.id === 'orders-api-latency' ? 0 : 1, slides);
     assert(course.includes(`href="${detail}"`), detail);
     assert(html.includes(`<html lang="${locale}">`) && html.includes('<h1>'), detail);
-    assert(html.includes(`<link rel="canonical" href="${origin}${detail}">`), detail);
+    assert(html.includes('<meta name="robots" content="noindex, follow">'), detail);
+    assert(!html.includes('rel="canonical"') && !html.includes('hreflang='), detail);
     assert(html.includes(`href="${directory}"`) && (html.match(/<h2[ >]/gu)?.length ?? 0) >= 5, detail);
-    assert(sitemap.includes(`<loc>${origin}${detail}</loc>`), detail);
-    for (const alternate of locales)
-      assert(
-        html.includes(`hreflang="${alternate}" href="${origin}${localePath(alternate, entry.page)}"`),
-        detail,
-      );
+    assert(!sitemap.includes(`<loc>${origin}${detail}</loc>`), detail);
     const renderedFigures = [
       ...html.matchAll(
         /<figure class="applied-case-figure" lang="(?:en|ja)"><a href="([^"]+)"[^>]*><img src="([^"]+)"/gu,

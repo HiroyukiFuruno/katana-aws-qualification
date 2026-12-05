@@ -30,13 +30,9 @@ export async function checkAppliedServiceLessons(sitemap: string) {
         entry.href,
       );
       assert(article.includes(`href="${slidePath}"`) && article.includes('<article'), entry.href);
-      assert(article.includes(`rel="canonical" href="${origin}${entry.href}"`), entry.href);
-      assert(sitemap.includes(`<loc>${origin}${entry.href}</loc>`), entry.href);
-      for (const other of locales)
-        assert(
-          article.includes(`hreflang="${other}" href="${origin}${localePath(other, page)}"`),
-          entry.href,
-        );
+      assert(article.includes('content="noindex, follow"'), entry.href);
+      assert(!article.includes('rel="canonical"') && !article.includes('hreflang='), entry.href);
+      assert(!sitemap.includes(`<loc>${origin}${entry.href}</loc>`), entry.href);
       assert(slides.includes('content="noindex, nofollow"') && !sitemap.includes(slidePath), slidePath);
       assert(lesson.practice.length > 0 && lesson.assessment.length > 0, entry.href);
       for (const item of [...lesson.practice, ...lesson.assessment, ...lesson.reassessment])

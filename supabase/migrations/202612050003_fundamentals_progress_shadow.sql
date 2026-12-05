@@ -234,10 +234,25 @@ for each row execute function public.sync_fundamentals_progress_shadow();
 
 create function public.clear_fundamentals_progress_shadow_on_reset() returns trigger
 language plpgsql security definer set search_path = public, auth as $$
+declare
+  v_lock_timeout text := current_setting('lock_timeout', true);
+  v_effective_lock_timeout text;
 begin
   if new.generation is distinct from old.generation then
-    delete from public.fundamentals_progress_shadow where user_id = new.user_id;
-    delete from public.fundamentals_progress_shadow_dirty where user_id = new.user_id;
+    v_effective_lock_timeout := case
+      when v_lock_timeout is null or v_lock_timeout in ('0', '0ms') then '250ms'
+      when v_lock_timeout::interval > interval '250ms' then '250ms'
+      else v_lock_timeout
+    end;
+    begin
+      perform set_config('lock_timeout', v_effective_lock_timeout, true);
+      delete from public.fundamentals_progress_shadow where user_id = new.user_id;
+      delete from public.fundamentals_progress_shadow_dirty where user_id = new.user_id;
+      perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
+    exception when others then
+      perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
+      raise warning 'fundamentals shadow reset cleanup deferred for user %: %', new.user_id, sqlerrm;
+    end;
   end if;
   return new;
 end $$;
@@ -287,9 +302,10 @@ begin
     select jsonb_build_object('unitId', s.unit_id, 'generation', s.generation,
       'revision', s.revision, 'snapshot', case when exists (
         select 1 from public.fundamentals_progress_shadow_dirty d
-         where d.user_id = v_user_id and d.unit_id = s.unit_id
+         where d.user_id = v_user_id and d.unit_id = s.unit_id and d.generation = p_expected_generation
       ) then s.snapshot || jsonb_build_object('status', 'dirty') else s.snapshot end) as row
-      from public.fundamentals_progress_shadow s where s.user_id = v_user_id
+      from public.fundamentals_progress_shadow s
+     where s.user_id = v_user_id and s.generation = p_expected_generation
     union all
     select jsonb_build_object('unitId', d.unit_id, 'generation', d.generation,
       'revision', 0, 'snapshot', jsonb_build_object(
@@ -297,9 +313,10 @@ begin
         'stage', 'slide', 'status', 'dirty', 'provenance', jsonb_build_object('shadowError', true)
       )) as row
       from public.fundamentals_progress_shadow_dirty d
-     where d.user_id = v_user_id and not exists (
+     where d.user_id = v_user_id and d.generation = p_expected_generation and not exists (
        select 1 from public.fundamentals_progress_shadow s
         where s.user_id = d.user_id and s.unit_id = d.unit_id
+          and s.generation = p_expected_generation
      )
   ) rows), '[]'::jsonb);
 end $$;

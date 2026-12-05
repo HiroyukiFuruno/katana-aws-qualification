@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { studyCheckpointSignature } from '../src/qualificationLearning/progressCodec';
+import { incompatibleQualificationDraftIds } from '../src/qualificationLearning/qualificationDraftCleanup';
 import {
   clearGuestQualificationDraftStorage,
   draftScope,
@@ -98,6 +99,26 @@ test('draft answers are restored only for canonical choices', () => {
   expect(isQualificationDraftCompatible({ selected: [], submitted: true, signature }, question)).toBe(
     false,
   );
+});
+
+test('canonical-incompatible drafts are identified for storage cleanup', () => {
+  const question = {
+    id: 'q1',
+    prompt: 'prompt',
+    choices: [{ id: 'a', text: 'A', explanation: '' }],
+    correct: ['a'],
+  };
+  const signature = studyCheckpointSignature(question);
+  expect(
+    incompatibleQualificationDraftIds(
+      {
+        q1: { selected: ['a'], submitted: false, signature },
+        removed: { selected: ['a'], submitted: false, signature },
+        q2: { selected: ['x'], submitted: false, signature },
+      },
+      { checkpoints: [question] },
+    ),
+  ).toEqual(['removed', 'q2']);
 });
 
 test('consent withdrawal removes the existing session draft', () => {

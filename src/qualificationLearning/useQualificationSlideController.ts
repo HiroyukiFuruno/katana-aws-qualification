@@ -7,12 +7,13 @@ import type { LearningRoute } from './LearningViews';
 import { qualificationDisplayedStep } from './qualificationDisplayedStep';
 import { draftScope, shouldPersistQualificationDraft } from './qualificationDraftPersistence';
 import { qualificationDraftResponse } from './qualificationDraftResponse';
+import { nextQualificationUnitId } from './qualificationNextUnit';
 import { canonicalPosition, paragraphManifestFor, positionKey } from './qualificationPosition';
 import { qualificationSlideHref, qualificationUnitHref } from './routes';
 import { qualificationSlideIndex, qualificationSlides } from './slideSteps';
 import type { StudyUnit } from './types';
 import { useQualificationDraft } from './useQualificationDraft';
-import { useQualificationDraftReconciliation } from './useQualificationDraftReconciliation';
+import { useQualificationDraftCleanup } from './useQualificationDraftCleanup';
 import { useQualificationProgress } from './useQualificationProgress';
 import { useQualificationRepository } from './useQualificationRepository';
 import { useQualificationResponseActions } from './useQualificationResponseActions';
@@ -67,9 +68,7 @@ export function useQualificationSlideController(
   );
   const position = qualificationSlideIndex(steps, requestedStepForDisplay ?? progress?.stepId);
   const step = steps[position];
-  const unitIds = Object.keys(route.course.units);
-  const nextUnitId = unitIds.at(unitIds.indexOf(unit.id) + 1);
-  const catalogHref = localePath(locale, route.page);
+  const nextUnitId = nextQualificationUnitId(route.course.units, unit.id);
   const href = useCallback(
     (stepId: string) => qualificationSlideHref(locale, route.courseId, unit.id, stepId),
     [locale, route.courseId, unit.id],
@@ -85,8 +84,8 @@ export function useQualificationSlideController(
   );
   const questionId = step.kind === 'checkpoint' ? step.question.id : undefined;
   const compatibleDraft = qualificationDraftResponse(questionId, draft.drafts, canonical);
+  useQualificationDraftCleanup(draft, canonical, saved.view);
   const response = questionId ? (compatibleDraft ?? progress?.responses[questionId]) : undefined;
-  useQualificationDraftReconciliation(saved.view, draft.discardMatching);
   const draftConflict = Boolean(
     questionId && compatibleDraft && draft.conflicts(questionId, progress?.responses[questionId]),
   );
@@ -131,7 +130,7 @@ export function useQualificationSlideController(
     previous: steps[position - 1],
     next: steps[position + 1],
     nextUnitId,
-    catalogHref,
+    catalogHref: localePath(locale, route.page),
     articleHref: qualificationUnitHref(locale, route.courseId, unit.id),
     href,
     response,
@@ -145,6 +144,6 @@ export function useQualificationSlideController(
     retrySave,
     loadStored,
     retryAccess: access.status === 'error' ? access.retry : undefined,
-    leave: () => location.assign(catalogHref),
+    leave: () => location.assign(localePath(locale, route.page)),
   };
 }

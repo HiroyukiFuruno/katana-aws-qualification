@@ -15,17 +15,16 @@ export async function openMemberCourse(page: Page, session: RealSession) {
 export async function acceptTermsIfNeeded(page: Page) {
   const terms = page.locator('main section[aria-labelledby="terms-required"]');
   const agree = terms.getByRole('button').first();
+  const acceptedContent = page.locator(
+    'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.progress-status,.qualification-lesson,.study-directory), .question-set-picker',
+  );
   await expect
     .poll(
       async () => {
         if ((await terms.count()) > 0) return 'required';
         if ((await page.locator('main[aria-busy="true"]').count()) > 0) return 'checking';
-        if (
-          (await page
-            .locator('main .question-set-picker, main figure, main article, main input, main h1')
-            .count()) > 0
-        )
-          return 'accepted';
+        if ((await acceptedContent.count()) > 0) return 'accepted';
+        if ((await page.locator('main.landing, main.glossary-page').count()) > 0) return 'accepted';
         return 'loading';
       },
       { timeout: 5_000 },

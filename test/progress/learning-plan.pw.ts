@@ -64,8 +64,10 @@ for (const locale of locales) {
   }) => {
     const t = messages[locale];
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(localePath(locale, 'dashboard/plan'));
+    await page.goto(localePath(locale, 'dashboard'));
     await acceptTermsIfNeeded(page);
+    await page.getByRole('link', { name: t.learningPlanTitle, exact: true }).click();
+    await expect(page).toHaveURL(localePath(locale, 'dashboard/plan'));
     await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
     await page.getByLabel(t.learningPlanCertification).selectOption('clf-c02');
     await page.getByLabel(t.learningPlanStart).fill('2027-01-04');

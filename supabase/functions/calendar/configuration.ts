@@ -31,12 +31,28 @@ export async function calendarEnvironment(read: (name: string) => string | undef
   const providers: CalendarEnvironment['providers'] = {};
   const googleId = read('KAQ_CALENDAR_GOOGLE_CLIENT_ID');
   const googleSecret = read('KAQ_CALENDAR_GOOGLE_CLIENT_SECRET');
-  if (read('KAQ_CALENDAR_GOOGLE_ENABLED') === 'true' && googleId && googleSecret)
-    providers.google = new GoogleCalendarProvider({
-      clientId: googleId,
-      clientSecret: googleSecret,
-      redirectUri: new URL('/calendar-authorization/google/', allowedOrigin).href,
-    });
+  const google =
+    googleId && googleSecret
+      ? new GoogleCalendarProvider({
+          clientId: googleId,
+          clientSecret: googleSecret,
+          redirectUri: new URL('/calendar-authorization/google/', allowedOrigin).href,
+        })
+      : undefined;
+  if (read('KAQ_CALENDAR_GOOGLE_ENABLED') === 'true' && google) providers.google = google;
+  const reauthUserId = read('KAQ_CALENDAR_GOOGLE_REAUTH_USER_ID');
+  const reauthUntil = Date.parse(read('KAQ_CALENDAR_GOOGLE_REAUTH_UNTIL') ?? '');
+  const now = Date.now();
+  const reauthorization =
+    !providers.google &&
+    google &&
+    reauthUserId &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(reauthUserId) &&
+    Number.isFinite(reauthUntil) &&
+    reauthUntil > now &&
+    reauthUntil <= now + 10 * 60 * 1000
+      ? { userId: reauthUserId, expiresAt: reauthUntil, adapter: google }
+      : undefined;
   const microsoftId = read('KAQ_CALENDAR_OUTLOOK_CLIENT_ID');
   const microsoftSecret = read('KAQ_CALENDAR_OUTLOOK_CLIENT_SECRET');
   const audience = read('KAQ_CALENDAR_OUTLOOK_AUDIENCE');
@@ -58,6 +74,7 @@ export async function calendarEnvironment(read: (name: string) => string | undef
     publicKey,
     serviceRoleKey,
     providers,
+    ...(reauthorization ? { reauthorization } : {}),
     vault: await createCalendarVault(key),
   };
 }

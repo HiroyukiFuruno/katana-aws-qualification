@@ -4,7 +4,12 @@ import { isAnswerComplete, isCorrectAnswer } from '../questions';
 import { shuffle } from '../randomization';
 import type { StudyCheckpoint } from './types';
 
-export type StudyCheckpointResponse = { selected: string[]; submitted: boolean };
+export type StudyCheckpointResponse = {
+  selected: string[];
+  submitted: boolean;
+  signature?: string;
+  pending?: boolean;
+};
 
 const unanswered: StudyCheckpointResponse = { selected: [], submitted: false };
 

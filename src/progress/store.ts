@@ -12,6 +12,7 @@ import {
   saveGuestExamDraft,
 } from './storeGuestExams';
 import { resolveGuestStorageConflict } from './storeGuestStorageConflict';
+import { resetProgressWithDrafts } from './storeReset';
 import {
   initialProgressSnapshot,
   type ProgressSnapshot,
@@ -89,6 +90,7 @@ export function createProgressStore(input: ProgressStoreInput): ProgressStore {
   });
   return {
     ...actions,
+    reset: () => resetProgressWithDrafts(actions.reset, input.owner),
     async dispose(clearPending = false) {
       active = false;
       if (clearPending && queue) await queue.discard();

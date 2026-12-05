@@ -52,15 +52,15 @@ export function useQualificationRepository(courseId: string, unitId: string) {
       async load() {
         await client.initialize();
         const record = await client.load(courseId, unitId);
-        return toQualificationRecord(record);
+        return { ...toQualificationRecord(record), generation: client.getGeneration() };
       },
       async save(revision, value) {
         const record = await client.save(courseId, unitId, value, revision);
-        return toQualificationRecord(record);
+        return { ...toQualificationRecord(record), generation: client.getGeneration() };
       },
       async savePosition(reachedId: string) {
         const record = await client.savePosition(courseId, unitId, reachedId);
-        return toQualificationRecord(record);
+        return { ...toQualificationRecord(record), generation: client.getGeneration() };
       },
       async saveAnswer(
         questionId: string,
@@ -78,16 +78,17 @@ export function useQualificationRepository(courseId: string, unitId: string) {
           signature,
           expectedRevision,
         );
-        return toQualificationRecord(record);
+        return { ...toQualificationRecord(record), generation: client.getGeneration() };
       },
       async discardAndLoad(target?: QualificationConflictTarget) {
         if (!target) throw new Error('Qualification conflict target is required.');
         const record = await client.discardAndLoad(courseId, unitId, target);
-        return toQualificationRecord(record);
+        return { ...toQualificationRecord(record), generation: client.getGeneration() };
       },
+      getGeneration: () => client.getGeneration(),
       async retryPending(target: QualificationConflictTarget) {
         const record = await client.retryPending(courseId, unitId, target);
-        return toQualificationRecord(record);
+        return { ...toQualificationRecord(record), generation: client.getGeneration() };
       },
       dispose() {},
     } satisfies Repository;

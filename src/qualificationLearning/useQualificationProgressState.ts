@@ -62,6 +62,7 @@ export function useQualificationProgress(
         status: 'ready',
         revision: record.revision,
         answerRevisions: record.answerRevisions,
+        generation: record.generation,
         progress: reachedProgress(progress, record.reached, canonical, stepIds, manifest),
       });
       setRefreshVersion((value) => value + 1);
@@ -97,6 +98,7 @@ export function useQualificationProgress(
                   status: 'save-error',
                   revision: record.revision,
                   answerRevisions: record.answerRevisions,
+                  generation: record.generation,
                   progress: resolved,
                   conflict: true,
                   conflictTarget: record.pendingConflict,
@@ -105,6 +107,7 @@ export function useQualificationProgress(
                   status: 'ready',
                   revision: record?.revision ?? 0,
                   answerRevisions: record?.answerRevisions,
+                  generation: record?.generation,
                   progress: resolved,
                 },
           );

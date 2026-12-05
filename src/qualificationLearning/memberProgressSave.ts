@@ -68,15 +68,22 @@ const loadAndRemember = async (
 export async function flushMemberQualificationOperations(
   context: MemberProgressSaveContext,
   target: QualificationOperationTarget,
-  options: { acknowledge?: boolean } = {},
+  options: { acknowledge?: boolean; acknowledgeOnError?: boolean } = {},
 ): Promise<QualificationOperation[]> {
   if (!context.isCurrent()) throw new Error('Progress owner changed.');
   const generation = context.generation();
   const sent: QualificationOperation[] = [];
-  for (const operation of context.outbox.pending(generation, target)) {
-    await context.send(operation);
-    sent.push(operation);
-    if (options.acknowledge !== false) context.outbox.acknowledge(generation, operation.requestId);
+  try {
+    for (const operation of context.outbox.pending(generation, target)) {
+      await context.send(operation);
+      sent.push(operation);
+      if (options.acknowledge !== false) context.outbox.acknowledge(generation, operation.requestId);
+    }
+  } catch (error) {
+    if (options.acknowledgeOnError) {
+      for (const operation of sent) context.outbox.acknowledge(generation, operation.requestId);
+    }
+    throw error;
   }
   return sent;
 }
@@ -133,7 +140,7 @@ export async function saveQualificationSnapshot(
     const sent = await flushMemberQualificationOperations(
       context,
       { courseId, unitId },
-      { acknowledge: false },
+      { acknowledge: false, acknowledgeOnError: true },
     );
     const remembered = await loadAndRemember(context, generation, courseId, unitId);
     for (const sentOperation of sent) context.outbox.acknowledge(generation, sentOperation.requestId);

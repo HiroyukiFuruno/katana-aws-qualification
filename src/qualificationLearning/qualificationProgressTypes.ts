@@ -12,8 +12,10 @@ export type QualificationRecord = {
   reached?: readonly string[];
   answerRevisions?: Record<string, number>;
   pendingConflict?: QualificationConflictTarget;
+  generation?: number;
 };
 export type QualificationRepository = {
+  getGeneration?(): number | undefined;
   load(): Promise<QualificationRecord | undefined>;
   save(revision: number, progress: QualificationProgress): Promise<QualificationRecord>;
   savePosition?(reachedId: string): Promise<QualificationRecord>;
@@ -34,12 +36,14 @@ export type QualificationProgressView =
       revision: number;
       progress: QualificationProgress;
       answerRevisions?: Record<string, number>;
+      generation?: number;
     }
   | {
       status: 'save-error';
       revision: number;
       progress: QualificationProgress;
       answerRevisions?: Record<string, number>;
+      generation?: number;
       conflict: boolean;
       conflictTarget?: QualificationConflictTarget;
       resolveError?: boolean;

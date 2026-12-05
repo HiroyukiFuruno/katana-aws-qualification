@@ -41,6 +41,30 @@ test('guest qualification responses persist only after consent and survive a new
   reopened.dispose();
 });
 
+test('guest unsubmitted selections survive reload after consent', async () => {
+  const disk = storage();
+  disk.setItem(guestProgressConsentKey, 'granted');
+  const guest = new GuestQualificationProgress(disk, () => true);
+  await guest.save('saa-c03', 'secure-architecture', 0, {
+    stepId: 'check/q1',
+    responses: {
+      q1: { selected: ['b'], submitted: false, signature: 'v1-0000000000000000' },
+    },
+  });
+  const reopened = new GuestQualificationProgress(disk, () => true);
+  expect(await reopened.load('saa-c03', 'secure-architecture')).toEqual({
+    revision: 1,
+    progress: {
+      stepId: 'check/q1',
+      responses: {
+        q1: { selected: ['b'], submitted: false, signature: 'v1-0000000000000000' },
+      },
+    },
+  });
+  guest.dispose();
+  reopened.dispose();
+});
+
 test('guest data reset removes saved qualification progress', async () => {
   const disk = storage();
   disk.setItem(guestProgressConsentKey, 'granted');

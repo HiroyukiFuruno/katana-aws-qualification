@@ -40,6 +40,9 @@ export class MemberQualificationProgress {
     if (this.generation === undefined) throw new Error('Qualification progress is not initialized.');
     return this.generation;
   }
+  getGeneration() {
+    return this.generation;
+  }
   private remember = (record: QualificationProgressRecord) => {
     this.revisions.set(key(record.courseId, record.unitId), record.revision);
     this.known.set(key(record.courseId, record.unitId), {

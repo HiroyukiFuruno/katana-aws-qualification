@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePreferences } from '../preferences';
+import { clearGuestQualificationDraftStorage } from '../qualificationLearning/qualificationDraftPersistence';
 import { canPersistGuestProgress, guestProgressConsentKey, setGuestProgressConsent } from './guest';
 
 function readConsent() {
@@ -40,6 +41,7 @@ export function ProgressConsent({
     setFailed(false);
     try {
       if (!setGuestProgressConsent(localStorage, granted)) throw new Error('Storage unavailable');
+      if (!granted) clearGuestQualificationDraftStorage();
       observedConsent.current = granted;
       setConsent(granted);
       onChange();

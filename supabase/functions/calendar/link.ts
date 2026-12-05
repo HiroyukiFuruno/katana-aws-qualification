@@ -4,6 +4,7 @@ import type { calendarRpc } from './server.ts';
 type Revision = { connectionId: string; revision: number };
 type Link = Revision & { status: 'active' | 'disconnected' };
 type Rpc = ReturnType<typeof calendarRpc>;
+type Availability = boolean | { available: boolean; reauthorization?: boolean };
 const providers = ['google', 'outlook'] as const;
 
 async function readCalendarLink(
@@ -35,15 +36,20 @@ async function readCalendarLink(
 export function calendarAvailability(
   rpc: Rpc,
   principal: CalendarPrincipal,
-  available: (provider: CalendarProvider) => boolean,
+  available: (provider: CalendarProvider) => Availability,
 ) {
   return Promise.all(
     providers.map(async (provider) => {
       const link = await readCalendarLink(rpc, principal, provider);
       const fields = link && { connectionId: link.connectionId, revision: link.revision };
+      const availability = available(provider);
+      const availableValue = typeof availability === 'boolean' ? availability : availability.available;
       return {
         provider,
-        available: available(provider),
+        available: availableValue,
+        ...(typeof availability === 'object' && availability.reauthorization
+          ? { reauthorization: true }
+          : {}),
         connected: link?.status === 'active',
         connection: link?.status === 'active' ? fields : undefined,
         retained: link?.status === 'disconnected' ? fields : undefined,

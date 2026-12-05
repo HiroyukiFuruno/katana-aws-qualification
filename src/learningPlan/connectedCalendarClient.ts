@@ -65,7 +65,8 @@ export function createConnectedCalendarClient(getToken: () => Promise<string>) {
           !fields ||
           (fields.provider !== 'google' && fields.provider !== 'outlook') ||
           typeof fields.available !== 'boolean' ||
-          typeof fields.connected !== 'boolean'
+          typeof fields.connected !== 'boolean' ||
+          (fields.reauthorization !== undefined && typeof fields.reauthorization !== 'boolean')
         )
           throw new Error('Invalid provider availability.');
         const connection = connectionRevision(fields.connection);
@@ -75,6 +76,7 @@ export function createConnectedCalendarClient(getToken: () => Promise<string>) {
         return {
           provider: fields.provider,
           available: fields.available,
+          ...(fields.reauthorization ? { reauthorization: true } : {}),
           connected: fields.connected,
           connection,
           retained,

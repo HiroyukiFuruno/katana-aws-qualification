@@ -9,6 +9,7 @@ export type CalendarStatus = { status: string };
 export type DestinationAvailability = {
   provider: CalendarDestination;
   available: boolean;
+  reauthorization?: boolean;
   connected: boolean;
   connection?: CalendarConnectionRevision;
   retained?: CalendarConnectionRevision;

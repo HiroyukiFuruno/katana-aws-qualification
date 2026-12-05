@@ -39,9 +39,16 @@ export async function calendarAction(
   respond: (status: number, body: object) => Response,
 ) {
   if (input.action === 'availability') {
-    const providers = await calendarAvailability(rpc, principal, (provider) =>
-      Boolean(env.providers[provider]),
-    );
+    const providers = await calendarAvailability(rpc, principal, (provider) => {
+      const reauthorization =
+        provider === 'google' &&
+        env.reauthorization?.userId === principal.owner &&
+        env.reauthorization.expiresAt > Date.now();
+      return {
+        available: Boolean(env.providers[provider]) || reauthorization,
+        ...(reauthorization ? { reauthorization: true } : {}),
+      };
+    });
     return respond(200, { providers });
   }
 
@@ -52,7 +59,7 @@ export async function calendarAction(
     return respond(200, await forgetCalendarLink(rpc, principal, provider, input));
   const reauthorization =
     provider === 'google' &&
-    (input.action === 'start' || input.action === 'complete') &&
+    (input.action === 'start' || input.action === 'complete' || input.action === 'calendars') &&
     env.reauthorization?.userId === principal.owner &&
     env.reauthorization.expiresAt > Date.now()
       ? env.reauthorization.adapter

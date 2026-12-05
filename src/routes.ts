@@ -1,4 +1,4 @@
-import { appliedSlidePages, appliedStudyPages } from './applied/routes.ts';
+import { appliedIndexPage, appliedSlidePages, appliedStudyPages } from './applied/routes.ts';
 import { serviceLessonPages, serviceLessonSlidePages } from './applied/serviceLessons/routes.ts';
 import { certifications, studyCourses } from './certifications.ts';
 import { privateLessonPageNames, publicLessonPageNames } from './fundamentals/delivery/routePages.ts';
@@ -20,14 +20,41 @@ export const publishedPages = [
   'certifications/overview',
   'glossary',
   'privacy',
+  'terms',
   ...certifications.map((cert) => `certifications/${cert.id}`),
   ...studyCourses.map(({ id }) => `study/${id}`),
   ...publicLessonPageNames,
 ];
 
+const gatedAppliedPages = new Set([
+  ...appliedStudyPages.filter((page) => page !== appliedIndexPage),
+  ...serviceLessonPages,
+]);
 export const searchIndexablePages = publishedPages.filter(
-  (page) => !publicLessonPageNames.includes(page) && !qualificationLearningPages.includes(page),
+  (page) =>
+    !publicLessonPageNames.includes(page) &&
+    !qualificationLearningPages.includes(page) &&
+    !['study/questions', 'study/exams', 'assessment'].includes(page) &&
+    !gatedAppliedPages.has(page),
 );
+
+export const publicOverviewPages = new Set([
+  '',
+  'study',
+  'study/fundamentals',
+  appliedIndexPage,
+  'certifications',
+  'certifications/overview',
+  'glossary',
+  ...studyCourses.map(({ id }) => `study/${id}`),
+  ...studyCourses.map(({ id }) => `certifications/${id}`),
+]);
+
+export function hasInteractiveMode(search: string) {
+  return ['study', 'exam', 'review', 'settings'].includes(
+    new URLSearchParams(search).get('mode')?.replace(/\/$/u, '') ?? '',
+  );
+}
 
 export const accountTitle: Record<string, Message> = {
   login: 'accountSignIn',

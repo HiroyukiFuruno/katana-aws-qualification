@@ -95,10 +95,7 @@ export function CertificationPages({ id }: { id?: string }) {
           {certification.course && (
             <a
               className="entry-action"
-              href={
-                qualificationLearningPath(locale, certification.id) ??
-                localePath(locale, `study/${certification.id}`)
-              }
+              href={`${qualificationLearningPath(locale, certification.id) ?? localePath(locale, `study/${certification.id}`)}?mode=study`}
             >
               {t('openCourse')}
             </a>

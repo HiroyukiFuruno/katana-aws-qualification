@@ -34,6 +34,14 @@ for (const locale of locales) {
   }
   const study = await readFile(join('dist', localePath(locale, 'study'), 'index.html'), 'utf8');
   const copy = messages[locale];
+  const terms = await readFile(join('dist', localePath(locale, 'terms'), 'index.html'), 'utf8');
+  assert(terms.includes(escapeHtml(copy.termsOfUse)), `${locale}: terms title`);
+  assert(terms.includes(escapeHtml(copy.termsDraftNotice)), `${locale}: terms effective date`);
+  assert(
+    terms.includes('古野 裕之') && terms.includes('hfuruno0114@gmail.com'),
+    `${locale}: terms operator`,
+  );
+  assert(terms.includes('<link rel="canonical"') && terms.includes('hreflang='), `${locale}: terms SEO`);
   const applied = appliedDirectory(locale);
   for (const [page, title, description] of [
     ['study/fundamentals', copy.learnFundamentals, copy.fundamentalsEntry],
@@ -58,9 +66,9 @@ for (const locale of locales) {
   );
   for (const { id } of studyCourses) {
     const learning = qualificationLearningPath(locale, id);
-    assert(learning && learningDirectory.includes(`href="${learning}"`), `${locale}/${id}: learning`);
+    assert(learning && !learningDirectory.includes(`href="${learning}"`), `${locale}/${id}: learning`);
     assert(
-      examDirectory.includes(`href="${qualificationExamHref(locale, id)}"`),
+      !examDirectory.includes(`href="${qualificationExamHref(locale, id)}"`),
       `${locale}/${id}: exam setup`,
     );
   }

@@ -12,6 +12,7 @@ type StaticLessonContent = {
   description: string;
   body: {
     heading: string;
+    overview: string;
     paragraphs: string[];
     figureSlot?: string;
   };
@@ -61,7 +62,7 @@ export async function localizedBuildContent(locale: Locale) {
       return {
         title: unit.title,
         description: metaDescription(objective),
-        body: { heading: unit.title, paragraphs: [objective] },
+        body: { heading: unit.title, overview: metaDescription(objective), paragraphs: [objective] },
       };
     }
     const position = lesson.route.position;
@@ -90,6 +91,7 @@ export async function localizedBuildContent(locale: Locale) {
       description: metaDescription(summary || `${unit.title}: ${checkpoint?.title ?? step.label}`),
       body: {
         heading: checkpoint?.title ?? step.label,
+        overview: metaDescription(objective),
         paragraphs: paragraphs.length ? paragraphs : [objective],
         figureSlot: step.kind === 'reading' ? imageSlot('fundamentals', step.id) : undefined,
       },

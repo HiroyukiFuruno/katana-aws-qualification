@@ -2,19 +2,20 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import AppliedPages from '../src/applied/AppliedPages.tsx';
-import { appliedDirectory, appliedIndexPage, appliedStudyPages } from '../src/applied/routes.ts';
+import {
+  appliedDirectory,
+  appliedIndexPage,
+  appliedPageMetadata,
+  appliedStudyPages,
+} from '../src/applied/routes.ts';
 import { appliedServiceLesson, serviceLessonPages } from '../src/applied/serviceLessons/routes.ts';
-import { ServiceLessonArticle } from '../src/applied/serviceLessons/ServiceLessonArticle.tsx';
 import type { ServiceLesson } from '../src/applied/serviceLessons/types.ts';
 import { certifications, studyCourses } from '../src/certifications.ts';
 import type { SiteContent } from '../src/contentTypes.ts';
 import type { DeliveryIndexAsset } from '../src/fundamentals/delivery/artifactTypes.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
-import {
-  qualificationExamHref,
-  qualificationLearningPath,
-} from '../src/qualificationLearning/routes.ts';
+import { qualificationLearningPath } from '../src/qualificationLearning/routes.ts';
 import { StudyEntryCards } from '../src/StudyEntryCards.tsx';
 import { renderQualificationDirectories } from './render-qualification-directories.tsx';
 
@@ -42,8 +43,23 @@ for (const locale of locales) {
       </main>,
     ),
   );
-  for (const page of appliedStudyPages)
-    await insert(locale, page, renderToStaticMarkup(<AppliedPages page={page} locale={locale} />));
+  for (const page of appliedStudyPages) {
+    const metadata = appliedPageMetadata(locale, page);
+    await insert(
+      locale,
+      page,
+      page === appliedIndexPage
+        ? renderToStaticMarkup(<AppliedPages page={page} locale={locale} />)
+        : renderToStaticMarkup(
+            <main id="main" className="shell applied-case">
+              <article className="applied-case-article">
+                <h1>{metadata?.title}</h1>
+                <p>{metadata?.description}</p>
+              </article>
+            </main>,
+          ),
+    );
+  }
   for (const page of serviceLessonPages) {
     const service = appliedServiceLesson(locale, page);
     if (!service) throw new Error(`Missing applied service entry: ${locale}/${page}`);
@@ -53,7 +69,12 @@ for (const locale of locales) {
       locale,
       page,
       renderToStaticMarkup(
-        <ServiceLessonArticle locale={locale} lesson={lesson} articleHref={service.href} />,
+        <main id="main" className="shell applied-case">
+          <article className="applied-case-article">
+            <h1>{lesson.title}</h1>
+            <p>{lesson.objective}</p>
+          </article>
+        </main>,
       ),
     );
   }
@@ -99,27 +120,17 @@ for (const locale of locales) {
             <p>{page === 'study/exams' ? copy.mockStudyEntry : copy.qualificationStudyEntry}</p>
           )}
           <a href={localePath(locale, 'certifications/overview')}>{copy.certOverviewTitle}</a>
-          <ul>
-            {entries.map((cert) => (
-              <li key={cert.id}>
-                <a
-                  href={
-                    page === 'study/exams'
-                      ? qualificationExamHref(locale, cert.id)
-                      : ((page === 'study/questions'
-                          ? qualificationLearningPath(locale, cert.id)
-                          : undefined) ??
-                        localePath(
-                          locale,
-                          `${page === 'certifications' ? 'certifications' : 'study'}/${cert.id}`,
-                        ))
-                  }
-                >
-                  {site.certifications[cert.id]?.name ?? cert.name} ({cert.id.toUpperCase()})
-                </a>
-              </li>
-            ))}
-          </ul>
+          {page === 'certifications' && (
+            <ul>
+              {entries.map((cert) => (
+                <li key={cert.id}>
+                  <a href={localePath(locale, `certifications/${cert.id}`)}>
+                    {site.certifications[cert.id]?.name ?? cert.name} ({cert.id.toUpperCase()})
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </main>,
       ),
     );

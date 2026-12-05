@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   appliedContentFor,
@@ -56,12 +56,12 @@ for (const locale of locales) {
         ),
       ),
     );
-    const figures = placements.map((slot) => {
+    for (const slot of placements) {
       assert(anchors.has(slot), slot);
       const image = imageForSlot(slot, locale);
       assert(image, slot);
-      return image.src;
-    });
+      await access(join('dist', image.src));
+    }
     const resources = appliedResourcesFor(entry.id);
     const detail = localePath(locale, entry.page);
     const html = await htmlAt(detail);
@@ -70,13 +70,19 @@ for (const locale of locales) {
     const related = appliedServiceLessons(locale).filter((lesson) =>
       group.products.some((product) => serviceLessonCovers(lesson, appliedServiceId(product))),
     );
-    for (const { href } of related) assert(html.includes(`href="${href}"`), `${detail}: ${href}`);
+    for (const { href } of related) await access(join('dist', href, 'index.html'));
     const slides = appliedSlideHref(detail);
     const shell = await htmlAt(slides);
-    assert(html.includes(`href="${slides}"`) && course.includes(`href="${slides}"`), slides);
+    assert(course.includes(`href="${slides}"`), slides);
     assert(shell.includes('<meta name="robots" content="noindex, nofollow">'), slides);
     assert(!sitemap.includes(`<loc>${origin}${slides}</loc>`), slides);
     assert(shell.includes('<div id="root"></div>'), slides);
+    assert(html.includes('<meta name="robots" content="noindex, follow">'), detail);
+    assert(
+      !html.includes('<link rel="canonical"') && !sitemap.includes(`<loc>${origin}${detail}</loc>`),
+      detail,
+    );
+    assert(html.includes('<div id="root">'), detail);
     if (locale === 'ja') {
       for (const section of content.sections) {
         const refersToFigure = section.blocks.some(
@@ -93,26 +99,8 @@ for (const locale of locales) {
       .filter(Boolean);
     assert.equal(checks.length, entry.id === 'orders-api-latency' ? 0 : 1, slides);
     assert(course.includes(`href="${detail}"`), detail);
-    assert(html.includes(`<html lang="${locale}">`) && html.includes('<h1>'), detail);
-    assert(html.includes(`<link rel="canonical" href="${origin}${detail}">`), detail);
-    assert(html.includes(`href="${directory}"`) && (html.match(/<h2[ >]/gu)?.length ?? 0) >= 5, detail);
-    assert(sitemap.includes(`<loc>${origin}${detail}</loc>`), detail);
-    for (const alternate of locales)
-      assert(
-        html.includes(`hreflang="${alternate}" href="${origin}${localePath(alternate, entry.page)}"`),
-        detail,
-      );
-    const renderedFigures = [
-      ...html.matchAll(
-        /<figure class="applied-case-figure" lang="(?:en|ja)"><a href="([^"]+)"[^>]*><img src="([^"]+)"/gu,
-      ),
-    ].map(([, link, source]) => {
-      assert.equal(link, source, detail);
-      return source;
-    });
-    assert.deepEqual(renderedFigures.sort(), figures.sort(), detail);
     for (const { slug } of entry.prerequisites)
-      assert(html.includes(`href="${localePath(locale, `study/fundamentals/${slug}`)}"`), detail);
+      await access(`dist${localePath(locale, `study/fundamentals/${slug}`)}index.html`);
     for (const term of resources.glossaryTerms) assert(glossary.has(term), `${detail}/${term}`);
   }
 }

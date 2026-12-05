@@ -1,7 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { appliedArticleForSlides, appliedPageMetadata } from '../src/applied/routes.ts';
-import { imageSlotMarkup } from '../src/images/staticMarkup.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { type Message, messages } from '../src/messages.ts';
 import { qualificationLearningRoute } from '../src/qualificationLearning/routes.ts';
@@ -14,6 +13,7 @@ import {
 } from '../src/routes.ts';
 import { localizedBuildContent } from './localized-build-content.ts';
 import { indexTitles } from './search-page-titles.ts';
+import { staticTermsMarkup } from './static-terms.ts';
 
 const origin = 'https://kaq.katana-projects.org';
 const template = await readFile('dist/index.html', 'utf8');
@@ -26,7 +26,6 @@ function escapeHtml(value: string) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 }
-
 function descriptionFor(entry: string, dictionary: Record<Message, string>, localized?: string) {
   if (localized) return localized;
   if (entry === 'glossary') return dictionary.glossaryIntro;
@@ -65,10 +64,12 @@ for (const locale of locales) {
           content.descriptionFor(entry),
       ),
     );
-    const staticFigure = imageSlotMarkup(lesson?.body.figureSlot, locale);
-    const staticLessonBody = lesson
-      ? `<main data-static-lesson="true"><article><h1>${escapeHtml(lesson.body.heading)}</h1>${lesson.body.paragraphs.map((paragraph, index) => `<p>${escapeHtml(paragraph)}</p>${index === 0 ? staticFigure : ''}`).join('')}</article></main>`
-      : '';
+    const staticBody =
+      entry === 'terms'
+        ? await staticTermsMarkup(locale, dictionary)
+        : lesson
+          ? `<main data-static-lesson="true"><article><h1>${escapeHtml(lesson.body.heading)}</h1><p data-static-overview="true">${escapeHtml(lesson.body.overview)}</p></article></main>`
+          : '';
     const html = template
       .replace('lang="en"', `lang="${locale}"`)
       .replace(
@@ -85,7 +86,7 @@ for (const locale of locales) {
           ? `<link rel="canonical" href="${origin}${path}">\n${alternateLinks}`
           : '<meta name="robots" content="noindex, follow">',
       )
-      .replace('<div id="root"></div>', `<div id="root">${staticLessonBody}</div>`);
+      .replace('<div id="root"></div>', `<div id="root">${staticBody}</div>`);
     const directory = join('dist', path);
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, 'index.html'), html);

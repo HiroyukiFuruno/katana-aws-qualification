@@ -29,4 +29,5 @@ export const dataMigrations = [
   '202612050001_fundamentals_resume_rpc.sql',
   '202612050002_fundamentals_history_current_index_tolerance.sql',
   '202612050003_fundamentals_progress_shadow.sql',
+  '202612050004_terms_acceptances.sql',
 ] as const;

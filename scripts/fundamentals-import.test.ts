@@ -25,7 +25,7 @@ function input(
       calls.push({ name, args });
       if (name === 'initialize_learning_state') return (generations.shift() ?? 7) as T;
       if (name === 'begin_migration') return args.p_manifest_id as T;
-      if (name === 'import_fundamentals_unit') return snapshot as T;
+      if (name === 'import_fundamentals_unit_current_candidate') return snapshot as T;
       return undefined as T;
     },
     select: async <T>() =>
@@ -66,7 +66,7 @@ test('imports the validated consented source with exact manifest RPC arguments t
   expect(fixture.calls.map((call) => call.name)).toEqual([
     'initialize_learning_state',
     'begin_migration',
-    'import_fundamentals_unit',
+    'import_fundamentals_unit_current_candidate',
     'complete_migration',
     'initialize_learning_state',
     'initialize_learning_state',

@@ -7,6 +7,7 @@ import type { LessonAssets } from '../delivery/assets';
 import { retainLessonRecord } from '../delivery/recordStorage';
 import { readArchivedLessonRecords } from './archivedRecords';
 import { compatibleLessonSelections } from './compatibleSelections';
+import { createCurrentCandidateMemberLessonRepository } from './currentCandidateMemberRepository';
 import { createGuestLessonRepository } from './guestRepository';
 import { GuestLessonStorage } from './guestStorage';
 import { guestLessonSummaries } from './guestSummary';
@@ -20,13 +21,15 @@ type Input = {
   assets: LessonAssets;
   storage: BrowserStorage;
   isCurrent: () => boolean;
-  member?: { userId: string; client: ProgressRpcClient };
+  member?: { userId: string; client: ProgressRpcClient; candidate?: boolean };
 };
 
 export function createLessonServices({ assets, storage, isCurrent, member }: Input) {
   const guest = member ? null : new GuestLessonStorage(storage, isCurrent);
   const memberRepository = member
-    ? createMemberLessonRepository({ client: member.client, isCurrent })
+    ? member.candidate
+      ? createCurrentCandidateMemberLessonRepository({ client: member.client, isCurrent })
+      : createMemberLessonRepository({ client: member.client, isCurrent })
     : null;
   const repository = memberRepository ?? (guest && createGuestLessonRepository(guest));
   if (!repository) throw new Error('Lesson repository is unavailable.');
@@ -76,7 +79,7 @@ export function createLessonServices({ assets, storage, isCurrent, member }: Inp
     },
     async resolveDraft(unitId: string) {
       await initialize();
-      if (!memberRepository) return undefined;
+      if (!memberRepository?.resolveDraft) return undefined;
       return readCurrent(() => memberRepository.resolveDraft(unitId));
     },
     async execute(asset: DeliveryUnitAsset, command: LessonCommand) {

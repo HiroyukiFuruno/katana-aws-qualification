@@ -1,13 +1,13 @@
-import { guestLessonPrefix } from '../../learningStorage';
 import { withHistoryLock } from '../../historyLock';
+import { guestLessonPrefix } from '../../learningStorage';
 import { canPersistGuestProgress } from '../../progress/guest';
 import { fingerprint, stableId } from '../../progress/migrationCodec';
-import { readLessonSnapshot } from './snapshotCodec';
-import { verifiesImportedEvents } from './importEvents';
-import { guestLessonImportWire } from './importWire';
-import { verifiesImportedGuestLesson } from './importReceipt';
 import { readGuestLessonSource } from './guestSourceCodec';
+import { verifiesImportedEvents } from './importEvents';
+import { verifiesImportedGuestLesson } from './importReceipt';
 import type { GuestLessonImport, LessonImportResult, LessonMigrationInput } from './importTypes';
+import { guestLessonImportWire } from './importWire';
+import { readLessonSnapshot } from './snapshotCodec';
 
 const sourceName = 'fundamentals-progress-local-storage';
 
@@ -73,7 +73,7 @@ export async function importGuestLesson(input: LessonMigrationInput): Promise<Le
   });
   current(input);
   const snapshot = readLessonSnapshot(
-    await input.access.client.rpc<unknown>('import_fundamentals_unit', {
+    await input.access.client.rpc<unknown>('import_fundamentals_unit_current_candidate', {
       p_expected_generation: serverGeneration,
       p_manifest_id: manifestId,
       p_payload: guestLessonImportWire(imported.source),

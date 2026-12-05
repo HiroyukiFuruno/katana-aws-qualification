@@ -15,7 +15,6 @@ const storage: BrowserStorage = {
   removeItem: (key) => localStorage.removeItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
 };
-
 export function useLessonServices() {
   const [cleanupError, setCleanupError] = useState<unknown>();
   const progress = useProgress();
@@ -35,7 +34,9 @@ export function useLessonServices() {
       assets,
       storage,
       isCurrent: () => current.current === store && (!member || member.isCurrent()),
-      member: member ? { userId: member.owner.userId, client: member.client } : undefined,
+      member: member
+        ? { userId: member.owner.userId, client: member.client, candidate: true }
+        : undefined,
     });
   }, [store]);
   useEffect(() => {

@@ -1,9 +1,12 @@
 import { usePreferences } from '../preferences';
+import { useAccount } from './AuthContext';
 import { DeleteAccount } from './DeleteAccount';
 import { accountSettingsPath } from './navigation';
 
 export function AccountPrivacy() {
   const { locale, t } = usePreferences();
+  const { state } = useAccount();
+  const accountKey = state.account?.id ?? 'anonymous';
   return (
     <section className="card">
       <h2>{t('accountPrivacyTitle')}</h2>
@@ -22,7 +25,7 @@ export function AccountPrivacy() {
       <h3 id="account-deletion">{t('accountDeletionGuideTitle')}</h3>
       <p>{t('accountPrivacyDeletion')}</p>
       <a href={accountSettingsPath(locale)}>{t('accountSettings')}</a>
-      <DeleteAccount />
+      <DeleteAccount key={`account-delete:${accountKey}`} />
     </section>
   );
 }

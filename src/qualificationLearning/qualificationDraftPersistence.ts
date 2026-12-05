@@ -1,5 +1,6 @@
 import { canPersistGuestProgress } from '../progress/guest';
 import type { ProgressOwner } from '../progress/types';
+import { qualificationDraftPrefix } from './qualificationDraftReset';
 import type { StudyCheckpointResponse } from './StudyCheckpoint';
 import type { StudyCheckpoint } from './types';
 
@@ -14,7 +15,9 @@ export {
 
 export function draftScope(owner: ProgressOwner | undefined, courseId: string, unitId: string) {
   const ownerScope = owner
-    ? `${owner.kind}.${owner.generation}.${owner.kind === 'member' ? owner.userId : 'current'}`
+    ? owner.kind === 'member'
+      ? `member.${owner.userId}`
+      : 'guest.current'
     : 'unknown';
   return `${ownerScope}.${courseId}.${unitId}`;
 }
@@ -48,4 +51,33 @@ export function shouldPersistQualificationDraft(owner: ProgressOwner | undefined
   return owner?.kind === 'guest' && typeof localStorage !== 'undefined'
     ? canPersistGuestProgress(localStorage)
     : false;
+}
+
+export function readQualificationDraftRaw(scope: string) {
+  if (typeof sessionStorage === 'undefined') return null;
+  const currentKey = `${qualificationDraftPrefix}${scope}`;
+  try {
+    const current = sessionStorage.getItem(currentKey);
+    if (current || !scope.startsWith('member.')) return current;
+    const parts = scope.split('.');
+    const legacy: { key: string; generation: number }[] = [];
+    for (let index = 0; index < sessionStorage.length; index += 1) {
+      const key = sessionStorage.key(index);
+      if (!key?.startsWith(qualificationDraftPrefix)) continue;
+      const candidate = key.slice(qualificationDraftPrefix.length).split('.');
+      const generation = Number(candidate[1]);
+      if (
+        candidate[0] === 'member' &&
+        candidate[2] === parts[1] &&
+        candidate.at(-2) === parts.at(-2) &&
+        candidate.at(-1) === parts.at(-1) &&
+        Number.isSafeInteger(generation)
+      )
+        legacy.push({ key, generation });
+    }
+    legacy.sort((left, right) => right.generation - left.generation);
+    return legacy[0] ? sessionStorage.getItem(legacy[0].key) : null;
+  } catch {
+    return null;
+  }
 }

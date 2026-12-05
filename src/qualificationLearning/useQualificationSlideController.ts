@@ -11,6 +11,7 @@ import { qualificationSlideHref, qualificationUnitHref } from './routes';
 import { qualificationSlideIndex, qualificationSlides } from './slideSteps';
 import type { StudyUnit } from './types';
 import { useQualificationDraft } from './useQualificationDraft';
+import { useQualificationDraftReconciliation } from './useQualificationDraftReconciliation';
 import { useQualificationProgress } from './useQualificationProgress';
 import { useQualificationRepository } from './useQualificationRepository';
 import { useQualificationResponseActions } from './useQualificationResponseActions';
@@ -64,7 +65,6 @@ export function useQualificationSlideController(
     (externalRefresh && requestedStep === internalStep.current ? undefined : requestedStep);
   const position = qualificationSlideIndex(steps, requestedStepForDisplay ?? progress?.stepId);
   const step = steps[position];
-  const previous = steps[position - 1];
   const next = steps[position + 1];
   const unitIds = Object.keys(route.course.units);
   const nextUnitId = unitIds[unitIds.indexOf(unit.id) + 1];
@@ -84,11 +84,11 @@ export function useQualificationSlideController(
     unit.id,
   );
   const questionId = step.kind === 'checkpoint' ? step.question.id : undefined;
-  const storedResponse = questionId ? responses[questionId] : undefined;
   const compatibleDraft = qualificationDraftResponse(questionId, draft.drafts, canonical);
-  const response = questionId ? (compatibleDraft ?? storedResponse) : undefined;
+  const response = questionId ? (compatibleDraft ?? responses[questionId]) : undefined;
+  useQualificationDraftReconciliation(saved.view, draft.discardMatching);
   const draftConflict = Boolean(
-    questionId && compatibleDraft && draft.conflicts(questionId, storedResponse),
+    questionId && compatibleDraft && draft.conflicts(questionId, responses[questionId]),
   );
   const { updateResponse, afterSave, clearPending, retryCurrent } = useQualificationResponseActions({
     unit,
@@ -128,7 +128,7 @@ export function useQualificationSlideController(
     progress,
     position,
     step,
-    previous,
+    previous: steps[position - 1],
     next,
     nextUnitId,
     catalogHref,

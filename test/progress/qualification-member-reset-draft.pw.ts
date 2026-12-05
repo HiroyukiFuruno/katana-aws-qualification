@@ -118,3 +118,29 @@ test('initial guest consent prompt does not publish a reset marker', async ({ pa
   );
   expect(markers).toEqual([]);
 });
+
+test('member draft scope survives reload and clears after the server accepts the answer', async ({
+  page,
+}) => {
+  const [member] = await createSessions();
+  await page.goto('/ja/');
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+  await setRealSession(page, member);
+  await page.goto(checkpoint);
+  await expect(page.getByRole('main').locator('input[value="a"]')).toBeEnabled();
+  await page.context().setOffline(true);
+  await page.getByRole('main').locator('input[value="a"]').check();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.context().setOffline(false);
+
+  await page.reload();
+  await expect(page.getByRole('main').locator('input[value="a"]')).toBeChecked();
+  await page.getByRole('main').getByRole('button', { name: '回答を確認' }).click();
+  await expect(page.getByRole('main').getByRole('status')).toBeVisible();
+
+  await page.reload();
+  const draftKeys = await page.evaluate(() =>
+    Object.keys(sessionStorage).filter((key) => key.startsWith('katana.qualification-draft.v1.member.')),
+  );
+  expect(draftKeys).toEqual([]);
+});

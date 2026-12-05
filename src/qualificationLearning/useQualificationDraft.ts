@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   consumeQualificationDraftReset,
   qualificationDraftPrefix,
+  readQualificationDraftRaw,
   registerQualificationDraftReset,
   removeQualificationDraftStorage,
 } from './qualificationDraftPersistence';
@@ -40,7 +41,7 @@ function readDrafts(key: string | undefined, persistent: boolean) {
   try {
     consumeQualificationDraftReset(key);
     if (!persistent) return {};
-    return parseQualificationDrafts(sessionStorage.getItem(`${qualificationDraftPrefix}${key}`));
+    return parseQualificationDrafts(readQualificationDraftRaw(key));
   } catch {
     return {};
   }
@@ -91,7 +92,8 @@ export function useQualificationDraft(scope?: string, persistent = false) {
     if (!currentScope || !ownerPrefix || ownerPrefix === 'unknown') return;
     return registerQualificationDraftReset((owner) => {
       const parts = currentScope.split('.');
-      if (parts[0] !== owner.kind || (owner.kind === 'member' && parts[2] !== owner.userId)) return;
+      const memberId = Number.isSafeInteger(Number(parts[1])) ? parts[2] : parts[1];
+      if (parts[0] !== owner.kind || (owner.kind === 'member' && memberId !== owner.userId)) return;
       draftsRef.current = {};
       setDrafts({});
     });
@@ -109,6 +111,25 @@ export function useQualificationDraft(scope?: string, persistent = false) {
     setDrafts(next);
     writeDrafts(scope, persistent, next);
   }
+  const discardMatching = useCallback(
+    (responses: Record<string, StudyCheckpointResponse>) => {
+      const current = draftsRef.current;
+      const next = Object.fromEntries(
+        Object.entries(current).filter(([id, draft]) => {
+          const stored = responses[id];
+          if (!stored) return true;
+          const sameSelection =
+            JSON.stringify([...stored.selected].sort()) === JSON.stringify([...draft.selected].sort());
+          return !(sameSelection && (stored.submitted === draft.submitted || stored.submitted));
+        }),
+      );
+      if (Object.keys(next).length === Object.keys(current).length) return;
+      draftsRef.current = next;
+      setDrafts(next);
+      writeDrafts(scope, persistent, next);
+    },
+    [persistent, scope],
+  );
   function conflicts(id: string, stored: StudyCheckpointResponse | undefined) {
     const draft = drafts[id];
     return Boolean(
@@ -118,5 +139,5 @@ export function useQualificationDraft(scope?: string, persistent = false) {
           JSON.stringify([...draft.selected].sort()) !== JSON.stringify([...stored.selected].sort())),
     );
   }
-  return { drafts, draftsRef, save, discard, conflicts };
+  return { drafts, draftsRef, save, discard, discardMatching, conflicts };
 }

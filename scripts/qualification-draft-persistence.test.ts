@@ -42,13 +42,13 @@ test('draft scope keeps units isolated and guest persistence follows consent', (
   expect(draftScope(guest, 'saa-c03', 'secure-architecture')).not.toBe(
     draftScope(guest, 'saa-c03', 'resilient-architecture'),
   );
-  expect(draftScope(guest, 'saa-c03', 'secure-architecture')).not.toBe(
+  expect(draftScope(guest, 'saa-c03', 'secure-architecture')).toBe(
     draftScope({ ...guest, generation: 2 }, 'saa-c03', 'secure-architecture'),
   );
   expect(shouldPersistQualificationDraft(guest)).toBe(false);
   expect(
     draftScope({ kind: 'member', userId: 'member-a', generation: 1 }, 'saa-c03', 'secure-architecture'),
-  ).toContain('member.1.member-a');
+  ).toContain('member.member-a');
 });
 
 test('draft answers are restored only for canonical choices', () => {

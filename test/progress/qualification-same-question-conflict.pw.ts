@@ -49,8 +49,10 @@ test('re-entering after a conflict can discard the persisted answer target', asy
     await pages[1].reload();
     await expect(pages[1].getByText(messages.ja.progressStorageConflictTitle)).toBeVisible();
     await pages[1].getByRole('button', { name: messages.ja.progressStorageConflictUseStored }).click();
+    await expect(pages[1].locator('input[value="b"]')).toBeChecked();
     await pages[1].reload();
     await expect(pages[1].getByText(messages.ja.progressStorageConflictTitle)).toHaveCount(0);
+    await expect(pages[1].locator('input[value="b"]')).toBeChecked();
     await expect(pages[1].getByRole('main').getByRole('status')).toHaveText('正解');
   } finally {
     await Promise.all(contexts.map((context) => context.close()));

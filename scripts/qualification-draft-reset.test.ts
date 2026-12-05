@@ -20,6 +20,10 @@ function installStorage(session: Map<string, string>, local?: Map<string, string
     },
   });
   if (!local) return;
+  installLocalStorage(local);
+}
+
+function installLocalStorage(local: Map<string, string>) {
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {
@@ -126,13 +130,7 @@ test('guest withdrawal clears a tab that re-enters after re-consent', () => {
 
 test('guest withdrawal still notifies when session storage is unavailable', () => {
   const local = new Map<string, string>();
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key: string) => local.get(key) ?? null,
-      setItem: (key: string, value: string) => void local.set(key, value),
-    },
-  });
+  installLocalStorage(local);
   let notified = false;
   const unregister = registerQualificationDraftReset(() => {
     notified = true;

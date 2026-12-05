@@ -18,7 +18,10 @@ function ownerKey(owner: ProgressOwner) {
 function ownerKeyForScope(scope: string) {
   const parts = scope.split('.');
   if (parts[0] === 'guest') return 'guest';
-  if (parts[0] === 'member' && parts[2]) return `member.${parts[2]}`;
+  if (parts[0] === 'member') {
+    const userId = Number.isSafeInteger(Number(parts[1])) ? parts[2] : parts[1];
+    if (userId) return `member.${userId}`;
+  }
   return undefined;
 }
 
@@ -30,7 +33,8 @@ function clearSessionDrafts(ownerScope: string) {
       const key = sessionStorage.key(index);
       if (!key?.startsWith(qualificationDraftPrefix)) continue;
       const parts = key.slice(qualificationDraftPrefix.length).split('.');
-      if (parts[0] === 'guest' ? ownerScope === 'guest' : `member.${parts[2]}` === ownerScope)
+      const memberId = Number.isSafeInteger(Number(parts[1])) ? parts[2] : parts[1];
+      if (parts[0] === 'guest' ? ownerScope === 'guest' : `member.${memberId}` === ownerScope)
         keys.push(key);
     }
     for (const key of keys) sessionStorage.removeItem(key);

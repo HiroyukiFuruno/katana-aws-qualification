@@ -22,8 +22,8 @@ export async function acceptTermsIfNeeded(page: Page) {
     /\/(dashboard|study\/questions|study\/exams|assessment)(\/|$)/.test(url.pathname);
   const acceptedContent = page.locator(
     interactiveRoute
-      ? 'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.lesson-slide-stage,.progress-status), main:has(.metrics), .course-nav, .question-set-picker'
-      : 'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.lesson-slide-stage,.progress-status,.qualification-lesson,.study-directory), main:has(.entry-action,.metrics), .course-nav, .question-set-picker',
+      ? 'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.lesson-slide-stage,.progress-status), main:has(.metrics, button), .course-nav, .question-set-picker'
+      : 'main:is(.account-page,.applied-case,.dashboard-page,.fundamentals-page,.learning-plan,.lesson-slide-stage,.progress-status,.qualification-lesson,.study-directory), main:has(.entry-action,.metrics,.study-paths), .course-nav, .question-set-picker',
   );
   await expect
     .poll(

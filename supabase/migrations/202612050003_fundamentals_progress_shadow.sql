@@ -472,16 +472,26 @@ declare
   v_detected integer := 0;
   v_repaired integer := 0;
   v_unresolved integer := 0;
+  v_stale_shadow_removed integer := 0;
+  v_stale_dirty_removed integer := 0;
   v_item jsonb;
 begin
   if auth.role() <> 'service_role' or p_user_id is null then
     raise exception 'service role is required for shadow audit' using errcode = '42501';
   end if;
-  select generation into v_generation from public.learning_state where user_id = p_user_id;
+  select generation into v_generation from public.learning_state where user_id = p_user_id for share;
   if not found then raise exception 'learning state is not initialized' using errcode = '22023'; end if;
   if p_expected_generation is null or v_generation <> p_expected_generation then
     raise exception 'stale learning state' using errcode = 'PT409';
   end if;
+  -- Reset holds the same owner row exclusively. Removing only older
+  -- generations under this share lock cannot erase the current generation.
+  delete from public.fundamentals_progress_shadow
+   where user_id = p_user_id and generation <> v_generation;
+  get diagnostics v_stale_shadow_removed = row_count;
+  delete from public.fundamentals_progress_shadow_dirty
+   where user_id = p_user_id and generation <> v_generation;
+  get diagnostics v_stale_dirty_removed = row_count;
   for v_key in
     select unit_id from public.fundamentals_unit_progress where user_id = p_user_id
     union select unit_id from public.fundamentals_final_sessions where user_id = p_user_id
@@ -500,7 +510,9 @@ begin
     end if;
   end loop;
   return jsonb_build_object('unitCount', v_total, 'differenceCount', v_detected,
-    'repairedCount', v_repaired, 'unresolvedCount', v_unresolved, 'units', v_result);
+    'repairedCount', v_repaired, 'unresolvedCount', v_unresolved,
+    'staleShadowRemoved', v_stale_shadow_removed,
+    'staleDirtyRemoved', v_stale_dirty_removed, 'units', v_result);
 end $$;
 
 revoke all on function public.refresh_fundamentals_progress_shadow(uuid,text,bigint), public.sync_fundamentals_progress_shadow(), public.clear_fundamentals_progress_shadow_on_reset() from public, anon, authenticated, service_role;

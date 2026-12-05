@@ -269,13 +269,67 @@ end $test$;
 reset role;
 
 do $test$
-declare v_new_generation bigint; v_rows jsonb;
+declare v_audit jsonb; v_rows jsonb;
 begin
-  select public.reset_my_learning_data(0) into v_new_generation;
+  insert into public.fundamentals_unit_progress(
+    user_id, unit_id, content_version, completed_slide_ids, completed_checkpoint_ids, revision
+  ) values (
+    '90909090-9090-4090-8090-909090909090', 'fundamentals.formal-shadow', 'v1',
+    '["formal-slide-1"]'::jsonb, '[]'::jsonb, 10
+  ) on conflict (user_id, unit_id, content_version) do update set
+    completed_slide_ids = excluded.completed_slide_ids, revision = excluded.revision;
+  update public.learning_state
+     set generation = 1
+   where user_id = '90909090-9090-4090-8090-909090909090';
+  insert into public.fundamentals_progress_shadow(user_id, unit_id, generation, revision, snapshot)
+  values ('90909090-9090-4090-8090-909090909090', 'fundamentals.formal-shadow', 0, 9,
+    '{"status":"stale"}'::jsonb);
+  insert into public.fundamentals_progress_shadow_dirty(user_id, unit_id, generation, reason, revision)
+  values ('90909090-9090-4090-8090-909090909090', 'fundamentals.formal-dirty-only', 0, 'refresh_failed', 0);
+  insert into public.fundamentals_progress_shadow_dirty(user_id, unit_id, generation, reason, revision)
+  values ('90909090-9090-4090-8090-909090909090', 'fundamentals.formal-shadow', 1, 'refresh_failed', 0)
+  on conflict (user_id, unit_id) do update set generation = excluded.generation, revision = excluded.revision;
+  perform set_config('request.jwt.claims', jsonb_build_object(
+    'sub', '90909090-9090-4090-8090-909090909090', 'role', 'service_role')::text, true);
+  set local role service_role;
+  select public.audit_fundamentals_progress_shadow_all(
+    '90909090-9090-4090-8090-909090909090', 1
+  ) into v_audit;
+  if v_audit->>'staleShadowRemoved' <> '1'
+     or v_audit->>'staleDirtyRemoved' <> '1' then
+    raise exception 'audit did not remove only stale generations: %', v_audit;
+  end if;
+end $test$;
+reset role;
+do $test$
+declare v_shadow_count integer; v_dirty_count integer;
+begin
+  select count(*) into v_shadow_count from public.fundamentals_progress_shadow
+   where user_id = '90909090-9090-4090-8090-909090909090'
+     and unit_id = 'fundamentals.formal-shadow';
+  select count(*) into v_dirty_count from public.fundamentals_progress_shadow_dirty
+   where user_id = '90909090-9090-4090-8090-909090909090'
+     and unit_id = 'fundamentals.formal-shadow';
+  if not exists (select 1 from public.fundamentals_progress_shadow
+    where user_id = '90909090-9090-4090-8090-909090909090'
+      and unit_id = 'fundamentals.formal-shadow' and generation = 1)
+     or exists (select 1 from public.fundamentals_progress_shadow_dirty
+       where user_id = '90909090-9090-4090-8090-909090909090'
+         and unit_id = 'fundamentals.formal-shadow') then
+    raise exception 'audit did not preserve current generation progress: shadow %, dirty %', v_shadow_count, v_dirty_count;
+  end if;
+end $test$;
+
+do $test$
+declare v_old_generation bigint; v_new_generation bigint; v_rows jsonb;
+begin
+  select generation into v_old_generation from public.learning_state
+   where user_id = '90909090-9090-4090-8090-909090909090';
+  select public.reset_my_learning_data(v_old_generation) into v_new_generation;
   select public.load_fundamentals_progress_shadow(v_new_generation) into v_rows;
   if v_rows <> '[]'::jsonb then raise exception 'reset left formal shadow row: %', v_rows; end if;
   begin
-    perform public.load_fundamentals_progress_shadow(0);
+    perform public.load_fundamentals_progress_shadow(v_old_generation);
     raise exception 'stale generation was accepted after formal shadow reset';
   exception when sqlstate 'PT409' then null;
   end;

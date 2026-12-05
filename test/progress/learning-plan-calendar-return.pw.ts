@@ -12,7 +12,7 @@ async function createSavedPlan(page: Page, user: Awaited<ReturnType<typeof creat
   await page.goto(planPath);
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
   await setRealSession(page, user);
-  await page.reload();
+  await reloadAuthenticatedPlan(page);
   await page.getByRole('combobox', { name: t.learningPlanCertification }).selectOption('clf-c02');
   await page.getByLabel(t.learningPlanStart).fill('2027-01-04');
   await page.getByRole('button', { name: t.learningPlanCreate, exact: true }).click();
@@ -20,6 +20,14 @@ async function createSavedPlan(page: Page, user: Awaited<ReturnType<typeof creat
   await result.getByRole('button', { name: t.learningPlanSave, exact: true }).click();
   await expect(result.getByText(t.learningPlanSaved, { exact: true })).toBeVisible();
   return result;
+}
+
+async function reloadAuthenticatedPlan(page: Page) {
+  const userResponse = page.waitForResponse(
+    (response) => response.request().method() === 'GET' && response.url().endsWith('/auth/v1/user'),
+  );
+  await page.reload();
+  expect((await userResponse).ok()).toBe(true);
 }
 
 async function seedReturn(page: Page, value: Record<string, unknown>) {
@@ -58,7 +66,7 @@ test('認可復帰後に同じ会員のplan選択と日時を復元し、送信�
     await page.evaluate(() =>
       history.replaceState(history.state, '', `${location.pathname}#calendar-connected`),
     );
-    await page.reload();
+    await reloadAuthenticatedPlan(page);
 
     if (process.env.VITE_CALENDAR_PROVIDER_CONNECTIONS === 'true') {
       await expect(

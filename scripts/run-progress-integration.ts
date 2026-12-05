@@ -142,7 +142,7 @@ if (process.argv[2] === 'gateway') {
     if (!shouldRunFixtures) play(requestedArgs, progressEnvironmentForArgs(requestedArgs));
     else {
       play(requestedArgs, normalProgressEnvironment);
-      if (!shard || shard === '1/3')
+      if (!shard || shard.startsWith('1/'))
         for (const suite of fixturePlaywrightSuites()) play(suite.args, suite.environment);
     }
     verifyNoOrphanedLearningData();

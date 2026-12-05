@@ -7,8 +7,11 @@ export default defineConfig({
   outputDir: 'test-results/facebook-disabled/artifacts',
   workers: 1,
   retries: 0,
+  reporter: [['list'], ['json', { outputFile: 'test-results/facebook-disabled/results.json' }]],
   use: {
     baseURL: appOrigin,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
   },
   webServer: {
     command: 'bun run dev --host 127.0.0.1',

@@ -83,7 +83,19 @@ test('reauthorization preserves the pending return before starting OAuth', async
     )
     .toBe(1);
   await expect
-    .poll(() => page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'start').length))
+    .poll(() =>
+      page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'start:google:force').length),
+    )
+    .toBe(1);
+});
+
+test('owner-only reauthorization starts with consent after a disconnected link', async ({ page }) => {
+  await page.goto('/test/calendar-registration/provider-harness.html?scenario=ownerReauth');
+  await page.getByRole('button', { name: 'Connect {provider}' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.providerHarness.calls.filter((x) => x === 'start:google:force').length),
+    )
     .toBe(1);
 });
 

@@ -58,9 +58,20 @@ const scenarios = {
       provider: 'google',
       available: true,
       connected: true,
+      reauthorization: true,
       connection: { connectionId: 'g', revision: 1 },
     },
     { provider: 'outlook', available: true, connected: false },
+  ],
+  ownerReauth: [
+    {
+      provider: 'google',
+      available: true,
+      connected: false,
+      reauthorization: true,
+      retained: { connectionId: 'g', revision: 2 },
+    },
+    { provider: 'outlook', available: false, connected: false },
   ],
   stale: [
     {

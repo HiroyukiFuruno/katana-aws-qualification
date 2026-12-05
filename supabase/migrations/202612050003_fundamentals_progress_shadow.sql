@@ -21,6 +21,7 @@ create table public.fundamentals_progress_shadow_dirty (
   unit_id text not null check (length(unit_id) between 1 and 120),
   generation bigint not null check (generation >= 0),
   reason text not null check (reason = 'refresh_failed'),
+  revision bigint not null default 0 check (revision >= 0),
   updated_at timestamptz not null default clock_timestamp(),
   primary key (user_id, unit_id)
 );
@@ -137,6 +138,9 @@ language plpgsql security definer set search_path = public, auth, extensions as 
 declare
   v_generation bigint;
   v_snapshot jsonb;
+  v_latest_snapshot jsonb;
+  v_dirty_revision bigint;
+  v_generation_after bigint;
 begin
   if p_user_id is null or nullif(p_unit_id, '') is null or p_generation is null or p_generation < 0 then
     raise exception 'invalid fundamentals shadow target' using errcode = '22023';
@@ -144,6 +148,9 @@ begin
   -- All source triggers use this one key. It serializes shadow refreshes without
   -- imposing a second source-table lock order on the existing RPCs.
   perform pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':' || p_unit_id, 207005));
+  select revision into v_dirty_revision
+    from public.fundamentals_progress_shadow_dirty
+   where user_id = p_user_id and unit_id = p_unit_id and generation = p_generation;
   select generation into v_generation from public.learning_state where user_id = p_user_id;
   if not found then return; end if;
   if v_generation <> p_generation then
@@ -154,11 +161,20 @@ begin
     union all
     select 1 from public.fundamentals_final_sessions where user_id = p_user_id and unit_id = p_unit_id
   ) then
-    delete from public.fundamentals_progress_shadow where user_id = p_user_id and unit_id = p_unit_id;
-    delete from public.fundamentals_progress_shadow_dirty where user_id = p_user_id and unit_id = p_unit_id;
+    delete from public.fundamentals_progress_shadow
+     where user_id = p_user_id and unit_id = p_unit_id and generation = p_generation;
+    if v_dirty_revision is not null then
+      delete from public.fundamentals_progress_shadow_dirty
+       where user_id = p_user_id and unit_id = p_unit_id
+         and generation = p_generation and revision = v_dirty_revision;
+    end if;
     return;
   end if;
   select public.fundamentals_progress_shadow_source_snapshot(p_user_id, p_unit_id) into v_snapshot;
+  select generation into v_generation_after from public.learning_state where user_id = p_user_id;
+  if v_generation_after is distinct from p_generation then
+    raise exception 'stale fundamentals shadow generation' using errcode = 'PT409';
+  end if;
   insert into public.fundamentals_progress_shadow(user_id, unit_id, generation, revision, snapshot)
   values (p_user_id, p_unit_id, p_generation, 0, v_snapshot)
   on conflict (user_id, unit_id) do update set
@@ -166,7 +182,28 @@ begin
     revision = public.fundamentals_progress_shadow.revision + 1,
     snapshot = excluded.snapshot,
     updated_at = clock_timestamp();
-  delete from public.fundamentals_progress_shadow_dirty where user_id = p_user_id and unit_id = p_unit_id;
+  -- A source write can commit after the first snapshot read while its trigger
+  -- records dirty because this refresh owns the advisory lock. Re-read before
+  -- clearing dirty so an older snapshot can never make the marker disappear.
+  select public.fundamentals_progress_shadow_source_snapshot(p_user_id, p_unit_id)
+    into v_latest_snapshot;
+  select generation into v_generation_after from public.learning_state where user_id = p_user_id;
+  if v_generation_after is distinct from p_generation then
+    raise exception 'stale fundamentals shadow generation' using errcode = 'PT409';
+  end if;
+  if v_latest_snapshot is distinct from v_snapshot then
+    update public.fundamentals_progress_shadow
+       set generation = p_generation,
+           revision = revision + 1,
+           snapshot = v_latest_snapshot,
+           updated_at = clock_timestamp()
+     where user_id = p_user_id and unit_id = p_unit_id and generation = p_generation;
+  end if;
+  if v_dirty_revision is not null then
+    delete from public.fundamentals_progress_shadow_dirty
+     where user_id = p_user_id and unit_id = p_unit_id
+       and generation = p_generation and revision = v_dirty_revision;
+  end if;
 end $$;
 
 create function public.sync_fundamentals_progress_shadow() returns trigger
@@ -215,7 +252,9 @@ exception when others then
       insert into public.fundamentals_progress_shadow_dirty(user_id, unit_id, generation, reason)
       values (v_user_id, v_unit_id, v_generation, 'refresh_failed')
       on conflict (user_id, unit_id) do update set
-        generation = excluded.generation, updated_at = clock_timestamp();
+        generation = excluded.generation,
+        revision = public.fundamentals_progress_shadow_dirty.revision + 1,
+        updated_at = clock_timestamp();
     end if;
     perform set_config('lock_timeout', coalesce(v_lock_timeout, '0'), true);
   exception when others then

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import type { TermsAcceptance } from './acceptance';
+import { initialGateState, writeSessionAcceptance } from './termsSessionCache';
 
 type GateState = 'checking' | 'checkFailed' | 'required' | 'saving' | 'saveFailed' | 'accepted';
 
@@ -34,6 +35,7 @@ export function TermsGate({
     <TermsDecision
       key={`${identity}:${attempt}`}
       acceptance={acceptance}
+      identity={identity}
       labels={labels}
       termsHref={termsHref}
       exitHref={exitHref}
@@ -46,6 +48,7 @@ export function TermsGate({
 
 function TermsDecision({
   acceptance,
+  identity,
   labels,
   termsHref,
   exitHref,
@@ -53,20 +56,24 @@ function TermsDecision({
   children,
 }: {
   acceptance: TermsAcceptance;
+  identity: string;
   labels: TermsPrompt;
   termsHref: string;
   exitHref: string;
   retry: () => void;
   children: ReactNode;
 }) {
-  const [state, setState] = useState<GateState>('checking');
+  const [state, setState] = useState<GateState>(() => initialGateState(acceptance, identity));
 
   useEffect(() => {
     let current = true;
     async function check() {
       try {
         const accepted = await acceptance.load();
-        if (current) setState(accepted ? 'accepted' : 'required');
+        if (current) {
+          writeSessionAcceptance(identity, accepted);
+          setState(accepted ? 'accepted' : 'required');
+        }
       } catch {
         if (current) setState('checkFailed');
       }
@@ -75,12 +82,13 @@ function TermsDecision({
     return () => {
       current = false;
     };
-  }, [acceptance]);
+  }, [acceptance, identity]);
 
   async function accept() {
     setState('saving');
     try {
       await acceptance.accept();
+      writeSessionAcceptance(identity, true);
       setState('accepted');
     } catch {
       setState('saveFailed');

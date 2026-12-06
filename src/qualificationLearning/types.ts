@@ -14,6 +14,7 @@ export type StudyUnit = {
   id: string;
   title: string;
   objective: string;
+  separateParagraphSlides?: boolean;
   prerequisites: StudyPrerequisite[];
   sections: StudySection[];
   checkpoints: StudyCheckpoint[];

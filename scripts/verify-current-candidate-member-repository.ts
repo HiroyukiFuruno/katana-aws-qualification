@@ -48,13 +48,30 @@ const checkpointAfterRetirement = await repository.recordStep(asset, {
   stepId: 'candidate-member-checkpoint',
   expectedRevision: 0,
   receiptId: 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c101',
+  selected: ['b'],
+  durationMs: 10,
+});
+if (checkpointAfterRetirement.checkpointResult?.isCorrect)
+  throw new Error('retired checkpoint unexpectedly graded the first answer as correct');
+const retriedCheckpoint = await repository.recordStep(asset, {
+  stepId: 'candidate-member-checkpoint',
+  expectedRevision: checkpointAfterRetirement.progress.revision,
+  receiptId: 'c2c2c2c2-c2c2-42c2-82c2-c2c2c2c2c202',
   selected: ['a'],
   durationMs: 10,
 });
-if (!checkpointAfterRetirement.checkpointResult?.isCorrect)
-  throw new Error('retired checkpoint did not return the grading result');
+if (!retriedCheckpoint.checkpointResult?.isCorrect)
+  throw new Error('retired checkpoint did not return the retry grading result');
 psql(
-  `do $$ begin if not exists (select 1 from public.learning_events where user_id = '${userId}' and event_id = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c101') then raise exception 'retired checkpoint did not append a learning event'; end if; end $$;`,
+  `do $$ declare first_event record; retry_event record; begin
+    select * into first_event from public.learning_events
+     where user_id = '${userId}' and event_id = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c101';
+    select * into retry_event from public.learning_events
+     where user_id = '${userId}' and event_id = 'c2c2c2c2-c2c2-42c2-82c2-c2c2c2c2c202';
+    if first_event is null or retry_event is null then raise exception 'retired checkpoint retry did not append both learning events'; end if;
+    if first_event.attempt_number <> 1 or first_event.prior_incorrect_count <> 0 or first_event.is_correct then raise exception 'first checkpoint event history is incorrect'; end if;
+    if retry_event.attempt_number <> 2 or retry_event.prior_incorrect_count <> 1 or not retry_event.is_correct then raise exception 'checkpoint retry history is incorrect'; end if;
+  end $$;`,
 );
 const dashboard = createMemberDashboard(client, () => true);
 await dashboard.initialize();

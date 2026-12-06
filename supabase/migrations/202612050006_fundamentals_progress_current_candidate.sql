@@ -1153,6 +1153,8 @@ declare
   v_selected jsonb;
   v_correct jsonb;
   v_event_count integer;
+  v_attempt_number integer;
+  v_prior_incorrect_count integer;
 begin
   if nullif(p_unit_id, '') is null or nullif(p_content_version, '') is null
      or p_kind not in ('slide', 'checkpoint') or nullif(p_step_id, '') is null
@@ -1309,6 +1311,13 @@ begin
   if p_kind = 'checkpoint' and not v_legacy_available then
     v_selected := public.fundamentals_canonical_selection(v_entry->'question', p_selected);
     v_correct := public.fundamentals_canonical_selection(v_entry->'question', v_entry->'question'->'correctChoiceIds');
+    select count(*)::integer + 1,
+      count(*) filter (where not is_correct)::integer
+      into v_attempt_number, v_prior_incorrect_count
+      from public.learning_events
+      where user_id = v_user_id
+        and question_id = v_entry->'question'->>'questionId'
+        and question_revision = (v_entry->'question'->>'revision')::integer;
     v_event_hash := public.fundamentals_import_event_hash(jsonb_build_object(
       'kind','lesson-checkpoint','unitId',p_unit_id,'contentVersion',p_content_version,
       'stepId',p_step_id,'receiptId',p_receipt_id,'selected',v_selected,'durationMs',p_duration_ms));
@@ -1320,7 +1329,8 @@ begin
       v_user_id,p_receipt_id,v_event_hash,1,'fundamentals',v_entry->'question'->>'questionId',
       (v_entry->'question'->>'revision')::integer,v_entry->'question'->>'sourceVersion',
       v_entry->'question'->>'category','study',clock_timestamp(),v_selected,v_correct,
-      public.fundamentals_import_is_correct(v_entry->'question',v_selected),p_duration_ms,1,0,
+      public.fundamentals_import_is_correct(v_entry->'question',v_selected),p_duration_ms,
+      v_attempt_number,v_prior_incorrect_count,
       case when public.fundamentals_import_is_correct(v_entry->'question',v_selected) then 1 else 0 end,
       jsonb_build_object('kind','lesson-checkpoint','unitId',p_unit_id,'contentVersion',p_content_version,
         'stepId',p_step_id,'receiptId',p_receipt_id),v_entry->'question'->>'selectionPolarity',

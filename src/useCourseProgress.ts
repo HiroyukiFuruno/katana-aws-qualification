@@ -11,6 +11,7 @@ import {
 import type { Message } from './messages';
 import { localizePracticeSession, practiceMetrics, practiceQuestion } from './practiceSession';
 import { usePreferences } from './preferences';
+import { resetProgressWithDrafts } from './progress/storeReset';
 import { useLearningHistory } from './progress/useLearningHistory';
 import { type Question, questionKey } from './questions';
 import { randomizePracticeQuestions } from './randomization';
@@ -36,7 +37,7 @@ export function useCourseProgress(
   const owner = progressStore?.getSnapshot().owner;
   const mode = page === 'review' ? 'review' : 'study';
   const practice = useCoursePracticeSessions(owner, certificationId, mode, questions, resetVersion);
-  const { session, setSession, updateSelection, updateElapsed, clearDraft, clearDrafts } = practice;
+  const { session, setSession, updateSelection, updateElapsed, clearDraft, resetSessions } = practice;
   const known = new Map(questions.map((item) => [questionKey(item), item]));
   const current = session?.questions[session.index];
   const question = practiceQuestion(current, known);
@@ -96,12 +97,12 @@ export function useCourseProgress(
     setHistory(updated);
     if (indexFailed) setNotice('wrongIndexFailed');
   }
-
   async function reset() {
     setBusy(true);
     try {
-      await resetHistory();
-      clearDrafts();
+      if (owner) await resetProgressWithDrafts(resetHistory, owner);
+      else await resetHistory();
+      resetSessions();
       setHistory([]);
       setSession(undefined);
       changePage('study', true);

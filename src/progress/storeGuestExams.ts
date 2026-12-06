@@ -4,6 +4,7 @@ import { historyKey } from '../history';
 import {
   guestLessonPrefix,
   legacyIncorrectIndex,
+  practiceDraftPrefix,
   qualificationProgressPrefix,
 } from '../learningStorage';
 import type { GuestProgressRepository } from './guest';
@@ -55,6 +56,7 @@ export function resetGuestProgress(guest: GuestProgressRepository) {
   resetGuestExamDrafts(guest);
   guest.purgeMatching(guestLessonPrefix);
   guest.purgeMatching(qualificationProgressPrefix);
+  guest.purgeMatching(practiceDraftPrefix);
   clearGuestLearningMemory();
 }
 

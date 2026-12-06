@@ -1,9 +1,9 @@
+import { practiceDraftPrefix } from './learningStorage';
 import type { PracticeSession } from './practiceSession';
 import { canPersistGuestProgress } from './progress/guest';
 import type { ProgressOwner } from './progress/types';
 import { type Question, questionKey } from './questions';
 
-export const practiceDraftPrefix = 'katana.practice-draft.v1.';
 const practiceDraftTabKey = 'katana.practice-draft-tab.v1';
 
 function tabId() {
@@ -53,6 +53,20 @@ function removeRaw(key: string) {
   } catch {
     // 保存領域の制限で削除できなくても、学習操作は継続する。
   }
+}
+
+function removeMatching(prefix: string) {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+    for (const key of keys) if (key?.startsWith(prefix)) localStorage.removeItem(key);
+  } catch {
+    // 保存領域の制限で削除できなくても、学習操作は継続する。
+  }
+}
+
+function ownerPrefix(owner: ProgressOwner) {
+  const identity = owner.kind === 'member' ? `member.${owner.userId}` : 'guest';
+  return `${practiceDraftPrefix}${identity}.${owner.generation}.`;
 }
 
 function validSession(value: unknown): value is PracticeSession {
@@ -124,12 +138,9 @@ export function removePracticeDrafts(owner: ProgressOwner | undefined, certifica
   if (!owner) return;
   removePracticeDraft(owner, certificationId, 'study');
   removePracticeDraft(owner, certificationId, 'review');
-  try {
-    const identity = owner.kind === 'member' ? `member.${owner.userId}` : 'guest';
-    const prefix = `${practiceDraftPrefix}${identity}.${owner.generation}.${certificationId}.`;
-    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-    for (const key of keys) if (key?.startsWith(prefix)) localStorage.removeItem(key);
-  } catch {
-    // 保存領域の制限で削除できなくても、学習操作は継続する。
-  }
+  removeMatching(`${ownerPrefix(owner)}${certificationId}.`);
+}
+
+export function clearPracticeDraftsForOwner(owner: ProgressOwner | undefined) {
+  if (owner) removeMatching(ownerPrefix(owner));
 }

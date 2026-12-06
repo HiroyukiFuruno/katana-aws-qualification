@@ -11,6 +11,7 @@ for (const locale of locales) {
     await page.getByLabel('Password', { exact: true }).fill('integration-only');
     await page.getByRole('button', { name: 'Sign In', exact: true }).click();
     await expect(page).toHaveURL(`http://127.0.0.1:5173${localePath(locale, 'dashboard')}`);
+    await acceptTerms(page);
     await page.goto(localePath(locale, 'account/settings'));
     await expect(page.getByText('learner@example.test', { exact: true })).toBeVisible();
   });

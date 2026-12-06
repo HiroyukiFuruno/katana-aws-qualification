@@ -12,7 +12,6 @@ import { verifySitePreferencesPostgrest } from '../test/data/verify-site-prefere
 import { dataMigrations } from './data-migrations.ts';
 
 const compose = ['compose', '-f', 'test/data/compose.yml'];
-
 function run(command: string, args: string[]) {
   const result = spawnSync(command, args, { stdio: 'inherit' });
   if (result.error) throw result.error;
@@ -104,8 +103,8 @@ function psqlCutoverGuardAsDatabaseOwner() {
   ]);
 }
 
-function applyMigrations() {
-  for (const migration of dataMigrations) {
+function applyMigrations(migrations: readonly string[]) {
+  for (const migration of migrations) {
     run('docker', [
       ...compose,
       'exec',
@@ -123,10 +122,13 @@ function applyMigrations() {
     ]);
   }
 }
-
 try {
   run('docker', [...compose, 'up', '-d', '--wait', 'database', 'auth']);
-  applyMigrations();
+  const cleanupMigration = '202612070003_fundamentals_progress_shadow_audit_cleanup.sql';
+  const cleanupIndex = dataMigrations.indexOf(cleanupMigration);
+  if (cleanupIndex < 0) throw new Error('Cleanup migration is missing from the data ledger');
+  // 履歴監査は旧関数が存在する段階で実行し、最後にcleanupを適用する。
+  applyMigrations(dataMigrations.slice(0, cleanupIndex));
   run('docker', [...compose, 'up', '-d', 'rest']);
   await waitForRest();
   const [first, second] = await createSessions();
@@ -142,6 +144,7 @@ try {
   await verifyLearningPlanTrackingPostgrest();
   await verifyMilestoneClient();
   await verifyFundamentalsShadowAdminRest();
+  applyMigrations(dataMigrations.slice(cleanupIndex));
 } finally {
   run('docker', [...compose, 'down', '--volumes']);
 }

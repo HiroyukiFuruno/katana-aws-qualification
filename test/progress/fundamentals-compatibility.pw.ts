@@ -1,11 +1,8 @@
 import { expect, test } from '@playwright/test';
 import compatibility from '../../src/fundamentals/delivery/compatibleAnswers.json' with { type: 'json' };
-import legacy from '../../src/fundamentals/delivery/legacyRecordAssets.json' with { type: 'json' };
+import { legacyLessonRecord } from '../../src/fundamentals/delivery/legacyRecordAsset';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
-import {
-  type LessonRecordAsset,
-  readLessonRecordAsset,
-} from '../../src/fundamentals/delivery/recordAsset';
+import type { LessonRecordAsset } from '../../src/fundamentals/delivery/recordAsset';
 import { initialGuestLesson } from '../../src/fundamentals/state/guestInitial';
 import { recordGuestLessonStep } from '../../src/fundamentals/state/guestStep';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
@@ -16,7 +13,6 @@ import { createSessions, type RealSession, setRealSession } from './sessions';
 const label = '以前の回答を表示しています。内容を確認してから進んでください。';
 const lessonKey = ({ unit, contentVersion }: LessonRecordAsset) =>
   `${lessonPrefix}${unit.id}.${contentVersion}`;
-
 function preparation(asset: LessonRecordAsset, questionId: string, includeTarget: boolean) {
   const limit = asset.steps.findIndex((step) => step.assessmentId === questionId);
   if (limit < 0) throw new Error('Missing archived checkpoint reference');
@@ -25,7 +21,6 @@ function preparation(asset: LessonRecordAsset, questionId: string, includeTarget
     return { step, selected: question?.correct, receiptId: crypto.randomUUID() };
   });
 }
-
 function savedGuestSource(asset: LessonRecordAsset, questionId: string, includeTarget: boolean) {
   const answeredAt = new Date().toISOString();
   return preparation(asset, questionId, includeTarget).reduce(
@@ -36,7 +31,6 @@ function savedGuestSource(asset: LessonRecordAsset, questionId: string, includeT
     initialGuestLesson(asset),
   );
 }
-
 async function saveMemberPreparation(
   member: RealSession,
   asset: LessonRecordAsset,
@@ -59,26 +53,31 @@ async function saveMemberPreparation(
     expect(response.ok).toBe(true);
   }
 }
-
 for (const questionId of [
-  'fundamentals.testing-quality.checkpoint.quality-gates.v1',
-  'fundamentals.routing-connectivity.checkpoint.internet-egress.v1',
+  'fundamentals.cloud-concepts.checkpoint.on-demand.v1',
+  'fundamentals.core-services.checkpoint.storage.v1',
+  'fundamentals.networking-basics.checkpoint.ip-port.v1',
+  'fundamentals.domain-dns.checkpoint.resolution.v1',
+  'fundamentals.cidr-subnets.checkpoint.cidr.v1',
+  'fundamentals.routing-connectivity.checkpoint.route-selection.v1',
+  'fundamentals.observability.checkpoint.signals.v1',
 ]) {
   const mapping = compatibility.units.find(({ questions }) => questions.includes(questionId));
   if (!mapping) throw new Error('Missing reviewed answer compatibility');
   const current = lessonAssets.find((asset) => asset.unit.id === mapping.unitId);
-  const historical = legacy.assets.find(
-    (asset) => asset.unit.id === mapping.unitId && mapping.previous.includes(asset.contentVersion),
-  );
+  let historical: Awaited<ReturnType<typeof legacyLessonRecord>>;
+  for (const version of mapping.previous) {
+    historical = await legacyLessonRecord(mapping.unitId, version);
+    if (historical) break;
+  }
   if (!current || !historical || current.contentVersion !== mapping.contentVersion) {
     throw new Error('Missing paired lesson data for the approved compatibility mapping');
   }
-  const previous = readLessonRecordAsset(historical, historical.unit.id, historical.contentVersion);
+  const previous = historical;
   const target = current.steps.find((step) => step.assessmentId === questionId);
   const previousQuestion = previous.checkpoints.find(({ id }) => id === questionId);
   const currentQuestion = current.checkpoints.find(({ id }) => id === questionId);
   if (!target || !previousQuestion || !currentQuestion) throw new Error('Missing checkpoint');
-
   for (const kind of ['guest', 'member'] as const) {
     test(`a ${kind} resumes a compatible answer (${questionId})`, async ({ page }) => {
       await page.goto('/ja/study/fundamentals/');

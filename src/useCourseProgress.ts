@@ -1,13 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createAsyncSubmissionGuard } from './asyncSubmissionGuard';
 import type { CoursePage } from './CourseNavigation';
-import {
-  type Attempt,
-  exportHistory,
-  getActiveProgressStore,
-  readHistory,
-  resetHistory,
-  saveAttempt,
-} from './history';
+import { exportCourseHistory } from './courseHistoryExport';
+import { type Attempt, getActiveProgressStore, resetHistory, saveAttempt } from './history';
 import type { Message } from './messages';
 import { localizePracticeSession, practiceMetrics, practiceQuestion } from './practiceSession';
 import { usePreferences } from './preferences';
@@ -33,6 +28,7 @@ export function useCourseProgress(
   } = useLearningHistory();
   const [notice, setNotice] = useState<Message | ''>('');
   const [busy, setBusy] = useState(false);
+  const answerSubmissions = useRef(createAsyncSubmissionGuard<object, Attempt>());
   const { page, navigate: changePage } = useCoursePageNavigation(() => setNotice(''));
   const owner = progressStore?.getSnapshot().owner;
   const mode = page === 'review' ? 'review' : 'study';
@@ -62,36 +58,39 @@ export function useCourseProgress(
   const close = () => setSession(undefined);
   const next = () => setSession((current) => current && { ...current, index: current.index + 1 });
   async function answer(selected: string[], elapsed: number) {
-    if (!question || (page !== 'study' && page !== 'review')) throw new Error(t('questionMissing'));
+    if (!question || !session || (page !== 'study' && page !== 'review'))
+      throw new Error(t('questionMissing'));
     const existing = session?.answers?.[session.index];
     if (existing) return existing;
-    setBusy(true);
-    try {
-      const result = await saveAttempt(
-        question,
-        selected,
-        page,
-        elapsed,
-        certificationId,
-        progressStore,
-      );
-      setHistory(result.history);
-      clearDraft();
-      setSession((current) =>
-        current
-          ? {
-              ...current,
-              correct: current.correct + result.attempt.reward,
-              answers: { ...current.answers, [current.index]: result.attempt },
-              selections: { ...current.selections, [current.index]: result.attempt.selected },
-            }
-          : current,
-      );
-      if (result.indexFailed) setNotice('wrongIndexFailed');
-      return result.attempt;
-    } finally {
-      setBusy(false);
-    }
+    return answerSubmissions.current.run(session, async () => {
+      setBusy(true);
+      try {
+        const result = await saveAttempt(
+          question,
+          selected,
+          page,
+          elapsed,
+          certificationId,
+          progressStore,
+        );
+        setHistory(result.history);
+        clearDraft();
+        setSession((current) =>
+          current
+            ? {
+                ...current,
+                correct: current.correct + result.attempt.reward,
+                answers: { ...current.answers, [current.index]: result.attempt },
+                selections: { ...current.selections, [current.index]: result.attempt.selected },
+              }
+            : current,
+        );
+        if (result.indexFailed) setNotice('wrongIndexFailed');
+        return result.attempt;
+      } finally {
+        setBusy(false);
+      }
+    });
   }
   function updateExamHistory(updated: Attempt[], indexFailed: boolean) {
     setHistory(updated);
@@ -116,8 +115,7 @@ export function useCourseProgress(
 
   function download() {
     try {
-      const current = readHistory().filter((attempt) => courseIds.has(attempt.questionId));
-      if (current.length) exportHistory(current);
+      exportCourseHistory(courseIds);
     } catch {
       setNotice('exportFailed');
     }

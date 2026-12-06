@@ -7,6 +7,12 @@ values ('78787878-7878-4787-8787-787878787878');
 insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
 values ('fundamentals.cutover-guard', 'guard-v1', extensions.digest('cutover-guard', 'sha256'),
   '[{"position":0,"kind":"slide","id":"guard-slide","required":true}]'::jsonb, '[]'::jsonb);
+insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
+values ('fundamentals.cutover-guard', 'guard-v2', extensions.digest('cutover-guard-v2', 'sha256'),
+  '[{"position":0,"kind":"slide","id":"guard-slide-v2","required":true}]'::jsonb, '[]'::jsonb);
+insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
+values ('fundamentals.summary-unstarted', 'summary-v1', extensions.digest('summary-unstarted', 'sha256'),
+  '[{"position":0,"kind":"slide","id":"summary-slide","required":true}]'::jsonb, '[]'::jsonb);
 insert into public.fundamentals_unit_progress(
   user_id, unit_id, content_version, completed_slide_ids, furthest_plan_position, revision
 ) values (
@@ -92,6 +98,48 @@ begin
   if v_result->>'phase' <> 'verified' or v_result->>'mismatchRows' <> '0' then
     raise exception 'clean audit did not verify: %', v_result;
   end if;
+  -- A published version added after the legacy row must initialize only that
+  -- version while preserving the existing version and advancing the CAS.
+  set local role postgres;
+  select to_jsonb(public.ensure_fundamentals_progress_current_candidate(
+    '78787878-7878-4787-8787-787878787878',
+    'fundamentals.cutover-guard', 'guard-v2', 0
+  )) into v_result;
+  if v_result->'snapshot'->'legacy'->'sourceSnapshot'->'byVersion'->'guard-v2' is null then
+    raise exception 'published new version was not initialized: %', v_result;
+  end if;
+  if v_result->>'revision' <> '2' then
+    raise exception 'new version initialization did not advance candidate revision: %', v_result;
+  end if;
+  begin
+    perform public.ensure_fundamentals_progress_current_candidate(
+      '78787878-7878-4787-8787-787878787878',
+      'fundamentals.cutover-guard', 'unknown-version', 0
+    );
+    raise exception 'unknown published version was accepted';
+  exception when sqlstate '22023' then null; end;
+  -- A summary request containing an untouched published unit must return the
+  -- zero-progress row instead of dropping that unit from the dashboard.
+  reset role;
+  set role authenticated;
+  perform set_config('request.jwt.claim.sub', '78787878-7878-4787-8787-787878787878', false);
+  select public.load_fundamentals_progress_current_candidate_summaries(
+    '[{"unitId":"fundamentals.cutover-guard","contentVersion":"guard-v1"},{"unitId":"fundamentals.summary-unstarted","contentVersion":"summary-v1"}]'::jsonb,
+    0
+  ) into v_result;
+  if jsonb_array_length(v_result) <> 2 then
+    raise exception 'summary omitted an untouched unit: %', v_result;
+  end if;
+  if not exists (
+    select 1 from jsonb_array_elements(v_result) item
+     where item->>'unitId' = 'fundamentals.summary-unstarted'
+       and (item->>'completedSlides')::integer = 0
+       and (item->>'totalSlides')::integer = 1
+  ) then
+    raise exception 'untouched unit summary was not zero-progress: %', v_result;
+  end if;
+  set role service_role;
+  perform set_config('request.jwt.claim.role', 'service_role', false);
   -- A checkpoint answer may exist only on the candidate side while the old
   -- source has no equivalent selection. Backfill must preserve it and the
   -- normal candidate load must expose the same value to the client.

@@ -122,7 +122,8 @@ export const qualificationLearningCases: QualificationLearningCase[] = [
     courseId: 'ai-business-strategist',
     firstTitle: 'AIの基礎とリテラシー',
     nextUnit: 'strategy-value',
-    prompt: /営業部長は固定の価格表に従う見積作成を自動化します。最初に選ぶ方式はどれです/,
+    prompt:
+      /営業部長は固定の価格表と割引条件に従う見積作成を自動化します。入力条件が同じなら同じ結果を返し/,
     answer: /規則ベースの自動化/,
     choiceCount: 4,
     figureInNextUnit: true,

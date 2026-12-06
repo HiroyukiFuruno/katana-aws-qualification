@@ -1,5 +1,5 @@
-export function createAsyncSubmissionGuard<Key extends object, Value>() {
-  const pending = new WeakMap<Key, Promise<Value>>();
+export function createAsyncSubmissionGuard<Key, Value>() {
+  const pending = new Map<Key, Promise<Value>>();
 
   return {
     run(key: Key, operation: () => Promise<Value> | Value) {

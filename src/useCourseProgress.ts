@@ -28,7 +28,7 @@ export function useCourseProgress(
   } = useLearningHistory();
   const [notice, setNotice] = useState<Message | ''>('');
   const [busy, setBusy] = useState(false);
-  const answerSubmissions = useRef(createAsyncSubmissionGuard<object, Attempt>());
+  const answerSubmissions = useRef(createAsyncSubmissionGuard<string, Attempt>());
   const { page, navigate: changePage } = useCoursePageNavigation(() => setNotice(''));
   const owner = progressStore?.getSnapshot().owner;
   const mode = page === 'review' ? 'review' : 'study';
@@ -62,7 +62,8 @@ export function useCourseProgress(
       throw new Error(t('questionMissing'));
     const existing = session?.answers?.[session.index];
     if (existing) return existing;
-    return answerSubmissions.current.run(session, async () => {
+    const answerKey = `${page}:${questionKey(question)}:${session.index}`;
+    return answerSubmissions.current.run(answerKey, async () => {
       setBusy(true);
       try {
         const result = await saveAttempt(

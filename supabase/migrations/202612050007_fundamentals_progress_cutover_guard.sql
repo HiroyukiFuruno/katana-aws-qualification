@@ -124,6 +124,15 @@ begin
     select distinct e.user_id, e.learning_context->>'unitId'
       from public.learning_events e
      where e.learning_context->>'unitId' is not null
+    union
+    -- A member can legitimately create a blank candidate row by opening a
+    -- published lesson before completing its first step. Keep those rows in
+    -- the reconciliation set, but validate them as blank seeds below because
+    -- they have no legacy source key yet.
+    select distinct c.user_id, c.unit_id
+      from public.fundamentals_progress_current_candidate c
+      join public.learning_state l on l.user_id = c.user_id
+     where c.generation = l.generation
   loop
     v_source_rows := v_source_rows + 1;
     select generation into v_user_generation from public.learning_state where user_id = v_user;
@@ -131,13 +140,49 @@ begin
     select count(*) into v_event_count from public.learning_events
       where user_id = v_user and learning_context->>'unitId' = v_unit;
     v_source := public.fundamentals_progress_shadow_source_snapshot(v_user, v_unit);
-    v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
-    v_source := jsonb_set(v_source, '{provenance,watermarks,events}', to_jsonb(v_event_count), true);
     select * into v_candidate from public.fundamentals_progress_current_candidate
       where user_id = v_user and unit_id = v_unit;
+    if not found then
+      v_mismatch := v_mismatch + 1;
+      continue;
+    end if;
+    if v_source is null or v_source = 'null'::jsonb
+       or (
+         jsonb_typeof(v_source->'byVersion') = 'object'
+         and (select count(*) from jsonb_object_keys(v_source->'byVersion')) = 0
+         and jsonb_typeof(v_source->'answers'->'final') = 'object'
+         and (select count(*) from jsonb_object_keys(v_source->'answers'->'final')) = 0
+       ) then
+      -- No legacy source is valid only for an untouched candidate seed. Any
+      -- reached step, answer, final session, or non-blank version progress is
+      -- an unexpected candidate-only mutation and must block retirement.
+      if v_candidate.generation <> v_user_generation
+         or v_candidate.snapshot->'reached' is distinct from '[]'::jsonb
+         or v_candidate.snapshot->'answers' is distinct from '{}'::jsonb
+         or v_candidate.snapshot->'legacy'->'finalSessions' is distinct from '{}'::jsonb
+         or jsonb_typeof(v_candidate.snapshot->'legacy'->'sourceSnapshot'->'byVersion') is distinct from 'object'
+         or exists (
+           select 1
+             from jsonb_each(v_candidate.snapshot->'legacy'->'sourceSnapshot'->'byVersion') version(key, value)
+            where value->'reached' is distinct from '[]'::jsonb
+               or value->'completedSlideIds' is distinct from '[]'::jsonb
+               or value->'completedCheckpointIds' is distinct from '[]'::jsonb
+               or coalesce((value->>'furthestPlanPosition')::integer, 0) <> 0
+               or coalesce(value->>'resumeStage', 'slide') <> 'slide'
+               or value->'resumeStepId' is distinct from 'null'::jsonb
+               or value->'activeFinalSessionId' is distinct from 'null'::jsonb
+               or value->'passedFinalSessionId' is distinct from 'null'::jsonb
+               or value->'passedAt' is distinct from 'null'::jsonb
+               or coalesce((value->>'revision')::integer, 0) <> 0
+         ) then
+        v_mismatch := v_mismatch + 1;
+      end if;
+      continue;
+    end if;
+    v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
+    v_source := jsonb_set(v_source, '{provenance,watermarks,events}', to_jsonb(v_event_count), true);
     v_watermarks := jsonb_set(v_watermarks, '{events}', to_jsonb(v_event_count), true);
-    if not found or v_candidate.generation <> v_user_generation
-       or v_candidate.source_watermarks is distinct from v_watermarks
+    if v_candidate.generation <> v_user_generation or v_candidate.source_watermarks is distinct from v_watermarks
        or v_candidate.snapshot->'legacy'->'sourceSnapshot' is distinct from v_source then
       v_mismatch := v_mismatch + 1;
     end if;

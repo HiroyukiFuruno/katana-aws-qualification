@@ -1321,6 +1321,23 @@ begin
      and v_row.revision is distinct from p_expected_progress_revision then
     raise exception 'stale current candidate progress' using errcode = 'PT412';
   end if;
+  if to_regclass('public.fundamentals_unit_progress') is null and exists (
+    select 1
+      from jsonb_array_elements(v_catalog.plan) entry(value)
+     where coalesce((entry.value->>'required')::boolean, false)
+       and (
+         (entry.value->>'kind' = 'slide' and not coalesce(
+           v_row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->p_content_version->'completedSlideIds',
+           '[]'::jsonb
+         ) ? (entry.value->>'id'))
+         or (entry.value->>'kind' = 'checkpoint' and not coalesce(
+           v_row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->p_content_version->'completedCheckpointIds',
+           '[]'::jsonb
+         ) ? (entry.value->>'id'))
+       )
+  ) then
+    raise exception 'fundamentals required steps are incomplete' using errcode = '22023';
+  end if;
   select * into v_session from public.fundamentals_final_sessions where user_id=v_user_id and session_id=p_session_id for update;
   if found then
     if v_session.unit_id is distinct from p_unit_id or v_session.content_version is distinct from p_content_version then

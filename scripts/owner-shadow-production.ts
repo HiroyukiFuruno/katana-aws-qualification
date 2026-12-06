@@ -50,14 +50,17 @@ export function readSource(root = '.'): Source {
 
 export function ledgerState(rows: LedgerRow[], sourceHash: string) {
   const expected = expectedLedger();
-  const previous = expected.slice(0, -1);
-  const same = (actual: LedgerRow[], wanted: typeof expected) =>
-    actual.length === wanted.length &&
+  const canonical = dataMigrations.map(name);
+  const ownerIndex = expected.length - 1;
+  const samePrefix = (actual: LedgerRow[]) =>
+    actual.length <= canonical.length &&
     actual.every(
-      (row, index) => row.version === wanted[index]?.version && row.name === wanted[index]?.name,
+      (row, index) => row.version === canonical[index]?.version && row.name === canonical[index]?.name,
     );
-  if (same(rows, previous)) return 'pending' as const;
-  if (same(rows, expected) && rows.at(-1)?.sourceHash === sourceHash) return 'applied' as const;
+  if (!samePrefix(rows))
+    throw new Error('Production migration ledger differs from the canonical source');
+  if (rows.length === ownerIndex) return 'pending' as const;
+  if (rows.length > ownerIndex && rows[ownerIndex]?.sourceHash === sourceHash) return 'applied' as const;
   throw new Error('Production migration ledger differs from the canonical source');
 }
 

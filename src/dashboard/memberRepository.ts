@@ -71,7 +71,7 @@ export function createMemberDashboard(client: ProgressRpcClient, isCurrent: () =
       current();
       const units = index.units.map(({ unitId, contentVersion }) => ({ unitId, contentVersion }));
       const summaries = readLessonSummaries(
-        await request('load_fundamentals_progress_summaries', { p_units: units }),
+        await request('load_fundamentals_progress_current_candidate_summaries', { p_units: units }),
         units,
       );
       return index.units.map((entry) => {

@@ -8,6 +8,7 @@ on:
       - 'test/data/**'
       - 'supabase/migrations/**'
       - 'scripts/*progress*'
+      - 'scripts/run-current-retirement-browser.ts'
       - 'scripts/render-question-index.ts'
       - 'package.json'
       - 'bun.lock'
@@ -55,6 +56,9 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
       - run: bun run progress:integration --shard=${{ matrix.shard }}/7
+        env:
+          KAQ_PROGRESS_RUN: normal
+          VITE_FUNDAMENTALS_CURRENT_CANDIDATE: 'true'
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
@@ -64,10 +68,37 @@ jobs:
           if-no-files-found: ignore
   progress:
     runs-on: ubuntu-latest
-    needs: progress_tests
+    needs: [progress_tests, retired_progress]
     if: ${{ always() }}
     steps:
       - name: Require all integration shards to pass
         env:
           KAQ_PROGRESS_SHARDS_RESULT: ${{ needs.progress_tests.result }}
-        run: test "$KAQ_PROGRESS_SHARDS_RESULT" = success
+          KAQ_RETIRED_PROGRESS_RESULT: ${{ needs.retired_progress.result }}
+        run: test "$KAQ_PROGRESS_SHARDS_RESULT" = success && test "$KAQ_RETIRED_PROGRESS_RESULT" = success
+  retired_progress:
+    name: retired progress browser integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '26'
+      - run: bun install --frozen-lockfile
+      - name: Use Ubuntu archive for browser dependencies
+        run: |
+          grep -F 'mirror+file:/etc/apt/apt-mirrors.txt' /etc/apt/sources.list.d/ubuntu.sources
+          printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://security.ubuntu.com/ubuntu/\tpriority:2\n' | sudo tee /etc/apt/apt-mirrors.txt
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run progress:retired:integration
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: retired-progress-results
+          path: test-results/progress/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -77,7 +77,7 @@ export async function walkLessonReading(page: Page, asset: DeliveryUnitAsset) {
       if (!question) throw new Error('Missing fixture checkpoint.');
       await selectLessonAnswer(page, question, question.correct);
       await page.getByRole('button', { name: '回答を確認', exact: true }).click();
-      await expect(page.getByRole('status')).toContainText('正解');
+      await expect(page.getByRole('status').filter({ hasText: '正解' })).toBeVisible();
     }
     await expect(nextButton(page)).toBeEnabled();
     await nextButton(page).click();

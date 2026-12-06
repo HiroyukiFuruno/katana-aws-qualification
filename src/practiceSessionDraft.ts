@@ -2,6 +2,7 @@ import { practiceDraftPrefix } from './learningStorage';
 import type { PracticeSession } from './practiceSession';
 import { canPersistGuestProgress } from './progress/guest';
 import type { ProgressOwner } from './progress/types';
+import { localizeSessionQuestions } from './questionPresentation';
 import { type Question, questionKey } from './questions';
 
 const practiceDraftTabKey = 'katana.practice-draft-tab.v1';
@@ -98,14 +99,14 @@ export function readPracticeDraft(
     const value: unknown = JSON.parse(raw);
     if (!validSession(value)) return undefined;
     const available = new Map(questions.map((question) => [questionKey(question), question]));
-    const restored = value.questions.map((question) => {
+    const currentQuestions = value.questions.map((question) => {
       if (!question || typeof question !== 'object') throw new Error('invalid draft');
       const current = available.get(questionKey(question as Question));
       if (!current || current.version !== (question as Question).version) throw new Error('stale draft');
       return current;
     });
-    if (value.index >= restored.length) return undefined;
-    return { ...value, questions: restored };
+    if (value.index >= currentQuestions.length) return undefined;
+    return { ...value, questions: localizeSessionQuestions(value.questions, currentQuestions) };
   } catch {
     removeRaw(key);
     return undefined;

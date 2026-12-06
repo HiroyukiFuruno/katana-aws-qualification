@@ -69,6 +69,16 @@ test('drafts are isolated by account and revision', () =>
     expect(readPracticeDraft(member, 'cert-a', 'study', [changed])).toBeUndefined();
   }));
 
+test('restored drafts keep the saved choice order', () =>
+  withStorage(() => {
+    const guest: ProgressOwner = { kind: 'guest', generation: 4 };
+    setGuestProgressConsent(localStorage, true);
+    const saved = { ...question, choices: [...question.choices].reverse() };
+    writePracticeDraft(guest, 'cert-a', 'study', { ...session, questions: [saved] });
+    const restored = readPracticeDraft(guest, 'cert-a', 'study', [question]);
+    expect(restored?.questions[0]?.choices.map((choice) => choice.id)).toEqual(['b', 'a']);
+  }));
+
 test('guest drafts require progress consent and reset clears both modes', () =>
   withStorage(() => {
     const guest: ProgressOwner = { kind: 'guest', generation: 4 };

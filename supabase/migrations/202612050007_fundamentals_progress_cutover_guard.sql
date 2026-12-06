@@ -41,6 +41,7 @@ declare
   v_unit text;
   v_user_generation bigint;
   v_event_count integer;
+  v_version text;
   v_source_rows integer := 0;
   v_candidate_rows integer := 0;
 begin
@@ -64,6 +65,19 @@ begin
     select count(*) into v_event_count from public.learning_events
       where user_id = v_user and learning_context->>'unitId' = v_unit;
     v_source := public.fundamentals_progress_shadow_source_snapshot(v_user, v_unit);
+    -- Store the same canonical timestamp representation used by the current
+    -- candidate RPCs.  Without this normalization, a legacy timestamptz can
+    -- be serialized with a space/offset while audit expects UTC ISO-8601.
+    for v_version in select key from jsonb_each(coalesce(v_source->'byVersion', '{}'::jsonb)) loop
+      if v_source->'byVersion'->v_version->>'passedAt' is not null then
+        v_source := jsonb_set(
+          v_source,
+          array['byVersion', v_version, 'passedAt'],
+          to_jsonb(to_char((v_source->'byVersion'->v_version->>'passedAt')::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+          true
+        );
+      end if;
+    end loop;
     v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
     v_source := jsonb_set(v_source, '{provenance,watermarks,events}', to_jsonb(v_event_count), true);
     v_watermarks := jsonb_set(v_watermarks, '{events}', to_jsonb(v_event_count), true);

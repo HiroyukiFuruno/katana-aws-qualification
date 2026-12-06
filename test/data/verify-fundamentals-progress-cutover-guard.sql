@@ -78,6 +78,13 @@ insert into public.fundamentals_final_sessions(
   'submitted', 12, 10, true, clock_timestamp() - interval '1 hour',
   clock_timestamp() - interval '1 hour', extensions.digest('cutover-guard-passed', 'sha256'), 1
 );
+update public.fundamentals_unit_progress
+   set passed_final_session_id = '66666666-6666-4666-8666-666666666666',
+       passed_at = (select submitted_at from public.fundamentals_final_sessions
+                     where session_id = '66666666-6666-4666-8666-666666666666')
+ where user_id = '78787878-7878-4787-8787-787878787878'
+   and unit_id = 'fundamentals.cutover-guard'
+   and content_version = 'guard-v1';
 insert into auth.users(id, email)
 values ('79797979-7979-4797-8797-797979797979', 'cutover-guard-second@example.test');
 insert into public.learning_state(user_id)
@@ -123,6 +130,23 @@ begin
   if v_result->>'phase' <> 'backfilled' or v_result->>'sourceRows' <> '3' then
     raise exception 'backfill result is invalid: %', v_result;
   end if;
+  set local role postgres;
+  if not exists (
+    select 1
+      from public.fundamentals_progress_current_candidate candidate
+      join public.fundamentals_final_sessions session
+        on session.user_id = candidate.user_id
+       and session.unit_id = candidate.unit_id
+       and session.content_version = 'guard-v1'
+       and session.passed
+     where candidate.user_id = '78787878-7878-4787-8787-787878787878'
+       and candidate.unit_id = 'fundamentals.cutover-guard'
+       and candidate.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->'guard-v1'->>'passedAt'
+         = to_char(session.submitted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+  ) then
+    raise exception 'backfill did not preserve a passedAt timestamp in canonical UTC ISO format';
+  end if;
+  reset role;
   select public.audit_fundamentals_progress_current_candidate(0) into v_result;
   if v_result->>'phase' <> 'verified' or v_result->>'mismatchRows' <> '0' then
     raise exception 'clean audit did not verify: %', v_result;
@@ -236,6 +260,22 @@ begin
     raise exception 'verified retirement gate did not open: %', v_result;
   end if;
 end $test$;
+reset role;
+begin;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+do $retirement_timestamp_test$
+declare v_result jsonb;
+begin
+  select public.retire_fundamentals_progress_current_candidate(0) into v_result;
+  if v_result->>'phase' <> 'retired' then
+    raise exception 'retirement did not complete after timestamp audit: %', v_result;
+  end if;
+  if to_regclass('public.fundamentals_unit_progress') is not null then
+    raise exception 'retirement left the legacy progress source present';
+  end if;
+end $retirement_timestamp_test$;
+rollback;
 reset role;
 set local role postgres;
 update public.fundamentals_unit_progress

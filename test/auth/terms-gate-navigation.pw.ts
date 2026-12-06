@@ -51,8 +51,10 @@ test('member terms gate survives full navigation without crossing accounts', asy
     if (observations) observations.length = 0;
   });
 
-  await page.goto('/ja/study/saa-c03/?mode=exam');
+  const learningPath = '/ja/study/saa-c03/learn/secure-architecture/';
+  await page.goto(learningPath);
   await expect(page.getByRole('button', { name: '規約に同意して開始' })).toHaveCount(0);
+  await expect(page.locator('.qualification-lesson')).toBeVisible();
   const navigationObservations = await page.evaluate(
     () => (window as Window & { __termsGateObservations?: string[] }).__termsGateObservations ?? [],
   );
@@ -64,7 +66,7 @@ test('member terms gate survives full navigation without crossing accounts', asy
 
   const otherAccount = await runAdapter<{ id: string }>(page, 'account');
   revokeTermsAcceptance(otherAccount.id);
-  await page.goto('/ja/study/saa-c03/?mode=exam');
+  await page.goto(learningPath);
   await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
   const otherAccountObservations = await page.evaluate(
     () => (window as Window & { __termsGateObservations?: string[] }).__termsGateObservations ?? [],

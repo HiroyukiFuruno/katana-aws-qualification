@@ -45,8 +45,8 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
     unavailable: t('learningPlanActivityUnavailable'),
   };
 
-  async function prepare(next: StudyPlanDraft, saved?: SavedPlan) {
-    if (!next.certificationId || busy) return;
+  async function prepare(next: StudyPlanDraft, saved?: SavedPlan): Promise<boolean> {
+    if (!next.certificationId || busy) return false;
     const { startOn, certificationId, options } = next;
     setDraft(next);
     setView({ status: 'loading' });
@@ -67,8 +67,10 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
         model.plans.find((plan) => plan.certificationId === certificationId)?.revision ??
         null;
       setView({ status: 'ready', name, content: planContent, schedule, revision, saved });
+      return true;
     } catch {
       setView({ status: 'failed' });
+      return false;
     }
   }
 
@@ -77,7 +79,7 @@ function StudyPlanWorkspace({ model }: { model: ReturnType<typeof useSavedLearni
     busy,
     notice: model.notice,
     plans: model.plans,
-    prepare: (next, saved) => void prepare(next, saved),
+    prepare: (next, saved) => prepare(next, saved),
   });
 
   async function persist(plan: PlanToSave) {

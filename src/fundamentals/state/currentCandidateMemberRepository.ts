@@ -36,8 +36,43 @@ export function createCurrentCandidateMemberLessonRepository(input: {
       try {
         const candidate = readCurrentCandidateSnapshot(raw, asset);
         if (candidate) return candidate;
-      } catch {
-        throw new Error('Current candidate lesson snapshot is invalid.');
+      } catch (error) {
+        // A legacy-only member can receive a candidate row before the newly
+        // published content version is seeded. Only that known shape may be
+        // reconciled; malformed or otherwise inconsistent data must fail
+        // immediately instead of being hidden by a recovery attempt.
+        const rows = Array.isArray(raw) ? raw : [raw];
+        const row = rows.find(
+          (value): value is Record<string, unknown> =>
+            value !== null &&
+            typeof value === 'object' &&
+            !Array.isArray(value) &&
+            value.unitId === asset.unit.id,
+        );
+        const snapshot = row?.snapshot;
+        const snapshotRecord =
+          snapshot !== null && typeof snapshot === 'object' && !Array.isArray(snapshot)
+            ? (snapshot as Record<string, unknown>)
+            : undefined;
+        const legacy = snapshotRecord?.legacy;
+        const legacyRecord =
+          legacy !== null && typeof legacy === 'object' && !Array.isArray(legacy)
+            ? (legacy as Record<string, unknown>)
+            : undefined;
+        const source = legacyRecord?.sourceSnapshot;
+        const sourceRecord =
+          source !== null && typeof source === 'object' && !Array.isArray(source)
+            ? (source as Record<string, unknown>)
+            : undefined;
+        const versions = sourceRecord?.byVersion;
+        if (
+          versions === null ||
+          typeof versions !== 'object' ||
+          Array.isArray(versions) ||
+          Object.hasOwn(versions, asset.contentVersion)
+        ) {
+          throw error;
+        }
       }
       await input.client.rpc<unknown>(
         'ensure_fundamentals_progress_current_candidate_for_current_user',

@@ -35,4 +35,5 @@ export const dataMigrations = [
   '202612050008_fundamentals_progress_retirement.sql',
   '202612050009_fundamentals_progress_attempt_watermarks.sql',
   '202612050010_fundamentals_history_version_isolation.sql',
+  '202612070003_fundamentals_progress_shadow_audit_cleanup.sql',
 ] as const;

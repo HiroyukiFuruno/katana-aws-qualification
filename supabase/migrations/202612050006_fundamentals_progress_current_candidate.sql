@@ -472,7 +472,9 @@ begin
   return jsonb_build_object(
     'unitId', p_unit_id, 'contentVersion', p_content_version,
     'progress', v_source,
-    'sessions', coalesce((select jsonb_agg(item.value order by item.key)
+    'sessions', coalesce((select jsonb_agg(
+        jsonb_set(item.value, '{sessionId}', to_jsonb(item.key), true)
+        order by item.key)
       from jsonb_each(v_snapshot->'legacy'->'finalSessions') item(key,value)
       where item.value->>'contentVersion' = p_content_version), '[]'::jsonb)
   );
@@ -497,22 +499,48 @@ begin
   if p_expected_revision is null or p_expected_revision <> v_outer and p_expected_revision <> v_source then
     raise exception 'stale fundamentals progress' using errcode = 'PT412';
   end if;
+  -- Before retirement the legacy RPC still owns its own revision counter;
+  -- after retirement the candidate row is the CAS source of truth.
+  if to_regclass('public.fundamentals_unit_progress') is not null then
+    return v_source;
+  end if;
   return v_outer;
 end $$;
 
 -- Called only after the retirement transaction has removed the legacy source.
 -- The old function names remain the compatibility boundary for open tabs and
 -- queued requests; all writes are delegated to the candidate RPCs.
+create function public.fundamentals_current_candidate_legacy_result(
+  p_unit_id text, p_content_version text, p_expected_generation bigint, p_result jsonb
+) returns jsonb language sql security definer set search_path = public, auth, extensions as $$
+  select public.fundamentals_current_candidate_legacy_snapshot(
+    p_unit_id, p_content_version, p_expected_generation
+  ) || case when p_result ? 'checkpointResult'
+    then jsonb_build_object('checkpointResult', p_result->'checkpointResult')
+    else '{}'::jsonb end
+$$;
+
+create function public.fundamentals_current_candidate_legacy_session_result(
+  p_session_id uuid, p_expected_generation bigint, p_result jsonb
+) returns jsonb language sql security definer set search_path = public, auth, extensions as $$
+  select public.fundamentals_current_candidate_legacy_result(
+    session.unit_id, session.content_version, p_expected_generation, p_result
+  )
+  from public.fundamentals_final_sessions session
+  where session.session_id = p_session_id
+    and session.user_id = public.require_learning_user()
+$$;
+
 create function public.install_fundamentals_current_candidate_retired_rpc_wrappers()
 returns void language plpgsql security definer set search_path = public, auth, extensions as $$
 begin
   execute $sql$create or replace function public.load_fundamentals_snapshot(p_unit_id text,p_content_version text,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth as $fn$ begin return public.fundamentals_current_candidate_legacy_snapshot(p_unit_id,p_content_version,p_expected_generation); end $fn$;$sql$;
-  execute $sql$create or replace function public.record_fundamentals_step(p_unit_id text,p_content_version text,p_kind text,p_step_id text,p_selected jsonb,p_expected_revision bigint,p_expected_generation bigint,p_receipt_id uuid,p_duration_ms integer default 0) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ begin return public.record_fundamentals_step_current_candidate(p_unit_id,p_content_version,p_kind,p_step_id,p_selected,public.fundamentals_current_candidate_translate_revision(p_unit_id,p_content_version,p_expected_revision,p_expected_generation),p_expected_generation,p_receipt_id,p_duration_ms); end $fn$;$sql$;
-  execute $sql$create or replace function public.start_fundamentals_final(p_session_id uuid,p_unit_id text,p_content_version text,p_expected_progress_revision bigint,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ begin return public.start_fundamentals_final_current_candidate(p_session_id,p_unit_id,p_content_version,public.fundamentals_current_candidate_translate_revision(p_unit_id,p_content_version,p_expected_progress_revision,p_expected_generation),p_expected_generation); end $fn$;$sql$;
-  execute $sql$create or replace function public.save_fundamentals_final_response(p_session_id uuid,p_expected_revision bigint,p_position integer,p_question_ref jsonb,p_selected jsonb,p_expected_generation bigint,p_receipt_id uuid,p_duration_ms integer default 0,p_cursor_position integer default null) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ begin return public.save_fundamentals_final_response_current_candidate(p_session_id,p_expected_revision,p_position,p_question_ref,p_selected,p_expected_generation,p_receipt_id,p_duration_ms,p_cursor_position); end $fn$;$sql$;
-  execute $sql$create or replace function public.finalize_fundamentals_final(p_session_id uuid,p_expected_revision bigint,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ begin return public.finalize_fundamentals_final_current_candidate(p_session_id,p_expected_revision,p_expected_generation); end $fn$;$sql$;
+  execute $sql$create or replace function public.record_fundamentals_step(p_unit_id text,p_content_version text,p_kind text,p_step_id text,p_selected jsonb,p_expected_revision bigint,p_expected_generation bigint,p_receipt_id uuid,p_duration_ms integer default 0) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.record_fundamentals_step_current_candidate(p_unit_id,p_content_version,p_kind,p_step_id,p_selected,public.fundamentals_current_candidate_translate_revision(p_unit_id,p_content_version,p_expected_revision,p_expected_generation),p_expected_generation,p_receipt_id,p_duration_ms); return public.fundamentals_current_candidate_legacy_result(p_unit_id,p_content_version,p_expected_generation,v_result); end $fn$;$sql$;
+  execute $sql$create or replace function public.start_fundamentals_final(p_session_id uuid,p_unit_id text,p_content_version text,p_expected_progress_revision bigint,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.start_fundamentals_final_current_candidate(p_session_id,p_unit_id,p_content_version,public.fundamentals_current_candidate_translate_revision(p_unit_id,p_content_version,p_expected_progress_revision,p_expected_generation),p_expected_generation); return public.fundamentals_current_candidate_legacy_result(p_unit_id,p_content_version,p_expected_generation,v_result); end $fn$;$sql$;
+  execute $sql$create or replace function public.save_fundamentals_final_response(p_session_id uuid,p_expected_revision bigint,p_position integer,p_question_ref jsonb,p_selected jsonb,p_expected_generation bigint,p_receipt_id uuid,p_duration_ms integer default 0,p_cursor_position integer default null) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.save_fundamentals_final_response_current_candidate(p_session_id,p_expected_revision,p_position,p_question_ref,p_selected,p_expected_generation,p_receipt_id,p_duration_ms,p_cursor_position); return public.fundamentals_current_candidate_legacy_session_result(p_session_id,p_expected_generation,v_result); end $fn$;$sql$;
+  execute $sql$create or replace function public.finalize_fundamentals_final(p_session_id uuid,p_expected_revision bigint,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.finalize_fundamentals_final_current_candidate(p_session_id,p_expected_revision,p_expected_generation); return public.fundamentals_current_candidate_legacy_session_result(p_session_id,p_expected_generation,v_result); end $fn$;$sql$;
   execute $sql$create or replace function public.load_fundamentals_progress_summaries(p_units jsonb,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth as $fn$ begin return public.load_fundamentals_progress_current_candidate_summaries(p_units,p_expected_generation); end $fn$;$sql$;
-  execute $sql$create or replace function public.import_fundamentals_unit(p_expected_generation bigint,p_manifest_id uuid,p_source_row_id text,p_payload jsonb) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ begin return public.import_fundamentals_unit_current_candidate(p_expected_generation,p_manifest_id,p_source_row_id,p_payload); end $fn$;$sql$;
+  execute $sql$create or replace function public.import_fundamentals_unit(p_expected_generation bigint,p_manifest_id uuid,p_source_row_id text,p_payload jsonb) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.import_fundamentals_unit_current_candidate(p_expected_generation,p_manifest_id,p_source_row_id,p_payload); return public.fundamentals_current_candidate_legacy_result(p_payload->>'unitId',p_payload->>'contentVersion',p_expected_generation,v_result); end $fn$;$sql$;
   execute $sql$create or replace function public.reset_my_learning_data(p_expected_generation bigint) returns bigint language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_user_id uuid:=public.require_learning_user(); v_generation bigint; begin if p_expected_generation is null or p_expected_generation < 0 then raise exception 'invalid learning generation' using errcode='22023'; end if; select generation into v_generation from public.learning_state where user_id=v_user_id for update; if not found then raise exception 'learning state is not initialized' using errcode='22023'; end if; if v_generation<>p_expected_generation then raise exception 'stale learning state' using errcode='PT409'; end if; if to_regclass('public.fundamentals_unit_progress') is not null then execute 'delete from public.fundamentals_unit_progress where user_id = $1' using v_user_id; end if; delete from public.fundamentals_progress_current_candidate where user_id=v_user_id; delete from public.fundamentals_progress_current_candidate_receipt where user_id=v_user_id; delete from public.fundamentals_final_sessions where user_id=v_user_id; delete from public.learning_events where user_id=v_user_id; delete from public.exam_sessions where user_id=v_user_id; delete from public.earned_certifications where user_id=v_user_id; delete from public.assessment_answers where user_id=v_user_id; delete from public.migration_manifests where user_id=v_user_id; delete from public.roadmap_profiles where user_id=v_user_id; update public.learning_state set generation=generation+1 where user_id=v_user_id returning generation into v_generation; return v_generation; end $fn$;$sql$;
   execute 'drop function if exists public.fundamentals_progress_shadow_source_snapshot(uuid,text) cascade';
   execute 'drop function if exists public.refresh_fundamentals_progress_shadow(uuid,text,bigint) cascade';
@@ -1045,7 +1073,9 @@ begin
   if v_legacy_available then
     select public.record_fundamentals_step(
       p_unit_id, p_content_version, p_kind, p_step_id, p_selected,
-      p_expected_revision, p_expected_generation, p_receipt_id, p_duration_ms
+      public.fundamentals_current_candidate_translate_revision(
+        p_unit_id, p_content_version, p_expected_revision, p_expected_generation
+      ), p_expected_generation, p_receipt_id, p_duration_ms
     ) into v_legacy_result;
     v_legacy_revision := nullif(v_legacy_result->'progress'->>'revision', '')::bigint;
     -- The legacy after-trigger may have created or advanced the candidate
@@ -1184,7 +1214,9 @@ begin
     -- candidate row is shadow-written in the same transaction.
     perform public.start_fundamentals_final(
       p_session_id, p_unit_id, p_content_version,
-      p_expected_progress_revision, p_expected_generation
+      public.fundamentals_current_candidate_translate_revision(
+        p_unit_id, p_content_version, p_expected_progress_revision, p_expected_generation
+      ), p_expected_generation
     );
   end if;
   select * into v_row from public.fundamentals_progress_current_candidate
@@ -1239,7 +1271,11 @@ begin
     'completedCheckpoints', coalesce(jsonb_array_length(source_progress->'completedCheckpointIds'),0),
     'totalCheckpoints', (select count(*) from jsonb_array_elements(catalog.plan) plan(value) where plan.value->>'kind'='checkpoint'),
     'activeFinalSessionId', source_progress->>'activeFinalSessionId',
-    'passedAt', latest.latest->>'submittedAt', 'latestScore', (latest.latest->>'score')::integer,
+    'passedAt', coalesce(
+      latest.latest->>'passedAt',
+      case when coalesce((latest.latest->>'passed')::boolean, false)
+        then latest.latest->>'submittedAt' else null end
+    ), 'latestScore', (latest.latest->>'score')::integer,
     'requiredScore', (latest.latest->>'requiredScore')::integer
   ) order by requested.ordinality) from jsonb_array_elements(p_units) with ordinality requested(value,ordinality)
   left join public.fundamentals_progress_current_candidate row on row.user_id=v_user_id
@@ -1251,7 +1287,9 @@ begin
     where item.value->>'contentVersion'=requested.value->>'contentVersion' and item.value->>'state'='submitted'
     union all
     select jsonb_build_object('submittedAt', session.submitted_at, 'score', session.score,
-      'requiredScore', session.required_score, 'state', session.state, 'contentVersion', session.content_version) latest
+      'requiredScore', session.required_score, 'state', session.state, 'passed', session.passed,
+      'passedAt', case when session.passed then session.submitted_at else null end,
+      'contentVersion', session.content_version) latest
       from public.fundamentals_final_sessions session
      where session.user_id=v_user_id and session.unit_id=requested.value->>'unitId'
        and session.content_version=requested.value->>'contentVersion' and session.state='submitted'
@@ -1364,7 +1402,7 @@ begin
   return v_selected;
 end $$;
 
-revoke all on function public.fundamentals_current_candidate_final_sessions(uuid,text), public.ensure_fundamentals_progress_current_candidate(uuid,text,text,bigint), public.ensure_fundamentals_progress_current_candidate_for_current_user(text,text,bigint), public.resolve_fundamentals_final_draft_current_candidate(text,bigint), public.validate_fundamentals_current_candidate_patch(jsonb), public.reset_fundamentals_progress_current_candidate(), public.fundamentals_current_candidate_legacy_snapshot(text,text,bigint), public.fundamentals_current_candidate_translate_revision(text,text,bigint,bigint), public.install_fundamentals_current_candidate_retired_rpc_wrappers() from public, anon, authenticated, service_role;
+revoke all on function public.fundamentals_current_candidate_final_sessions(uuid,text), public.ensure_fundamentals_progress_current_candidate(uuid,text,text,bigint), public.ensure_fundamentals_progress_current_candidate_for_current_user(text,text,bigint), public.resolve_fundamentals_final_draft_current_candidate(text,bigint), public.validate_fundamentals_current_candidate_patch(jsonb), public.reset_fundamentals_progress_current_candidate(), public.fundamentals_current_candidate_legacy_snapshot(text,text,bigint), public.fundamentals_current_candidate_legacy_result(text,text,bigint,jsonb), public.fundamentals_current_candidate_legacy_session_result(uuid,bigint,jsonb), public.fundamentals_current_candidate_translate_revision(text,text,bigint,bigint), public.install_fundamentals_current_candidate_retired_rpc_wrappers() from public, anon, authenticated, service_role;
 revoke all on function public.fundamentals_current_candidate_shadow_source(uuid,text), public.fundamentals_current_candidate_shadow_snapshot(uuid,text,bigint) from public, anon, authenticated, service_role;
 revoke all on function public.load_fundamentals_progress_current_candidate(bigint), public.save_fundamentals_progress_current_candidate(text,jsonb,bigint,uuid), public.save_fundamentals_final_response_current_candidate(uuid,bigint,integer,jsonb,jsonb,bigint,uuid,integer,integer), public.finalize_fundamentals_final_current_candidate(uuid,bigint,bigint) from public, anon, service_role;
 revoke all on function public.record_fundamentals_step_current_candidate(text,text,text,text,jsonb,bigint,bigint,uuid,integer), public.start_fundamentals_final_current_candidate(uuid,text,text,bigint,bigint) from public, anon, service_role;
@@ -1388,6 +1426,9 @@ declare
   v_start_hash bytea; v_submission_hash bytea; v_progress jsonb; v_source jsonb;
   v_snapshot jsonb; v_revision bigint; v_passed_session uuid; v_passed_at timestamptz;
 begin
+  if p_user_id is distinct from public.require_learning_user() then
+    raise exception 'candidate import target does not belong to caller' using errcode = '42501';
+  end if;
   if p_user_id is null or p_expected_generation is null or p_expected_generation < 0
      or p_manifest_id is null or octet_length(p_payload_hash) <> 32
      or jsonb_typeof(p_payload) <> 'object' or v_unit_id is null or v_version is null
@@ -1496,6 +1537,8 @@ begin
   insert into public.migration_items(user_id,manifest_id,source_row_id,import_kind,payload_hash,outcome) values(p_user_id,p_manifest_id,p_source_row_id,'fundamentals-unit',p_payload_hash,'accepted');
   return jsonb_build_object('unitId',v_unit_id,'contentVersion',v_version,'progress',v_progress,'sessions',coalesce((select jsonb_agg(value) from jsonb_each(public.fundamentals_current_candidate_final_sessions(p_user_id,v_unit_id))), '[]'::jsonb));
 end $$;
+
+revoke all on function public.fundamentals_import_candidate_payload(uuid,bigint,uuid,text,jsonb,bytea) from public, anon, authenticated, service_role;
 
 create or replace function public.import_fundamentals_unit_current_candidate(
   p_expected_generation bigint, p_manifest_id uuid, p_source_row_id text, p_payload jsonb

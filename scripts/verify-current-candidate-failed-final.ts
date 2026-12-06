@@ -60,6 +60,12 @@ if (result.sessions.some((session) => session.passed === true))
 const reloaded = await repository.load(asset);
 if (reloaded.sessions.find((session) => session.sessionId === sessionId)?.passed !== false)
   throw new Error('no-prior-passed failed final was not retained after reload');
+const summaries = await client.rpc<Array<{ passedAt: string | null; latestScore: number | null }>>(
+  'load_fundamentals_progress_current_candidate_summaries',
+  { p_units: [{ unitId, contentVersion: asset.contentVersion }], p_expected_generation: 0 },
+);
+if (summaries[0]?.passedAt !== null)
+  throw new Error('failed final incorrectly populated summary passedAt');
 psql(`do $$ begin
   if not exists (select 1 from public.fundamentals_final_sessions
     where user_id = '${userId}' and session_id = '${sessionId}' and state = 'submitted' and passed = false)

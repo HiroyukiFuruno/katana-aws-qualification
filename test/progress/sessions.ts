@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { fixtureKey, gatewayOrigin } from './settings';
 
 export type RealSession = {
@@ -16,16 +17,30 @@ type SessionResponse = {
 };
 
 async function signUp(label: string): Promise<RealSession> {
-  const response = await fetch(`${gatewayOrigin}/auth/v1/signup`, {
-    method: 'POST',
-    headers: { apikey: fixtureKey('anon'), 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: `${label}-${randomUUID()}@example.test`,
-      password: 'integration-password-123',
-    }),
-  });
-  if (!response.ok) throw new Error(`GoTrue signup failed: ${response.status} ${await response.text()}`);
-  const value = (await response.json()) as SessionResponse;
+  let value: SessionResponse | undefined;
+  await expect
+    .poll(
+      async () => {
+        const response = await fetch(`${gatewayOrigin}/auth/v1/signup`, {
+          method: 'POST',
+          headers: { apikey: fixtureKey('anon'), 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: `${label}-${randomUUID()}@example.test`,
+            password: 'integration-password-123',
+          }),
+        });
+        if (response.ok) {
+          value = (await response.json()) as SessionResponse;
+          return true;
+        }
+        const failure = `${response.status} ${await response.text()}`;
+        if (response.status === 500 && failure.includes('Database error finding user')) return false;
+        throw new Error(`GoTrue signup failed: ${failure}`);
+      },
+      { message: `Wait for GoTrue signup readiness for ${label}` },
+    )
+    .toBe(true);
+  if (!value) throw new Error('GoTrue signup did not return a session.');
   if (value.session) {
     return {
       accessToken: value.session.access_token,
@@ -44,17 +59,32 @@ export function createSessions() {
 }
 
 export async function setRealSession(page: Page, session: RealSession) {
-  await page.evaluate(
-    async ({ key, origin, value }) => {
-      const { createAuthClient } = await import('/src/auth/client.ts');
-      const { error } = await createAuthClient({ key, url: origin }).setSession({
-        access_token: value.accessToken,
-        refresh_token: value.refreshToken,
-      });
-      if (error) throw error;
-    },
-    { key: fixtureKey('anon'), origin: gatewayOrigin, value: session },
-  );
+  await expect
+    .poll(
+      async () => {
+        try {
+          await page.evaluate(
+            async ({ key, origin, value }) => {
+              const { createAuthClient } = await import('/src/auth/client.ts');
+              const { error } = await createAuthClient({ key, url: origin }).setSession({
+                access_token: value.accessToken,
+                refresh_token: value.refreshToken,
+              });
+              if (error) throw error;
+            },
+            { key: fixtureKey('anon'), origin: gatewayOrigin, value: session },
+          );
+          return true;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (message.includes('AuthRetryableFetchError') || message.includes('unexpected_failure'))
+            return false;
+          throw error;
+        }
+      },
+      { message: 'Wait for Supabase session setup' },
+    )
+    .toBe(true);
   await page.waitForLoadState('domcontentloaded');
 }
 

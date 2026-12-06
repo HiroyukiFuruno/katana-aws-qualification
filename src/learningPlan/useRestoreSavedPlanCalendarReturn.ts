@@ -25,6 +25,7 @@ export function useRestoreSavedPlanCalendarReturn({
   prepare(next: StudyPlanDraft, saved: SavedPlan): Promise<boolean>;
 }) {
   const restoredReturn = useRef<string | undefined>(undefined);
+  const attemptedReturn = useRef<string | undefined>(undefined);
   const restoringReturn = useRef(false);
   const [planChanged, setPlanChanged] = useState(false);
   useEffect(() => {
@@ -48,7 +49,9 @@ export function useRestoreSavedPlanCalendarReturn({
       return;
     }
     const token = `${pending.accountId}:${pending.certificationId}:${pending.revision}:${pending.savedAt}`;
-    if (restoredReturn.current === token || restoringReturn.current) return;
+    if (restoredReturn.current === token || attemptedReturn.current === token || restoringReturn.current)
+      return;
+    attemptedReturn.current = token;
     restoringReturn.current = true;
     void prepare(draftFromPlan(saved), saved)
       .then((restored) => {

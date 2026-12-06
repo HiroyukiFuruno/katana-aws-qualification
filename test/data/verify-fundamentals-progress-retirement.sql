@@ -85,6 +85,17 @@ begin
   if v_result->>'unitId' <> 'fundamentals.cutover-guard' then
     raise exception 'retired record wrapper returned the wrong unit';
   end if;
+  select public.load_fundamentals_snapshot('fundamentals.cutover-guard', 'guard-v1', 0)
+    into v_snapshot;
+  v_revision := (v_snapshot->'progress'->>'revision')::bigint;
+  select public.record_fundamentals_step_current_candidate(
+    'fundamentals.cutover-guard', 'guard-v1', 'checkpoint', 'guard-check',
+    '["choice-a"]'::jsonb, v_revision, 0, '89898989-8989-4899-8899-898989898989', 10
+  ) into v_result;
+  if v_result->'snapshot'->'answers'->'checkpoints'->'guard-question' is distinct from '["choice-a"]'::jsonb
+     or v_result->'snapshot'->'answers'->'checkpoints' ? 'guard-check' then
+    raise exception 'retired checkpoint answer was keyed by step ID instead of question ID';
+  end if;
   select public.load_fundamentals_progress_summaries(
     '[{"unitId":"fundamentals.cutover-guard","contentVersion":"guard-v1"}]'::jsonb, 0
   ) into v_summary;
@@ -98,6 +109,26 @@ begin
     raise exception 'retired finalize wrapper returned the wrong unit';
   end if;
 end $legacy_rpc$;
+reset role;
+
+-- If the candidate answer is unavailable, the current loader must recover the
+-- same question ID from the immutable learning event rather than a step ID.
+set role postgres;
+update public.fundamentals_progress_current_candidate
+   set snapshot = jsonb_set(snapshot, '{answers,checkpoints}', '{}'::jsonb, true)
+ where user_id = '78787878-7878-4787-8787-787878787878'
+   and unit_id = 'fundamentals.cutover-guard';
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"78787878-7878-4787-8787-787878787878","role":"authenticated"}', false);
+do $checkpoint_fallback$
+begin
+  if public.load_fundamentals_checkpoint_selection_current_candidate(
+       'fundamentals.cutover-guard', 'guard-v1', 'guard-question', 1, 'guard-v1', 0
+     ) is distinct from '["choice-a"]'::jsonb then
+    raise exception 'learning_events checkpoint fallback did not restore selection';
+  end if;
+end $checkpoint_fallback$;
 reset role;
 
 -- The shadow tables are migration-only. Once the candidate is authoritative,

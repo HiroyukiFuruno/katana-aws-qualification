@@ -81,6 +81,26 @@ const started = await requestAsRole('/rpc/start_fundamentals_final', 'authentica
 if (!started.ok) throw new Error(`legacy start failed: ${started.status} ${await started.text()}`);
 const startedSnapshot = await started.json();
 readLessonSnapshot(startedSnapshot, asset);
+const replayedStart = await requestAsRole('/rpc/start_fundamentals_final', 'authenticated', userId, {
+  method: 'POST',
+  body: {
+    p_session_id: '96969696-9696-4969-8969-969696969696',
+    p_unit_id: unitId,
+    p_content_version: version,
+    p_expected_progress_revision: startedSnapshot.progress.revision,
+    p_expected_generation: 0,
+  },
+});
+if (!replayedStart.ok)
+  throw new Error(`legacy start replay failed: ${replayedStart.status} ${await replayedStart.text()}`);
+const replayedStartSnapshot = await replayedStart.json();
+readLessonSnapshot(replayedStartSnapshot, asset);
+if (
+  replayedStartSnapshot.sessions.filter(
+    (session: { sessionId: string }) => session.sessionId === '96969696-9696-4969-8969-969696969696',
+  ).length !== 1
+)
+  throw new Error('legacy start replay duplicated the final session');
 let sessionRevision = startedSnapshot.sessions.find(
   (session: { sessionId: string }) => session.sessionId === '96969696-9696-4969-8969-969696969696',
 )?.revision;

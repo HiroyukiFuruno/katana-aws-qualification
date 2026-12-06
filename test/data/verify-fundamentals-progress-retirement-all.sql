@@ -5,6 +5,7 @@ select set_config('request.jwt.claim.role', 'service_role', false);
 
 -- Preserve a candidate-only checkpoint answer while the legacy source is
 -- audited and retired; the post-retirement load must expose this value.
+set local role postgres;
 update public.fundamentals_progress_current_candidate
    set snapshot = jsonb_set(
      snapshot,
@@ -14,6 +15,7 @@ update public.fundamentals_progress_current_candidate
    )
  where user_id = '78787878-7878-4787-8787-787878787878'
    and unit_id = 'fundamentals.cutover-guard';
+reset role;
 
 create temp table retirement_history_counts as
 select value::bigint as generation,

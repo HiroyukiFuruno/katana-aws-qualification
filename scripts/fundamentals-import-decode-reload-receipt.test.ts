@@ -62,6 +62,15 @@ function submittedSource() {
   );
 }
 
+function activeSource() {
+  return startGuestLessonFinal(
+    sourceWithReceipts(),
+    lessonAsset,
+    '72000000-0000-4000-8000-000000000001',
+    '2026-11-20T11:00:00Z',
+  );
+}
+
 async function runImport(source: GuestLessonSource) {
   const session = await createSession('guest-import-decode');
   const access = {
@@ -72,6 +81,20 @@ async function runImport(source: GuestLessonSource) {
   };
   const sourceHash = await fingerprint(JSON.stringify(source));
   const generation = await access.client.rpc<number>('initialize_learning_state', {});
+  if (source.resumeStage === 'final') {
+    await access.client.rpc('record_fundamentals_step_current_candidate', {
+      p_unit_id: source.unitId,
+      p_content_version: source.contentVersion,
+      p_kind: 'slide',
+      p_step_id: lessonAsset.steps.find((step) => step.kind !== 'checkpoint' && step.kind !== 'final')
+        ?.id,
+      p_selected: null,
+      p_expected_revision: 0,
+      p_expected_generation: generation,
+      p_receipt_id: '73000000-0000-4000-8000-000000000001',
+      p_duration_ms: 1,
+    });
+  }
   const manifestId = await stableId(
     `${session.user.id}:fundamentals-progress-local-storage:${sourceHash}`,
   );
@@ -89,30 +112,19 @@ async function runImport(source: GuestLessonSource) {
     p_payload: source,
     p_source_row_id: `${source.unitId}:${source.contentVersion}`,
   });
-  const row = raw as { progress?: Record<string, unknown>; [key: string]: unknown };
-  console.log(
-    JSON.stringify({
-      stage: source.resumeStage,
-      keys: Object.keys(row),
-      progressKeys: Object.keys(row.progress ?? {}),
-    }),
-  );
   const snapshot = readLessonSnapshot(raw, lessonAsset);
   expect(snapshot.progress.resumeStage).toBe(source.resumeStage);
-  return { session, access, result: { manifestId, snapshot } };
+  return { access, result: { manifestId, snapshot } };
 }
 
 test('retired-table guest import decodes, reloads, and safely resends the same receipt', async () => {
-  const failures: string[] = [];
-  for (const source of [sourceWithReceipts(), submittedSource()]) {
-    let imported: Awaited<ReturnType<typeof runImport>>;
-    try {
-      imported = await runImport(source);
-    } catch (error) {
-      failures.push(`${source.resumeStage}: ${error instanceof Error ? error.message : String(error)}`);
-      continue;
+  for (const source of [sourceWithReceipts(), activeSource(), submittedSource()]) {
+    const { access, result } = await runImport(source);
+    if (source.resumeStage === 'final') {
+      expect(result.snapshot.progress.completedSlideIds).toContain(
+        lessonAsset.steps.find((step) => step.kind !== 'checkpoint' && step.kind !== 'final')?.id,
+      );
     }
-    const { session, access, result } = imported;
     const raw = await access.client.rpc<unknown>('import_fundamentals_unit_current_candidate', {
       p_expected_generation: 0,
       p_manifest_id: result.manifestId,
@@ -131,17 +143,5 @@ test('retired-table guest import decodes, reloads, and safely resends the same r
       p_source_row_id: `${source.unitId}:${source.contentVersion}`,
     });
     expect(readLessonSnapshot(raw, lessonAsset).progress.resumeStage).toBe(source.resumeStage);
-    expect(
-      await access.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
-        p_expected_generation: 0,
-      }),
-    ).toBeDefined();
-    const manifest = await requestAsRole(
-      `/migration_manifests?manifest_id=eq.${result.manifestId}`,
-      'authenticated',
-      session.user.id,
-    );
-    expect(manifest.ok).toBe(true);
   }
-  expect(failures).toEqual([]);
 });

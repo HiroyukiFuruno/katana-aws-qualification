@@ -6,13 +6,31 @@ insert into public.learning_state(user_id)
 values ('78787878-7878-4787-8787-787878787878');
 insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
 values ('fundamentals.cutover-guard', 'guard-v1', extensions.digest('cutover-guard', 'sha256'),
-  '[{"position":0,"kind":"slide","id":"guard-slide","required":true}]'::jsonb, '[]'::jsonb);
+  jsonb_build_array(
+    jsonb_build_object('position',1,'kind','slide','id','guard-slide','required',true),
+    jsonb_build_object('position',2,'kind','checkpoint','id','guard-check','required',true,
+      'question',jsonb_build_object('questionId','guard-question','revision',1,'sourceVersion','guard-v1',
+        'category','cutover','selectionPolarity','correct','requiredChoices',1,
+        'explanationRef','guard-check-explanation',
+        'choiceIds',jsonb_build_array('choice-a','choice-b'),'correctChoiceIds',jsonb_build_array('choice-a')))
+  ), (select jsonb_agg(jsonb_build_object(
+    'position', item - 1, 'questionId', 'guard-final-' || item, 'revision', 1,
+    'sourceVersion', 'guard-v1', 'category', 'cutover', 'selectionPolarity', 'correct',
+    'requiredChoices', 1, 'choiceIds', jsonb_build_array('choice-a','choice-b'),
+    'correctChoiceIds', jsonb_build_array('choice-a')
+  ) order by item) from generate_series(1,12) questions(item)));
 insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
 values ('fundamentals.cutover-guard', 'guard-v2', extensions.digest('cutover-guard-v2', 'sha256'),
-  '[{"position":0,"kind":"slide","id":"guard-slide-v2","required":true}]'::jsonb, '[]'::jsonb);
+  '[{"position":1,"kind":"slide","id":"guard-slide-v2","required":true}]'::jsonb,
+  (select jsonb_agg(jsonb_build_object(
+    'position', item - 1, 'questionId', 'guard-v2-final-' || item, 'revision', 1,
+    'sourceVersion', 'guard-v2', 'category', 'cutover', 'selectionPolarity', 'correct',
+    'requiredChoices', 1, 'choiceIds', jsonb_build_array('choice-a','choice-b'),
+    'correctChoiceIds', jsonb_build_array('choice-a')
+  ) order by item) from generate_series(1,12) questions(item)));
 insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
 values ('fundamentals.summary-unstarted', 'summary-v1', extensions.digest('summary-unstarted', 'sha256'),
-  '[{"position":0,"kind":"slide","id":"summary-slide","required":true}]'::jsonb, '[]'::jsonb);
+  '[{"position":1,"kind":"slide","id":"summary-slide","required":true}]'::jsonb, '[]'::jsonb);
 insert into public.fundamentals_unit_progress(
   user_id, unit_id, content_version, completed_slide_ids, furthest_plan_position, revision
 ) values (
@@ -36,7 +54,7 @@ insert into public.learning_events(
   'cutover-question', 1, 'guard-v1', 'cutover', 'study', clock_timestamp(),
   '["choice-a"]'::jsonb, '["choice-a"]'::jsonb, true, 1000, 1, 0, null, 1,
   null,
-  '{"kind":"lesson-checkpoint","unitId":"fundamentals.cutover-guard","contentVersion":"guard-v1","stepId":"guard-slide","position":0}'::jsonb,
+  '{"kind":"lesson-checkpoint","unitId":"fundamentals.cutover-guard","contentVersion":"guard-v1","stepId":"guard-slide","position":1}'::jsonb,
   'correct', 1
 );
 insert into public.fundamentals_final_sessions(
@@ -48,6 +66,17 @@ insert into public.fundamentals_final_sessions(
   'fundamentals.cutover-guard', 'guard-v1', extensions.digest('cutover-guard', 'sha256'),
   extensions.digest('cutover-guard-start', 'sha256'), '[]'::jsonb, '{}'::jsonb, 0, 'submitted', 0,
   10, false, clock_timestamp(), clock_timestamp(), extensions.digest('cutover-guard-submission', 'sha256'), 1
+);
+insert into public.fundamentals_final_sessions(
+  user_id, session_id, unit_id, content_version, catalog_hash, start_hash,
+  question_order, responses, position, state, score, required_score, passed,
+  submitted_at, submitted_received_at, submission_hash, revision
+) values (
+  '78787878-7878-4787-8787-787878787878', '66666666-6666-4666-8666-666666666666',
+  'fundamentals.cutover-guard', 'guard-v1', extensions.digest('cutover-guard', 'sha256'),
+  extensions.digest('cutover-guard-passed-start', 'sha256'), '[]'::jsonb, '{}'::jsonb, 0,
+  'submitted', 12, 10, true, clock_timestamp() - interval '1 hour',
+  clock_timestamp() - interval '1 hour', extensions.digest('cutover-guard-passed', 'sha256'), 1
 );
 insert into auth.users(id, email)
 values ('79797979-7979-4797-8797-797979797979', 'cutover-guard-second@example.test');
@@ -100,11 +129,14 @@ begin
   end if;
   -- A published version added after the legacy row must initialize only that
   -- version while preserving the existing version and advancing the CAS.
-  set local role postgres;
-  select to_jsonb(public.ensure_fundamentals_progress_current_candidate(
-    '78787878-7878-4787-8787-787878787878',
+  -- The internal seed function is intentionally not executable by postgres or
+  -- service_role. Exercise the authenticated wrapper used by the client.
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', '78787878-7878-4787-8787-787878787878', false);
+  perform set_config('request.jwt.claim.role', 'authenticated', false);
+  select public.ensure_fundamentals_progress_current_candidate_for_current_user(
     'fundamentals.cutover-guard', 'guard-v2', 0
-  )) into v_result;
+  ) into v_result;
   if v_result->'snapshot'->'legacy'->'sourceSnapshot'->'byVersion'->'guard-v2' is null then
     raise exception 'published new version was not initialized: %', v_result;
   end if;
@@ -112,8 +144,7 @@ begin
     raise exception 'new version initialization did not advance candidate revision: %', v_result;
   end if;
   begin
-    perform public.ensure_fundamentals_progress_current_candidate(
-      '78787878-7878-4787-8787-787878787878',
+    perform public.ensure_fundamentals_progress_current_candidate_for_current_user(
       'fundamentals.cutover-guard', 'unknown-version', 0
     );
     raise exception 'unknown published version was accepted';
@@ -137,6 +168,13 @@ begin
        and (item->>'totalSlides')::integer = 1
   ) then
     raise exception 'untouched unit summary was not zero-progress: %', v_result;
+  end if;
+  if not exists (
+    select 1 from jsonb_array_elements(v_result) item
+     where item->>'unitId' = 'fundamentals.cutover-guard'
+       and item->>'passedAt' is not null
+  ) then
+    raise exception 'summary lost the earlier passedAt after a later failed final: %', v_result;
   end if;
   set role service_role;
   perform set_config('request.jwt.claim.role', 'service_role', false);

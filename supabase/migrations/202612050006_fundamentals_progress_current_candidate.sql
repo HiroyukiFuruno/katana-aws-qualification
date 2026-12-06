@@ -1114,7 +1114,7 @@ begin
   v_progress := jsonb_set(jsonb_set(jsonb_set(jsonb_set(v_progress,
     '{reached}', v_slides || v_checkpoints, true), '{completedSlideIds}', v_slides, true),
     '{completedCheckpointIds}', v_checkpoints, true), '{furthestPlanPosition}',
-    to_jsonb(greatest(coalesce((v_progress->>'furthestPlanPosition')::integer,0),v_position + 1)), true);
+    to_jsonb(greatest(coalesce((v_progress->>'furthestPlanPosition')::integer,0),v_position)), true);
   -- 旧shadowにないnullable項目をここで補い、読取側を別形式へ緩めない。
   v_progress := jsonb_set(jsonb_set(jsonb_set(jsonb_set(v_progress,
     '{revision}', to_jsonb(coalesce(v_legacy_revision, v_row.revision + 1)), true),
@@ -1133,7 +1133,7 @@ begin
         '{checkpoints}',
         jsonb_set(
           coalesce(v_snapshot->'answers'->'checkpoints', '{}'::jsonb),
-          array[p_step_id],
+          array[v_entry->'question'->>'questionId'],
           coalesce(p_selected, 'null'::jsonb),
           true
         ),
@@ -1175,7 +1175,7 @@ begin
     ) on conflict (user_id,event_id) do nothing;
     v_result := v_result || jsonb_build_object('checkpointResult', jsonb_build_object(
       'isCorrect', public.fundamentals_import_is_correct(v_entry->'question', v_selected),
-      'explanationRef', 'checkpoint:' || p_step_id
+      'explanationRef', 'checkpoint:' || (v_entry->'question'->>'questionId')
     ));
   end if;
   insert into public.fundamentals_progress_current_candidate_receipt(user_id,request_id,payload_hash,generation,result)
@@ -1226,6 +1226,21 @@ begin
       v_user_id, p_unit_id, p_content_version, p_expected_generation
     );
   end if;
+  if to_regclass('public.fundamentals_unit_progress') is null then
+    select * into v_session from public.fundamentals_final_sessions
+     where user_id=v_user_id and session_id=p_session_id for update;
+    if found then
+      if v_session.unit_id is distinct from p_unit_id
+         or v_session.content_version is distinct from p_content_version
+         or v_session.state is distinct from 'draft' then
+        raise exception 'candidate final session id collision' using errcode = '23505';
+      end if;
+      v_result_snapshot := jsonb_set(v_row.snapshot, '{legacy,finalSessions}',
+        public.fundamentals_current_candidate_final_sessions(v_user_id, p_unit_id), true);
+      return jsonb_build_object('unitId',p_unit_id,'generation',p_expected_generation,
+        'revision',v_row.revision,'snapshot',v_result_snapshot,'sourceWatermarks',v_row.source_watermarks);
+    end if;
+  end if;
   if to_regclass('public.fundamentals_unit_progress') is null
      and v_row.revision is distinct from p_expected_progress_revision then
     raise exception 'stale current candidate progress' using errcode = 'PT412';
@@ -1272,6 +1287,7 @@ begin
     'totalCheckpoints', (select count(*) from jsonb_array_elements(catalog.plan) plan(value) where plan.value->>'kind'='checkpoint'),
     'activeFinalSessionId', source_progress->>'activeFinalSessionId',
     'passedAt', coalesce(
+      passed.passed_at,
       latest.latest->>'passedAt',
       case when coalesce((latest.latest->>'passed')::boolean, false)
         then latest.latest->>'submittedAt' else null end
@@ -1294,6 +1310,14 @@ begin
      where session.user_id=v_user_id and session.unit_id=requested.value->>'unitId'
        and session.content_version=requested.value->>'contentVersion' and session.state='submitted'
     ) candidates order by latest->>'submittedAt' desc nulls last limit 1) latest on true
+  left join lateral (select coalesce(
+      row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->(requested.value->>'contentVersion')->>'passedAt',
+      (select session.submitted_at::text from public.fundamentals_final_sessions session
+        where session.user_id=v_user_id and session.unit_id=requested.value->>'unitId'
+          and session.content_version=requested.value->>'contentVersion'
+          and session.state='submitted' and session.passed
+        order by session.submitted_at desc nulls last, session.session_id desc limit 1)
+    ) passed_at) passed on true
    where catalog.unit_id is not null), '[]'::jsonb);
 end $$;
 
@@ -1383,15 +1407,26 @@ begin
      where catalog.unit_id = p_unit_id
        and catalog.content_version = p_content_version
        and entry.value->>'kind' = 'checkpoint'
-       and entry.value->>'id' = p_question_id
        and entry.value->'question'->>'questionId' = p_question_id
        and (entry.value->'question'->>'revision')::integer = p_question_revision
        and entry.value->'question'->>'sourceVersion' = p_source_version
   ) then
     raise exception 'current candidate checkpoint question does not match catalog' using errcode = '22023';
   end if;
-  select row.snapshot->'answers'->'checkpoints'->p_question_id
-    into v_selected
+  select coalesce(
+    row.snapshot->'answers'->'checkpoints'->p_question_id,
+    (
+      select event.selected
+        from public.learning_events event
+       where event.user_id = v_user_id
+         and event.certification_id = 'fundamentals'
+         and event.question_id = p_question_id
+         and event.question_revision = p_question_revision
+         and event.source_version = p_source_version
+       order by event.answered_at desc, event.event_id desc
+       limit 1
+    )
+  ) into v_selected
     from public.fundamentals_progress_current_candidate row
    where row.user_id = v_user_id and row.unit_id = p_unit_id
      and row.generation = p_expected_generation;
@@ -1422,9 +1457,12 @@ declare
   v_item jsonb; v_question jsonb; v_response jsonb; v_selected jsonb; v_correct jsonb;
   v_event_id uuid; v_event_hash bytea; v_answered_at timestamptz; v_duration integer;
   v_session_id uuid; v_started_at timestamptz; v_submitted_at timestamptz;
+  v_session public.fundamentals_final_sessions%rowtype;
   v_responses jsonb; v_position integer; v_score integer; v_required integer;
   v_start_hash bytea; v_submission_hash bytea; v_progress jsonb; v_source jsonb;
   v_snapshot jsonb; v_revision bigint; v_passed_session uuid; v_passed_at timestamptz;
+  v_existing public.fundamentals_progress_current_candidate%rowtype;
+  v_existing_source jsonb; v_existing_version_progress jsonb; v_active jsonb;
 begin
   if p_user_id is distinct from public.require_learning_user() then
     raise exception 'candidate import target does not belong to caller' using errcode = '42501';
@@ -1444,6 +1482,9 @@ begin
     raise exception 'candidate adapter cannot be used with legacy progress' using errcode='PT409';
   end if;
   v_catalog := public.require_fundamentals_catalog(v_unit_id,v_version);
+  select * into v_existing from public.fundamentals_progress_current_candidate
+   where user_id = p_user_id and unit_id = v_unit_id for update;
+  v_existing_source := coalesce(v_existing.snapshot->'legacy'->'sourceSnapshot', '{}'::jsonb);
   -- Preserve the established receipt contract. The caller holds the unit
   -- advisory lock, so the insert is atomic with all event/session writes.
   for v_item in select value from jsonb_array_elements(p_payload->'checkpointReceipts') loop
@@ -1468,7 +1509,15 @@ begin
     values(p_user_id,v_event_id,v_event_hash,1,'fundamentals',v_question->>'questionId',(v_question->>'revision')::integer,
       v_question->>'sourceVersion',v_question->>'category','study',v_answered_at,v_selected,v_correct,public.fundamentals_import_is_correct(v_question, v_selected),
       v_duration,1,0,case when public.fundamentals_import_is_correct(v_question, v_selected) then 1 else 0 end,
-      jsonb_build_object('kind','lesson-checkpoint','unitId',v_unit_id,'contentVersion',v_version,'stepId',v_item->>'stepId'),
+      jsonb_build_object(
+        'kind','lesson-checkpoint','unitId',v_unit_id,'contentVersion',v_version,
+        'catalogHash',encode(v_catalog.content_hash,'hex'),
+        'stepId',v_item->>'stepId',
+        'questionRef',jsonb_build_object(
+          'questionId',v_question->>'questionId','revision',(v_question->>'revision')::integer,
+          'sourceVersion',v_question->>'sourceVersion'
+        )
+      ),
       v_question->>'selectionPolarity',(v_question->>'requiredChoices')::smallint)
     on conflict(user_id,event_id) do nothing;
     if (select payload_hash from public.learning_events where user_id=p_user_id and event_id=v_event_id) is distinct from v_event_hash then
@@ -1509,29 +1558,118 @@ begin
       v_question := v_catalog.final_questions->v_position; v_response := v_responses->v_position::text; v_event_id := (v_item->'eventIds'->>v_position)::uuid; v_selected := v_response->'selected'; v_correct := public.fundamentals_canonical_selection(v_question,v_question->'correctChoiceIds');
       v_event_hash := public.fundamentals_import_event_hash(jsonb_build_object('kind','lesson-final','sessionId',v_session_id,'position',v_position,'selected',v_selected,'durationMs',(v_response->>'durationMs')::integer,'answeredAt',(v_response->>'selectedAt')::timestamptz));
       insert into public.learning_events(user_id,event_id,payload_hash,schema_version,certification_id,question_id,question_revision,source_version,category,mode,answered_at,selected,correct,is_correct,duration_ms,attempt_number,prior_incorrect_count,reward,fundamentals_session_id,learning_context,selection_polarity,required_choices)
-      values(p_user_id,v_event_id,v_event_hash,1,'fundamentals',v_question->>'questionId',(v_question->>'revision')::integer,v_question->>'sourceVersion',v_question->>'category','study',(v_response->>'selectedAt')::timestamptz,v_selected,v_correct,public.fundamentals_import_is_correct(v_question, v_selected),(v_response->>'durationMs')::integer,1,0,case when public.fundamentals_import_is_correct(v_question, v_selected) then 1 else 0 end,v_session_id,jsonb_build_object('kind','lesson-final','unitId',v_unit_id,'contentVersion',v_version,'sessionId',v_session_id,'position',v_position),v_question->>'selectionPolarity',(v_question->>'requiredChoices')::smallint)
+      values(p_user_id,v_event_id,v_event_hash,1,'fundamentals',v_question->>'questionId',(v_question->>'revision')::integer,v_question->>'sourceVersion',v_question->>'category','study',(v_response->>'selectedAt')::timestamptz,v_selected,v_correct,public.fundamentals_import_is_correct(v_question, v_selected),(v_response->>'durationMs')::integer,1,0,case when public.fundamentals_import_is_correct(v_question, v_selected) then 1 else 0 end,v_session_id,jsonb_build_object(
+        'kind','lesson-final','unitId',v_unit_id,'contentVersion',v_version,
+        'catalogHash',encode(v_catalog.content_hash,'hex'),'sessionId',v_session_id,
+        'position',v_position,'questionRef',jsonb_build_object(
+          'questionId',v_question->>'questionId','revision',(v_question->>'revision')::integer,
+          'sourceVersion',v_question->>'sourceVersion'
+        )
+      ),v_question->>'selectionPolarity',(v_question->>'requiredChoices')::smallint)
       on conflict(user_id,event_id) do nothing;
       if (select payload_hash from public.learning_events where user_id=p_user_id and event_id=v_event_id) is distinct from v_event_hash then raise exception 'submitted final event UUID collision' using errcode='23505'; end if;
     end loop;
   end loop;
+  v_active := p_payload->'activeFinal';
+  if v_active is not null and v_active <> 'null'::jsonb then
+    v_session_id := (v_active->>'sessionId')::uuid;
+    if v_session_id is null
+       or jsonb_typeof(v_active->'startedAt') <> 'string'
+       or jsonb_typeof(v_active->'questionOrder') <> 'array'
+       or jsonb_typeof(v_active->'responses') <> 'object'
+       or (v_active->>'position')::integer not between 0 and jsonb_array_length(v_catalog.final_questions)-1 then
+      raise exception 'invalid imported active final' using errcode='22023';
+    end if;
+    for v_position in 0..jsonb_array_length(v_catalog.final_questions)-1 loop
+      if (v_active->'questionOrder'->v_position->>'position')::integer is distinct from v_position
+         or not public.fundamentals_import_question_matches(
+           v_catalog.final_questions->v_position,
+           (v_active->'questionOrder'->v_position)-'position') then
+        raise exception 'active final question order does not match catalog' using errcode='22023';
+      end if;
+    end loop;
+    v_responses := '{}'::jsonb;
+    for v_position, v_response in
+      select key::integer, value from jsonb_each(v_active->'responses') order by key::integer loop
+      if v_position not between 0 and jsonb_array_length(v_catalog.final_questions)-1 then
+        raise exception 'active final response position is invalid' using errcode='22023';
+      end if;
+      v_responses := jsonb_set(v_responses, array[v_position::text],
+        public.fundamentals_import_response(v_catalog.final_questions->v_position, v_response), true);
+    end loop;
+    v_started_at := (v_active->>'startedAt')::timestamptz;
+    if not isfinite(v_started_at) then raise exception 'active final start time is invalid' using errcode='22023'; end if;
+    v_start_hash := extensions.digest(jsonb_build_object(
+      'unitId',v_unit_id,'contentVersion',v_version,
+      'catalogHash',encode(v_catalog.content_hash,'hex'))::text,'sha256');
+    if v_existing.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->v_version->>'activeFinalSessionId'
+       is not null and v_existing.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->v_version->>'activeFinalSessionId'
+       is distinct from v_session_id::text then
+      raise exception 'member and guest active finals conflict' using errcode='PT412';
+    end if;
+    insert into public.fundamentals_final_sessions(
+      user_id,session_id,unit_id,content_version,catalog_hash,start_hash,question_order,
+      responses,position,required_score,started_at)
+    values(p_user_id,v_session_id,v_unit_id,v_version,v_catalog.content_hash,v_start_hash,
+      v_catalog.final_questions,v_responses,(v_active->>'position')::integer,
+      ceil(jsonb_array_length(v_catalog.final_questions)*0.8)::integer,v_started_at)
+    on conflict(user_id,session_id) do nothing;
+    select * into v_session from public.fundamentals_final_sessions
+     where user_id=p_user_id and session_id=v_session_id for update;
+    if v_session.state <> 'draft' or v_session.question_order is distinct from v_catalog.final_questions
+       or v_session.responses is distinct from v_responses
+       or v_session.position is distinct from (v_active->>'position')::integer then
+      raise exception 'active final session UUID collision' using errcode='23505';
+    end if;
+  end if;
   select session_id, submitted_at into v_passed_session, v_passed_at
     from public.fundamentals_final_sessions
    where user_id = p_user_id and unit_id = v_unit_id and content_version = v_version
      and state = 'submitted' and passed
    order by submitted_at desc nulls last, session_id desc limit 1;
-  v_progress := jsonb_build_object(
-    'completedSlideIds',p_payload->'completedSlideIds',
-    'completedCheckpointIds',p_payload->'completedCheckpointIds',
-    'furthestPlanPosition',(p_payload->>'furthestPlanPosition')::integer,
-    'resumeStage',p_payload->>'resumeStage','resumeStepId',p_payload->'resumeStepId',
-    'activeFinalSessionId',null,'passedFinalSessionId',to_jsonb(v_passed_session::text),
-    'passedAt',to_jsonb(v_passed_at),'revision',0,
-    'status',case when p_payload->>'resumeStage'='result' then 'completed' else 'active' end
+  v_existing_version_progress := coalesce(v_existing_source->'byVersion'->v_version, '{}'::jsonb);
+  v_progress := v_existing_version_progress || jsonb_build_object(
+    'completedSlideIds',(
+      select coalesce(jsonb_agg(value order by value),'[]'::jsonb) from (
+        select value from jsonb_array_elements_text(coalesce(v_existing_version_progress->'completedSlideIds','[]'::jsonb))
+        union
+        select value from jsonb_array_elements_text(p_payload->'completedSlideIds')
+      ) merged
+    ),
+    'completedCheckpointIds',(
+      select coalesce(jsonb_agg(value order by value),'[]'::jsonb) from (
+        select value from jsonb_array_elements_text(coalesce(v_existing_version_progress->'completedCheckpointIds','[]'::jsonb))
+        union
+        select value from jsonb_array_elements_text(p_payload->'completedCheckpointIds')
+      ) merged
+    ),
+    'furthestPlanPosition',greatest(coalesce((v_existing_version_progress->>'furthestPlanPosition')::integer,0),(p_payload->>'furthestPlanPosition')::integer),
+    'resumeStage',case
+      when v_active is not null and v_active <> 'null'::jsonb then 'final'
+      when coalesce((v_existing_version_progress->>'furthestPlanPosition')::integer,0) > (p_payload->>'furthestPlanPosition')::integer
+        then coalesce(v_existing_version_progress->>'resumeStage',p_payload->>'resumeStage')
+      else p_payload->>'resumeStage' end,
+    'resumeStepId',case
+      when v_active is not null and v_active <> 'null'::jsonb then null
+      when coalesce((v_existing_version_progress->>'furthestPlanPosition')::integer,0) > (p_payload->>'furthestPlanPosition')::integer
+        then coalesce(v_existing_version_progress->'resumeStepId','null'::jsonb)
+      else p_payload->'resumeStepId' end,
+    'activeFinalSessionId',case when v_active is not null and v_active <> 'null'::jsonb then to_jsonb(v_session_id::text) else coalesce(v_existing_version_progress->'activeFinalSessionId','null'::jsonb) end,
+    'passedFinalSessionId',case when v_passed_session is not null then to_jsonb(v_passed_session::text) else coalesce(v_existing_version_progress->'passedFinalSessionId','null'::jsonb) end,
+    'passedAt',case when v_passed_at is not null then to_jsonb(v_passed_at) else coalesce(v_existing_version_progress->'passedAt','null'::jsonb) end,
+    'revision',coalesce((v_existing_version_progress->>'revision')::integer,0)+1,
+    'status',case when p_payload->>'resumeStage'='result' or v_existing_version_progress->>'status'='completed' then 'completed' else 'active' end
   );
-  v_source := jsonb_build_object('reached','[]'::jsonb,'byVersion',jsonb_build_object(v_version,v_progress),'answers',jsonb_build_object('final',public.fundamentals_current_candidate_final_sessions(p_user_id,v_unit_id)),'stage',p_payload->>'resumeStage','status',v_progress->>'status','provenance',jsonb_build_object('watermarks',jsonb_build_object()),'sourceVersions',jsonb_build_array(v_version));
+  v_source := v_existing_source || jsonb_build_object(
+    'reached',coalesce(v_existing_source->'reached','[]'::jsonb) || p_payload->'completedSlideIds' || p_payload->'completedCheckpointIds',
+    'byVersion',coalesce(v_existing_source->'byVersion','{}'::jsonb) || jsonb_build_object(v_version,v_progress),
+    'answers',coalesce(v_existing_source->'answers',jsonb_build_object()) || jsonb_build_object('final',public.fundamentals_current_candidate_final_sessions(p_user_id,v_unit_id)),
+    'stage',v_progress->>'resumeStage','status',v_progress->>'status',
+    'sourceVersions',coalesce(v_existing_source->'sourceVersions','[]'::jsonb) || jsonb_build_array(v_version)
+  );
   select revision into v_revision from public.fundamentals_progress_current_candidate where user_id=p_user_id and unit_id=v_unit_id for update;
   v_revision := coalesce(v_revision,-1)+1;
-  v_snapshot := jsonb_build_object('reached','[]'::jsonb,'answers','{}'::jsonb,'legacy',jsonb_build_object('sourceSnapshot',v_source,'finalSessions',public.fundamentals_current_candidate_final_sessions(p_user_id,v_unit_id)));
+  v_snapshot := jsonb_build_object('reached',v_source->'reached','answers',coalesce(v_existing.snapshot->'answers','{}'::jsonb),'legacy',jsonb_build_object('sourceSnapshot',v_source,'finalSessions',public.fundamentals_current_candidate_final_sessions(p_user_id,v_unit_id)));
   insert into public.fundamentals_progress_current_candidate(user_id,unit_id,generation,revision,snapshot,source_watermarks) values(p_user_id,v_unit_id,p_expected_generation,v_revision,v_snapshot,'{}'::jsonb)
   on conflict(user_id,unit_id) do update set generation=excluded.generation,revision=greatest(public.fundamentals_progress_current_candidate.revision,excluded.revision),snapshot=excluded.snapshot,updated_at=clock_timestamp();
   insert into public.migration_items(user_id,manifest_id,source_row_id,import_kind,payload_hash,outcome) values(p_user_id,p_manifest_id,p_source_row_id,'fundamentals-unit',p_payload_hash,'accepted');

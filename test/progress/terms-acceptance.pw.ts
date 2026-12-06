@@ -62,7 +62,12 @@ test('member acceptance is owner- and version-scoped across direct learning URLs
     await expect(firstPage.getByRole('button', { name: 'アカウントを削除' })).toBeVisible();
     await firstPage.goto('/ja/login/');
     await expect(firstPage.getByRole('button', { name: '規約に同意して開始' })).toHaveCount(0);
-    await firstPage.goto('/ja/auth/callback/');
+    try {
+      await firstPage.goto('/ja/auth/callback/', { waitUntil: 'commit' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes('ERR_ABORTED')) throw error;
+    }
     await expect(firstPage.getByRole('button', { name: '規約に同意して開始' })).toHaveCount(0);
     await openAsMember(firstPage, first);
     await firstPage.getByRole('button', { name: '規約に同意して開始' }).click();

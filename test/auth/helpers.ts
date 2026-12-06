@@ -20,10 +20,28 @@ export async function authorizationUrl(page: Page, locale: Locale = 'ja') {
 export async function signIn(page: Page, username = 'learner') {
   await page.goto('/ja/login/');
   const url = await authorizationUrl(page);
-  await page.goto(url);
-  await page.getByLabel('Username or email').fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('integration-only');
-  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  try {
+    await page.goto(url, { waitUntil: 'commit' });
+  } catch (error) {
+    // The callback can replace the authorize document before Playwright's
+    // commit wait resolves. The following locator waits decide whether the
+    // browser reached the IdP form or an already authenticated app page.
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes('ERR_ABORTED')) throw error;
+  }
+  const usernameField = page.getByLabel('Username or email');
+  const accountMenuBeforeLogin = page.getByRole('button', { name: 'アカウントメニュー' });
+  if ((await accountMenuBeforeLogin.count()) === 0) {
+    await Promise.race([
+      usernameField.waitFor({ state: 'visible', timeout: 10_000 }),
+      accountMenuBeforeLogin.waitFor({ state: 'visible', timeout: 10_000 }),
+    ]);
+    if ((await accountMenuBeforeLogin.count()) === 0) {
+      await usernameField.fill(username);
+      await page.getByLabel('Password', { exact: true }).fill('integration-only');
+      await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+    }
+  }
   await expect(page).toHaveURL(/\/ja\/dashboard\/$/);
   await expect(page.locator('header a.brand')).toHaveAttribute('href', '/ja/dashboard/');
   const accountMenu = page.getByRole('button', { name: 'アカウントメニュー' });

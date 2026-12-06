@@ -59,7 +59,10 @@ export async function calendarAction(
     return respond(200, await forgetCalendarLink(rpc, principal, provider, input));
   const reauthorization =
     provider === 'google' &&
-    (input.action === 'start' || input.action === 'complete' || input.action === 'calendars') &&
+    (input.action === 'start' ||
+      input.action === 'complete' ||
+      input.action === 'calendars' ||
+      input.action === 'deliver') &&
     env.reauthorization?.userId === principal.owner &&
     env.reauthorization.expiresAt > Date.now()
       ? env.reauthorization.adapter

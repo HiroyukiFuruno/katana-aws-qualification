@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { allowGuestStorage } from './guest-exam.helpers';
+import { allowGuestStorage, historyKey } from './guest-exam.helpers';
 
 const draftPrefix = 'katana.practice-draft.v1.guest.';
 
@@ -88,6 +88,41 @@ test('consented guest study restores an unsent answer after reload and clears it
     await page.reload();
     await expect(page.locator('#question-title')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '学習を始める', exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('answered study result survives settings round trip without duplicate history', async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto('/ja/study/saa-c03/');
+    await allowGuestStorage(page);
+    await page.getByRole('button', { name: '学習を始める', exact: true }).click();
+    await expect(page.locator('#question-title')).toBeVisible();
+    await answerFirstChoice(page);
+    await page.getByRole('button', { name: '採点する', exact: true }).click();
+    await expect(
+      page.locator('section[aria-labelledby="question-title"]').getByRole('status'),
+    ).toBeVisible();
+
+    await page.locator('.course-nav').getByRole('button', { name: '設定', exact: true }).click();
+    await page.locator('.course-nav').getByRole('button', { name: '学ぶ', exact: true }).click();
+    await expect(
+      page.locator('section[aria-labelledby="question-title"]').getByRole('status'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: '採点する', exact: true })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate((key) => {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw).length : 0;
+        }, historyKey),
+      )
+      .toBe(1);
   } finally {
     await context.close();
   }

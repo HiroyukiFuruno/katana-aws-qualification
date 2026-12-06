@@ -4,10 +4,23 @@ import type { ProgressOwner } from './progress/types';
 import { type Question, questionKey } from './questions';
 
 export const practiceDraftPrefix = 'katana.practice-draft.v1.';
+const practiceDraftTabKey = 'katana.practice-draft-tab.v1';
+
+function tabId() {
+  try {
+    const existing = sessionStorage.getItem(practiceDraftTabKey);
+    if (existing) return existing;
+    const created = crypto.randomUUID();
+    sessionStorage.setItem(practiceDraftTabKey, created);
+    return created;
+  } catch {
+    return 'shared';
+  }
+}
 
 function storageKey(owner: ProgressOwner, certificationId: string, mode: 'study' | 'review') {
   const identity = owner.kind === 'member' ? `member.${owner.userId}` : 'guest';
-  return `${practiceDraftPrefix}${identity}.${owner.generation}.${certificationId}.${mode}`;
+  return `${practiceDraftPrefix}${identity}.${owner.generation}.${certificationId}.${tabId()}.${mode}`;
 }
 
 export function practiceDraftKey(
@@ -111,4 +124,12 @@ export function removePracticeDrafts(owner: ProgressOwner | undefined, certifica
   if (!owner) return;
   removePracticeDraft(owner, certificationId, 'study');
   removePracticeDraft(owner, certificationId, 'review');
+  try {
+    const identity = owner.kind === 'member' ? `member.${owner.userId}` : 'guest';
+    const prefix = `${practiceDraftPrefix}${identity}.${owner.generation}.${certificationId}.`;
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+    for (const key of keys) if (key?.startsWith(prefix)) localStorage.removeItem(key);
+  } catch {
+    // 保存領域の制限で削除できなくても、学習操作は継続する。
+  }
 }

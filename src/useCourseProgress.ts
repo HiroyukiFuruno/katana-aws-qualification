@@ -45,7 +45,6 @@ export function useCourseProgress(
     [...known.values()],
     archivedBank,
   );
-
   useEffect(() => {
     if (historyError) setNotice('historyFailed');
   }, [historyError]);
@@ -61,9 +60,10 @@ export function useCourseProgress(
     setSession({ questions: randomizePracticeQuestions(items), index: 0, correct: 0 });
   const close = () => setSession(undefined);
   const next = () => setSession((current) => current && { ...current, index: current.index + 1 });
-
   async function answer(selected: string[], elapsed: number) {
     if (!question || (page !== 'study' && page !== 'review')) throw new Error(t('questionMissing'));
+    const existing = session?.answers?.[session.index];
+    if (existing) return existing;
     setBusy(true);
     try {
       const result = await saveAttempt(
@@ -76,8 +76,15 @@ export function useCourseProgress(
       );
       setHistory(result.history);
       clearDraft();
-      setSession(
-        (current) => current && { ...current, correct: current.correct + result.attempt.reward },
+      setSession((current) =>
+        current
+          ? {
+              ...current,
+              correct: current.correct + result.attempt.reward,
+              answers: { ...current.answers, [current.index]: result.attempt },
+              selections: { ...current.selections, [current.index]: result.attempt.selected },
+            }
+          : current,
       );
       if (result.indexFailed) setNotice('wrongIndexFailed');
       return result.attempt;
@@ -85,7 +92,6 @@ export function useCourseProgress(
       setBusy(false);
     }
   }
-
   function updateExamHistory(updated: Attempt[], indexFailed: boolean) {
     setHistory(updated);
     if (indexFailed) setNotice('wrongIndexFailed');

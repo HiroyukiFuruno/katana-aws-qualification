@@ -12,6 +12,7 @@ type Props = {
   onAnswer: (selected: string[], elapsed: number) => Promise<Attempt>;
   onNext: () => void;
   last: boolean;
+  saved?: Attempt;
   savedSelection?: string[];
   savedElapsedMs?: number;
   onSelection?: (selected: string[]) => void;
@@ -22,19 +23,20 @@ export function QuestionCard({
   onAnswer,
   onNext,
   last,
+  saved,
   savedSelection,
-  savedElapsedMs,
+  savedElapsedMs = 0,
   onSelection,
   onElapsed,
 }: Props) {
   const { locale, t } = usePreferences();
-  const [selected, setSelected] = useState<string[]>(savedSelection ?? []);
-  const [result, setResult] = useState<Attempt>();
+  const [selected, setSelected] = useState<string[]>(() => saved?.selected ?? savedSelection ?? []);
+  const [result, setResult] = useState<Attempt | undefined>(() => saved);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const resultSummary = useRef<HTMLParagraphElement>(null);
   const [error, setError] = useState(false);
-  const [started] = useState(() => performance.now() - (savedElapsedMs ?? 0));
+  const [started] = useState(() => performance.now() - savedElapsedMs);
   const elapsedRef = useRef(onElapsed);
   elapsedRef.current = onElapsed;
   useEffect(() => {
@@ -53,6 +55,12 @@ export function QuestionCard({
   useEffect(() => {
     if (result) resultSummary.current?.focus();
   }, [result]);
+  useEffect(() => {
+    if (!result && saved) {
+      setSelected(saved.selected);
+      setResult(saved);
+    }
+  }, [result, saved]);
   async function submit() {
     if (pending.current || result || !complete) return;
     pending.current = true;

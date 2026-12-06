@@ -72,7 +72,7 @@ export function useCoursePracticeSessions(
   const updateElapsed = useCallback(
     (elapsedMs: number) =>
       setSession((current) =>
-        current
+        current && !current.answers?.[current.index]
           ? { ...current, elapsedMs: { ...current.elapsedMs, [current.index]: elapsedMs } }
           : current,
       ),

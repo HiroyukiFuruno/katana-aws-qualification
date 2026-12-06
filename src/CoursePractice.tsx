@@ -50,8 +50,9 @@ export function CoursePractice({
         </div>
         <SiteAd placement="inline" />
         <QuestionCard
-          key={questionKey(question)}
+          key={`${mode}:${questionKey(question)}`}
           question={question}
+          saved={session.answers?.[session.index]}
           onAnswer={answer}
           last={session.index + 1 === session.questions.length}
           onNext={next}

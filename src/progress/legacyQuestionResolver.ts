@@ -1,3 +1,6 @@
+import compatibilityQuestions from '../fundamentals/delivery/compatibilityQuestionAssets.json' with {
+  type: 'json',
+};
 import { legacyFullLesson } from '../fundamentals/delivery/legacyFullAsset';
 import { legacyQuestionLocation } from '../fundamentals/delivery/legacyRecordAsset';
 import type { Locale } from '../locales';
@@ -12,6 +15,12 @@ export function createLegacyQuestionResolver(fetcher: Fetcher, locale?: Locale) 
     const existing = questions.get(key);
     if (existing) return existing;
     const pending = (async () => {
+      const compatibilityQuestion = compatibilityQuestions.find(
+        (question) => question.id === questionId && question.revision === revision,
+      );
+      if (compatibilityQuestion && (!locale || locale === 'ja')) {
+        return compatibilityQuestion as Question;
+      }
       const location = legacyQuestionLocation(questionId, revision);
       if (!location) return undefined;
       const asset = await legacyFullLesson(

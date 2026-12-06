@@ -5,7 +5,7 @@ import { readLessonRecordAsset } from './recordAsset';
 const compatibilityRecords = compatibilityRecordAssets.assets;
 
 export function legacyQuestionLocation(questionId: string, revision: number) {
-  for (const asset of legacyRecordAssets.assets) {
+  for (const asset of [...legacyRecordAssets.assets, ...compatibilityRecords]) {
     if (
       [...asset.checkpoints, ...asset.finalQuestions].some(
         (question) => question.id === questionId && question.revision === revision,

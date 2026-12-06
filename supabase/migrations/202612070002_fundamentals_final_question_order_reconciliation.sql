@@ -12,10 +12,22 @@ create function public.save_fundamentals_final_response_current_candidate(
 ) returns jsonb language plpgsql security definer set search_path = public, auth, extensions as $$
 declare
   v_user_id uuid := public.require_learning_generation(p_expected_generation);
+  v_unit_id text;
   v_session public.fundamentals_final_sessions%rowtype;
   v_catalog public.published_fundamentals_catalogs%rowtype;
   v_contract_mismatch boolean;
 begin
+  -- The candidate final RPCs and the legacy sync trigger both acquire the
+  -- unit advisory lock before the session row.  Acquire it before this
+  -- wrapper's FOR UPDATE so response/finalize cannot invert that order.
+  select unit_id into v_unit_id
+    from public.fundamentals_final_sessions
+   where user_id = v_user_id and session_id = p_session_id;
+  if v_unit_id is null then
+    raise exception 'final session is not an active draft' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(
+    v_user_id::text || ':candidate:unit:' || v_unit_id, 207006));
   select * into v_session
     from public.fundamentals_final_sessions
    where user_id = v_user_id and session_id = p_session_id

@@ -261,6 +261,11 @@ language plpgsql security definer set search_path = public, auth, extensions as 
 declare
   v_row public.fundamentals_progress_current_candidate%rowtype;
 begin
+  -- All current-candidate paths acquire the unit lock before the candidate
+  -- row.  The legacy sync trigger follows the same order; taking the lock in
+  -- this wrapper prevents a base-row -> advisory-lock inversion.
+  perform pg_advisory_xact_lock(hashtextextended(
+    p_user_id::text || ':candidate:unit:' || p_unit_id, 207006));
   select * into v_row from public.ensure_fundamentals_progress_current_candidate_base(
     p_user_id, p_unit_id, p_content_version, p_generation);
   perform public.migrate_fundamentals_final_draft_current_candidate(
@@ -281,6 +286,8 @@ declare
   v_user_id uuid := public.require_learning_generation(p_generation);
   v_row public.fundamentals_progress_current_candidate%rowtype;
 begin
+  perform pg_advisory_xact_lock(hashtextextended(
+    v_user_id::text || ':candidate:unit:' || p_unit_id, 207006));
   select * into v_row from public.ensure_fundamentals_progress_current_candidate_base(
     v_user_id, p_unit_id, p_content_version, p_generation);
   perform public.migrate_fundamentals_final_draft_current_candidate(

@@ -22,10 +22,12 @@ export async function signIn(page: Page, username = 'learner') {
   const url = await authorizationUrl(page);
   try {
     await page.goto(url, { waitUntil: 'commit' });
-  } catch {
+  } catch (error) {
     // The callback can replace the authorize document before Playwright's
     // commit wait resolves. The following locator waits decide whether the
     // browser reached the IdP form or an already authenticated app page.
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes('ERR_ABORTED')) throw error;
   }
   const usernameField = page.getByLabel('Username or email');
   const accountMenuBeforeLogin = page.getByRole('button', { name: 'アカウントメニュー' });

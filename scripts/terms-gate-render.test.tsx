@@ -48,23 +48,17 @@ test('unaccepted and asynchronous checks remain gated', () => {
   expect(render('terms-publication:guest:async', () => Promise.resolve(true))).toContain('Checking');
 });
 
-test('member cache is scoped to the authenticated account and terms version', () => {
-  const values = new Map<string, string>();
-  Object.assign(globalThis, {
-    window: {
-      sessionStorage: {
-        getItem: values.get.bind(values),
-        setItem: values.set.bind(values),
-        removeItem: values.delete.bind(values),
-      },
-    },
-  });
-  values.set('katana-aws:terms-accepted-session:terms-publication:member:account-a', 'accepted');
-  expect(render('terms-publication:member:account-a', () => Promise.resolve(false))).toContain(
+test('member checks never render content before the server result for any account or terms version', () => {
+  expect(render('terms-publication:member:account-a', () => Promise.resolve(false))).not.toContain(
     'content',
   );
-  expect(render('terms-publication:member:account-b', () => Promise.resolve(false))).toContain(
+  expect(render('terms-publication:member:account-a', () => Promise.resolve(false))).not.toContain(
     'Checking',
   );
-  expect(render('terms-next:member:account-a', () => Promise.resolve(false))).toContain('Checking');
+  expect(render('terms-publication:member:account-b', () => Promise.resolve(false))).toContain(
+    'aria-busy="true"',
+  );
+  expect(render('terms-next:member:account-a', () => Promise.resolve(false))).toContain(
+    'aria-busy="true"',
+  );
 });

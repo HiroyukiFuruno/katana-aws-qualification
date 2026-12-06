@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import type { TermsAcceptance } from './acceptance';
-import { initialGateState, writeSessionAcceptance } from './termsSessionCache';
 
 type GateState = 'checking' | 'checkFailed' | 'required' | 'saving' | 'saveFailed' | 'accepted';
 
@@ -63,7 +62,15 @@ function TermsDecision({
   retry: () => void;
   children: ReactNode;
 }) {
-  const [state, setState] = useState<GateState>(() => initialGateState(acceptance, identity));
+  const isMember = identity.includes(':member:');
+  const [state, setState] = useState<GateState>(() => {
+    if (isMember || !acceptance.loadSync) return 'checking';
+    try {
+      return acceptance.loadSync() ? 'accepted' : 'required';
+    } catch {
+      return 'checkFailed';
+    }
+  });
 
   useEffect(() => {
     let current = true;
@@ -71,7 +78,6 @@ function TermsDecision({
       try {
         const accepted = await acceptance.load();
         if (current) {
-          writeSessionAcceptance(identity, accepted);
           setState(accepted ? 'accepted' : 'required');
         }
       } catch {
@@ -82,13 +88,12 @@ function TermsDecision({
     return () => {
       current = false;
     };
-  }, [acceptance, identity]);
+  }, [acceptance]);
 
   async function accept() {
     setState('saving');
     try {
       await acceptance.accept();
-      writeSessionAcceptance(identity, true);
       setState('accepted');
     } catch {
       setState('saveFailed');
@@ -97,6 +102,9 @@ function TermsDecision({
 
   if (state === 'accepted') return children;
   if (state === 'checking' || state === 'checkFailed') {
+    if (state === 'checking' && isMember) {
+      return <main id="main" className="shell" aria-busy="true" />;
+    }
     return (
       <main id="main" className="shell" aria-busy={state === 'checking'}>
         <p role={state === 'checking' ? 'status' : 'alert'}>

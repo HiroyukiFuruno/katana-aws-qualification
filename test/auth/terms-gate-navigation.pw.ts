@@ -1,7 +1,31 @@
+import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { acceptTerms, signIn } from './helpers';
+import { acceptTerms, runAdapter, signIn } from './helpers';
 
-test('member terms cache survives full navigation without crossing accounts', async ({ page }) => {
+function revokeTermsAcceptance(userId: string) {
+  if (!/^[0-9a-f-]{36}$/.test(userId)) throw new Error('Unexpected integration user id.');
+  const container = process.env.KAQ_AUTH_DB_CONTAINER ?? 'kaq-auth-integration-database-1';
+  const result = spawnSync(
+    'docker',
+    [
+      'exec',
+      container,
+      'psql',
+      '-U',
+      'supabase_auth_admin',
+      '-d',
+      'kaq_auth',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      `delete from public.terms_acceptances where user_id = '${userId}' and terms_version = 'terms-publication';`,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (result.status !== 0) throw new Error(`${result.stdout ?? ''}${result.stderr ?? ''}`);
+}
+
+test('member terms gate survives full navigation without crossing accounts', async ({ page }) => {
   await page.addInitScript(() => {
     const observations: string[] = [];
     const record = () => {
@@ -27,10 +51,6 @@ test('member terms cache survives full navigation without crossing accounts', as
     if (observations) observations.length = 0;
   });
 
-  const cachedKeys = await page.evaluate(() =>
-    Object.keys(sessionStorage).filter((key) => key.startsWith('katana-aws:terms-accepted-session:')),
-  );
-  expect(cachedKeys).toHaveLength(1);
   await page.goto('/ja/study/saa-c03/?mode=exam');
   await expect(page.getByRole('button', { name: '規約に同意して開始' })).toHaveCount(0);
   const navigationObservations = await page.evaluate(
@@ -41,6 +61,9 @@ test('member terms cache survives full navigation without crossing accounts', as
   await page.context().clearCookies();
   await page.evaluate(() => localStorage.clear());
   await signIn(page, 'other');
+
+  const otherAccount = await runAdapter<{ id: string }>(page, 'account');
+  revokeTermsAcceptance(otherAccount.id);
   await page.goto('/ja/study/saa-c03/?mode=exam');
   await expect(page.getByRole('button', { name: '規約に同意して開始' })).toBeVisible();
   const otherAccountObservations = await page.evaluate(

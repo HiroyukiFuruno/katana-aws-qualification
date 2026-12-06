@@ -15,7 +15,6 @@ test('実hookはbusy中のpendingを保持し解除後に一度だけ復帰す�
         savedAt: Date.now(),
       }),
     );
-    sessionStorage.setItem('kaq.calendar.authorization.callback.v1', String(Date.now()));
   });
   await page.goto('/');
   await page.setContent('<div id="root"></div>');
@@ -29,6 +28,10 @@ test('実hookはbusy中のpendingを保持し解除後に一度だけ復帰す�
   expect(
     await page.evaluate(() => sessionStorage.getItem('kaq.calendar.authorization.return.v1')),
   ).toBeTruthy();
+  await page.evaluate(() => {
+    sessionStorage.setItem('kaq.calendar.authorization.callback.v1', String(Date.now()));
+    window.dispatchEvent(new Event('kaq.calendar.authorization.callback'));
+  });
   await page.getByRole('button', { name: 'release' }).click();
   await expect(page.getByTestId('calls')).toHaveText('1');
   expect(

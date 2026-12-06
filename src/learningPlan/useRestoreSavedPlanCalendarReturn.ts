@@ -4,6 +4,7 @@ import {
   peekCalendarAuthorizationReturn,
 } from './calendarAuthorizationReturn';
 import {
+  calendarAuthorizationCallbackEvent,
   hasCalendarAuthorizationCallback,
   sessionStorageOrUndefined,
 } from './calendarAuthorizationStorage';
@@ -27,8 +28,15 @@ export function useRestoreSavedPlanCalendarReturn({
   const restoredReturn = useRef<string | undefined>(undefined);
   const attemptedReturn = useRef<string | undefined>(undefined);
   const restoringReturn = useRef(false);
+  const [callbackSignal, setCallbackSignal] = useState(0);
   const [planChanged, setPlanChanged] = useState(false);
   useEffect(() => {
+    const handleCallback = () => setCallbackSignal((value) => value + 1);
+    window.addEventListener(calendarAuthorizationCallbackEvent, handleCallback);
+    return () => window.removeEventListener(calendarAuthorizationCallbackEvent, handleCallback);
+  }, []);
+  useEffect(() => {
+    void callbackSignal;
     if (!accountId || notice !== 'ready' || busy) return;
     const storage = sessionStorageOrUndefined();
     if (!storage || !hasCalendarAuthorizationCallback(storage)) return;
@@ -60,6 +68,6 @@ export function useRestoreSavedPlanCalendarReturn({
       .finally(() => {
         restoringReturn.current = false;
       });
-  }, [accountId, busy, notice, plans, prepare]);
+  }, [accountId, busy, callbackSignal, notice, plans, prepare]);
   return planChanged;
 }

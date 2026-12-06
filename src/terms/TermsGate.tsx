@@ -34,6 +34,7 @@ export function TermsGate({
     <TermsDecision
       key={`${identity}:${attempt}`}
       acceptance={acceptance}
+      identity={identity}
       labels={labels}
       termsHref={termsHref}
       exitHref={exitHref}
@@ -46,6 +47,7 @@ export function TermsGate({
 
 function TermsDecision({
   acceptance,
+  identity,
   labels,
   termsHref,
   exitHref,
@@ -53,20 +55,31 @@ function TermsDecision({
   children,
 }: {
   acceptance: TermsAcceptance;
+  identity: string;
   labels: TermsPrompt;
   termsHref: string;
   exitHref: string;
   retry: () => void;
   children: ReactNode;
 }) {
-  const [state, setState] = useState<GateState>('checking');
+  const isMember = identity.includes(':member:');
+  const [state, setState] = useState<GateState>(() => {
+    if (isMember || !acceptance.loadSync) return 'checking';
+    try {
+      return acceptance.loadSync() ? 'accepted' : 'required';
+    } catch {
+      return 'checkFailed';
+    }
+  });
 
   useEffect(() => {
     let current = true;
     async function check() {
       try {
         const accepted = await acceptance.load();
-        if (current) setState(accepted ? 'accepted' : 'required');
+        if (current) {
+          setState(accepted ? 'accepted' : 'required');
+        }
       } catch {
         if (current) setState('checkFailed');
       }
@@ -89,6 +102,9 @@ function TermsDecision({
 
   if (state === 'accepted') return children;
   if (state === 'checking' || state === 'checkFailed') {
+    if (state === 'checking' && isMember) {
+      return <main id="main" className="shell" aria-busy="true" />;
+    }
     return (
       <main id="main" className="shell" aria-busy={state === 'checking'}>
         <p role={state === 'checking' ? 'status' : 'alert'}>

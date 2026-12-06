@@ -7,7 +7,7 @@ const paths = (
       (
         await readdir(root, { recursive: true })
       )
-        .filter((path) => path.endsWith('.test.ts'))
+        .filter((path) => path.endsWith('.test.ts') || path.endsWith('.test.tsx'))
         .map((path) => `./${root}/${path}`),
     ),
   )

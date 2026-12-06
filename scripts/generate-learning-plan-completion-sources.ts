@@ -26,9 +26,12 @@ for (const { id } of planCourses) {
   lessons[id] = units;
 }
 
-const legacyLessons = await read<
-  Record<string, Record<string, { current: string; previous: string[] }>>
+const aliases = await read<
+  Record<string, Record<string, { current: string; previous: string[] }>> & {
+    applied?: Record<string, { current: string; previous: string[] }>;
+  }
 >('src/learningPlan/completion-version-aliases.json');
+const { applied: legacyApplied = {}, ...legacyLessons } = aliases;
 for (const [certificationId, units] of Object.entries(legacyLessons)) {
   for (const [unitId, version] of Object.entries(units)) {
     const current = lessons[certificationId]?.[unitId];
@@ -77,7 +80,7 @@ for (const lessonId of (await readdir(lessonsPath, { withFileTypes: true }))
 }
 
 const path = 'src/learningPlan/completion-sources.json';
-const result = { lessons, legacyLessons, applied };
+const result = { lessons, legacyLessons, legacyApplied, applied };
 if (process.argv.includes('--check')) assert.deepEqual(await read<unknown>(path), result);
 else await writeFile(path, `${JSON.stringify(result, null, 2)}\n`);
 console.log(

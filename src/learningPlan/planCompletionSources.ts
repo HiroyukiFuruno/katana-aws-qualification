@@ -6,6 +6,8 @@ const legacyLessons: Record<
   string,
   Record<string, { current: string; previous: readonly string[] }>
 > = sources.legacyLessons;
+const legacyApplied: Record<string, { current: string; previous: readonly string[] }> =
+  sources.legacyApplied;
 const applied: Record<string, { completionVersion: string; certificationIds: string[] }> =
   sources.applied;
 
@@ -36,7 +38,7 @@ export function planCompletionVersions(
   if (!current) return [];
   return compatibleCompletionVersions(
     current,
-    kind === 'lesson' ? legacyLessons[certificationId]?.[activityId] : undefined,
+    kind === 'lesson' ? legacyLessons[certificationId]?.[activityId] : legacyApplied[activityId],
   );
 }
 

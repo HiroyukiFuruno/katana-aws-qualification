@@ -61,7 +61,9 @@ export function readCurrentCandidateSnapshot(
   const snapshotValue: Record<string, unknown> = {
     unitId: asset.unit.id,
     contentVersion: asset.contentVersion,
-    progress: sourceProgress,
+    // CASの正本は外側のcandidate行。バックフィル後に旧進捗のrevisionが
+    // 異なっていても、次の要求のexpected revisionには使わない。
+    progress: { ...sourceProgress, revision: row.revision },
     sessions,
   };
   if (row.checkpointResult !== undefined) snapshotValue.checkpointResult = row.checkpointResult;

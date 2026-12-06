@@ -1,5 +1,6 @@
 export const userId = '97979797-9797-4979-8979-979797979797';
 export const sessionId = '96969696-9696-4969-8969-969696969696';
+export const passedSessionId = '96969696-9696-4969-8969-969696969697';
 export const unitId = 'fundamentals.current-member-candidate';
 export const version = 'b'.repeat(64);
 const question = {
@@ -61,6 +62,11 @@ values ('${unitId}','${version}',extensions.digest('candidate-member','sha256'),
 insert into public.fundamentals_final_sessions(user_id,session_id,unit_id,content_version,catalog_hash,start_hash,question_order,responses,position,state,required_score,revision)
 values ('${userId}','${sessionId}','${unitId}','${version}',extensions.digest('candidate-member','sha256'),extensions.digest(jsonb_build_object('unitId','fundamentals.current-member-candidate','contentVersion',repeat('b',64),'catalogHash',encode(extensions.digest('candidate-member','sha256'),'hex'))::text,'sha256'),
   (select jsonb_agg(jsonb_build_object('questionId','candidate-member-q'||n,'revision',1,'sourceVersion','${version}','choiceIds',jsonb_build_array('a','b'),'correctChoiceIds',jsonb_build_array('a'),'requiredChoices',1,'category','fundamentals') order by n) from generate_series(1,12) n), '{}'::jsonb,0,'draft',10,0);
+insert into public.fundamentals_final_sessions(user_id,session_id,unit_id,content_version,catalog_hash,start_hash,question_order,responses,position,state,score,passed,required_score,started_at,submitted_at,submitted_received_at,revision,submission_hash)
+values ('${userId}','${passedSessionId}','${unitId}','${version}',extensions.digest('candidate-member','sha256'),extensions.digest('candidate-member-passed','sha256'),
+  (select jsonb_agg(jsonb_build_object('questionId','candidate-member-q'||n,'revision',1,'sourceVersion','${version}','choiceIds',jsonb_build_array('a','b'),'correctChoiceIds',jsonb_build_array('a'),'requiredChoices',1,'category','fundamentals') order by n) from generate_series(1,12) n),
+  (select jsonb_object_agg(n::text,jsonb_build_object('questionRef',jsonb_build_object('questionId','candidate-member-q'||(n + 1),'revision',1,'sourceVersion','${version}'),'selected',jsonb_build_array('a'),'selectedAt','2026-01-01T00:00:00Z','durationMs',10)) from generate_series(0,11) n),
+  11,'submitted',12,true,10,'2026-01-01T00:00:00Z','2026-01-01T00:10:00Z','2026-01-01T00:10:00Z',12,extensions.digest('candidate-member-passed','sha256'));
 insert into public.fundamentals_unit_progress(user_id,unit_id,content_version,completed_slide_ids,completed_checkpoint_ids,furthest_plan_position,resume_stage,active_final_session_id,revision)
 values ('${userId}','${unitId}','${version}','["candidate-member-slide"]'::jsonb,'["candidate-member-checkpoint"]'::jsonb,2,'final','${sessionId}',1);
 select set_config('request.jwt.claims','{"sub":"${userId}","role":"authenticated"}',false);

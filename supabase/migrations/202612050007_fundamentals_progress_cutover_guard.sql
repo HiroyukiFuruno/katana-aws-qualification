@@ -73,7 +73,7 @@ begin
       v_snapshot := jsonb_set(v_row.snapshot, '{reached}', coalesce(v_source->'reached', '[]'::jsonb), true);
       v_snapshot := jsonb_set(v_snapshot, '{legacy,sourceSnapshot}', v_source, true);
       update public.fundamentals_progress_current_candidate
-         set generation = v_user_generation, snapshot = v_snapshot,
+         set generation = v_user_generation, revision = v_row.revision + 1, snapshot = v_snapshot,
              source_watermarks = jsonb_set(v_watermarks, '{events}', to_jsonb(v_event_count), true), updated_at = clock_timestamp()
        where user_id = v_user and unit_id = v_unit;
     else

@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
 import {
+  productionRepo,
   psql,
   run,
   startCandidateDatabase,
   stopCandidateDatabase,
-  productionRepo,
 } from './current-candidate-integration-shared.ts';
 import { setupSql } from './current-candidate-member-fixture';
 

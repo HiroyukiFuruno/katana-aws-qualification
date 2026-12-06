@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 
 const roots = ['scripts', 'test'];
+const integrationOnly = new Set(['./scripts/fundamentals-import-decode-reload-receipt.test.ts']);
 const paths = (
   await Promise.all(
     roots.map(async (root) =>
@@ -13,6 +14,7 @@ const paths = (
   )
 )
   .flat()
+  .filter((path) => !integrationOnly.has(path))
   .sort();
 if (!paths.length) throw new Error('No unit tests found');
 const child = Bun.spawn([process.execPath, 'test', ...paths], {

@@ -14,18 +14,26 @@ const targetNames = [
 ];
 
 function definitions(source: string) {
-  const markers = [...source.matchAll(/create or replace function public\.(\w+)\(/gi)];
+  const markers = [...source.matchAll(/^\s*create(?: or replace)? function public\.(\w+)\(/gim)];
   const matches = [
     ...source.matchAll(
-      /create or replace function public\.(\w+)\(([\s\S]*?)\)\s*returns[\s\S]*?\bas\s+\$\$[\s\S]*?\$\$;/gi,
+      /^\s*create(?: or replace)? function public\.(\w+)\(([\s\S]*?)\)\s*returns[\s\S]*?\bas\s+(\$[A-Za-z0-9_]*\$)/gim,
     ),
   ];
   if (markers.length !== matches.length) throw new Error('incomplete public function parser');
-  const result = matches.map(([text, name, arguments_]) => ({
-    name,
-    signature: arguments_.replaceAll(/\s+/g, ' ').trim(),
-    text,
-  }));
+  const result = matches.map((match) => {
+    const [, name, arguments_, delimiter] = match;
+    const start = match.index ?? 0;
+    const bodyStart = start + match[0].length;
+    const bodyEnd = source.indexOf(delimiter, bodyStart);
+    const end = source.indexOf(';', bodyEnd + delimiter.length);
+    if (bodyEnd < 0 || end < 0) throw new Error(`incomplete public function body: ${name}`);
+    return {
+      name,
+      signature: arguments_.replaceAll(/\s+/g, ' ').trim(),
+      text: source.slice(start, end + 1),
+    };
+  });
   if (new Set(result.map((entry) => entry.name)).size !== result.length)
     throw new Error('public function overloads are not supported by this migration verifier');
   return result;

@@ -60,12 +60,59 @@ begin
 end $history$;
 reset role;
 
+-- Open tabs keep the original RPC names.  After retirement these names must
+-- still enforce the same owner/generation boundary while delegating to the
+-- candidate store (and not to the dropped legacy/shadow tables).
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"78787878-7878-4787-8787-787878787878","role":"authenticated"}', false);
+do $legacy_rpc$
+declare
+  v_snapshot jsonb;
+  v_revision bigint;
+  v_summary jsonb;
+  v_result jsonb;
+begin
+  select public.load_fundamentals_snapshot('fundamentals.cutover-guard', 'guard-v1', 0)
+    into v_snapshot;
+  v_revision := (v_snapshot->'progress'->>'revision')::bigint;
+  if v_revision is null then
+    raise exception 'retired load wrapper omitted candidate revision';
+  end if;
+  select public.record_fundamentals_step(
+    'fundamentals.cutover-guard', 'guard-v1', 'slide', 'guard-slide', null,
+    v_revision, 0, '78787878-7878-4787-8787-787878787880', 10
+  ) into v_result;
+  if v_result->>'unitId' <> 'fundamentals.cutover-guard' then
+    raise exception 'retired record wrapper returned the wrong unit';
+  end if;
+  select public.load_fundamentals_progress_summaries(
+    '[{"unitId":"fundamentals.cutover-guard","contentVersion":"guard-v1"}]'::jsonb, 0
+  ) into v_summary;
+  if jsonb_array_length(v_summary) <> 1 then
+    raise exception 'retired summary wrapper returned an unexpected result';
+  end if;
+  select public.finalize_fundamentals_final(
+    '77777777-7777-4777-8777-777777777777', 1, 0
+  ) into v_result;
+  if v_result->>'unitId' <> 'fundamentals.cutover-guard' then
+    raise exception 'retired finalize wrapper returned the wrong unit';
+  end if;
+end $legacy_rpc$;
+reset role;
+
 -- The shadow tables are migration-only. Once the candidate is authoritative,
 -- removing them must not make the candidate/history read path empty.
 -- Cleanup DDL is performed by the migration owner, not through a public RPC.
 reset role;
-drop table public.fundamentals_progress_shadow_dirty cascade;
-drop table public.fundamentals_progress_shadow cascade;
+do $cleanup$
+begin
+  if to_regclass('public.fundamentals_progress_shadow_dirty') is not null then
+    execute 'drop table public.fundamentals_progress_shadow_dirty cascade';
+  end if;
+  if to_regclass('public.fundamentals_progress_shadow') is not null then
+    execute 'drop table public.fundamentals_progress_shadow cascade';
+  end if;
+end $cleanup$;
 reset role;
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"78787878-7878-4787-8787-787878787878","role":"authenticated"}', false);

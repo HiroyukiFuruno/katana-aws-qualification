@@ -37,6 +37,11 @@ begin
   -- Take those locks before the shared cutover lock so reset cannot deadlock
   -- with this operation while it advances a user's generation.
   perform 1 from public.learning_state for update;
+  -- A legacy DML trigger may already hold a row lock while waiting for the
+  -- cutover advisory lock.  Acquire the table lock first so retirement waits
+  -- for that DML to finish before taking the advisory lock; this prevents
+  -- the reverse lock order from deadlocking retirement and a writer.
+  lock table public.fundamentals_unit_progress in access exclusive mode;
   perform pg_advisory_xact_lock(hashtextextended('fundamentals:current-candidate:cutover', 207007));
 
   select count(*) into v_final_before from public.fundamentals_final_sessions;
@@ -55,6 +60,10 @@ begin
   -- DDL is deliberately in this transaction. Any postflight failure rolls
   -- back the DROP and leaves the legacy source available for recovery.
   execute 'drop table public.fundamentals_unit_progress';
+  -- Install the compatibility boundary only after the DROP.  Open tabs and
+  -- queued requests retain the old RPC names, while their transaction now
+  -- targets the candidate row and retained final/event history.
+  perform public.install_fundamentals_current_candidate_retired_rpc_wrappers();
   if to_regclass('public.fundamentals_unit_progress') is not null
      or to_regclass('public.fundamentals_final_sessions') is null
      or to_regclass('public.learning_events') is null

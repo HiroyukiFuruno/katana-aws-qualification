@@ -32,7 +32,7 @@ const check = (label: string, operation: () => void) => {
   }
 };
 try {
-  await startCandidateDatabase([migration]);
+  await startCandidateDatabase([migration, '202612060001_fundamentals_catalog_content_quality.sql']);
   const existing = await createSession('guest-existing-history-regression');
   const existingClient = client(existing.user.id);
   await existingClient.rpc('initialize_learning_state', {});

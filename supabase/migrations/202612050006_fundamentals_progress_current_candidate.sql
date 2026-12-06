@@ -100,6 +100,7 @@ declare
   v_submitted_at timestamptz;
   v_plan_count integer := 0;
   v_plan jsonb := '[]'::jsonb;
+  v_event_count integer;
 begin
   if p_user_id is null or nullif(p_unit_id, '') is null
      or nullif(p_content_version, '') is null or p_generation is null or p_generation < 0 then
@@ -258,6 +259,21 @@ begin
     v_source := coalesce(v_source, '{}'::jsonb) || jsonb_build_object(
       'byVersion', coalesce(v_source->'byVersion', '{}'::jsonb) || jsonb_build_object(p_content_version, v_progress),
       'sourceVersions', coalesce(v_source->'sourceVersions', '[]'::jsonb) || jsonb_build_array(p_content_version)
+    );
+  end if;
+  -- The legacy table can still exist when a member opens a new unit for the
+  -- first time.  Keep the candidate watermark identical to the source that
+  -- load_fundamentals_progress_current_candidate derives, including an
+  -- explicit zero when no event exists yet.
+  if to_regclass('public.fundamentals_unit_progress') is not null then
+    select count(*) into v_event_count
+      from public.learning_events
+     where user_id = p_user_id and learning_context->>'unitId' = p_unit_id;
+    v_source := jsonb_set(
+      coalesce(v_source, '{}'::jsonb),
+      '{provenance,watermarks,events}',
+      to_jsonb(v_event_count),
+      true
     );
   end if;
   insert into public.fundamentals_progress_current_candidate(

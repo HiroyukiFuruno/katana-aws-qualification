@@ -1038,7 +1038,7 @@ begin
     update public.fundamentals_final_sessions set
       responses = jsonb_set(responses, array[p_position::text], jsonb_build_object(
         'questionRef',v_expected_ref,'selected',v_selected,'selectedAt',clock_timestamp(),
-        'durationMs',p_duration_ms)), position = greatest(position, coalesce(p_cursor_position,p_position)),
+        'durationMs',p_duration_ms)), position = coalesce(p_cursor_position,p_position),
       revision = revision + 1, last_response_receipt_id = p_receipt_id,
       last_response_receipt_hash = v_receipt_hash
       where user_id = v_user_id and session_id = p_session_id returning * into v_session;
@@ -1403,7 +1403,12 @@ begin
     and row.unit_id=requested.value->>'unitId' and row.generation=p_expected_generation
   left join public.published_fundamentals_catalogs catalog on catalog.unit_id=requested.value->>'unitId'
     and catalog.content_version=requested.value->>'contentVersion'
-  left join lateral (select row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->(requested.value->>'contentVersion') source_progress) source on true
+  left join lateral (select coalesce(
+      row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->(requested.value->>'contentVersion'),
+      public.fundamentals_current_candidate_shadow_source(
+        v_user_id, requested.value->>'unitId'
+      )->'byVersion'->(requested.value->>'contentVersion')
+    ) source_progress) source on true
   left join lateral (select latest from (select value latest from jsonb_each(coalesce(row.snapshot->'legacy'->'finalSessions','{}'::jsonb)) item
     where item.value->>'contentVersion'=requested.value->>'contentVersion' and item.value->>'state'='submitted'
     union all
@@ -1821,7 +1826,8 @@ begin
   if p_expected_generation is null or p_expected_generation < 0 or p_manifest_id is null or p_source_row_id is null or jsonb_typeof(p_payload)<>'object' or v_unit_id is null or v_version is null then
     raise exception 'invalid candidate fundamentals import request' using errcode='22023';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text||':candidate:guest-import:'||v_unit_id||':'||v_version,207006));
+  perform pg_advisory_xact_lock(hashtextextended(
+    v_user_id::text || ':candidate:guest-import:' || v_unit_id || ':' || v_version, 207006));
   if public.fundamentals_import_receipt_matches(v_user_id,p_manifest_id,p_source_row_id,v_hash) then
     return jsonb_build_object('unitId',v_unit_id,'contentVersion',v_version,'progress',(select snapshot->'legacy'->'sourceSnapshot'->'byVersion'->v_version from public.fundamentals_progress_current_candidate where user_id=v_user_id and unit_id=v_unit_id),'sessions',coalesce((select jsonb_agg(value) from jsonb_each(public.fundamentals_current_candidate_final_sessions(v_user_id,v_unit_id,v_version))), '[]'::jsonb));
   end if;

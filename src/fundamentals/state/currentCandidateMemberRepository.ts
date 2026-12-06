@@ -8,6 +8,7 @@ import {
 import { readCurrentCandidateSnapshot } from './currentCandidateSnapshot';
 import { createMemberLessonRepository } from './memberRepository';
 import { readLessonHistorySummaries, readLessonSummaries } from './memberSummary';
+import type { LessonLoadOptions } from './memberTypes';
 export function createCurrentCandidateMemberLessonRepository(input: {
   client: ProgressRpcClient;
   isCurrent: () => boolean;
@@ -24,11 +25,11 @@ export function createCurrentCandidateMemberLessonRepository(input: {
       generation = await legacy.initialize();
       return generation;
     },
-    async load(asset: LessonRecordAsset) {
+    async load(asset: LessonRecordAsset, options?: LessonLoadOptions) {
       // Compatibility recovery reads the archived snapshot from the legacy
       // ledger.  The candidate row only represents the current published
       // lesson and must not be decoded as an archived version.
-      if (isLegacyLessonVersion(asset.unit.id, asset.contentVersion)) return legacy.load(asset);
+      if (isLegacyLessonVersion(asset.unit.id, asset.contentVersion)) return legacy.load(asset, options);
       let raw = await input.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
         p_expected_generation: ready(),
       });

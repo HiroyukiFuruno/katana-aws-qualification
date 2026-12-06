@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import type { ProgressRpcClient } from '../src/progress/types';
 import { requestAsRole } from '../test/data/rest-client';
-import { run, compose as sharedCompose } from './current-candidate-integration-shared';
+import { env, run, compose as sharedCompose } from './current-candidate-integration-shared';
 import { userId } from './current-candidate-member-fixture';
 
 const repo = process.env.KAQ_PRODUCTION_SCHEMA_REPO;
@@ -26,7 +26,7 @@ export function psql(sql: string) {
       '-f',
       '-',
     ],
-    { input: sql, encoding: 'utf8' },
+    { input: sql, encoding: 'utf8', env },
   );
   if (result.status !== 0) throw new Error(result.stderr || 'candidate integration SQL failed');
 }

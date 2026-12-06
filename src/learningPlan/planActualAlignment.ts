@@ -9,6 +9,7 @@ export type AlignmentActivity = {
   href: string;
   title: string;
   completionVersion?: string;
+  completionVersions?: readonly string[];
 };
 
 export type AlignmentPlan = {
@@ -74,12 +75,16 @@ export function alignLearningPlans({
   const activities = active
     .flatMap(({ certificationId, observedFrom, activities }) =>
       activities.map((activity): AlignedActivity => {
-        const { id, kind, completionVersion, date } = activity;
+        const { id, kind, completionVersion, completionVersions, date } = activity;
         const base = { certificationId, ...activity };
         if (!observedFrom || !completionVersion || !activity.href)
           return { ...base, status: 'outside-records' };
 
-        const dates = history.get(activityKey(certificationId, kind, id, completionVersion)) ?? [];
+        const versions = completionVersions?.length ? completionVersions : [completionVersion];
+        const dates = versions.flatMap(
+          (version) => history.get(activityKey(certificationId, kind, id, version)) ?? [],
+        );
+        dates.sort();
         const completedAt = dates.find((value) => value >= observedFrom && value <= now);
         if (completedAt) return { ...base, status: 'completed', completedAt };
         if (date < localDate(observedFrom)) return { ...base, status: 'outside-records' };

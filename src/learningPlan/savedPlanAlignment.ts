@@ -2,7 +2,7 @@ import type { Locale } from '../locales';
 import { messages } from '../messages';
 import { dateInTimezone } from '../milestones/dates';
 import { alignLearningPlans } from './planActualAlignment';
-import { planCompletionVersion } from './planCompletionSources';
+import { planCompletionVersion, planCompletionVersions } from './planCompletionSources';
 import type { PlanTracking } from './planTrackingRepository';
 import { presentSavedPlanItem } from './presentPlanActivity';
 
@@ -33,6 +33,7 @@ export function savedPlanAlignment(
     activities: items.map((item) => ({
       ...presentSavedPlanItem(locale, certificationId, item, labels),
       completionVersion: planCompletionVersion(certificationId, item.kind, item.id),
+      completionVersions: planCompletionVersions(certificationId, item.kind, item.id),
     })),
   }));
   return alignLearningPlans({

@@ -1,19 +1,64 @@
-import { type SetStateAction, useCallback, useState } from 'react';
+import { type SetStateAction, useCallback, useEffect, useState } from 'react';
 import type { PracticeSession } from './practiceSession';
+import type { ProgressOwner } from './progress/types';
+import type { Question } from './questions';
+import { usePracticeSessionDraft } from './usePracticeSessionDraft';
 
-export function useCoursePracticeSessions(page: 'study' | 'review' | 'exam' | 'settings') {
+type PracticePage = 'study' | 'review' | 'exam' | 'settings';
+
+export function useCoursePracticeSessions(
+  owner: ProgressOwner | undefined,
+  certificationId: string,
+  page: PracticePage,
+  questions: Question[],
+  resetVersion: number,
+) {
   const [sessions, setSessions] = useState<Partial<Record<'study' | 'review', PracticeSession>>>({});
   const practicePage = page === 'study' || page === 'review' ? page : undefined;
+  const setModeSession = useCallback(
+    (mode: 'study' | 'review', next: SetStateAction<PracticeSession | undefined>) => {
+      setSessions((current) => {
+        const value = typeof next === 'function' ? next(current[mode]) : next;
+        return value === current[mode] ? current : { ...current, [mode]: value };
+      });
+    },
+    [],
+  );
+  const setStudySession = useCallback(
+    (next: SetStateAction<PracticeSession | undefined>) => setModeSession('study', next),
+    [setModeSession],
+  );
+  const setReviewSession = useCallback(
+    (next: SetStateAction<PracticeSession | undefined>) => setModeSession('review', next),
+    [setModeSession],
+  );
+  const study = usePracticeSessionDraft(
+    owner,
+    certificationId,
+    'study',
+    questions,
+    sessions.study,
+    setStudySession,
+    page === 'study',
+  );
+  const review = usePracticeSessionDraft(
+    owner,
+    certificationId,
+    'review',
+    questions,
+    sessions.review,
+    setReviewSession,
+    page === 'review',
+  );
+  useEffect(() => {
+    if (resetVersion > 0) setSessions({});
+  }, [resetVersion]);
   const session = practicePage ? sessions[practicePage] : undefined;
   const setSession = useCallback(
     (next: SetStateAction<PracticeSession | undefined>) => {
-      if (!practicePage) return;
-      setSessions((current) => {
-        const value = typeof next === 'function' ? next(current[practicePage]) : next;
-        return value === current[practicePage] ? current : { ...current, [practicePage]: value };
-      });
+      if (practicePage) setModeSession(practicePage, next);
     },
-    [practicePage],
+    [practicePage, setModeSession],
   );
   const updateSelection = useCallback(
     (selected: string[]) =>
@@ -26,15 +71,19 @@ export function useCoursePracticeSessions(page: 'study' | 'review' | 'exam' | 's
   );
   const updateElapsed = useCallback(
     (elapsedMs: number) =>
-      setSession((current) => {
-        if (!current || current.answers?.[current.index]) return current;
-        const previous = current.elapsedMs?.[current.index] ?? 0;
-        return elapsedMs <= previous
-          ? current
-          : { ...current, elapsedMs: { ...current.elapsedMs, [current.index]: elapsedMs } };
-      }),
+      setSession((current) =>
+        current
+          ? { ...current, elapsedMs: { ...current.elapsedMs, [current.index]: elapsedMs } }
+          : current,
+      ),
     [setSession],
   );
-  const resetSessions = useCallback(() => setSessions({}), []);
-  return { session, setSession, updateSelection, updateElapsed, resetSessions };
+  const clearDraft = practicePage === 'review' ? review.clear : study.clear;
+  const clearDrafts = practicePage === 'review' ? review.clearAll : study.clearAll;
+  const resetSessions = useCallback(() => {
+    setSessions({});
+    study.clearAll();
+    review.clearAll();
+  }, [review, study]);
+  return { session, setSession, updateSelection, updateElapsed, resetSessions, clearDraft, clearDrafts };
 }

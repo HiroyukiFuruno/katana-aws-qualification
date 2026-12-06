@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CoursePage } from './CourseNavigation';
+import { coursePageFromSearch } from './coursePageQuery';
 import {
   type Attempt,
   exportHistory,
@@ -14,7 +15,6 @@ import { usePreferences } from './preferences';
 import { useLearningHistory } from './progress/useLearningHistory';
 import { type Question, questionKey } from './questions';
 import { randomizePracticeQuestions } from './randomization';
-import { useCoursePageNavigation } from './useCoursePageNavigation';
 import { useCoursePracticeSessions } from './useCoursePracticeSessions';
 
 export function useCourseProgress(
@@ -30,14 +30,14 @@ export function useCourseProgress(
     historyError,
     resetVersion,
   } = useLearningHistory();
+  const [page, setPage] = useState<CoursePage>(() => coursePageFromSearch(location.search));
   const [notice, setNotice] = useState<Message | ''>('');
-  const { page, navigate } = useCoursePageNavigation(() => {
-    setNotice('');
-  });
   const [busy, setBusy] = useState(false);
+  const owner = progressStore?.getSnapshot().owner;
+  const mode = page === 'review' ? 'review' : 'study';
+  const practice = useCoursePracticeSessions(owner, certificationId, mode, questions, resetVersion);
+  const { session, setSession, updateSelection, updateElapsed, clearDraft, clearDrafts } = practice;
   const known = new Map(questions.map((item) => [questionKey(item), item]));
-  const { session, setSession, updateSelection, updateElapsed, resetSessions } =
-    useCoursePracticeSessions(page);
   const current = session?.questions[session.index];
   const question = practiceQuestion(current, known);
   const { courseIds, review, answerCount, rate } = practiceMetrics(
@@ -45,29 +45,27 @@ export function useCourseProgress(
     [...known.values()],
     archivedBank,
   );
+
   useEffect(() => {
     if (historyError) setNotice('historyFailed');
   }, [historyError]);
   useEffect(() => {
-    if (resetVersion > 0) resetSessions();
-  }, [resetVersion, resetSessions]);
-  useEffect(() => {
     if (!questions.length) return;
     setSession((current) => localizePracticeSession(current, questions));
   }, [questions, setSession]);
-  function changePage(next: CoursePage) {
-    navigate(next);
+  function navigate(next: CoursePage) {
+    if (page === next) return;
+    setPage(next);
+    setSession(undefined);
     setNotice('');
   }
   const start = (items: Question[]) =>
     setSession({ questions: randomizePracticeQuestions(items), index: 0, correct: 0 });
   const close = () => setSession(undefined);
   const next = () => setSession((current) => current && { ...current, index: current.index + 1 });
+
   async function answer(selected: string[], elapsed: number) {
     if (!question || (page !== 'study' && page !== 'review')) throw new Error(t('questionMissing'));
-    const existing = session?.answers?.[session.index];
-    if (existing) return existing;
-    if (busy) throw new Error(t('studySaveFailed'));
     setBusy(true);
     try {
       const result = await saveAttempt(
@@ -79,15 +77,9 @@ export function useCourseProgress(
         progressStore,
       );
       setHistory(result.history);
-      setSession((current) =>
-        current
-          ? {
-              ...current,
-              correct: current.correct + result.attempt.reward,
-              answers: { ...current.answers, [current.index]: result.attempt },
-              selections: { ...current.selections, [current.index]: result.attempt.selected },
-            }
-          : current,
+      clearDraft();
+      setSession(
+        (current) => current && { ...current, correct: current.correct + result.attempt.reward },
       );
       if (result.indexFailed) setNotice('wrongIndexFailed');
       return result.attempt;
@@ -95,17 +87,20 @@ export function useCourseProgress(
       setBusy(false);
     }
   }
+
   function updateExamHistory(updated: Attempt[], indexFailed: boolean) {
     setHistory(updated);
     if (indexFailed) setNotice('wrongIndexFailed');
   }
+
   async function reset() {
     setBusy(true);
     try {
       await resetHistory();
+      clearDrafts();
       setHistory([]);
-      resetSessions();
-      navigate('study', true);
+      setSession(undefined);
+      setPage('study');
       setNotice('resetDone');
     } catch {
       setNotice('resetFailed');
@@ -136,13 +131,13 @@ export function useCourseProgress(
     review,
     answerCount,
     rate,
-    navigate: changePage,
+    navigate,
     start,
     close,
-    onSelection: updateSelection,
-    onElapsed: updateElapsed,
     next,
     answer,
+    onSelection: updateSelection,
+    onElapsed: updateElapsed,
     updateExamHistory,
     reset,
     download,

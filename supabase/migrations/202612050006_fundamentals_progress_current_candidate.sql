@@ -306,6 +306,7 @@ declare
   v_source jsonb;
   v_watermarks jsonb;
   v_snapshot jsonb;
+  v_current_version text;
 begin
   if tg_op = 'DELETE' then
     return old;
@@ -372,6 +373,16 @@ begin
   perform public.ensure_fundamentals_progress_current_candidate(
     new.user_id, new.unit_id, new.content_version, v_generation
   );
+  select content_version into v_current_version
+    from public.published_fundamentals_catalogs
+   where unit_id = new.unit_id
+   order by published_at desc, content_version desc
+   limit 1;
+  if v_current_version is not null and v_current_version <> new.content_version then
+    perform public.ensure_fundamentals_progress_current_candidate(
+      new.user_id, new.unit_id, v_current_version, v_generation
+    );
+  end if;
   return new;
 end $$;
 
@@ -592,6 +603,7 @@ create function public.install_fundamentals_current_candidate_retired_rpc_wrappe
 returns void language plpgsql security definer set search_path = public, auth, extensions as $$
 begin
   execute $sql$create or replace function public.load_fundamentals_snapshot(p_unit_id text,p_content_version text,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth as $fn$ begin return public.fundamentals_current_candidate_legacy_snapshot(p_unit_id,p_content_version,p_expected_generation); end $fn$;$sql$;
+  execute $sql$create or replace function public.resolve_fundamentals_final_draft(p_unit_id text,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth as $fn$ begin return public.resolve_fundamentals_final_draft_current_candidate(p_unit_id,p_expected_generation); end $fn$;$sql$;
   execute $sql$create or replace function public.record_fundamentals_step(p_unit_id text,p_content_version text,p_kind text,p_step_id text,p_selected jsonb,p_expected_revision bigint,p_expected_generation bigint,p_receipt_id uuid,p_duration_ms integer default 0) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.record_fundamentals_step_current_candidate(p_unit_id,p_content_version,p_kind,p_step_id,p_selected,public.fundamentals_current_candidate_translate_revision(p_unit_id,p_content_version,p_expected_revision,p_expected_generation),p_expected_generation,p_receipt_id,p_duration_ms); return public.fundamentals_current_candidate_legacy_result(p_unit_id,p_content_version,p_expected_generation,v_result); end $fn$;$sql$;
   execute $sql$create or replace function public.start_fundamentals_final(p_session_id uuid,p_unit_id text,p_content_version text,p_expected_progress_revision bigint,p_expected_generation bigint) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.start_fundamentals_final_current_candidate(p_session_id,p_unit_id,p_content_version,public.fundamentals_current_candidate_translate_revision(p_unit_id,p_content_version,p_expected_progress_revision,p_expected_generation),p_expected_generation); return public.fundamentals_current_candidate_legacy_result(p_unit_id,p_content_version,p_expected_generation,v_result); end $fn$;$sql$;
   execute $sql$create or replace function public.save_fundamentals_final_response(p_session_id uuid,p_expected_revision bigint,p_position integer,p_question_ref jsonb,p_selected jsonb,p_expected_generation bigint,p_receipt_id uuid,p_duration_ms integer default 0,p_cursor_position integer default null) returns jsonb language plpgsql security definer set search_path=public,auth,extensions as $fn$ declare v_result jsonb; begin v_result := public.save_fundamentals_final_response_current_candidate(p_session_id,p_expected_revision,p_position,p_question_ref,p_selected,p_expected_generation,p_receipt_id,p_duration_ms,p_cursor_position); return public.fundamentals_current_candidate_legacy_session_result(p_session_id,p_expected_generation,v_result); end $fn$;$sql$;
@@ -1428,6 +1440,8 @@ declare
   v_session record;
   v_candidate public.fundamentals_progress_current_candidate%rowtype;
   v_has_candidate boolean;
+  v_progress_state text;
+  v_progress_revision bigint;
 begin
   if nullif(p_unit_id, '') is null or length(p_unit_id) > 120 then
     raise exception 'invalid fundamentals unit' using errcode = '22023';
@@ -1444,14 +1458,23 @@ begin
     select * into v_candidate from public.fundamentals_progress_current_candidate
      where user_id = v_user_id and unit_id = p_unit_id and generation = p_expected_generation;
     v_has_candidate := found;
-    if not v_has_candidate then v_inconsistent := v_inconsistent + 1; end if;
+    v_progress_state := 'missing';
+    v_progress_revision := null;
+    if v_has_candidate
+       and v_candidate.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->v_session.content_version->>'activeFinalSessionId'
+           is not distinct from v_session.session_id::text then
+      v_progress_state := 'active';
+      v_progress_revision := v_candidate.revision;
+    else
+      v_inconsistent := v_inconsistent + 1;
+    end if;
     v_candidates := v_candidates || jsonb_build_array(jsonb_build_object(
       'sessionId', v_session.session_id, 'unitId', v_session.unit_id,
       'contentVersion', v_session.content_version, 'catalogHash', v_session.catalog_hash,
       'questionOrder', v_session.question_order, 'responses', v_session.responses,
       'position', v_session.position, 'revision', v_session.revision,
-      'progressRevision', case when v_has_candidate then v_candidate.revision else null end,
-      'progressState', case when v_has_candidate then 'active' else 'missing' end
+      'progressRevision', v_progress_revision,
+      'progressState', v_progress_state
     ));
   end loop;
   return jsonb_build_object(
@@ -1556,6 +1579,7 @@ declare
   v_snapshot jsonb; v_revision bigint; v_passed_session uuid; v_passed_at timestamptz;
   v_existing public.fundamentals_progress_current_candidate%rowtype;
   v_existing_source jsonb; v_existing_version_progress jsonb; v_active jsonb;
+  v_current_version text;
 begin
   if p_user_id is distinct from public.require_learning_user() then
     raise exception 'candidate import target does not belong to caller' using errcode = '42501';
@@ -1766,6 +1790,19 @@ begin
   insert into public.fundamentals_progress_current_candidate(user_id,unit_id,generation,revision,snapshot,source_watermarks) values(p_user_id,v_unit_id,p_expected_generation,v_revision,v_snapshot,'{}'::jsonb)
   on conflict(user_id,unit_id) do update set generation=excluded.generation,revision=greatest(public.fundamentals_progress_current_candidate.revision,excluded.revision),snapshot=excluded.snapshot,updated_at=clock_timestamp();
   insert into public.migration_items(user_id,manifest_id,source_row_id,import_kind,payload_hash,outcome) values(p_user_id,p_manifest_id,p_source_row_id,'fundamentals-unit',p_payload_hash,'accepted');
+  -- An archived guest import may target an older catalog version.  Seed the
+  -- currently published version as an empty candidate entry as part of the
+  -- same transaction so the first current-lesson load can decode the row.
+  select content_version into v_current_version
+    from public.published_fundamentals_catalogs
+   where unit_id = v_unit_id
+   order by published_at desc, content_version desc
+   limit 1;
+  if v_current_version is not null and v_current_version <> v_version then
+    perform public.ensure_fundamentals_progress_current_candidate(
+      p_user_id, v_unit_id, v_current_version, p_expected_generation
+    );
+  end if;
   return jsonb_build_object('unitId',v_unit_id,'contentVersion',v_version,'progress',v_progress,'sessions',coalesce((select jsonb_agg(value) from jsonb_each(public.fundamentals_current_candidate_final_sessions(p_user_id,v_unit_id))), '[]'::jsonb));
 end $$;
 

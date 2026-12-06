@@ -1,4 +1,5 @@
 import type { ProgressRpcClient } from '../../progress/types';
+import { isLegacyLessonVersion } from '../delivery/legacyRecordAsset';
 import type { LessonRecordAsset } from '../delivery/recordAsset';
 import {
   readCurrentCandidateCheckpointSelection,
@@ -24,6 +25,10 @@ export function createCurrentCandidateMemberLessonRepository(input: {
       return generation;
     },
     async load(asset: LessonRecordAsset) {
+      // Compatibility recovery reads the archived snapshot from the legacy
+      // ledger.  The candidate row only represents the current published
+      // lesson and must not be decoded as an archived version.
+      if (isLegacyLessonVersion(asset.unit.id, asset.contentVersion)) return legacy.load(asset);
       let raw = await input.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
         p_expected_generation: ready(),
       });

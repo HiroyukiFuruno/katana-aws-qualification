@@ -307,6 +307,7 @@ declare
   v_watermarks jsonb;
   v_snapshot jsonb;
   v_current_version text;
+  v_event_count integer;
 begin
   if tg_op = 'DELETE' then
     return old;
@@ -332,6 +333,11 @@ begin
   ));
   v_source := public.fundamentals_current_candidate_shadow_source(new.user_id, new.unit_id);
   v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
+  select count(*) into v_event_count
+    from public.learning_events
+   where user_id = new.user_id and learning_context->>'unitId' = new.unit_id;
+  v_source := jsonb_set(v_source, '{provenance,watermarks,events}', to_jsonb(v_event_count), true);
+  v_watermarks := jsonb_set(v_watermarks, '{events}', to_jsonb(v_event_count), true);
   if v_source->'byVersion'->new.content_version->>'passedAt' is not null then
     v_source := jsonb_set(
       v_source,
@@ -454,6 +460,7 @@ declare
   v_source jsonb;
   v_watermarks jsonb;
   v_legacy_sessions jsonb;
+  v_event_count integer;
   v_result_snapshot jsonb;
   v_row record;
   v_version text;
@@ -482,6 +489,10 @@ begin
           );
         end if;
       end loop;
+      select count(*) into v_event_count
+        from public.learning_events
+       where user_id = v_user_id and learning_context->>'unitId' = v_row.unit_id;
+      v_source := jsonb_set(v_source, '{provenance,watermarks,events}', to_jsonb(v_event_count), true);
       v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
       v_legacy_sessions := coalesce(v_source->'answers'->'final', '{}'::jsonb);
     else
@@ -644,6 +655,7 @@ declare
   v_row_exists boolean;
   v_result_snapshot jsonb;
   v_content_version text;
+  v_event_count integer;
 begin
   if v_legacy_available then
     raise exception 'fundamentals current progress write requires legacy table cutover' using errcode = 'PT409';
@@ -663,6 +675,10 @@ begin
     perform public.require_learning_generation(p_expected_generation);
     if v_legacy_available then
       v_source := public.fundamentals_current_candidate_shadow_source(v_user_id, p_unit_id);
+      select count(*) into v_event_count
+        from public.learning_events
+       where user_id = v_user_id and learning_context->>'unitId' = p_unit_id;
+      v_source := jsonb_set(v_source, '{provenance,watermarks,events}', to_jsonb(v_event_count), true);
       v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
     else
       v_watermarks := v_receipt.result->'sourceWatermarks';
@@ -682,6 +698,10 @@ begin
   v_row_exists := found;
   if v_legacy_available then
     v_source := public.fundamentals_current_candidate_shadow_source(v_user_id, p_unit_id);
+    select count(*) into v_event_count
+      from public.learning_events
+     where user_id = v_user_id and learning_context->>'unitId' = p_unit_id;
+    v_source := jsonb_set(v_source, '{provenance,watermarks,events}', to_jsonb(v_event_count), true);
     v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
   elsif not v_row_exists then
     select content_version into v_content_version from public.published_fundamentals_catalogs
@@ -804,6 +824,7 @@ declare
   v_attempt_number integer;
   v_prior_incorrect_count integer;
   v_unit_id text;
+  v_event_count integer;
 begin
   -- Candidate final operations all acquire the unit lock before touching the
   -- session row.  This is the lock order shared with final start and keeps a
@@ -847,6 +868,23 @@ begin
         v_user_id, v_session.unit_id, v_session.content_version, p_expected_generation
       );
     end if;
+    -- Final grading appends learning_events after the legacy progress trigger;
+    -- keep the candidate watermark aligned with the committed source rows.
+    select count(*) into v_event_count
+      from public.learning_events
+     where user_id = v_user_id and learning_context->>'unitId' = v_session.unit_id;
+    v_row.snapshot := jsonb_set(
+      v_row.snapshot,
+      '{legacy,sourceSnapshot,provenance,watermarks,events}',
+      to_jsonb(v_event_count),
+      true
+    );
+    update public.fundamentals_progress_current_candidate
+       set snapshot = v_row.snapshot,
+           source_watermarks = jsonb_set(v_row.source_watermarks, '{events}', to_jsonb(v_event_count), true),
+           updated_at = clock_timestamp()
+     where user_id = v_user_id and unit_id = v_session.unit_id
+     returning * into v_row;
     v_snapshot := jsonb_set(v_row.snapshot, '{legacy,finalSessions}', '{}'::jsonb, true);
     v_result_snapshot := jsonb_set(v_snapshot, '{legacy,finalSessions}',
       public.fundamentals_current_candidate_final_sessions(v_user_id, v_session.unit_id), true);
@@ -1098,6 +1136,7 @@ declare
   v_event_hash bytea;
   v_selected jsonb;
   v_correct jsonb;
+  v_event_count integer;
 begin
   if nullif(p_unit_id, '') is null or nullif(p_content_version, '') is null
      or p_kind not in ('slide', 'checkpoint') or nullif(p_step_id, '') is null
@@ -1157,6 +1196,24 @@ begin
         v_user_id, p_unit_id, p_content_version, p_expected_generation
       );
     end if;
+    -- The legacy RPC inserts a checkpoint event after its progress trigger
+    -- runs. Refresh the candidate watermark after that insert so the next
+    -- load compares against the same event count as the backfill.
+    select count(*) into v_event_count
+      from public.learning_events
+     where user_id = v_user_id and learning_context->>'unitId' = p_unit_id;
+    v_row.snapshot := jsonb_set(
+      v_row.snapshot,
+      '{legacy,sourceSnapshot,provenance,watermarks,events}',
+      to_jsonb(v_event_count),
+      true
+    );
+    update public.fundamentals_progress_current_candidate
+       set snapshot = v_row.snapshot,
+           source_watermarks = jsonb_set(v_row.source_watermarks, '{events}', to_jsonb(v_event_count), true),
+           updated_at = clock_timestamp()
+     where user_id = v_user_id and unit_id = p_unit_id
+     returning * into v_row;
   end if;
   if not v_legacy_available and v_row.revision is distinct from p_expected_revision then
     raise exception 'stale current candidate progress' using errcode = 'PT412';

@@ -33,7 +33,8 @@ function viewFor(route: LessonRoute, asset: DeliveryUnitAsset, snapshot: LessonS
 export function LessonLoaded({ services, asset, snapshot, route, update }: Props) {
   const { t } = usePreferences();
   const navigationRoute = (() => {
-    if (route.contentVersion) return route;
+    if (route.contentVersion && route.contentVersion === asset.contentVersion) return route;
+    if (route.contentVersion) return { ...route, contentVersion: undefined };
     try {
       if (contentVersionForUnit(route.unitId) === asset.contentVersion) return route;
     } catch {

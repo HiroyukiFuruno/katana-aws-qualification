@@ -25,6 +25,8 @@ export function ServiceLessonReading({
         id={imageSlot('applied-service', lessonId, section.id)}
         locale={locale}
         expandLabel={figureCopy[locale].openDiagram}
+        zoomLabel={figureCopy[locale].zoomDiagram}
+        closeLabel={figureCopy[locale].closeDiagram}
       />
       <details>
         <summary>{sourceLabel}</summary>

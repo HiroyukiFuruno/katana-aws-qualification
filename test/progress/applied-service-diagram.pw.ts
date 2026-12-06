@@ -86,3 +86,59 @@ test('the VPC diagram can be enlarged in either theme at mobile width', async ({
   await expectVpcBoundaries(englishFigure);
   await englishFigure.close();
 });
+
+test('the inline diagram dialog preserves keyboard focus at mobile width', async ({ page }) => {
+  await page.goto(localePath('ja', article));
+  await acceptTermsIfNeeded(page);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+
+  const trigger = page.getByRole('button', { name: '図を拡大表示' });
+  await expect(trigger).toBeVisible();
+  await expect(trigger).not.toBeFocused();
+
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: '図を拡大表示' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('img')).toHaveCSS('width', '1200px');
+  await expect(page.getByRole('button', { name: '閉じる' })).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await page.getByRole('button', { name: '閉じる' }).click();
+  await expect(trigger).toBeFocused();
+});
+
+test('the diagram dialog reaches its bottom on a short mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(localePath('ja', article));
+  await acceptTermsIfNeeded(page);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+
+  const trigger = page.getByRole('button', { name: '図を拡大表示' });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '図を拡大表示' });
+  const image = dialog.locator('img');
+  const scroll = await dialog.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }));
+  expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight);
+  await dialog.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => dialog.evaluate((element) => element.scrollTop + element.clientHeight))
+    .toBe(scroll.scrollHeight);
+  const imageBottom = await image.evaluate((element) => element.getBoundingClientRect().bottom);
+  const dialogBottom = await dialog.evaluate((element) => element.getBoundingClientRect().bottom);
+  expect(imageBottom).toBeLessThanOrEqual(dialogBottom);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

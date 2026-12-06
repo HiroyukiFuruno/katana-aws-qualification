@@ -36,4 +36,6 @@ export const dataMigrations = [
   '202612050009_fundamentals_progress_attempt_watermarks.sql',
   '202612050010_fundamentals_history_version_isolation.sql',
   '202612060001_fundamentals_catalog_content_quality.sql',
+  '202612070001_fundamentals_draft_current_migration.sql',
+  '202612070002_fundamentals_final_question_order_reconciliation.sql',
 ] as const;

@@ -5,7 +5,7 @@ import { TermsEntry } from '../../terms/TermsEntry';
 import { isLegacyLessonVersion } from '../delivery/legacyRecordAsset';
 import { lessonPath, lessonRouteAt } from '../delivery/navigation';
 import { stepHref } from '../delivery/planNavigation';
-import { contentVersionForUnit, isRetiredLessonPath } from '../delivery/routePages';
+import { isRetiredLessonPath } from '../delivery/routePages';
 import { navigateLesson, useLessonLocation } from '../delivery/useLessonLocation';
 import { useLessonServices } from '../state/useLessonServices';
 import { LessonCatalogPage } from './LessonCatalogPage';
@@ -49,17 +49,8 @@ function compatibilityFor(url: URL) {
   const historical = Boolean(
     route?.contentVersion && isLegacyLessonVersion(route.unitId, route.contentVersion),
   );
-  let unknown: string | undefined;
-  if (route?.contentVersion && !historical)
-    try {
-      if (contentVersionForUnit(route.unitId) !== route.contentVersion) unknown = route.unitId;
-    } catch {}
   const retired = !historical && isRetiredLessonPath(url.pathname) ? route?.unitId : undefined;
-  return retired
-    ? { mode: 'retired' as const, unitId: retired }
-    : unknown
-      ? { mode: 'unknown' as const, unitId: unknown }
-      : null;
+  return retired ? { mode: 'retired' as const, unitId: retired } : null;
 }
 
 type GatedLessonRedirectProps = {

@@ -18,7 +18,7 @@ export function legacyQuestionLocation(questionId: string, revision: number) {
 }
 
 export function isLegacyLessonVersion(unitId: string, contentVersion: string) {
-  return legacyRecordAssets.assets.some(
+  return [...legacyRecordAssets.assets, ...compatibilityRecords].some(
     (asset) => asset.unit.id === unitId && asset.contentVersion === contentVersion,
   );
 }

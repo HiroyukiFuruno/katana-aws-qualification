@@ -1,21 +1,19 @@
 import { deleteAccount } from '../../supabase/functions/delete-account/handler';
 import { heldResponses } from './held-responses';
+import { seedPr254Draft } from './pr254-draft-seed';
 import { appOrigin, authOrigin, fixtureKey, gatewayOrigin, restOrigin } from './settings';
 
 let finalizeFailure: 'after' | 'before' | undefined;
 const faults = { expireBeforeSave: undefined as string | undefined, confirmedSaveFailure: false };
 const held = heldResponses((request) => forward(request, '/rest/v1', restOrigin));
-
 function validExamId(examId: string) {
   return /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(examId);
 }
-
 function targetFor(request: Request, prefix: string, origin: string) {
   const source = new URL(request.url);
   const path = source.pathname.slice(prefix.length) || '/';
   return new URL(`${path}${source.search}`, origin);
 }
-
 function forward(request: Request, prefix: string, origin: string) {
   const headers = new Headers(request.headers);
   headers.delete('host');
@@ -25,7 +23,6 @@ function forward(request: Request, prefix: string, origin: string) {
     method: request.method,
   });
 }
-
 function expireExam(examId: string) {
   if (!validExamId(examId)) return false;
   const result = Bun.spawnSync([
@@ -104,6 +101,18 @@ export function serveProgressGateway() {
       if (path === '/test/fail-next-exam-save' && request.method === 'POST') {
         faults.confirmedSaveFailure = true;
         return new Response(null, { status: 204 });
+      }
+      if (path === '/test/pr254-draft-seed' && request.method === 'POST') {
+        try {
+          const body = (await request.json()) as { userId?: unknown };
+          const seeded = seedPr254Draft(typeof body.userId === 'string' ? body.userId : '');
+          return cors(Response.json(seeded), request);
+        } catch (error) {
+          return cors(
+            new Response(error instanceof Error ? error.message : String(error), { status: 400 }),
+            request,
+          );
+        }
       }
       const control = held.control(request);
       if (control) return control;

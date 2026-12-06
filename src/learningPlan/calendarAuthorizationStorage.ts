@@ -1,4 +1,5 @@
 const callbackKey = 'kaq.calendar.authorization.callback.v1';
+export const calendarAuthorizationCallbackEvent = 'kaq.calendar.authorization.callback';
 
 export function sessionStorageOrUndefined(): Storage | undefined {
   try {
@@ -11,6 +12,7 @@ export function sessionStorageOrUndefined(): Storage | undefined {
 export function markCalendarAuthorizationCallback(storage: Pick<Storage, 'setItem'>) {
   try {
     storage.setItem(callbackKey, String(Date.now()));
+    window.dispatchEvent(new Event(calendarAuthorizationCallbackEvent));
   } catch {}
 }
 

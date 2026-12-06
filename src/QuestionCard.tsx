@@ -38,12 +38,12 @@ export function QuestionCard({
   const elapsedRef = useRef(onElapsed);
   elapsedRef.current = onElapsed;
   useEffect(() => {
-    if (!elapsedRef.current) return;
+    if (!elapsedRef.current || result) return;
     const timer = window.setInterval(() => {
       elapsedRef.current?.(Math.round(performance.now() - started));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [started]);
+  }, [result, started]);
   const changeSelection = (next: string[]) => {
     setSelected(next);
     onSelection?.(next);

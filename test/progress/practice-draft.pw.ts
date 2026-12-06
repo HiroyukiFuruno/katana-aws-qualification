@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { allowGuestStorage } from './guest-exam.helpers';
 
 const draftPrefix = 'katana.practice-draft.v1.guest.';
 
-async function answerFirstChoice(page: import('@playwright/test').Page) {
+async function answerFirstChoice(page: Page) {
   const grade = page.getByRole('button', { name: '採点する', exact: true });
   const choices = page.locator('input[name="answer"]');
   if (await choices.count()) {
@@ -19,11 +19,16 @@ async function answerFirstChoice(page: import('@playwright/test').Page) {
   return first;
 }
 
-async function savedDraft(page: import('@playwright/test').Page) {
-  return page.evaluate((prefix) => {
-    const key = Object.keys(localStorage).find((item) => item.startsWith(prefix));
-    return key ? { key, value: localStorage.getItem(key) } : undefined;
-  }, draftPrefix);
+async function savedDraft(page: Page, mode = 'study') {
+  return page.evaluate(
+    ({ prefix, mode }) => {
+      const key = Object.keys(localStorage).find(
+        (item) => item.startsWith(prefix) && item.endsWith(`.${mode}`),
+      );
+      return key ? { key, value: localStorage.getItem(key) } : undefined;
+    },
+    { prefix: draftPrefix, mode },
+  );
 }
 
 test('consented guest study restores an unsent answer after reload and clears it after submit', async ({
@@ -78,6 +83,11 @@ test('consented guest study restores an unsent answer after reload and clears it
       page.locator('section[aria-labelledby="question-title"]').getByRole('status'),
     ).toBeVisible();
     await expect.poll(() => savedDraft(page)).toBeUndefined();
+    const startedWaiting = await page.evaluate(() => performance.now());
+    await page.waitForFunction((start) => performance.now() >= start + 3000, startedWaiting);
+    await page.reload();
+    await expect(page.locator('#question-title')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '学習を始める', exact: true })).toBeVisible();
   } finally {
     await context.close();
   }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { CoursePage } from './CourseNavigation';
-import { coursePageFromSearch } from './coursePageQuery';
 import {
   type Attempt,
   exportHistory,
@@ -15,6 +14,7 @@ import { usePreferences } from './preferences';
 import { useLearningHistory } from './progress/useLearningHistory';
 import { type Question, questionKey } from './questions';
 import { randomizePracticeQuestions } from './randomization';
+import { useCoursePageNavigation } from './useCoursePageNavigation';
 import { useCoursePracticeSessions } from './useCoursePracticeSessions';
 
 export function useCourseProgress(
@@ -30,9 +30,9 @@ export function useCourseProgress(
     historyError,
     resetVersion,
   } = useLearningHistory();
-  const [page, setPage] = useState<CoursePage>(() => coursePageFromSearch(location.search));
   const [notice, setNotice] = useState<Message | ''>('');
   const [busy, setBusy] = useState(false);
+  const { page, navigate: changePage } = useCoursePageNavigation(() => setNotice(''));
   const owner = progressStore?.getSnapshot().owner;
   const mode = page === 'review' ? 'review' : 'study';
   const practice = useCoursePracticeSessions(owner, certificationId, mode, questions, resetVersion);
@@ -54,9 +54,7 @@ export function useCourseProgress(
     setSession((current) => localizePracticeSession(current, questions));
   }, [questions, setSession]);
   function navigate(next: CoursePage) {
-    if (page === next) return;
-    setPage(next);
-    setSession(undefined);
+    changePage(next);
     setNotice('');
   }
   const start = (items: Question[]) =>
@@ -100,7 +98,7 @@ export function useCourseProgress(
       clearDrafts();
       setHistory([]);
       setSession(undefined);
-      setPage('study');
+      changePage('study', true);
       setNotice('resetDone');
     } catch {
       setNotice('resetFailed');

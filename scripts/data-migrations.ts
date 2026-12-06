@@ -33,4 +33,5 @@ export const dataMigrations = [
   '202612050006_fundamentals_progress_current_candidate.sql',
   '202612050007_fundamentals_progress_cutover_guard.sql',
   '202612050008_fundamentals_progress_retirement.sql',
+  '202612050009_fundamentals_progress_attempt_watermarks.sql',
 ] as const;

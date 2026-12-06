@@ -7,6 +7,13 @@ values (
   '[{"position":0,"kind":"slide","id":"legacy-slide","required":true}]'::jsonb,
   '[{"questionId":"fund-cloud-101","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["A"]},{"questionId":"fund-cloud-102","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["B"]},{"questionId":"fund-cloud-103","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["A","B"]},{"questionId":"fund-cloud-001","revision":2,"sourceVersion":"2026-11-learning","correctChoiceIds":["B"]},{"questionId":"fund-cloud-105","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["C"]},{"questionId":"fund-cloud-106","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["C","D"]},{"questionId":"fund-cloud-002","revision":2,"sourceVersion":"2026-11-learning","correctChoiceIds":["B"]},{"questionId":"fund-cloud-108","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["A","B"]},{"questionId":"fund-cloud-109","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["C","D"]},{"questionId":"fund-cloud-110","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["A"]},{"questionId":"fund-cloud-111","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["A","B"]},{"questionId":"fund-cloud-112","revision":1,"sourceVersion":"2026-11-learning","correctChoiceIds":["B","C"]}]'::jsonb
 ) on conflict (unit_id, content_version) do nothing;
+-- Move the mutually-referencing progress/session pair without violating the
+-- immediate composite FK on passed_final_session_id.
+update public.fundamentals_unit_progress
+   set passed_final_session_id = null,
+       passed_at = null
+ where user_id = '78787878-7878-4787-8787-787878787878'
+   and unit_id = 'fundamentals.cutover-guard';
 update public.fundamentals_unit_progress
    set unit_id = 'fundamentals.cloud-concepts',
        content_version = 'e5817f89fc59b0e0246f866de8461c3a8bb91c6455a5c75df5b04dc443109d7b'

@@ -21,7 +21,7 @@ function tabId() {
 
 function storageKey(owner: ProgressOwner, certificationId: string, mode: 'study' | 'review') {
   const identity = owner.kind === 'member' ? `member.${owner.userId}` : 'guest';
-  return `${practiceDraftPrefix}${identity}.${owner.generation}.${certificationId}.${tabId()}.${mode}`;
+  return `${practiceDraftPrefix}${identity}.${certificationId}.${tabId()}.${mode}`;
 }
 
 export function practiceDraftKey(
@@ -67,7 +67,7 @@ function removeMatching(prefix: string) {
 
 function ownerPrefix(owner: ProgressOwner) {
   const identity = owner.kind === 'member' ? `member.${owner.userId}` : 'guest';
-  return `${practiceDraftPrefix}${identity}.${owner.generation}.`;
+  return `${practiceDraftPrefix}${identity}.`;
 }
 
 function validSession(value: unknown): value is PracticeSession {

@@ -69,6 +69,14 @@ test('drafts are isolated by account and revision', () =>
     expect(readPracticeDraft(member, 'cert-a', 'study', [changed])).toBeUndefined();
   }));
 
+test('drafts survive a progress generation refresh for the same account', () =>
+  withStorage(() => {
+    const beforeRefresh: ProgressOwner = { kind: 'member', userId: 'member-a', generation: 1 };
+    const afterRefresh: ProgressOwner = { kind: 'member', userId: 'member-a', generation: 2 };
+    writePracticeDraft(beforeRefresh, 'cert-a', 'study', session);
+    expect(readPracticeDraft(afterRefresh, 'cert-a', 'study', [question])).toEqual(session);
+  }));
+
 test('restored drafts keep the saved choice order', () =>
   withStorage(() => {
     const guest: ProgressOwner = { kind: 'guest', generation: 4 };

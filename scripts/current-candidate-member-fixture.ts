@@ -65,9 +65,9 @@ values ('${userId}','${sessionId}','${unitId}','${version}',extensions.digest('c
 insert into public.fundamentals_final_sessions(user_id,session_id,unit_id,content_version,catalog_hash,start_hash,question_order,responses,position,state,score,passed,required_score,started_at,submitted_at,submitted_received_at,revision,submission_hash)
 values ('${userId}','${passedSessionId}','${unitId}','${version}',extensions.digest('candidate-member','sha256'),extensions.digest('candidate-member-passed','sha256'),
   (select jsonb_agg(jsonb_build_object('questionId','candidate-member-q'||n,'revision',1,'sourceVersion','${version}','choiceIds',jsonb_build_array('a','b'),'correctChoiceIds',jsonb_build_array('a'),'requiredChoices',1,'category','fundamentals') order by n) from generate_series(1,12) n),
-  (select jsonb_object_agg(n::text,jsonb_build_object('questionRef',jsonb_build_object('questionId','candidate-member-q'||(n + 1),'revision',1,'sourceVersion','${version}'),'selected',jsonb_build_array('a'),'selectedAt','2026-01-01T00:00:00Z','durationMs',10)) from generate_series(0,11) n),
-  11,'submitted',12,true,10,'2026-01-01T00:00:00Z','2026-01-01T00:10:00Z','2026-01-01T00:10:00Z',12,extensions.digest('candidate-member-passed','sha256'));
-insert into public.fundamentals_unit_progress(user_id,unit_id,content_version,completed_slide_ids,completed_checkpoint_ids,furthest_plan_position,resume_stage,active_final_session_id,revision)
-values ('${userId}','${unitId}','${version}','["candidate-member-slide"]'::jsonb,'["candidate-member-checkpoint"]'::jsonb,2,'final','${sessionId}',1);
+  (select jsonb_object_agg(n::text,jsonb_build_object('questionRef',jsonb_build_object('questionId','candidate-member-q'||(n + 1),'revision',1,'sourceVersion','${version}'),'selected',jsonb_build_array('a'),'selectedAt','2026-01-01T00:00:00.123456Z','durationMs',10)) from generate_series(0,11) n),
+  11,'submitted',12,true,10,'2026-01-01T00:00:00.123456Z','2026-01-01T00:10:00.123456Z','2026-01-01T00:10:00.123456Z',12,extensions.digest('candidate-member-passed','sha256'));
+insert into public.fundamentals_unit_progress(user_id,unit_id,content_version,completed_slide_ids,completed_checkpoint_ids,furthest_plan_position,resume_stage,active_final_session_id,passed_final_session_id,passed_at,revision)
+values ('${userId}','${unitId}','${version}','["candidate-member-slide"]'::jsonb,'["candidate-member-checkpoint"]'::jsonb,2,'final','${sessionId}','${passedSessionId}','2026-01-01T00:10:00.123456Z',1);
 select set_config('request.jwt.claims','{"sub":"${userId}","role":"authenticated"}',false);
 `;

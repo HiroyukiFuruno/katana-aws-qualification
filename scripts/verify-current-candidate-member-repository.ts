@@ -18,16 +18,25 @@ await repository.initialize();
 psql(
   "delete from public.fundamentals_progress_current_candidate where user_id = '97979797-9797-4979-8979-979797979797' and unit_id = 'fundamentals.current-member-candidate';",
 );
-const unresolvedDraft = await repository.resolveDraft(unitId);
-if (unresolvedDraft.status !== 'inconsistent' || unresolvedDraft.candidates[0]?.sessionId !== sessionId)
-  throw new Error('candidate resolver did not retain an old draft before backfill');
-await repository.recordStep(asset, {
+const recoveredCandidate = await repository.load(asset);
+if (!recoveredCandidate.progress.completedCheckpointIds.includes('candidate-member-checkpoint'))
+  throw new Error('new candidate seed lost the legacy checkpoint');
+const resolvedDraft = await repository.resolveDraft(unitId);
+if (resolvedDraft.status !== 'ready' || resolvedDraft.candidates[0]?.sessionId !== sessionId)
+  throw new Error('candidate resolver did not retain the existing draft after seed');
+const afterSlide = await repository.recordStep(asset, {
   stepId: 'candidate-member-slide',
-  expectedRevision: 1,
+  expectedRevision: recoveredCandidate.progress.revision,
   receiptId: 'b1b1b1b1-b1b1-41b1-81b1-b1b1b1b1b101',
   durationMs: 10,
 });
-await repository.startFinal(asset, { sessionId, expectedRevision: 3 });
+await repository.startFinal(asset, {
+  sessionId,
+  expectedRevision: afterSlide.progress.revision,
+});
+psql(
+  "delete from public.fundamentals_progress_current_candidate where user_id = '97979797-9797-4979-8979-979797979797' and unit_id = 'fundamentals.current-member-candidate';",
+);
 psql('drop table public.fundamentals_unit_progress;');
 psql(
   "delete from public.fundamentals_progress_current_candidate where user_id = '97979797-9797-4979-8979-979797979797' and unit_id = 'fundamentals.current-member-candidate';",
@@ -97,6 +106,8 @@ if (
   )
 )
   throw new Error('previous passed result was lost after failed final reload');
+if (reloadedAfterFailed.progress.passedAt !== '2026-01-01T00:10:00.123456Z')
+  throw new Error(`passedAt microseconds were not preserved: ${reloadedAfterFailed.progress.passedAt}`);
 psql('drop table public.fundamentals_progress_shadow cascade;');
 const dashboardAfterShadowDrop = await dashboard.lessons(
   {

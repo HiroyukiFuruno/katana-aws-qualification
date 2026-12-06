@@ -58,7 +58,7 @@ end $$;
 -- The JSONB row stores only progress/checkpoint state; RPC results materialize
 -- the current sessions so the existing client snapshot contract is preserved.
 create function public.fundamentals_current_candidate_final_sessions(
-  p_user_id uuid, p_unit_id text
+  p_user_id uuid, p_unit_id text, p_content_version text default null
 ) returns jsonb language sql stable security definer
 set search_path = public, auth, extensions as $$
   select coalesce(jsonb_object_agg(session_id::text, jsonb_build_object(
@@ -81,6 +81,7 @@ set search_path = public, auth, extensions as $$
   ) order by session_id), '{}'::jsonb)
   from public.fundamentals_final_sessions
   where user_id = p_user_id and unit_id = p_unit_id
+    and (p_content_version is null or content_version = p_content_version)
 $$;
 
 -- A new unit may be opened after the legacy progress table has been retired.
@@ -196,7 +197,7 @@ begin
       'resumeStepId', null,
       'activeFinalSessionId', to_jsonb(v_draft_session),
       'passedFinalSessionId', to_jsonb(v_submitted_session),
-      'passedAt', to_jsonb(v_submitted_at),
+      'passedAt', to_jsonb(to_char(v_submitted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
       'revision', 0
     );
       v_source := jsonb_build_object(
@@ -227,6 +228,37 @@ begin
           using errcode = 'PT409';
       end if;
     end if;
+  end if;
+  if v_source->'byVersion'->p_content_version->>'passedAt' is not null then
+    v_source := jsonb_set(
+      v_source,
+      array['byVersion', p_content_version, 'passedAt'],
+      to_jsonb(to_char((v_source->'byVersion'->p_content_version->>'passedAt')::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+      true
+    );
+  end if;
+  -- A new member has no legacy row to trigger synchronization. Seed the
+  -- requested published version while creating the first candidate row.
+  if not (coalesce(v_source->'byVersion', '{}'::jsonb) ? p_content_version) then
+    select plan, jsonb_array_length(plan) into v_plan, v_plan_count
+      from public.published_fundamentals_catalogs
+     where unit_id = p_unit_id and content_version = p_content_version;
+    v_progress := jsonb_build_object(
+      'reached', '[]'::jsonb,
+      'completedSlideIds', '[]'::jsonb,
+      'completedCheckpointIds', '[]'::jsonb,
+      'furthestPlanPosition', 0,
+      'resumeStage', 'slide',
+      'resumeStepId', null,
+      'activeFinalSessionId', null,
+      'passedFinalSessionId', null,
+      'passedAt', null,
+      'revision', 0
+    );
+    v_source := coalesce(v_source, '{}'::jsonb) || jsonb_build_object(
+      'byVersion', coalesce(v_source->'byVersion', '{}'::jsonb) || jsonb_build_object(p_content_version, v_progress),
+      'sourceVersions', coalesce(v_source->'sourceVersions', '[]'::jsonb) || jsonb_build_array(p_content_version)
+    );
   end if;
   insert into public.fundamentals_progress_current_candidate(
     user_id, unit_id, generation, revision, snapshot, source_watermarks
@@ -299,6 +331,14 @@ begin
   ));
   v_source := public.fundamentals_current_candidate_shadow_source(new.user_id, new.unit_id);
   v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
+  if v_source->'byVersion'->new.content_version->>'passedAt' is not null then
+    v_source := jsonb_set(
+      v_source,
+      array['byVersion', new.content_version, 'passedAt'],
+      to_jsonb(to_char((v_source->'byVersion'->new.content_version->>'passedAt')::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+      true
+    );
+  end if;
   select snapshot into v_snapshot
     from public.fundamentals_progress_current_candidate
    where user_id = new.user_id and unit_id = new.unit_id
@@ -326,6 +366,12 @@ begin
            updated_at = clock_timestamp()
      where user_id = new.user_id and unit_id = new.unit_id;
   end if;
+  -- The trigger can create the candidate row before the client asks for a
+  -- lesson. Seed the published version that caused this write so a new member
+  -- never receives an empty byVersion map.
+  perform public.ensure_fundamentals_progress_current_candidate(
+    new.user_id, new.unit_id, new.content_version, v_generation
+  );
   return new;
 end $$;
 
@@ -399,6 +445,7 @@ declare
   v_legacy_sessions jsonb;
   v_result_snapshot jsonb;
   v_row record;
+  v_version text;
 begin
   if not v_legacy_available then
     perform public.ensure_fundamentals_progress_current_candidate(
@@ -414,6 +461,16 @@ begin
     where user_id = v_user_id and generation = p_expected_generation order by unit_id loop
     if v_legacy_available then
       v_source := public.fundamentals_current_candidate_shadow_source(v_user_id, v_row.unit_id);
+      for v_version in select key from jsonb_each(coalesce(v_source->'byVersion', '{}'::jsonb)) loop
+        if v_source->'byVersion'->v_version->>'passedAt' is not null then
+          v_source := jsonb_set(
+            v_source,
+            array['byVersion', v_version, 'passedAt'],
+            to_jsonb(to_char((v_source->'byVersion'->v_version->>'passedAt')::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+            true
+          );
+        end if;
+      end loop;
       v_watermarks := coalesce(v_source->'provenance'->'watermarks', '{}'::jsonb);
       v_legacy_sessions := coalesce(v_source->'answers'->'final', '{}'::jsonb);
     else
@@ -1093,10 +1150,21 @@ begin
     raise exception 'stale current candidate progress' using errcode = 'PT412';
   end if;
   v_snapshot := v_row.snapshot;
+  v_progress := coalesce(v_snapshot->'legacy'->'sourceSnapshot'->'byVersion'->p_content_version, '{}'::jsonb);
+  if exists (
+    select 1 from jsonb_array_elements(v_plan) prior(value)
+    where coalesce((prior.value->>'required')::boolean, false)
+      and (prior.value->>'position')::integer < v_position
+      and (
+        (prior.value->>'kind' = 'slide' and not (v_progress->'completedSlideIds' ? (prior.value->>'id')))
+        or (prior.value->>'kind' = 'checkpoint' and not (v_progress->'completedCheckpointIds' ? (prior.value->>'id')))
+      )
+  ) then
+    raise exception 'fundamentals step is not yet reachable' using errcode = '22023';
+  end if;
   v_reached := coalesce(v_snapshot->'reached','[]'::jsonb) || jsonb_build_array(p_step_id);
   select coalesce(jsonb_agg(value order by value), '[]'::jsonb) into v_reached
     from (select distinct value from jsonb_array_elements_text(v_reached)) valueset(value);
-  v_progress := coalesce(v_snapshot->'legacy'->'sourceSnapshot'->'byVersion'->p_content_version, '{}'::jsonb);
   v_slides := coalesce(v_progress->'completedSlideIds','[]'::jsonb);
   v_checkpoints := coalesce(v_progress->'completedCheckpointIds','[]'::jsonb);
   if p_kind = 'slide' then v_slides := v_slides || jsonb_build_array(p_step_id); end if;
@@ -1226,6 +1294,14 @@ begin
       v_user_id, p_unit_id, p_content_version, p_expected_generation
     );
   end if;
+  if v_row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->p_content_version->>'passedAt' is not null then
+    v_row.snapshot := jsonb_set(
+      v_row.snapshot,
+      array['legacy', 'sourceSnapshot', 'byVersion', p_content_version, 'passedAt'],
+      to_jsonb(to_char((v_row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->p_content_version->>'passedAt')::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+      true
+    );
+  end if;
   if to_regclass('public.fundamentals_unit_progress') is null then
     select * into v_session from public.fundamentals_final_sessions
      where user_id=v_user_id and session_id=p_session_id for update;
@@ -1312,7 +1388,7 @@ begin
     ) candidates order by latest->>'submittedAt' desc nulls last limit 1) latest on true
   left join lateral (select coalesce(
       row.snapshot->'legacy'->'sourceSnapshot'->'byVersion'->(requested.value->>'contentVersion')->>'passedAt',
-      (select session.submitted_at::text from public.fundamentals_final_sessions session
+      (select to_char(session.submitted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from public.fundamentals_final_sessions session
         where session.user_id=v_user_id and session.unit_id=requested.value->>'unitId'
           and session.content_version=requested.value->>'contentVersion'
           and session.state='submitted' and session.passed
@@ -1437,7 +1513,7 @@ begin
   return v_selected;
 end $$;
 
-revoke all on function public.fundamentals_current_candidate_final_sessions(uuid,text), public.ensure_fundamentals_progress_current_candidate(uuid,text,text,bigint), public.ensure_fundamentals_progress_current_candidate_for_current_user(text,text,bigint), public.resolve_fundamentals_final_draft_current_candidate(text,bigint), public.validate_fundamentals_current_candidate_patch(jsonb), public.reset_fundamentals_progress_current_candidate(), public.fundamentals_current_candidate_legacy_snapshot(text,text,bigint), public.fundamentals_current_candidate_legacy_result(text,text,bigint,jsonb), public.fundamentals_current_candidate_legacy_session_result(uuid,bigint,jsonb), public.fundamentals_current_candidate_translate_revision(text,text,bigint,bigint), public.install_fundamentals_current_candidate_retired_rpc_wrappers() from public, anon, authenticated, service_role;
+revoke all on function public.fundamentals_current_candidate_final_sessions(uuid,text,text), public.ensure_fundamentals_progress_current_candidate(uuid,text,text,bigint), public.ensure_fundamentals_progress_current_candidate_for_current_user(text,text,bigint), public.resolve_fundamentals_final_draft_current_candidate(text,bigint), public.validate_fundamentals_current_candidate_patch(jsonb), public.reset_fundamentals_progress_current_candidate(), public.fundamentals_current_candidate_legacy_snapshot(text,text,bigint), public.fundamentals_current_candidate_legacy_result(text,text,bigint,jsonb), public.fundamentals_current_candidate_legacy_session_result(uuid,bigint,jsonb), public.fundamentals_current_candidate_translate_revision(text,text,bigint,bigint), public.install_fundamentals_current_candidate_retired_rpc_wrappers() from public, anon, authenticated, service_role;
 revoke all on function public.fundamentals_current_candidate_shadow_source(uuid,text), public.fundamentals_current_candidate_shadow_snapshot(uuid,text,bigint) from public, anon, authenticated, service_role;
 revoke all on function public.load_fundamentals_progress_current_candidate(bigint), public.save_fundamentals_progress_current_candidate(text,jsonb,bigint,uuid), public.save_fundamentals_final_response_current_candidate(uuid,bigint,integer,jsonb,jsonb,bigint,uuid,integer,integer), public.finalize_fundamentals_final_current_candidate(uuid,bigint,bigint) from public, anon, service_role;
 revoke all on function public.record_fundamentals_step_current_candidate(text,text,text,text,jsonb,bigint,bigint,uuid,integer), public.start_fundamentals_final_current_candidate(uuid,text,text,bigint,bigint) from public, anon, service_role;
@@ -1656,7 +1732,7 @@ begin
       else p_payload->'resumeStepId' end,
     'activeFinalSessionId',case when v_active is not null and v_active <> 'null'::jsonb then to_jsonb(v_session_id::text) else coalesce(v_existing_version_progress->'activeFinalSessionId','null'::jsonb) end,
     'passedFinalSessionId',case when v_passed_session is not null then to_jsonb(v_passed_session::text) else coalesce(v_existing_version_progress->'passedFinalSessionId','null'::jsonb) end,
-    'passedAt',case when v_passed_at is not null then to_jsonb(v_passed_at) else coalesce(v_existing_version_progress->'passedAt','null'::jsonb) end,
+    'passedAt',case when v_passed_at is not null then to_jsonb(to_char(v_passed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) else coalesce(v_existing_version_progress->'passedAt','null'::jsonb) end,
     'revision',coalesce((v_existing_version_progress->>'revision')::integer,0)+1,
     'status',case when p_payload->>'resumeStage'='result' or v_existing_version_progress->>'status'='completed' then 'completed' else 'active' end
   );
@@ -1693,13 +1769,13 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(v_user_id::text||':candidate:guest-import:'||v_unit_id||':'||v_version,207006));
   if public.fundamentals_import_receipt_matches(v_user_id,p_manifest_id,p_source_row_id,v_hash) then
-    return jsonb_build_object('unitId',v_unit_id,'contentVersion',v_version,'progress',(select snapshot->'legacy'->'sourceSnapshot'->'byVersion'->v_version from public.fundamentals_progress_current_candidate where user_id=v_user_id and unit_id=v_unit_id),'sessions',coalesce((select jsonb_agg(value) from jsonb_each(public.fundamentals_current_candidate_final_sessions(v_user_id,v_unit_id))), '[]'::jsonb));
+    return jsonb_build_object('unitId',v_unit_id,'contentVersion',v_version,'progress',(select snapshot->'legacy'->'sourceSnapshot'->'byVersion'->v_version from public.fundamentals_progress_current_candidate where user_id=v_user_id and unit_id=v_unit_id),'sessions',coalesce((select jsonb_agg(value) from jsonb_each(public.fundamentals_current_candidate_final_sessions(v_user_id,v_unit_id,v_version))), '[]'::jsonb));
   end if;
   if to_regclass('public.fundamentals_unit_progress') is not null then
     return public.import_fundamentals_unit(p_expected_generation,p_manifest_id,p_source_row_id,p_payload);
   end if;
   v_result := public.fundamentals_import_candidate_payload(v_user_id,p_expected_generation,p_manifest_id,p_source_row_id,p_payload,v_hash);
-  return v_result;
+  return jsonb_set(v_result, '{sessions}', coalesce((select jsonb_agg(value) from jsonb_each(public.fundamentals_current_candidate_final_sessions(v_user_id,v_unit_id,v_version))), '[]'::jsonb), true);
 end $$;
 grant execute on function public.record_fundamentals_step_current_candidate(text,text,text,text,jsonb,bigint,bigint,uuid,integer), public.start_fundamentals_final_current_candidate(uuid,text,text,bigint,bigint) to authenticated;
 grant execute on function public.load_fundamentals_progress_current_candidate_summaries(jsonb,bigint), public.load_fundamentals_history_summaries_current_candidate(jsonb,bigint) to authenticated;

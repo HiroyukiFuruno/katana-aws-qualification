@@ -9,12 +9,20 @@ type ReadingSlide = {
 };
 type CheckpointSlide = { id: string; kind: 'checkpoint'; question: StudyCheckpoint };
 
-function readingSlides(section: StudySection, limit: number): ReadingSlide[] {
+function readingSlides(
+  section: StudySection,
+  limit: number,
+  separateParagraphs: boolean,
+): ReadingSlide[] {
   const slides: ReadingSlide[] = [];
   let previous: ReadingSlide | undefined;
   let length = 0;
   for (const [index, paragraph] of section.paragraphs.entries()) {
-    if (!previous || length + paragraph.length > limit) {
+    if (
+      !previous ||
+      (separateParagraphs && previous.paragraphs.length > 0) ||
+      length + paragraph.length > limit
+    ) {
       previous = {
         id: index === 0 ? section.id : `${section.id}/${index + 1}`,
         kind: 'reading',
@@ -32,8 +40,9 @@ function readingSlides(section: StudySection, limit: number): ReadingSlide[] {
 
 export function qualificationSlides(unit: StudyUnit, locale: Locale) {
   const limit = ['ja', 'ko', 'zh-CN', 'zh-TW'].includes(locale) ? 340 : 900;
+  const separateParagraphs = unit.separateParagraphSlides === true;
   return [
-    ...unit.sections.flatMap((section) => readingSlides(section, limit)),
+    ...unit.sections.flatMap((section) => readingSlides(section, limit, separateParagraphs)),
     ...unit.checkpoints.map(
       (question): CheckpointSlide => ({
         id: `check/${question.id}`,

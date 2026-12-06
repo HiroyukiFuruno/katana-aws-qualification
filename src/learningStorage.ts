@@ -9,6 +9,7 @@ export const guestLessonPrefix = 'katana.fundamentals-progress.v1.';
 export const qualificationProgressPrefix = 'katana.qualification-progress.v1.';
 export const lessonRecordPrefix = 'katana.fundamentals-record-asset.v1.';
 export const appliedSlidePrefix = 'katana.applied-slides.v1.';
+export const practiceDraftPrefix = 'katana.practice-draft.v1.';
 
 export function clearBrowserLearningRecords() {
   const keys = [historyKey, profileKey, legacyIncorrectIndex, legacyExamKey];
@@ -19,7 +20,8 @@ export function clearBrowserLearningRecords() {
       key?.startsWith(guestLessonPrefix) ||
       key?.startsWith(qualificationProgressPrefix) ||
       key?.startsWith(lessonRecordPrefix) ||
-      key?.startsWith(appliedSlidePrefix)
+      key?.startsWith(appliedSlidePrefix) ||
+      key?.startsWith(practiceDraftPrefix)
     )
       keys.push(key);
   }

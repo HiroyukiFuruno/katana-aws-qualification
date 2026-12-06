@@ -4,12 +4,6 @@ import { resolve } from 'node:path';
 import { serveProgressGateway } from '../test/progress/gateway';
 import { authOrigin, gatewayOrigin, restOrigin } from '../test/progress/settings';
 import { dataMigrations } from './data-migrations.ts';
-import {
-  classifyProgressArgs,
-  fixturePlaywrightSuites,
-  normalProgressEnvironment,
-  progressEnvironmentForArgs,
-} from './progress-playwright-suites.ts';
 
 async function available(url: string) {
   try {
@@ -36,18 +30,8 @@ async function waitForRest() {
 const dataRoot = resolve(import.meta.dir, '..');
 const compose = ['compose', '-f', `${dataRoot}/test/data/compose.yml`];
 const logFile = 'test-results/progress/integration.log';
-function run(
-  command: string,
-  args: string[],
-  capture = false,
-  environment?: Record<string, string | undefined>,
-) {
-  const env = environment ? { ...process.env, ...environment } : undefined;
-  const result = spawnSync(
-    command,
-    args,
-    capture ? { encoding: 'utf8', env } : { stdio: 'inherit', env },
-  );
+function run(command: string, args: string[], capture = false) {
+  const result = spawnSync(command, args, capture ? { encoding: 'utf8' } : { stdio: 'inherit' });
   if (capture) {
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
     appendFileSync(logFile, output);
@@ -74,6 +58,30 @@ function applyMigrations() {
         'kaq_data',
         '-f',
         `/migrations/${migration}`,
+      ],
+      true,
+    );
+  }
+  if (
+    process.env.VITE_FUNDAMENTALS_CURRENT_CANDIDATE === 'true' &&
+    !dataMigrations.includes('202612050006_fundamentals_progress_current_candidate.sql')
+  ) {
+    run(
+      'docker',
+      [
+        ...compose,
+        'exec',
+        '-T',
+        'database',
+        'psql',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-U',
+        'supabase_auth_admin',
+        '-d',
+        'kaq_data',
+        '-f',
+        '/migrations/202612050006_fundamentals_progress_current_candidate.sql',
       ],
       true,
     );
@@ -130,21 +138,11 @@ if (process.argv[2] === 'gateway') {
     await requireServices();
     gateway = spawn('bun', ['scripts/run-progress-integration.ts', 'gateway'], { stdio: 'inherit' });
     await waitForGateway();
-    const requestedArgs = process.argv.slice(2);
-    const { shouldRunFixtures, shard } = classifyProgressArgs(requestedArgs);
-    const play = (args: string[], environment: Record<string, string | undefined>) =>
-      run(
-        'bunx',
-        ['playwright', 'test', '--config=playwright.progress.config.ts', ...args],
-        true,
-        environment,
-      );
-    if (!shouldRunFixtures) play(requestedArgs, progressEnvironmentForArgs(requestedArgs));
-    else {
-      play(requestedArgs, normalProgressEnvironment);
-      if (!shard || shard.startsWith('1/'))
-        for (const suite of fixturePlaywrightSuites()) play(suite.args, suite.environment);
-    }
+    run(
+      'bunx',
+      ['playwright', 'test', '--config=playwright.progress.config.ts', ...process.argv.slice(2)],
+      true,
+    );
     verifyNoOrphanedLearningData();
   } finally {
     gateway?.kill('SIGTERM');

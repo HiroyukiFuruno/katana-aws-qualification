@@ -71,6 +71,39 @@ function psql(userA: string, userB: string) {
   ]);
 }
 
+function psqlCutoverGuardAsDatabaseOwner() {
+  run('docker', [
+    ...compose,
+    'exec',
+    '-T',
+    'database',
+    'psql',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-U',
+    'supabase_auth_admin',
+    '-d',
+    'kaq_data',
+    '-c',
+    'alter role postgres login superuser',
+  ]);
+  run('docker', [
+    ...compose,
+    'exec',
+    '-T',
+    'database',
+    'psql',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-U',
+    'postgres',
+    '-d',
+    'kaq_data',
+    '-f',
+    '/verification/verify-fundamentals-progress-cutover-guard.sql',
+  ]);
+}
+
 function applyMigrations() {
   for (const migration of dataMigrations) {
     run('docker', [
@@ -98,6 +131,7 @@ try {
   await waitForRest();
   const [first, second] = await createSessions();
   psql(first.user.id, second.user.id);
+  psqlCutoverGuardAsDatabaseOwner();
   await verifyPostgrest(first, second);
   await verifyConcurrentRevisions(second.user.id);
   await verifyDashboardPostgrest();

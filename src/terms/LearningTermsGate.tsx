@@ -39,11 +39,7 @@ export function LearningTermsGate({ version, ...props }: Props) {
   }, [accountId, authStore, service, version]);
 
   if (state.status === 'loading') {
-    return (
-      <main id="main" className="shell" aria-busy="true">
-        <p role="status">{props.labels.checking}</p>
-      </main>
-    );
+    return <main id="main" className="shell" aria-busy="true" />;
   }
   if (state.status === 'error' || !acceptance) {
     return (

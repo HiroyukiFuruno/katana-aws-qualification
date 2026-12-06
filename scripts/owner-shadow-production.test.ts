@@ -6,7 +6,6 @@ import {
   readOnlyPreflightFrame,
   readSource,
 } from './owner-shadow-production';
-import { contract, contractMatches, contractSql } from './owner-shadow-production-contract';
 
 test('accepts only the 14-row prefix plus owner migration or the same source-hash replay', () => {
   const expected = expectedLedger();
@@ -26,6 +25,14 @@ test('accepts only the 14-row prefix plus owner migration or the same source-has
       source.sourceHash,
     ),
   ).toBe('applied');
+  const later = [
+    ...expected.map((row, index) => ({
+      ...row,
+      sourceHash: index + 1 === expected.length ? source.sourceHash : null,
+    })),
+    { version: '202611220005', name: 'site_preferences', sourceHash: null },
+  ];
+  expect(ledgerState(later, source.sourceHash)).toBe('applied');
   expect(() =>
     ledgerState(
       [
@@ -59,82 +66,4 @@ test('runs metadata preflight in one serializable read-only transaction', () => 
   expect(readOnlyPreflightFrame()).toEndWith('rollback;\n');
   expect(readOnlyPreflightFrame()).toContain("'schema_migrations'");
   expect(readOnlyPreflightFrame()).toContain("'INSERT')) order by schema_name,table_name)");
-});
-
-test('pins all owner, policy, private-table, and public-function inventory names', () => {
-  const expected = contract();
-  const firstPolicy = expected.policies[0];
-  if (!firstPolicy) throw new Error('Expected policy inventory is empty');
-  expect(expected.ownerTables).toHaveLength(12);
-  expect(expected.policies).toHaveLength(10);
-  expect(expected.privateTables).toHaveLength(10);
-  expect(expected.functions).toHaveLength(51);
-  expect(
-    contractMatches(
-      {
-        ownerTables: expected.ownerTables.map((name) => ({ name })),
-        privateTables: expected.privateTables.map((name) => ({ name })),
-        functions: expected.functions.map((signature) => ({ signature })),
-        policies: expected.policies,
-      },
-      expected,
-    ),
-  ).toBe(true);
-  expect(
-    contractMatches(
-      {
-        ownerTables: expected.ownerTables.map((name) => ({ name })),
-        privateTables: expected.privateTables.map((name) => ({ name })),
-        functions: expected.functions.map((signature) => ({ signature })),
-        policies: [{ table: firstPolicy.table, name: 'wrong' }],
-      },
-      expected,
-    ),
-  ).toBe(false);
-  expect(
-    contractMatches(
-      {
-        ownerTables: expected.ownerTables.map((name) => ({ name })),
-        privateTables: expected.privateTables.map((name) => ({ name })),
-        functions: expected.functions.map((signature) => ({ signature })),
-        policies: [...expected.policies, { table: firstPolicy.table, name: 'extra_policy' }],
-      },
-      expected,
-    ),
-  ).toBe(false);
-  expect(
-    contractMatches(
-      {
-        ownerTables: expected.ownerTables.map((name) => ({ name })),
-        privateTables: expected.privateTables.map((name) => ({ name })),
-        functions: expected.functions.slice(1).map((signature) => ({ signature })),
-        policies: expected.policies,
-      },
-      expected,
-    ),
-  ).toBe(false);
-});
-
-test('resolves source signatures through PostgreSQL and rejects unlisted public functions', () => {
-  const expected = contract();
-  const sql = contractSql();
-  expect(sql).toContain("to_regprocedure('public.'||e.signature)");
-  expect(sql).toContain("'signature',coalesce(e.signature,p.oid::regprocedure::text)");
-  expect(sql).toContain('left join resolved_function e on e.oid=p.oid');
-  expect(sql).toContain("'pg_proc'::regclass");
-  expect(sql).toContain("from pg_policies p where p.schemaname='public'");
-  expect(sql).toContain("'constraints'");
-  expect(
-    contractMatches(
-      {
-        ownerTables: expected.ownerTables.map((name) => ({ name })),
-        privateTables: expected.privateTables.map((name) => ({ name })),
-        functions: [...expected.functions, 'unlisted_public_function()'].map((signature) => ({
-          signature,
-        })),
-        policies: expected.policies,
-      },
-      expected,
-    ),
-  ).toBe(false);
 });

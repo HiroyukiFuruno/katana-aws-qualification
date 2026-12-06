@@ -17,12 +17,19 @@ const plan = {
 function Harness() {
   const [busy, setBusy] = useState(true);
   const [calls, setCalls] = useState(0);
+  const failed = new URLSearchParams(location.search).has('failure');
   const planChanged = useRestoreSavedPlanCalendarReturn({
     accountId: 'member-1',
     busy,
     notice: 'ready',
     plans: [plan],
-    prepare: () => setCalls((current) => current + 1),
+    prepare: async () => {
+      setCalls((current) => current + 1);
+      setBusy(true);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      setBusy(false);
+      return !failed;
+    },
   });
   return (
     <main>

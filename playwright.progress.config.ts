@@ -20,6 +20,7 @@ export default defineConfig({
           '**/fundamentals-archived-index-missing.pw.ts',
           '**/fundamentals-member-archived-index-missing.pw.ts',
           '**/fundamentals-archived-record-corrupt.pw.ts',
+          '**/fundamentals-retired-progress.pw.ts',
         ]
       : [],
   timeout: 30_000,
@@ -34,6 +35,8 @@ export default defineConfig({
     env: {
       VITE_SUPABASE_PUBLISHABLE_KEY: fixtureKey('anon'),
       VITE_SUPABASE_URL: gatewayOrigin,
+      VITE_FUNDAMENTALS_CURRENT_CANDIDATE:
+        process.env.VITE_FUNDAMENTALS_CURRENT_CANDIDATE ?? 'false',
     },
     reuseExistingServer: false,
     url: appOrigin,

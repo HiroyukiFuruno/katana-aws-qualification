@@ -26,6 +26,26 @@ for (const { id } of planCourses) {
   lessons[id] = units;
 }
 
+const legacyLessons = await read<
+  Record<string, Record<string, { current: string; previous: string[] }>>
+>('src/learningPlan/completion-version-aliases.json');
+for (const [certificationId, units] of Object.entries(legacyLessons)) {
+  for (const [unitId, version] of Object.entries(units)) {
+    const current = lessons[certificationId]?.[unitId];
+    assert(current, `${certificationId}/${unitId}: unknown legacy lesson`);
+    assert(version.current === current, `${certificationId}/${unitId}: current version mismatch`);
+    assert(
+      /^[a-f0-9]{64}$/.test(version.current) &&
+        version.previous.every((previous) => /^[a-f0-9]{64}$/.test(previous)),
+      `${certificationId}/${unitId}: invalid legacy completion version`,
+    );
+    assert(
+      version.previous.every((previous) => previous !== current),
+      `${certificationId}/${unitId}: legacy version is current`,
+    );
+  }
+}
+
 const applied: Record<string, { completionVersion: string; certificationIds: string[] }> = {};
 const lessonsPath = 'src/applied/serviceLessons/content';
 for (const lessonId of (await readdir(lessonsPath, { withFileTypes: true }))
@@ -57,7 +77,7 @@ for (const lessonId of (await readdir(lessonsPath, { withFileTypes: true }))
 }
 
 const path = 'src/learningPlan/completion-sources.json';
-const result = { lessons, applied };
+const result = { lessons, legacyLessons, applied };
 if (process.argv.includes('--check')) assert.deepEqual(await read<unknown>(path), result);
 else await writeFile(path, `${JSON.stringify(result, null, 2)}\n`);
 console.log(

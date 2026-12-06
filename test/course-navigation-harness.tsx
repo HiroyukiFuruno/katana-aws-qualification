@@ -1,8 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { Attempt } from '../src/attempts';
 import { CoursePractice } from '../src/CoursePractice';
 import { CourseSettings } from '../src/CourseSettings';
+import { setActiveProgressStore } from '../src/history';
 import { PreferencesProvider } from '../src/preferences';
+import { initialProgressSnapshot, type ProgressStore } from '../src/progress';
 import type { Question } from '../src/questions';
 import { useCourseProgress } from '../src/useCourseProgress';
 
@@ -23,6 +26,37 @@ const question: Question = {
 const second: Question = { ...question, id: 'q2', title: 'Question two' };
 const questions = [question, second];
 const archivedBank: Question[] = [];
+const delayedSave = new URLSearchParams(location.search).has('delay');
+const owner = { kind: 'member' as const, generation: 1, userId: 'course-navigation-test' };
+let attempts: Attempt[] = [];
+let saveCalls = 0;
+let releaseSave: (() => void) | undefined;
+const listeners = new Set<() => void>();
+const initial = { ...initialProgressSnapshot(owner), state: 'ready' as const };
+
+if (delayedSave) {
+  const store = {
+    getSnapshot: () => ({ ...initial, attempts }),
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    async appendAttempt(_certificationId: string, attempt: Attempt) {
+      saveCalls += 1;
+      await new Promise<void>((resolve) => {
+        releaseSave = resolve;
+      });
+      attempts = [...attempts, attempt];
+      for (const listener of listeners) listener();
+      return attempt;
+    },
+    async reset() {
+      attempts = [];
+      for (const listener of listeners) listener();
+    },
+  } as unknown as ProgressStore;
+  setActiveProgressStore(store);
+}
 
 function Harness() {
   const progress = useCourseProgress('test-course', questions, archivedBank);
@@ -37,6 +71,7 @@ function Harness() {
       <output data-testid="selected">{session?.selections?.[session.index]?.join(',') ?? ''}</output>
       <output data-testid="answered">{session?.answers?.[session.index] ? 'yes' : 'no'}</output>
       <output data-testid="elapsed">{session?.elapsedMs?.[session.index] ?? 0}</output>
+      <output data-testid="save-calls">{saveCalls}</output>
       <button type="button" onClick={() => progress.start(questions)}>
         Start draft
       </button>
@@ -75,6 +110,16 @@ function Harness() {
       <button type="button" onClick={() => progress.navigate('settings')}>
         Settings
       </button>
+      {delayedSave && (
+        <>
+          <button type="button" onClick={() => progress.onElapsed(1234)}>
+            Refresh elapsed
+          </button>
+          <button type="button" onClick={() => releaseSave?.()}>
+            Release save
+          </button>
+        </>
+      )}
       <button type="button" onClick={() => void progress.reset()}>
         Reset URL
       </button>

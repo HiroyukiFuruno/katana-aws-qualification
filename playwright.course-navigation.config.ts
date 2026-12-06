@@ -4,7 +4,7 @@ export default defineConfig({
   outputDir: 'test-results/course-navigation/artifacts',
   reporter: [['list'], ['json', { outputFile: 'test-results/course-navigation/results.json' }]],
   testDir: './test',
-  testMatch: 'course-navigation.pw.ts',
+  testMatch: ['course-navigation.pw.ts', 'course-answer-dedup.pw.ts'],
   workers: 1,
   retries: 0,
   webServer: {

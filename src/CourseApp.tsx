@@ -28,7 +28,10 @@ export function CourseApp({ id, name, course }: { id: string; name: string; cour
     sourceOnlyLocales,
     ready: banksReady,
   } = banks;
-  const progressQuestions = useMemo(() => [...questions, ...mockBank], [questions, mockBank]);
+  const progressQuestions = useMemo(
+    () => (banksReady ? [...questions, ...mockBank] : []),
+    [banksReady, mockBank, questions],
+  );
   const progress = useCourseProgress(id, progressQuestions, archivedBank);
   const { answerCount, rate, review, notice, busy, page, navigate } = progress;
   const ready = banksReady && !progress.translationError;

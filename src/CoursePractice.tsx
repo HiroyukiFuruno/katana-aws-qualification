@@ -33,8 +33,8 @@ export function CoursePractice({
   next: () => void;
   close: () => void;
   answer: (selected: string[], elapsed: number) => Promise<Attempt>;
-  onSelection?: (selected: string[]) => void;
-  onElapsed?: (elapsedMs: number) => void;
+  onSelection: (selected: string[]) => void;
+  onElapsed: (elapsedMs: number) => void;
 }) {
   const { t } = usePreferences();
   if (session && question) {
@@ -53,13 +53,13 @@ export function CoursePractice({
           key={`${mode}:${questionKey(question)}`}
           question={question}
           saved={session.answers?.[session.index]}
+          onAnswer={answer}
+          last={session.index + 1 === session.questions.length}
+          onNext={next}
           savedSelection={session.selections?.[session.index]}
           savedElapsedMs={session.elapsedMs?.[session.index]}
           onSelection={onSelection}
           onElapsed={onElapsed}
-          onAnswer={answer}
-          last={session.index + 1 === session.questions.length}
-          onNext={next}
         />
       </>
     );

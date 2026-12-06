@@ -69,3 +69,36 @@ export function readCurrentCandidateSnapshot(
   if (row.checkpointResult !== undefined) snapshotValue.checkpointResult = row.checkpointResult;
   return readLessonSnapshot(snapshotValue, asset);
 }
+
+export function isCurrentCandidateVersionMissing(raw: unknown, asset: LessonRecordAsset): boolean {
+  const rows = Array.isArray(raw) ? raw : [raw];
+  const row = rows.find(
+    (value): value is Record<string, unknown> =>
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      value.unitId === asset.unit.id,
+  );
+  const snapshot = row?.snapshot;
+  const snapshotRecord =
+    snapshot !== null && typeof snapshot === 'object' && !Array.isArray(snapshot)
+      ? (snapshot as Record<string, unknown>)
+      : undefined;
+  const legacy = snapshotRecord?.legacy;
+  const legacyRecord =
+    legacy !== null && typeof legacy === 'object' && !Array.isArray(legacy)
+      ? (legacy as Record<string, unknown>)
+      : undefined;
+  const source = legacyRecord?.sourceSnapshot;
+  const sourceRecord =
+    source !== null && typeof source === 'object' && !Array.isArray(source)
+      ? (source as Record<string, unknown>)
+      : undefined;
+  const versions = sourceRecord?.byVersion;
+  return (
+    versions !== null &&
+    typeof versions === 'object' &&
+    !Array.isArray(versions) &&
+    !Object.hasOwn(versions, asset.contentVersion)
+  );
+}

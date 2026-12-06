@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { ProgressRpcClient } from '../../src/progress/types';
-import { createCurrentCandidateMemberLessonRepository } from '../../src/fundamentals/state/currentCandidateMemberRepository';
 import type { LessonRecordAsset } from '../../src/fundamentals/delivery/recordAsset';
+import { createCurrentCandidateMemberLessonRepository } from '../../src/fundamentals/state/currentCandidateMemberRepository';
+import type { ProgressRpcClient } from '../../src/progress/types';
 
 const asset: LessonRecordAsset = {
   checkpoints: [],
@@ -124,10 +124,9 @@ describe('current candidate member repository', () => {
     });
     await repository.initialize();
 
-    await expect(repository.load(asset)).rejects.toThrow('A completed slide is outside the published plan.');
-    expect(calls).toEqual([
-      'initialize_learning_state',
-      'load_fundamentals_progress_current_candidate',
-    ]);
+    await expect(repository.load(asset)).rejects.toThrow(
+      'A completed slide is outside the published plan.',
+    );
+    expect(calls).toEqual(['initialize_learning_state', 'load_fundamentals_progress_current_candidate']);
   });
 });

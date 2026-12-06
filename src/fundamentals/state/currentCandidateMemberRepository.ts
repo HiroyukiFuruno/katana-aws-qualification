@@ -5,7 +5,10 @@ import {
   readCurrentCandidateCheckpointSelection,
   resolveCurrentCandidateDraft,
 } from './currentCandidateMemberReads';
-import { readCurrentCandidateSnapshot } from './currentCandidateSnapshot';
+import {
+  isCurrentCandidateVersionMissing,
+  readCurrentCandidateSnapshot,
+} from './currentCandidateSnapshot';
 import { createMemberLessonRepository } from './memberRepository';
 import { readLessonHistorySummaries, readLessonSummaries } from './memberSummary';
 import type { LessonLoadOptions } from './memberTypes';
@@ -26,9 +29,6 @@ export function createCurrentCandidateMemberLessonRepository(input: {
       return generation;
     },
     async load(asset: LessonRecordAsset, options?: LessonLoadOptions) {
-      // Compatibility recovery reads the archived snapshot from the legacy
-      // ledger.  The candidate row only represents the current published
-      // lesson and must not be decoded as an archived version.
       if (isLegacyLessonVersion(asset.unit.id, asset.contentVersion)) return legacy.load(asset, options);
       let raw = await input.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
         p_expected_generation: ready(),
@@ -37,42 +37,7 @@ export function createCurrentCandidateMemberLessonRepository(input: {
         const candidate = readCurrentCandidateSnapshot(raw, asset);
         if (candidate) return candidate;
       } catch (error) {
-        // A legacy-only member can receive a candidate row before the newly
-        // published content version is seeded. Only that known shape may be
-        // reconciled; malformed or otherwise inconsistent data must fail
-        // immediately instead of being hidden by a recovery attempt.
-        const rows = Array.isArray(raw) ? raw : [raw];
-        const row = rows.find(
-          (value): value is Record<string, unknown> =>
-            value !== null &&
-            typeof value === 'object' &&
-            !Array.isArray(value) &&
-            value.unitId === asset.unit.id,
-        );
-        const snapshot = row?.snapshot;
-        const snapshotRecord =
-          snapshot !== null && typeof snapshot === 'object' && !Array.isArray(snapshot)
-            ? (snapshot as Record<string, unknown>)
-            : undefined;
-        const legacy = snapshotRecord?.legacy;
-        const legacyRecord =
-          legacy !== null && typeof legacy === 'object' && !Array.isArray(legacy)
-            ? (legacy as Record<string, unknown>)
-            : undefined;
-        const source = legacyRecord?.sourceSnapshot;
-        const sourceRecord =
-          source !== null && typeof source === 'object' && !Array.isArray(source)
-            ? (source as Record<string, unknown>)
-            : undefined;
-        const versions = sourceRecord?.byVersion;
-        if (
-          versions === null ||
-          typeof versions !== 'object' ||
-          Array.isArray(versions) ||
-          Object.hasOwn(versions, asset.contentVersion)
-        ) {
-          throw error;
-        }
+        if (!isCurrentCandidateVersionMissing(raw, asset)) throw error;
       }
       await input.client.rpc<unknown>(
         'ensure_fundamentals_progress_current_candidate_for_current_user',

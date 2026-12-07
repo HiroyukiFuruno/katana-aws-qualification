@@ -27,7 +27,7 @@ test('real OIDC sign-in, verified session, reload, refresh, home and sign-out', 
   await expect(page.getByRole('button', { name: 'GitHubでログイン' })).toBeVisible();
 });
 
-test('the last identity cannot be removed and a different user never inherits the previous session', async ({
+test('the last identity cannot be removed and its mobile control stays inside the account row', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -51,14 +51,28 @@ test('the last identity cannot be removed and a different user never inherits th
     };
   });
   expect(layout).toEqual({ separated: true, inside: true, touchTarget: true });
-  await page.getByRole('button', { name: 'ログアウト', exact: true }).click();
-  await expect(page).toHaveURL(/\/ja\/$/);
-  await page.context().clearCookies();
-  await signIn(page, 'other');
-  await acceptTerms(page);
-  await page.goto('/ja/account/settings/');
-  await expect(page.getByText('other@example.test', { exact: true })).toBeVisible();
-  await expect(page.getByText('learner@example.test', { exact: true })).toHaveCount(0);
+});
+
+test('a different user never inherits the previous session', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await test.step('sign in and confirm the first account', async () => {
+    await signIn(page);
+    await acceptTerms(page);
+    await page.goto('/ja/account/settings/');
+    await expect(page.getByText('learner@example.test', { exact: true })).toBeVisible();
+  });
+  await test.step('sign out of the first account', async () => {
+    await page.getByRole('button', { name: 'ログアウト', exact: true }).click();
+    await expect(page).toHaveURL(/\/ja\/$/);
+    await page.context().clearCookies();
+  });
+  await test.step('sign in as the second account and check session isolation', async () => {
+    await signIn(page, 'other');
+    await acceptTerms(page);
+    await page.goto('/ja/account/settings/');
+    await expect(page.getByText('other@example.test', { exact: true })).toBeVisible();
+    await expect(page.getByText('learner@example.test', { exact: true })).toHaveCount(0);
+  });
 });
 
 test('callback rejection cleans code and never loads analytics even with prior consent', async ({

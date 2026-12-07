@@ -39,4 +39,5 @@ export const dataMigrations = [
   '202612070004_fundamentals_catalog_content_quality.sql',
   '202612070005_fundamentals_draft_current_migration.sql',
   '202612070006_fundamentals_final_question_order_reconciliation.sql',
+  '202612070007_fundamentals_catalog_question_context.sql',
 ] as const;

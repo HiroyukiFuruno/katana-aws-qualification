@@ -9,6 +9,7 @@ import {
   completeGuestLesson,
   contentVersion,
   createSession,
+  currentCatalogMigrations,
   importSource,
   initialGuestLesson,
   lessonQuestionRef,
@@ -32,7 +33,7 @@ const check = (label: string, operation: () => void) => {
   }
 };
 try {
-  await startCandidateDatabase([migration, '202612070004_fundamentals_catalog_content_quality.sql']);
+  await startCandidateDatabase([migration, ...currentCatalogMigrations]);
   const existing = await createSession('guest-existing-history-regression');
   const existingClient = client(existing.user.id);
   await existingClient.rpc('initialize_learning_state', {});

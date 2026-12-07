@@ -3,34 +3,15 @@ import compatibility from '../../src/fundamentals/delivery/compatibleAnswers.jso
 import { legacyLessonRecord } from '../../src/fundamentals/delivery/legacyRecordAsset';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import type { LessonRecordAsset } from '../../src/fundamentals/delivery/recordAsset';
-import { initialGuestLesson } from '../../src/fundamentals/state/guestInitial';
-import { recordGuestLessonStep } from '../../src/fundamentals/state/guestStep';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { learningEventRows, replayRpc } from './api';
 import { acceptTermsIfNeeded, lessonAssets, lessonPrefix } from './fundamentals.helpers';
+import { preparation, savedGuestSource } from './fundamentals-compatibility.fixture';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 
 const label = '以前の回答を表示しています。内容を確認してから進んでください。';
 const lessonKey = ({ unit, contentVersion }: LessonRecordAsset) =>
   `${lessonPrefix}${unit.id}.${contentVersion}`;
-function preparation(asset: LessonRecordAsset, questionId: string, includeTarget: boolean) {
-  const limit = asset.steps.findIndex((step) => step.assessmentId === questionId);
-  if (limit < 0) throw new Error('Missing archived checkpoint reference');
-  return asset.steps.slice(0, limit + Number(includeTarget)).map((step) => {
-    const question = asset.checkpoints.find((item) => item.id === step.assessmentId);
-    return { step, selected: question?.correct, receiptId: crypto.randomUUID() };
-  });
-}
-function savedGuestSource(asset: LessonRecordAsset, questionId: string, includeTarget: boolean) {
-  const answeredAt = new Date().toISOString();
-  return preparation(asset, questionId, includeTarget).reduce(
-    (source, { step, selected, receiptId }) => {
-      const answer = selected && { selected, receiptId, answeredAt, durationMs: 20 };
-      return recordGuestLessonStep(source, asset, step.id, answer).source;
-    },
-    initialGuestLesson(asset),
-  );
-}
 async function saveMemberPreparation(
   member: RealSession,
   asset: LessonRecordAsset,
@@ -61,16 +42,25 @@ for (const questionId of [
   'fundamentals.cidr-subnets.checkpoint.cidr.v1',
   'fundamentals.routing-connectivity.checkpoint.route-selection.v1',
   'fundamentals.observability.checkpoint.signals.v1',
+  'fundamentals.cicd.checkpoint.quality-gates.v2',
 ]) {
-  const mapping = compatibility.units.find(({ questions }) => questions.includes(questionId));
+  const current = lessonAssets.find(({ checkpoints }) =>
+    checkpoints.some(({ id }) => id === questionId),
+  );
+  if (!current) throw new Error(`No current lesson contains checkpoint ${questionId}`);
+  const mapping = compatibility.units.find(
+    ({ unitId, contentVersion, questions }) =>
+      unitId === current.unit.id &&
+      contentVersion === current.contentVersion &&
+      questions.includes(questionId),
+  );
   if (!mapping) throw new Error('Missing reviewed answer compatibility');
-  const current = lessonAssets.find((asset) => asset.unit.id === mapping.unitId);
   let historical: Awaited<ReturnType<typeof legacyLessonRecord>>;
   for (const version of mapping.previous) {
     historical = await legacyLessonRecord(mapping.unitId, version);
     if (historical) break;
   }
-  if (!current || !historical || current.contentVersion !== mapping.contentVersion) {
+  if (!historical) {
     throw new Error('Missing paired lesson data for the approved compatibility mapping');
   }
   const previous = historical;

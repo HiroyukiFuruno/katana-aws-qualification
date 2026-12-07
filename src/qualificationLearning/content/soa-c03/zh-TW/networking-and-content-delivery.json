@@ -56,6 +56,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/flow-logs.html"
         }
       ]
+    },
+    {
+      "id": "alb-health-check-return-port",
+      "title": "追蹤運作狀態檢查的回應連接埠",
+      "paragraphs": [
+        "ALB 向 EC2 傳送 HTTP 運作狀態檢查時，ALB 節點會在連線來源端使用臨時連接埠。例如，ALB 從臨時連接埠 35000 連線到 EC2 的 8080 連接埠時，EC2 的回應會從 8080 連接埠返回 ALB 的 35000 連接埠。",
+        "網路 ACL 會依方向判斷進出子網路的流量。即使在 EC2 端允許進入 8080 連接埠的流量，要將回應傳送回 ALB 端，還必須在 EC2 端的輸出規則中允許以 ALB 的臨時連接埠為目的地的流量。",
+        "圖中分別顯示從 ALB 到 EC2 的要求，以及從 EC2 返回 ALB 的回應。追蹤回應的目的地連接埠後，即可判斷要檢查哪個子網路的輸出規則。"
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancer 疑難排解",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+        },
+        {
+          "label": "網路 ACL 基礎知識",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-network-acls.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -124,6 +143,28 @@
         }
       ],
       "correct": ["a"]
+    },
+    {
+      "id": "soa-network-alb-health-check-return-port",
+      "prompt": "維運人員正在調查以下問題：公有子網路中的 ALB 對私有子網路中的 EC2 執行 HTTP 運作狀態檢查（TCP 8080）時失敗。EC2 上的應用程式在 8080 連接埠正常回應，雙方的安全性群組都允許連線。ALB 端的網路 ACL 允許往返流量。EC2 端的網路 ACL 允許進入 8080 連接埠的流量，但傳送至 ALB 端的輸出流量僅限於目的地連接埠 8080。在將允許的目的地限定為 ALB 端子網路的前提下，應變更哪項設定？",
+      "choices": [
+        {
+          "id": "a",
+          "text": "在 EC2 端網路 ACL 的輸入規則中，允許來自 ALB 端子網路、目的地為臨時連接埠的 TCP 流量。",
+          "explanation": "從 ALB 到 EC2 的要求目的地是 8080 連接埠。即使在 EC2 端輸入規則中新增臨時連接埠，也不會允許傳送回應。"
+        },
+        {
+          "id": "b",
+          "text": "在 EC2 端網路 ACL 的輸出規則中，允許目的地為 ALB 端子網路臨時連接埠的 TCP 流量。",
+          "explanation": "EC2 返回的回應來源連接埠是 8080，目的地連接埠是 ALB 建立連線時使用的臨時連接埠。應在 EC2 端輸出規則中允許前往該目的地的流量。"
+        },
+        {
+          "id": "c",
+          "text": "在 EC2 的安全性群組中，另外允許傳送至 ALB 端子網路臨時連接埠的輸出流量。",
+          "explanation": "安全性群組會追蹤連線狀態，因此已允許連線的回應會通過。即使新增輸出規則，被網路 ACL 拒絕的流量仍無法通過。"
+        }
+      ],
+      "correct": ["b"]
     }
   ],
   "glossaryTerms": [

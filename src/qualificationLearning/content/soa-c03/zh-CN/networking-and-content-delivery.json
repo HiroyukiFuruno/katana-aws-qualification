@@ -56,6 +56,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/flow-logs.html"
         }
       ]
+    },
+    {
+      "id": "alb-health-check-return-port",
+      "title": "追踪运行状况检查的响应端口",
+      "paragraphs": [
+        "ALB 向 EC2 发送 HTTP 运行状况检查时，ALB 节点会在连接发起端使用临时端口。例如，ALB 从临时端口 35000 连接到 EC2 的 8080 端口时，EC2 的响应会从 8080 端口返回到 ALB 的 35000 端口。",
+        "网络 ACL 会按方向判断进出子网的流量。即使在 EC2 侧允许进入 8080 端口的流量，要将响应发送回 ALB 侧，还必须在 EC2 侧的出站规则中允许以 ALB 的临时端口为目标的流量。",
+        "图中分别显示从 ALB 到 EC2 的请求以及从 EC2 返回 ALB 的响应。通过追踪响应的目标端口，可以判断需要检查哪个子网的出站规则。"
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancer 故障排除",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+        },
+        {
+          "label": "网络 ACL 基础知识",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-network-acls.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -124,6 +143,28 @@
         }
       ],
       "correct": ["a"]
+    },
+    {
+      "id": "soa-network-alb-health-check-return-port",
+      "prompt": "运维人员正在调查这样一个问题：公有子网中的 ALB 对私有子网中的 EC2 执行 HTTP 运行状况检查（TCP 8080）时失败。EC2 上的应用程序在 8080 端口正常响应，双方的安全组都允许连接。ALB 侧的网络 ACL 允许往返流量。EC2 侧的网络 ACL 允许进入 8080 端口的流量，但发往 ALB 侧的出站流量仅限于目标端口 8080。在将允许的目标限定为 ALB 侧子网的前提下，应更改哪项设置？",
+      "choices": [
+        {
+          "id": "a",
+          "text": "在 EC2 侧网络 ACL 的入站规则中，允许来自 ALB 侧子网、目标为临时端口的 TCP 流量。",
+          "explanation": "从 ALB 到 EC2 的请求目标端口是 8080。即使在 EC2 侧入站规则中添加临时端口，也不会允许发送响应。"
+        },
+        {
+          "id": "b",
+          "text": "在 EC2 侧网络 ACL 的出站规则中，允许目标为 ALB 侧子网临时端口的 TCP 流量。",
+          "explanation": "EC2 返回的响应源端口是 8080，目标端口是 ALB 建立连接时使用的临时端口。应在 EC2 侧出站规则中允许发往该目标的流量。"
+        },
+        {
+          "id": "c",
+          "text": "在 EC2 的安全组中，额外允许发往 ALB 侧子网临时端口的出站流量。",
+          "explanation": "安全组会跟踪连接状态，因此对已允许连接的响应会放行。即使添加出站规则，被网络 ACL 拒绝的流量也无法通过。"
+        }
+      ],
+      "correct": ["b"]
     }
   ],
   "glossaryTerms": [

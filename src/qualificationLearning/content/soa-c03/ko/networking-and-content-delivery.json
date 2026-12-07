@@ -56,6 +56,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/flow-logs.html"
         }
       ]
+    },
+    {
+      "id": "alb-health-check-return-port",
+      "title": "상태 확인 응답 대상 포트 추적",
+      "paragraphs": [
+        "ALB가 EC2에 HTTP 상태 확인을 보낼 때 ALB 노드는 연결 원본에 임시 포트를 사용합니다. 예를 들어 ALB가 임시 포트 35000번에서 EC2의 8080번으로 연결하면 EC2의 응답은 8080번에서 ALB의 35000번으로 돌아갑니다.",
+        "네트워크 ACL은 서브넷으로 들어오고 나가는 트래픽을 방향별로 판단합니다. EC2 측에서 8080번으로 들어오는 트래픽을 허용하더라도 응답을 ALB 측으로 보내려면 EC2 측의 송신 규칙에서 ALB의 임시 포트를 대상으로 하는 트래픽을 허용해야 합니다.",
+        "그림에서는 ALB에서 EC2로 가는 요청과 EC2에서 ALB로 돌아오는 응답을 별도로 표시합니다. 응답의 대상 포트를 추적하여 어느 서브넷의 송신 규칙을 확인할지 판단할 수 있습니다."
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancer 문제 해결",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+        },
+        {
+          "label": "네트워크 ACL 기본 사항",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-network-acls.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -124,6 +143,28 @@
         }
       ],
       "correct": ["a"]
+    },
+    {
+      "id": "soa-network-alb-health-check-return-port",
+      "prompt": "운영 담당자는 퍼블릭 서브넷의 ALB가 프라이빗 서브넷의 EC2에 보내는 HTTP 상태 확인(TCP 8080)에 실패하는 원인을 조사하고 있습니다. EC2의 애플리케이션은 8080번에서 정상적으로 응답하며 양쪽 보안 그룹은 연결을 허용합니다. ALB 측 네트워크 ACL은 왕복 트래픽을 허용합니다. EC2 측 네트워크 ACL은 8080번으로 들어오는 트래픽을 허용하지만 ALB 측으로 나가는 트래픽은 8080번 대상만 허용합니다. 허용 대상을 ALB 측 서브넷으로 제한한 채 어떤 설정을 변경해야 합니까.",
+      "choices": [
+        {
+          "id": "a",
+          "text": "EC2 측 네트워크 ACL의 수신 규칙에서 ALB 측 서브넷에서 오는 임시 포트 대상 TCP 트래픽을 허용한다.",
+          "explanation": "ALB에서 EC2로 가는 요청의 대상은 8080번입니다. EC2 측 수신 규칙에 임시 포트를 추가해도 응답 송신은 허용되지 않습니다."
+        },
+        {
+          "id": "b",
+          "text": "EC2 측 네트워크 ACL의 송신 규칙에서 ALB 측 서브넷의 임시 포트를 대상으로 하는 TCP 트래픽을 허용한다.",
+          "explanation": "EC2가 반환하는 응답의 송신 포트는 8080번이고 대상 포트는 ALB가 연결할 때 사용한 임시 포트입니다. EC2 측 송신 규칙에서 해당 대상에 대한 트래픽을 허용합니다."
+        },
+        {
+          "id": "c",
+          "text": "EC2 보안 그룹에서 ALB 측 서브넷의 임시 포트를 대상으로 하는 송신을 추가로 허용한다.",
+          "explanation": "보안 그룹은 연결 상태를 추적하므로 허용된 연결에 대한 응답은 통과합니다. 송신 규칙을 추가해도 네트워크 ACL에서 거부된 트래픽은 통과하지 못합니다."
+        }
+      ],
+      "correct": ["b"]
     }
   ],
   "glossaryTerms": [

@@ -56,6 +56,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/flow-logs.html"
         }
       ]
+    },
+    {
+      "id": "alb-health-check-return-port",
+      "title": "Den Zielport der Health-Check-Antwort verfolgen",
+      "paragraphs": [
+        "Wenn ein ALB einen HTTP-Health-Check an eine EC2-Instanz sendet, verwendet der ALB-Knoten einen temporären Port als Quellport. Verbindet sich der ALB beispielsweise von Port 35000 mit Port 8080 der EC2-Instanz, geht die Antwort der EC2-Instanz von Port 8080 an Port 35000 des ALB zurück.",
+        "Eine Netzwerk-ACL bewertet den Datenverkehr, der ein Subnetz betritt oder verlässt, nach Richtung getrennt. Auch wenn auf der EC2-Seite eingehender Datenverkehr zu Port 8080 erlaubt ist, muss die ausgehende Regel auf der EC2-Seite Datenverkehr zum temporären Port des ALB als Ziel erlauben, damit die Antwort an den ALB gesendet werden kann.",
+        "Die Abbildung zeigt die Anfrage vom ALB zur EC2-Instanz und die Antwort von der EC2-Instanz zum ALB getrennt. Verfolge den Zielport der Antwort und entscheide, die ausgehende Regel in welchem Subnetz zu prüfen ist."
+      ],
+      "sources": [
+        {
+          "label": "Fehlerbehebung für Application Load Balancer",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+        },
+        {
+          "label": "Grundlagen von Netzwerk-ACLs",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-network-acls.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -124,6 +143,28 @@
         }
       ],
       "correct": ["a"]
+    },
+    {
+      "id": "soa-network-alb-health-check-return-port",
+      "prompt": "Eine für den Betrieb zuständige Person untersucht, warum der ALB in einem öffentlichen Subnetz beim HTTP-Health-Check (TCP 8080) einer EC2-Instanz in einem privaten Subnetz fehlschlägt. Die Anwendung auf der EC2-Instanz antwortet ordnungsgemäß auf Port 8080, und die Sicherheitsgruppen auf beiden Seiten erlauben die Verbindung. Die Netzwerk-ACL auf der ALB-Seite erlaubt den Datenverkehr in beide Richtungen. Die Netzwerk-ACL auf der EC2-Seite erlaubt eingehenden Datenverkehr zu Port 8080, aber ausgehenden Datenverkehr zum ALB nur mit Zielport 8080. Welche Einstellung ändern Sie, während Sie das Ziel auf das Subnetz des ALB beschränken?",
+      "choices": [
+        {
+          "id": "a",
+          "text": "In der eingehenden Regel der Netzwerk-ACL auf der EC2-Seite TCP-Datenverkehr vom Subnetz des ALB zu temporären Zielports erlauben.",
+          "explanation": "Das Ziel der Anfrage vom ALB zur EC2-Instanz ist Port 8080. Das Hinzufügen eines temporären Ports zur eingehenden Regel der EC2-Seite erlaubt das Senden der Antwort nicht."
+        },
+        {
+          "id": "b",
+          "text": "In der ausgehenden Regel der Netzwerk-ACL auf der EC2-Seite TCP-Datenverkehr zu temporären Zielports im Subnetz des ALB erlauben.",
+          "explanation": "Die Antwort der EC2-Instanz hat Port 8080 als Quellport und den temporären Port, den der ALB beim Aufbau der Verbindung verwendet hat, als Zielport. Erlaube in der ausgehenden Regel der EC2-Seite Datenverkehr zu diesem Ziel."
+        },
+        {
+          "id": "c",
+          "text": "In der Sicherheitsgruppe der EC2-Instanz zusätzlich ausgehenden Datenverkehr zu temporären Zielports im Subnetz des ALB erlauben.",
+          "explanation": "Sicherheitsgruppen verfolgen den Zustand von Verbindungen; Antworten auf erlaubte Verbindungen werden zugelassen. Eine zusätzliche Regel für ausgehenden Datenverkehr lässt jedoch keinen Datenverkehr passieren, den die Netzwerk-ACL ablehnt."
+        }
+      ],
+      "correct": ["b"]
     }
   ],
   "glossaryTerms": [

@@ -56,6 +56,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/flow-logs.html"
         }
       ]
+    },
+    {
+      "id": "alb-health-check-return-port",
+      "title": "Seguir el puerto de destino de la respuesta del health check",
+      "paragraphs": [
+        "Cuando un ALB envía un health check HTTP a una instancia de EC2, el nodo del ALB usa un puerto efímero como puerto de origen. Por ejemplo, si el ALB se conecta desde el puerto efímero 35000 al puerto 8080 de EC2, la respuesta de EC2 vuelve desde el puerto 8080 al puerto 35000 del ALB.",
+        "Una ACL de red evalúa por separado, según la dirección, el tráfico que entra y sale de una subred. Aunque en el lado de EC2 se permita la entrada al puerto 8080, la regla de salida del lado de EC2 debe permitir tráfico cuyo destino sea el puerto efímero del ALB para enviarle la respuesta.",
+        "El diagrama muestra por separado la solicitud del ALB a EC2 y la respuesta de EC2 al ALB. Sigue el puerto de destino de la respuesta y decide qué regla de salida de la subred debes comprobar."
+      ],
+      "sources": [
+        {
+          "label": "Solución de problemas de Application Load Balancer",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+        },
+        {
+          "label": "Conceptos básicos de las ACL de red",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-network-acls.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -124,6 +143,28 @@
         }
       ],
       "correct": ["a"]
+    },
+    {
+      "id": "soa-network-alb-health-check-return-port",
+      "prompt": "Una persona responsable de operaciones investiga por qué el ALB de una subred pública no puede completar el health check HTTP (TCP 8080) de una instancia de EC2 en una subred privada. La aplicación de EC2 responde correctamente en el puerto 8080 y los grupos de seguridad de ambos lados permiten la conexión. La ACL de red del lado del ALB permite el tráfico en ambas direcciones. La ACL de red del lado de EC2 permite la entrada al puerto 8080, pero limita la salida hacia el ALB al puerto de destino 8080. ¿Qué configuración debe cambiar mientras mantiene el destino limitado a la subred del ALB?",
+      "choices": [
+        {
+          "id": "a",
+          "text": "Permitir, en la regla de entrada de la ACL de red del lado de EC2, tráfico TCP desde la subred del ALB hacia puertos efímeros.",
+          "explanation": "El destino de la solicitud del ALB a EC2 es el puerto 8080. Añadir un puerto efímero a la regla de entrada del lado de EC2 no permite enviar la respuesta."
+        },
+        {
+          "id": "b",
+          "text": "Permitir, en la regla de salida de la ACL de red del lado de EC2, tráfico TCP hacia puertos efímeros de la subred del ALB.",
+          "explanation": "La respuesta de EC2 tiene como puerto de origen el 8080 y como puerto de destino el puerto efímero que el ALB usó al establecer la conexión. Permite tráfico hacia ese destino en la regla de salida del lado de EC2."
+        },
+        {
+          "id": "c",
+          "text": "Añadir en el grupo de seguridad de EC2 una regla de salida hacia puertos efímeros de la subred del ALB.",
+          "explanation": "Los grupos de seguridad siguen el estado de las conexiones y permiten las respuestas de conexiones autorizadas. Añadir una regla de salida no permite el tráfico que la ACL de red haya rechazado."
+        }
+      ],
+      "correct": ["b"]
     }
   ],
   "glossaryTerms": [

@@ -6,11 +6,11 @@ import type { Locale } from '../locales';
 import { loadQuestionBank } from '../questionLocalization';
 import { sourceLocaleOf } from '../questionSourceLocale';
 import { parseQuestions, type Question, questionKey } from '../questions';
+import { createLegacyQuestionResolver } from './legacyQuestionResolver';
 
 type IndexEntry = [string, string] | null;
 type QuestionIndex = { schemaVersion: 1; questions: Record<string, IndexEntry> };
 type Fetcher = (input: RequestInfo | URL) => Promise<Response>;
-
 function questionIdentity(question: Question) {
   return {
     ...question,
@@ -54,7 +54,6 @@ function overlayNarrativeQuestions(canonical: Question[], translated: unknown) {
     };
   });
 }
-
 function parseIndex(value: unknown): QuestionIndex {
   if (
     !value ||
@@ -83,10 +82,10 @@ function parseIndex(value: unknown): QuestionIndex {
   }
   return value as QuestionIndex;
 }
-
 export function createQuestionResolver(fetcher: Fetcher = fetch, locale?: Locale) {
   let index: Promise<QuestionIndex> | undefined;
   const banks = new Map<string, Promise<Question[]>>();
+  const loadLegacyQuestion = createLegacyQuestionResolver(fetcher, locale);
   async function json(path: string): Promise<unknown> {
     const response = await fetcher(`/${path}`);
     if (!response.ok) throw new Error('Question catalog could not be loaded');
@@ -135,7 +134,10 @@ export function createQuestionResolver(fetcher: Fetcher = fetch, locale?: Locale
   return async (questionId: string, revision: number) => {
     const key = questionKey({ id: questionId, revision });
     const entry = (await loadIndex()).questions[key];
-    if (!entry) return undefined;
+    if (!entry) {
+      const question = await loadLegacyQuestion(questionId, revision);
+      return question ? { certificationId: 'fundamentals', question } : undefined;
+    }
     const [certificationId, path] = entry;
     const question = (await loadBank(path)).find((candidate) => questionKey(candidate) === key);
     return question ? { certificationId, question } : undefined;

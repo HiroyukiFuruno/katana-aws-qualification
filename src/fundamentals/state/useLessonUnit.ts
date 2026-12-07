@@ -2,40 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '../../locales';
 import type { DeliveryUnitAsset } from '../delivery/artifactTypes';
 import { guestLessonPrefix } from './guestStorage';
+import { type Loaded, replaceLoadedAsset } from './lessonAssetState';
 import type { LessonServices } from './services';
 import type { LessonSnapshot } from './types';
 
-export type Loaded = {
-  asset: DeliveryUnitAsset;
-  snapshot: LessonSnapshot;
-  services: LessonServices;
-  version: number;
-};
-
-type AssetScope = {
-  contentVersion?: string;
-  services: LessonServices;
-  unitId: string;
-  version: number;
-};
-
-export function replaceLoadedAsset(
-  current: Loaded | undefined,
-  asset: DeliveryUnitAsset,
-  scope: AssetScope,
-): Loaded | undefined {
-  if (
-    !current ||
-    current.services !== scope.services ||
-    current.asset.unit.id !== scope.unitId ||
-    asset.unit.id !== scope.unitId ||
-    current.version !== scope.version ||
-    current.asset.contentVersion !== asset.contentVersion ||
-    (scope.contentVersion !== undefined && current.asset.contentVersion !== scope.contentVersion)
-  )
-    return current;
-  return { ...current, asset };
-}
+export { replaceLoadedAsset } from './lessonAssetState';
 
 export function useLessonUnit(
   services: LessonServices | null,
@@ -59,10 +30,8 @@ export function useLessonUnit(
     const unsubscribe = guest.subscribe(refresh);
     const changed = (event: StorageEvent) => {
       if (event.key === null) guest.clearMemory();
-      else if (event.key.startsWith(`${guestLessonPrefix}${unitId}.`)) {
-        if (event.newValue === null) guest.clearMemory(event.key);
-        // 実行中の設問順と未確定の選択を保ち、保存時に最新の原本へ照合する。
-      }
+      else if (event.key.startsWith(`${guestLessonPrefix}${unitId}.`) && event.newValue === null)
+        guest.clearMemory(event.key);
     };
     window.addEventListener('storage', changed);
     return () => {
@@ -87,9 +56,32 @@ export function useLessonUnit(
     if (services) {
       void (async () => {
         try {
-          const draft = contentVersion === undefined ? await services.resolveDraft(unitId) : undefined;
+          const draft = services.guest === null ? await services.resolveDraft(unitId) : undefined;
           const requestedVersion = contentVersion ?? draft?.candidates[0]?.contentVersion;
-          const asset = await services.assets.unit(unitId, requestedVersion, locale);
+          let asset: DeliveryUnitAsset;
+          try {
+            asset = await services.assets.unit(unitId, requestedVersion, locale);
+          } catch (cause) {
+            const unavailableHistoricalAsset =
+              cause instanceof Error &&
+              (cause.message === 'Historical lesson plan is unavailable.' ||
+                cause.message === 'Historical full delivery is unavailable.');
+            const unknownRequestedVersion =
+              contentVersion !== undefined &&
+              draft?.status === 'none' &&
+              cause instanceof Error &&
+              cause.message === 'Historical lesson plan is unavailable.';
+            const matchingDraft =
+              draft?.status === 'ready' && draft.candidates[0]?.contentVersion === requestedVersion;
+            if (
+              services.guest !== null ||
+              requestedVersion === undefined ||
+              (!unknownRequestedVersion && !matchingDraft) ||
+              !unavailableHistoricalAsset
+            )
+              throw cause;
+            asset = await services.assets.unit(unitId, undefined, locale);
+          }
           if (!current || latestAssetRequest.current !== request) return;
           setAsset(asset);
           if (
@@ -103,7 +95,8 @@ export function useLessonUnit(
             return;
           }
           const snapshot = await services.load(asset, {
-            allowHistoricalDraft: contentVersion !== undefined,
+            allowHistoricalDraft:
+              contentVersion !== undefined && asset.contentVersion === contentVersion,
           });
           if (current && latestAssetRequest.current === request)
             setLoaded({ asset, snapshot, services, version });

@@ -1,6 +1,6 @@
 import type { Locale } from '../../locales';
 import type { DeliveryUnitAsset } from './artifactTypes';
-import { fetchDeliveryJson } from './loadIndex';
+import { type Fetcher, fetchDeliveryJson } from './loadIndex';
 
 type Index = {
   schemaVersion: 1;
@@ -50,7 +50,12 @@ export function parseLegacyFullIndex(value: unknown): Index {
   };
 }
 
-async function loadIndex() {
+async function loadIndex(fetcher: Fetcher = fetch) {
+  if (fetcher !== fetch) {
+    return parseLegacyFullIndex(
+      await fetchDeliveryJson('/fundamentals/delivery/legacy-full-index.json', undefined, fetcher),
+    );
+  }
   if (!indexCache) {
     indexCache = fetchDeliveryJson('/fundamentals/delivery/legacy-full-index.json')
       .then(parseLegacyFullIndex)
@@ -62,13 +67,18 @@ async function loadIndex() {
   return indexCache;
 }
 
-export async function legacyFullLesson(unitId: string, contentVersion: string, locale: Locale) {
-  const index = await loadIndex();
+export async function legacyFullLesson(
+  unitId: string,
+  contentVersion: string,
+  locale: Locale,
+  fetcher: Fetcher = fetch,
+) {
+  const index = await loadIndex(fetcher);
   const reference = index.assets.find(
     (item) => item.unitId === unitId && item.contentVersion === contentVersion && item.locale === locale,
   );
   if (!reference) return undefined;
-  const response = await fetch(`/fundamentals/delivery/legacy-full/${reference.path}`);
+  const response = await fetcher(`/fundamentals/delivery/legacy-full/${reference.path}`);
   if (!response.ok) throw new Error('Historical full delivery is unavailable.');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const digest = await crypto.subtle.digest('SHA-256', bytes);

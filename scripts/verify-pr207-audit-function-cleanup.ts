@@ -143,6 +143,7 @@ try {
   psql(verification);
   applyMigration(cleanup);
   psql(verification);
+  for (const migration of dataMigrations.slice(cleanupIndex + 1)) applyMigration(migration);
   run('docker', [...compose, 'up', '-d', '--wait', 'rest']);
   await waitForRest();
   run('bun', ['test', 'scripts/fundamentals-import-guest-real.test.ts']);

@@ -1,14 +1,15 @@
 import { expect, test } from 'bun:test';
 import { makeAttempt } from '../src/attempts';
 import { dashboardGuestAttempts } from '../src/dashboard/guestAttempts';
-import legacy from '../src/fundamentals/delivery/legacyRecordAssets.json';
 import { parseCheckpointQuestions } from '../src/fundamentals/checkpointQuestions';
+import { legacyQuestionLocation } from '../src/fundamentals/delivery/legacyRecordAsset';
+import legacy from '../src/fundamentals/delivery/legacyRecordAssets.json';
 import { locales } from '../src/locales';
 import {
   createLocalizedQuestionResolver,
   createQuestionResolver,
 } from '../src/progress/questionCatalog';
-import { type Question, parseQuestions, questionKey } from '../src/questions';
+import { parseQuestions, type Question, questionKey } from '../src/questions';
 
 const retainedPaths = [
   'fundamentals/archive/2026-11-27-questions.json',
@@ -82,4 +83,23 @@ test('all 19 prior grading catalogs can resolve their saved question identities'
       expect(resolved?.question.correct).toEqual(question.correct);
     }
   }
+});
+
+test('revision 2 compatibility questions resolve from the retained catalog', async () => {
+  const resolve = createQuestionResolver(fetchAsset);
+  for (const questionId of ['fund-cloud-106', 'fund-cloud-109', 'fund-cloud-110', 'fund-cloud-112']) {
+    expect(legacyQuestionLocation(questionId, 2), questionId).toEqual({
+      contentVersion: 'ba3c90a7f0f349f923c74577dae13686a8bbc0a921608244fed0240b5350ab85',
+      unitId: 'fundamentals.cloud-concepts',
+    });
+    expect((await resolve(questionId, 2))?.question.revision, questionId).toBe(2);
+  }
+  const question = (await resolve('fund-cloud-106', 2))?.question;
+  if (!question) throw new Error('Missing retained compatibility question.');
+  const result = await dashboardGuestAttempts(
+    [makeAttempt([], question, ['A', 'B'], 'study', 1000, '2026-12-07T00:00:00Z')],
+    resolve,
+  );
+  expect(result.excludedRecords).toBe(0);
+  expect(result.events).toHaveLength(1);
 });

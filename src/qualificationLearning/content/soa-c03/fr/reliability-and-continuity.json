@@ -55,6 +55,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03.html"
         }
       ]
+    },
+    {
+      "id": "rds-recovery-choice",
+      "title": "Choisir la méthode de reprise en cas de panne d’une AZ ou de suppression accidentelle",
+      "paragraphs": [
+        "Une application de commandes utilise une instance de base de données Amazon RDS en configuration Multi-AZ. En cas de panne dans l’AZ qui héberge le primaire, RDS bascule automatiquement vers le standby d’une autre AZ. Le nom du point de terminaison de base de données existant ne change pas. Côté application, on vérifie le rétablissement de la connexion et la reprise de la lecture et de l’écriture des commandes.",
+        "En revanche, si des données de commandes sont supprimées accidentellement dans une base de production qui fonctionne normalement, on restaure une autre instance de base de données à partir d’un instant précédant la suppression. Sans écraser la base d’origine, on vérifie les données de commandes restaurées, la connexion de l’application et le traitement des commandes valides postérieures à l’instant de restauration avant de basculer le point de terminaison.",
+        "On compare la durée de la reprise au RTO (objectif de délai de reprise). On vérifie jusqu’à quel instant les données ont pu être restaurées et on compare la période de perte de données potentielle à la limite acceptable définie par le RPO (objectif de point de reprise)."
+      ],
+      "sources": [
+        {
+          "label": "Basculement d’une instance de base de données Amazon RDS en configuration Multi-AZ",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html"
+        },
+        {
+          "label": "Restaurer une instance de base de données à un instant donné avec Amazon RDS",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -120,6 +139,50 @@
           "id": "a",
           "text": "Vérifier les métriques indiquant la demande et la saturation, les capacités minimale, maximale et souhaitée, les vérifications d’état et les paramètres au démarrage.",
           "explanation": "Cela permet de vérifier, avec les conditions d’exploitation, si le système peut suivre les variations de charge."
+        }
+      ],
+      "correct": ["a"]
+    },
+    {
+      "id": "soa-reliability-rds-failover",
+      "prompt": "L’équipe d’une application de commandes exploite une instance de base de données Amazon RDS en configuration Multi-AZ. Une panne s’est produite dans l’AZ du primaire et la connexion de l’application a été interrompue. Après la fin du basculement RDS, comment confirmer la reprise de l’acceptation des commandes ?",
+      "choices": [
+        {
+          "id": "a",
+          "text": "Vérifier la reconnexion au point de terminaison de base de données existant, puis tester l’écriture et la lecture d’une commande.",
+          "explanation": "RDS met à jour la cible DNS du point de terminaison. En plus du rétablissement de la connexion, on vérifie que les opérations effectuées par les utilisateurs réussissent."
+        },
+        {
+          "id": "b",
+          "text": "Configurer dans l’application un point de terminaison de lecture réservé au standby.",
+          "explanation": "Le standby d’une instance de base de données Multi-AZ ne traite normalement pas le trafic de lecture courant."
+        },
+        {
+          "id": "c",
+          "text": "À la suite de cette interruption de connexion, basculer vers la sauvegarde de la veille.",
+          "explanation": "Une interruption de connexion due à une panne d’AZ ne permet pas de conclure qu’il faut revenir à des données antérieures."
+        }
+      ],
+      "correct": ["a"]
+    },
+    {
+      "id": "soa-reliability-rds-restore",
+      "prompt": "L’équipe d’exploitation de l’application de commandes constate qu’à 14 h 10 des données de commandes ont été supprimées accidentellement de la base de production. Les deux AZ et la connexion à la base fonctionnent, et la restauration ponctuelle RDS est disponible. Que faut-il vérifier avant de basculer le point de terminaison de production ?",
+      "choices": [
+        {
+          "id": "a",
+          "text": "Restaurer une autre base à un instant précédant la suppression, vérifier les commandes disparues et la connexion de l’application, puis décider du traitement des commandes valides postérieures à l’instant de restauration.",
+          "explanation": "Une autre base permet de conserver les données actuelles tout en vérifiant les données utilisées pour la reprise et le point de terminaison."
+        },
+        {
+          "id": "b",
+          "text": "Effectuer un basculement vers le standby et relire les mêmes données.",
+          "explanation": "Les modifications de production sont répliquées vers le standby ; le basculement ne permet donc pas de sélectionner l’état antérieur à la suppression accidentelle."
+        },
+        {
+          "id": "c",
+          "text": "Restaurer jusqu’à l’instant disponible le plus récent et basculer immédiatement dès que la base démarre.",
+          "explanation": "Si l’on choisit un instant postérieur à la suppression, les commandes nécessaires risquent de ne pas être présentes dans la base restaurée."
         }
       ],
       "correct": ["a"]

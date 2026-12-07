@@ -55,6 +55,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03.html"
         }
       ]
+    },
+    {
+      "id": "rds-recovery-choice",
+      "title": "AZ障害と誤削除で復旧方法を選ぶ",
+      "paragraphs": [
+        "注文アプリが Amazon RDS のマルチ AZ DB インスタンスを使っています。プライマリのある AZ で障害が起きると、RDS は別の AZ のスタンバイに自動で切り替えます。既存の DB エンドポイントの名前は変わりません。アプリ側では接続の再確立と、注文の読み書きが再開したことを確認します。",
+        "一方、正常に動いている本番 DB で注文データを誤削除した場合は、削除前の時点から別の DB インスタンスに復元します。元の DB を上書きせずに、復元した注文データ、アプリの接続、復元時点より後の有効な注文をどう扱うかを確認してから、接続先を切り替えます。",
+        "復旧にかかった時間を RTO（復旧時間目標）と照合します。どの時点までデータを戻せたかを確認し、失われうるデータの期間を RPO（復旧時点目標）が許容する範囲と照合します。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS のマルチ AZ DB インスタンスでのフェイルオーバー",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html"
+        },
+        {
+          "label": "Amazon RDS の DB インスタンスを特定の時点に復元する",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -120,6 +139,50 @@
           "id": "a",
           "text": "需要と飽和を示す指標、最小・最大・希望容量、ヘルスチェック、起動時設定を確認する。",
           "explanation": "負荷変動へ追従できるかを運用条件と共に確認できます。"
+        }
+      ],
+      "correct": ["a"]
+    },
+    {
+      "id": "soa-reliability-rds-failover",
+      "prompt": "注文アプリのチームは、Amazon RDS のマルチ AZ DB インスタンスを運用しています。プライマリがある AZ で障害が発生し、アプリの接続が切れました。RDS のフェイルオーバー完了後、どうやって注文受付の再開を確認しますか。",
+      "choices": [
+        {
+          "id": "a",
+          "text": "既存の DB エンドポイントへの再接続を確認し、注文の書き込みと読み出しを試す。",
+          "explanation": "RDS がエンドポイントの DNS の指し先を更新します。接続の再確立に加え、利用者が行う操作が成功するかを確認します。"
+        },
+        {
+          "id": "b",
+          "text": "スタンバイ専用の読み取りエンドポイントをアプリに設定する。",
+          "explanation": "マルチ AZ DB インスタンスのスタンバイは通常の読み取りトラフィックを処理しません。"
+        },
+        {
+          "id": "c",
+          "text": "今回の接続断を根拠に、前日のバックアップへ切り替える。",
+          "explanation": "AZ 障害による接続断から、データを過去に戻す必要があるとは判断できません。"
+        }
+      ],
+      "correct": ["a"]
+    },
+    {
+      "id": "soa-reliability-rds-restore",
+      "prompt": "注文アプリの運用担当者は、14時10分に本番 DB から注文データが誤削除されたことを確認しました。両 AZ と DB 接続は正常で、RDS のポイントインタイム復元を使えます。本番接続先を切り替える前に何を確認しますか。",
+      "choices": [
+        {
+          "id": "a",
+          "text": "削除前の時点を指定して別の DB に復元し、消えた注文とアプリ接続を検証する。復元時点以降の有効な注文の扱いも決める。",
+          "explanation": "別の DB なら、現行データを保持したまま、復旧に使うデータと接続先を検証できます。"
+        },
+        {
+          "id": "b",
+          "text": "スタンバイへのフェイルオーバーを実行し、同じデータを再度読み出す。",
+          "explanation": "スタンバイには本番の変更が複製されるため、フェイルオーバーは誤削除の前の状態を選ぶ手段になりません。"
+        },
+        {
+          "id": "c",
+          "text": "利用可能な最新時点へ復元し、DB が起動したら直ちに切り替える。",
+          "explanation": "削除後の時点を選ぶと、必要な注文が復元先に存在しないおそれがあります。"
         }
       ],
       "correct": ["a"]

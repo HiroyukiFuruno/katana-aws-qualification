@@ -32,7 +32,7 @@ const contract = (): PublicationContract => ({
   },
 });
 
-const fullJobs = Array.from({ length: 42 }, (_, index) => ({
+const fullJobs = Array.from({ length: 43 }, (_, index) => ({
   path: `courses/full-${index + 1}.json`,
   sourceLocale: (index === 41 ? 'en' : 'ja') as Locale,
   sourceHash: hash(['a', 'b', 'c', 'd', 'e', 'f'][index % 6]),
@@ -80,7 +80,7 @@ test('full validation cannot be narrowed by a publication contract', async () =>
   );
 });
 
-test('full publication scope accepts exactly 42 banks with every target locale', () => {
+test('full publication scope accepts exactly 43 banks with every target locale', () => {
   expect(() => assertFullPublicationScope(fullContract(), targets)).not.toThrow();
 });
 
@@ -90,13 +90,13 @@ test('full publication scope rejects the former 26/16 partial split and wrong ba
   for (const path of paths.slice(26)) partial.banks[path].translations = {};
   expect(() => assertFullPublicationScope(partial, targets)).toThrow('every target locale');
 
-  const fortyOne = fullContract();
-  delete fortyOne.banks[paths[41]];
-  expect(() => assertFullPublicationScope(fortyOne, targets)).toThrow('exactly 42 banks');
+  const missingBank = fullContract();
+  delete missingBank.banks[paths[42]];
+  expect(() => assertFullPublicationScope(missingBank, targets)).toThrow('exactly 43 banks');
 
-  const fortyThree = fullContract();
-  fortyThree.banks['courses/full-43.json'] = fortyThree.banks[paths[0]];
-  expect(() => assertFullPublicationScope(fortyThree, targets)).toThrow('exactly 42 banks');
+  const extraBank = fullContract();
+  extraBank.banks['courses/full-extra.json'] = extraBank.banks[paths[0]];
+  expect(() => assertFullPublicationScope(extraBank, targets)).toThrow('exactly 43 banks');
 });
 
 test('full publication scope rejects a missing locale, a missing Japanese target for English source, and an invalid locale', () => {

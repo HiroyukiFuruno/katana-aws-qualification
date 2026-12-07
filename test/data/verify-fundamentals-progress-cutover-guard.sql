@@ -356,7 +356,7 @@ reset role;
 -- audit must observe the source change before the explicit repair.
 select dblink_connect(
   'cutover_guard_dml',
-  'host=database port=5432 dbname=kaq_data user=supabase_auth_admin password=integration-only'
+  'host=database port=5432 dbname=kaq_data user=supabase_auth_admin password=integration-only application_name=cutover_guard_dml'
 );
 begin;
 select pg_advisory_xact_lock(hashtextextended('fundamentals:current-candidate:cutover', 207007));
@@ -371,9 +371,11 @@ do $wait$
 declare v_waiting boolean := false;
 begin
   for i in 1..50 loop
+    perform pg_stat_clear_snapshot();
     select exists (
       select 1 from pg_stat_activity
-       where query like '%fundamentals_unit_progress%'
+       where application_name = 'cutover_guard_dml'
+         and query like '%fundamentals_unit_progress%'
          and wait_event_type = 'Lock'
     ) into v_waiting;
     exit when v_waiting;

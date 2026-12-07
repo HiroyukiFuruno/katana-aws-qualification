@@ -1,6 +1,6 @@
+import { type MouseEvent, useState } from 'react';
 import { appliedDirectory, appliedIndexPage } from '../../applied/routes';
 import { localePath } from '../../locales';
-import { type MouseEvent, useState } from 'react';
 import { PageIntro } from '../../PageIntro';
 import { usePreferences } from '../../preferences';
 import type { DeliveryIndexAsset } from '../delivery/artifactTypes';
@@ -15,14 +15,16 @@ type LessonCatalogProps = {
   loading?: boolean;
   error?: string;
   summaryUnavailable?: boolean;
+  pastPassUnitIds?: readonly string[];
+  historyLoading?: boolean;
+  historyUnavailable?: boolean;
   pendingUnitIds?: readonly string[];
   onRetry?: () => void | Promise<void>;
   onNavigate: (href: string) => void | Promise<void>;
 };
 
 export function statusOf(summary: LessonSummary | undefined): CatalogStatus {
-  if (!summary || (summary.completedSlides === 0 && summary.completedCheckpoints === 0))
-    return 'notStarted';
+  if (!summary) return 'notStarted';
   if (summary.passedAt) return 'passed';
   if (summary.activeFinalSessionId) return 'takingFinal';
   if (
@@ -31,7 +33,7 @@ export function statusOf(summary: LessonSummary | undefined): CatalogStatus {
     summary.latestScore < summary.requiredScore
   )
     return 'review';
-  return 'inProgress';
+  return summary.completedSlides || summary.completedCheckpoints ? 'inProgress' : 'notStarted';
 }
 
 export function LessonCatalog({
@@ -40,6 +42,9 @@ export function LessonCatalog({
   loading = false,
   error,
   summaryUnavailable = false,
+  pastPassUnitIds = [],
+  historyLoading = false,
+  historyUnavailable = false,
   pendingUnitIds = [],
   onRetry,
   onNavigate,
@@ -92,7 +97,10 @@ export function LessonCatalog({
       <div className="lesson-catalog-list">
         {index.units.map((unit) => {
           const summary = byUnit.get(unit.unitId);
-          const status = statusOf(summary);
+          const currentStatus = statusOf(summary);
+          const pastPass = pastPassUnitIds.includes(unit.unitId);
+          const status = currentStatus === 'notStarted' && pastPass ? 'passed' : currentStatus;
+          const waitingForHistory = currentStatus === 'notStarted' && !pastPass;
           const href = lessonPath({ locale, unitId: unit.unitId, stage: 'resume' });
           return (
             <LessonCatalogCard
@@ -100,7 +108,9 @@ export function LessonCatalog({
               index={index}
               unit={unit}
               summary={summary}
-              summaryUnavailable={summaryUnavailable}
+              summaryUnavailable={summaryUnavailable || (waitingForHistory && historyUnavailable)}
+              summaryLoading={currentStatus === 'notStarted' && (loading || historyLoading)}
+              previousMaterialPass={pastPass && !summary?.passedAt}
               pending={pendingUnitIds.includes(unit.unitId)}
               status={status}
               href={href}

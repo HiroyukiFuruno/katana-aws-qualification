@@ -15,73 +15,55 @@ type ArchivedRecordView = {
 
 export function LessonArchivedRecords({
   services,
-  reloadToken,
+  index,
+  records: archived,
+  onRefresh,
 }: {
   services: LessonServices;
-  reloadToken: number;
+  index: DeliveryIndexAsset;
+  records: ArchivedLessonRecord[] | undefined;
+  onRefresh: () => void;
 }) {
   const { t, locale } = usePreferences();
   const [loaded, setLoaded] = useState<{
-    services: LessonServices;
+    source: ArchivedLessonRecord[];
     records: ArchivedRecordView[];
-    request: number;
   }>();
-  const [failed, setFailed] = useState<{ services: LessonServices; request: number }>();
   const [sync, setSync] = useState<{
     services: LessonServices;
     key: string;
     state: 'saving' | 'failed' | 'conflict';
   }>();
-  const [retry, setRetry] = useState(0);
-  const request = reloadToken + retry;
   useEffect(() => {
+    if (!archived) return;
     let current = true;
-    setFailed(undefined);
-    void services
-      .archivedRecords(locale)
-      .then(async (records) => {
-        const index = await services.assets.index(locale);
-        const currentUnits = new Map(index.units.map((unit) => [unit.unitId, unit]));
-        const views = await Promise.all(
-          records.map(async (record) => {
-            const currentUnit = currentUnits.get(record.unit.unitId);
-            if (
-              currentUnit?.state === 'published' &&
-              currentUnit.contentVersion === record.unit.contentVersion
-            )
-              return { record, currentUnit, resumeAvailable: true };
-            try {
-              await services.assets.unit(record.unit.unitId, record.unit.contentVersion, locale);
-              return { record, currentUnit, resumeAvailable: true };
-            } catch {
-              return { record, currentUnit, resumeAvailable: false };
-            }
-          }),
-        );
-        if (current)
-          setLoaded({
-            services,
-            records: views,
-            request,
-          });
-      })
-      .catch(() => {
-        if (current) setFailed({ services, request });
-      });
+    const currentUnits = new Map(index.units.map((unit) => [unit.unitId, unit]));
+    const views = archived.map(async (record) => {
+      const currentUnit = currentUnits.get(record.unit.unitId);
+      try {
+        await services.assets.unit(record.unit.unitId, record.unit.contentVersion, locale);
+        return { record, currentUnit, resumeAvailable: true };
+      } catch {
+        return { record, currentUnit, resumeAvailable: false };
+      }
+    });
+    void Promise.all(views).then((records) => {
+      if (current) setLoaded({ source: archived, records });
+    });
     return () => {
       current = false;
     };
-  }, [services, locale, request]);
-  if (failed?.services === services && failed.request === request)
+  }, [services, locale, index, archived]);
+  if (!archived)
     return (
       <section className="shell notice" aria-label={t('fundamentalsArchivedTitle')}>
         <p role="alert">{t('fundamentalsHistoryUnavailable')}</p>
-        <button type="button" onClick={() => setRetry((value) => value + 1)}>
+        <button type="button" onClick={onRefresh}>
           {t('fundamentalsReload')}
         </button>
       </section>
     );
-  const records = loaded?.services === services && loaded.request === request ? loaded.records : [];
+  const records = loaded?.source === archived ? loaded.records : [];
   if (!records.length) return null;
   return (
     <details className="shell card lesson-archived-records">
@@ -124,7 +106,7 @@ export function LessonArchivedRecords({
                       void update.then(
                         () => {
                           setSync(undefined);
-                          setRetry((value) => value + 1);
+                          onRefresh();
                         },
                         (error: unknown) =>
                           setSync({

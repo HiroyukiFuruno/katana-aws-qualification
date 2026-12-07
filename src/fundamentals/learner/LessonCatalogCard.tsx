@@ -11,6 +11,8 @@ export function LessonCatalogCard({
   unit,
   summary,
   summaryUnavailable = false,
+  summaryLoading = false,
+  previousMaterialPass = false,
   pending = false,
   status,
   href,
@@ -21,6 +23,8 @@ export function LessonCatalogCard({
   unit: DeliveryIndexAsset['units'][number];
   summary?: LessonSummary;
   summaryUnavailable?: boolean;
+  summaryLoading?: boolean;
+  previousMaterialPass?: boolean;
   pending?: boolean;
   status: CatalogStatus;
   href: string;
@@ -58,7 +62,7 @@ export function LessonCatalogCard({
         <p className="lesson-catalog-status" role="status">
           {t('fundamentalsHistoryUnavailable')}
         </p>
-      ) : (
+      ) : summaryLoading ? null : (
         <p className={`lesson-catalog-status lesson-catalog-status-${status}`}>
           {t('fundamentalsStatus')}{' '}
           {status === 'notStarted'
@@ -71,6 +75,9 @@ export function LessonCatalogCard({
                   ? t('lessonNotPassed')
                   : t('lessonPassed')}
         </p>
+      )}
+      {previousMaterialPass && (
+        <p className="lesson-catalog-prior-pass">{t('fundamentalsPreviousMaterialPass')}</p>
       )}
       {summary?.latestScore !== null && summary?.latestScore !== undefined && (
         <p>

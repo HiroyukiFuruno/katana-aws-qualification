@@ -4,6 +4,7 @@ import { guestProgressConsentKey } from '../../progress/guest';
 import { ProgressGate } from '../../progress/ProgressGate';
 import type { DeliveryIndexAsset } from '../delivery/artifactTypes';
 import { navigateLesson } from '../delivery/useLessonLocation';
+import type { ArchivedLessonRecord } from '../state/archivedRecords';
 import { guestLessonPrefix } from '../state/guestStorage';
 import type { LessonMigrationAccess } from '../state/importTypes';
 import type { LessonSummary } from '../state/memberTypes';
@@ -26,6 +27,30 @@ export function LessonCatalogPage({ services, migrationAccess }: LessonCatalogPa
   const [summaryFailed, setSummaryFailed] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const requestVersion = useRef(0);
+  const [history, setHistory] = useState<{
+    services: LessonServices;
+    locale: typeof locale;
+    request: number;
+    records?: ArchivedLessonRecord[];
+  }>();
+  const currentHistory =
+    history?.services === services && history.locale === locale && history.request === reloadToken
+      ? history
+      : undefined;
+  useEffect(() => {
+    let current = true;
+    void services.archivedRecords(locale).then(
+      (records) => {
+        if (current) setHistory({ services, locale, request: reloadToken, records });
+      },
+      () => {
+        if (current) setHistory({ services, locale, request: reloadToken });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [services, locale, reloadToken]);
   useEffect(() => {
     let current = true;
     const request = reloadToken + requestVersion.current + 1;
@@ -99,6 +124,13 @@ export function LessonCatalogPage({ services, migrationAccess }: LessonCatalogPa
           index={index}
           summaries={summaries}
           loading={loading}
+          pastPassUnitIds={
+            currentHistory?.records
+              ?.filter(({ summary }) => summary.passedAt)
+              .map(({ unit }) => unit.unitId) ?? []
+          }
+          historyLoading={!currentHistory}
+          historyUnavailable={Boolean(currentHistory && !currentHistory.records)}
           error={summaryFailed ? t('fundamentalsHistoryUnavailable') : undefined}
           summaryUnavailable={summaryFailed}
           pendingUnitIds={index.units
@@ -108,7 +140,14 @@ export function LessonCatalogPage({ services, migrationAccess }: LessonCatalogPa
           onNavigate={navigateLesson}
         />
       )}
-      {index && <LessonArchivedRecords services={services} reloadToken={reloadToken} />}
+      {index && currentHistory && (
+        <LessonArchivedRecords
+          services={services}
+          index={index}
+          records={currentHistory.records}
+          onRefresh={() => setReloadToken((value) => value + 1)}
+        />
+      )}
     </ProgressGate>
   );
 }

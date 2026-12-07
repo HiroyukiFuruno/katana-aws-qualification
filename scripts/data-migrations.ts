@@ -43,4 +43,5 @@ export const dataMigrations = [
   '202612070008_fundamentals_catalog_network_checkpoints.sql',
   '202612070009_fundamentals_catalog_observability_context.sql',
   '202612070010_fundamentals_catalog_testing_quality_context.sql',
+  '202612070011_fundamentals_catalog_release_rollback_context.sql',
 ] as const;

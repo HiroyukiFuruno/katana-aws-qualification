@@ -56,6 +56,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/flow-logs.html"
         }
       ]
+    },
+    {
+      "id": "alb-health-check-return-port",
+      "title": "Suivre le port de destination de la réponse du contrôle de santé",
+      "paragraphs": [
+        "Lorsqu'un ALB envoie un contrôle de santé HTTP à une instance EC2, le nœud ALB utilise un port éphémère comme port source. Par exemple, si l'ALB se connecte depuis le port éphémère 35000 au port 8080 d'EC2, la réponse d'EC2 revient du port 8080 vers le port 35000 de l'ALB.",
+        "Une ACL réseau évalue séparément, selon la direction, le trafic qui entre dans un sous-réseau et celui qui en sort. Même si l'entrée vers le port 8080 est autorisée du côté d'EC2, la règle de sortie du côté d'EC2 doit autoriser le trafic destiné au port éphémère de l'ALB pour que la réponse lui soit envoyée.",
+        "Le schéma montre séparément la requête de l'ALB vers EC2 et la réponse d'EC2 vers l'ALB. Suivez le port de destination de la réponse et déterminez quelle règle de sortie du sous-réseau vérifier."
+      ],
+      "sources": [
+        {
+          "label": "Résolution des problèmes liés à Application Load Balancer",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+        },
+        {
+          "label": "Principes de base des ACL réseau",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-network-acls.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -124,6 +143,28 @@
         }
       ],
       "correct": ["a"]
+    },
+    {
+      "id": "soa-network-alb-health-check-return-port",
+      "prompt": "Une personne chargée de l'exploitation cherche pourquoi l'ALB d'un sous-réseau public échoue lors du contrôle de santé HTTP (TCP 8080) d'une instance EC2 située dans un sous-réseau privé. L'application EC2 répond correctement sur le port 8080 et les groupes de sécurité des deux côtés autorisent la connexion. L'ACL réseau du côté de l'ALB autorise le trafic dans les deux sens. L'ACL réseau du côté d'EC2 autorise l'entrée vers le port 8080, mais limite la sortie vers l'ALB au port de destination 8080. Quelle configuration faut-il modifier tout en limitant la destination au sous-réseau de l'ALB ?",
+      "choices": [
+        {
+          "id": "a",
+          "text": "Autoriser, dans la règle d'entrée de l'ACL réseau du côté d'EC2, le trafic TCP provenant du sous-réseau de l'ALB vers des ports éphémères.",
+          "explanation": "La destination de la requête de l'ALB vers EC2 est le port 8080. Ajouter un port éphémère à la règle d'entrée du côté d'EC2 n'autorise pas l'envoi de la réponse."
+        },
+        {
+          "id": "b",
+          "text": "Autoriser, dans la règle de sortie de l'ACL réseau du côté d'EC2, le trafic TCP vers les ports éphémères du sous-réseau de l'ALB.",
+          "explanation": "La réponse d'EC2 a le port 8080 comme port source et comme port de destination le port éphémère utilisé par l'ALB lors de l'établissement de la connexion. Autorisez ce trafic dans la règle de sortie du côté d'EC2."
+        },
+        {
+          "id": "c",
+          "text": "Ajouter dans le groupe de sécurité d'EC2 une règle de sortie vers les ports éphémères du sous-réseau de l'ALB.",
+          "explanation": "Les groupes de sécurité suivent l'état des connexions et autorisent les réponses aux connexions autorisées. Ajouter une règle de sortie ne permet pas le trafic refusé par l'ACL réseau."
+        }
+      ],
+      "correct": ["b"]
     }
   ],
   "glossaryTerms": [

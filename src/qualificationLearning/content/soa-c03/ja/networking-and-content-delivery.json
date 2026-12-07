@@ -56,6 +56,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/flow-logs.html"
         }
       ]
+    },
+    {
+      "id": "alb-health-check-return-port",
+      "title": "ヘルスチェックの応答先ポートを追う",
+      "paragraphs": [
+        "ALBがEC2にHTTPのヘルスチェックを送るとき、ALBノードは接続元に一時ポートを使います。たとえば、ALBが一時ポートの35000番からEC2の8080番へ接続すると、EC2からの応答は8080番からALBの35000番に戻ります。",
+        "ネットワークACLは、サブネットに出入りする通信を方向ごとに判定します。EC2側で8080番への受信を許可しても、応答をALB側へ送るには、EC2側の送信ルールでALBの一時ポートを宛先とする通信を許可する必要があります。",
+        "図では、ALBからEC2への要求と、EC2からALBへ戻る応答を別々に示します。応答の宛先ポートを追い、どのサブネットの送信ルールを確認するか判断できます。"
+      ],
+      "sources": [
+        {
+          "label": "Application Load Balancerのトラブルシューティング",
+          "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+        },
+        {
+          "label": "ネットワークACLの基本",
+          "url": "https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/vpc-network-acls.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -124,6 +143,28 @@
         }
       ],
       "correct": ["a"]
+    },
+    {
+      "id": "soa-network-alb-health-check-return-port",
+      "prompt": "運用担当者は、公開サブネットのALBがプライベートサブネットのEC2へのHTTPヘルスチェック（TCP 8080）に失敗する原因を調査しています。EC2のアプリは8080番で正常に応答し、双方のセキュリティグループは接続を許可しています。ALB側のネットワークACLは往復の通信を許可しています。EC2側のネットワークACLは8080番への受信を許可していますが、ALB側への送信は8080番宛てに限られています。許可する宛先をALB側のサブネットに限定したまま、どの設定を変更しますか。",
+      "choices": [
+        {
+          "id": "a",
+          "text": "EC2側のネットワークACLの受信ルールで、ALB側サブネットからの一時ポート宛てのTCP通信を許可する。",
+          "explanation": "ALBからEC2への要求の宛先は8080番です。EC2側の受信ルールに一時ポートを追加しても、応答の送信は許可されません。"
+        },
+        {
+          "id": "b",
+          "text": "EC2側のネットワークACLの送信ルールで、ALB側サブネットの一時ポート宛てのTCP通信を許可する。",
+          "explanation": "EC2が返す応答の送信元ポートは8080番で、宛先ポートはALBが接続時に使った一時ポートです。EC2側の送信ルールで、その宛先への通信を許可します。"
+        },
+        {
+          "id": "c",
+          "text": "EC2のセキュリティグループで、ALB側サブネットの一時ポート宛ての送信を追加で許可する。",
+          "explanation": "セキュリティグループは接続の状態を追跡しており、許可済みの接続への応答は通ります。送信ルールを追加しても、ネットワークACLで拒否された通信は通りません。"
+        }
+      ],
+      "correct": ["b"]
     }
   ],
   "glossaryTerms": [

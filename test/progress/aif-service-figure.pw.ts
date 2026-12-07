@@ -3,6 +3,24 @@ import { acceptTermsIfNeeded } from './course';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
+test('規程の版を選ぶRAG教材から確認問題へ進み採点できる', async ({ page }) => {
+  const slides = '/ja/study/aif-c01/learn/generative-ai-fundamentals/slides/';
+  await page.goto(`${slides}?step=rag`);
+  await acceptTermsIfNeeded(page);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+  const main = page.getByRole('main');
+  await expect(main).toContainText('単発生成では');
+  const next = page.getByRole('button', { name: '次へ', exact: true });
+  await next.click();
+  await expect(main).toContainText('規程の版と条文');
+  await next.click();
+  await expect(main).toContainText('下書きの作成と申請の確定');
+  await page.goto(`${slides}?step=check%2Fgen-q5`);
+  await main.getByRole('radio', { name: /規程の適用開始日を検索で使えるように/ }).check();
+  await main.getByRole('button', { name: '回答を確認' }).click();
+  await expect(main.getByRole('status')).toHaveText('正解');
+});
+
 test('AIF の構成図は教材で表示され、模擬試験には表示されない', async ({ page }) => {
   await page.goto('/ja/study/aif-c01/learn/ai-ml-fundamentals/slides/?step=service-architecture');
   await acceptTermsIfNeeded(page);

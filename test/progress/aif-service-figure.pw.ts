@@ -3,6 +3,44 @@ import { acceptTermsIfNeeded } from './course';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
+test('言語別の見逃しを比較し、自動化の範囲を判断できる', async ({ page }) => {
+  const slides = '/ja/study/aif-c01/learn/responsible-ai/slides/';
+  await page.goto(`${slides}?step=controls`);
+  await acceptTermsIfNeeded(page);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+  const figure = page.locator('.qualification-figure[data-figure="aif-responsible-ai-controls"]');
+  await expect(figure.getByRole('img')).toHaveAttribute('src', /aif-responsible-ai-controls\.ja\.svg$/);
+  await expect
+    .poll(() => figure.getByRole('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  const main = page.getByRole('main');
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(main).toContainText('緊急の問い合わせ');
+  await page.goto(`${slides}?step=check%2Frai-q4`);
+  await main.getByRole('radio', { name: /担当者が緊急度を確認する運用を残し/ }).check();
+  await main.getByRole('button', { name: '回答を確認' }).click();
+  await expect(main.getByRole('status')).toHaveText('正解');
+});
+
+test('文書の閲覧権限とアプリの呼び出し権限を区別できる', async ({ page }) => {
+  const slides = '/ja/study/aif-c01/learn/security-and-governance/slides/';
+  await page.goto(`${slides}?step=governance`);
+  await acceptTermsIfNeeded(page);
+  await page.getByRole('button', { name: '必要なもののみ' }).click();
+  const figure = page.locator('.qualification-figure[data-figure="aif-security-governance"]');
+  await expect(figure.getByRole('img')).toHaveAttribute('src', /aif-security-governance\.ja\.svg$/);
+  await expect
+    .poll(() => figure.getByRole('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  const main = page.getByRole('main');
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(main).toContainText('拒否の判断を監査');
+  await page.goto(`${slides}?step=check%2Fsec-q6`);
+  await main.getByRole('radio', { name: /現在の所属に基づいて閲覧範囲を絞り/ }).check();
+  await main.getByRole('button', { name: '回答を確認' }).click();
+  await expect(main.getByRole('status')).toHaveText('正解');
+});
+
 test('規程の版を選ぶRAG教材から確認問題へ進み採点できる', async ({ page }) => {
   const slides = '/ja/study/aif-c01/learn/generative-ai-fundamentals/slides/';
   await page.goto(`${slides}?step=rag`);

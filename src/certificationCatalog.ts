@@ -21,7 +21,7 @@ export const catalog: Certification[] = [
     course: {
       practice: [{ path: 'courses/aif-c01/mock-2026-11.json', label: 'saaFull' }],
       mock: 'courses/aif-c01/mock-2026-11.json',
-      archives: ['courses/aif-c01/questions.json'],
+      archives: ['courses/aif-c01/questions.json', 'courses/aif-c01/archive-2026-12-context.json'],
       exam: {
         minutes: 90,
         distribution: {

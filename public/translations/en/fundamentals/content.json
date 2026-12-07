@@ -2543,11 +2543,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-103",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "Organizing Protection Boundaries",
-          "prompt": "Customer information is stored in S3 through an API from a browser. Select two correct objects to check for protection.",
+          "prompt": "A security specialist for an order system is verifying protection from the address sent by a browser to the order API until it is stored by the order API in S3. The requirements are encryption in transit and use of a specified KMS key for S3 storage. Select two things to verify.",
           "selectionPolarity": "correct",
           "requiredChoices": 2,
           "objectiveId": "encryption",
@@ -2560,18 +2560,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "Check TLS from the browser to the API",
-              "explanation": "This protects communication from the user to the API."
+              "text": "Verify that TLS is used both between the browser and API and between the API and S3.",
+              "explanation": "Checking both segments, from the user to the API and from the API to S3, verifies protection in transit."
             },
             {
               "id": "B",
-              "text": "Do not check the path from the API to S3",
-              "explanation": "Communication from the API to the storage destination is also protected."
+              "text": "If the API successfully writes to S3, conclude that TLS is used for that communication.",
+              "explanation": "Write success alone does not reveal the encryption method actually used for the communication."
             },
             {
               "id": "C",
-              "text": "Check the storage encryption and the principal that uses the key",
-              "explanation": "Check the encryption at rest and the permissions to use the key."
+              "text": "Verify that the stored S3 object is encrypted with SSE-KMS and that the specified KMS key is used.",
+              "explanation": "The storage requirement requires verifying both the encryption method and the key applied to the S3 object."
             }
           ],
           "source": {
@@ -2579,18 +2579,18 @@
             "url": "https://docs.aws.amazon.com/security/latest/userguide/data-protection.html"
           },
           "learning": {
-            "reason": "Protect communication from the user to the API. Check the encryption at rest and the permissions to use the key.",
-            "concept": "TLS protects data in transit."
+            "reason": "Verify the two communication segments, browser to API and API to S3, as well as the S3 object's encryption method and key.",
+            "concept": "Encryption in transit and encryption at rest protect different scopes."
           }
         },
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-104",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "KMS Access Permissions",
-          "prompt": "When the order API attempts to read an S3 object, AccessDenied is returned. The object is encrypted with SSE-KMS. Select two items that are incorrect as investigations or responses to the cause.",
+          "prompt": "An order API operator confirms that reading an SSE-KMS-encrypted S3 object with the API's execution role returns AccessDenied. The API has already assumed the execution role. Select two incorrect investigation or response actions.",
           "selectionPolarity": "incorrect",
           "requiredChoices": 2,
           "objectiveId": "kms",
@@ -2603,18 +2603,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "S3 read permissions and KMS key decrypt permissions",
-              "explanation": "The data and the key are separate authorization boundaries."
+              "text": "Check whether the execution role is separately allowed to read the object and decrypt with the relevant KMS key.",
+              "explanation": "Object retrieval and decryption are separate operations. Check each permission and denial to narrow down where the failure occurs."
             },
             {
               "id": "B",
-              "text": "Only the name of the KMS key",
-              "explanation": "Identification information is not permission to use the key."
+              "text": "If the KMS key can be found by name, conclude that decryption is allowed and do not investigate decryption permission.",
+              "explanation": "Identifying the key does not show that the role is allowed to perform kms:Decrypt."
             },
             {
               "id": "C",
-              "text": "Change the execution role's trust policy to allow principals from all AWS accounts as trusted entities.",
-              "explanation": "Expanding the trusted entities does not verify the permissions required for S3 or KMS. It unnecessarily broadens who can assume the role."
+              "text": "Check only the execution role's trust policy and, if the API can assume the role, conclude that S3 reading is also allowed.",
+              "explanation": "A trust policy determines which principals can assume the role. Even when the role can be assumed, permissions for S3 reads and KMS decryption must be checked separately."
             }
           ],
           "source": {
@@ -2622,18 +2622,18 @@
             "url": "https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html"
           },
           "learning": {
-            "reason": "Identification information is not permission to use the key. This grants excessive permissions and violates least privilege.",
-            "concept": "The existence of a key is not permission to use it."
+            "reason": "Being able to assume a role is separate from being able to retrieve an S3 object or decrypt with a KMS key using that role.",
+            "concept": "A trust policy controls role assumption; permissions control operations performed afterward."
           }
         },
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-105",
-          "revision": 3,
+          "revision": 4,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "KMS Authorization",
-          "prompt": "We allowed kms:Decrypt for an IAM role, but the key policy for the target KMS key does not allow the use of IAM policies. Select one incorrect check.",
+          "prompt": "An order-processing operator allowed kms:Decrypt with a customer managed KMS key in the same AWS account in the execution role's IAM policy. The key policy does not enable permission through IAM policies, and it does not directly allow the execution role or have a grant. Select one incorrect statement about this state.",
           "selectionPolarity": "incorrect",
           "requiredChoices": 1,
           "objectiveId": "kms",
@@ -2645,18 +2645,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "Decryption is always possible with only an IAM policy",
-              "explanation": "The key policy cannot be ignored."
+              "text": "Because the execution role's IAM policy allows it, the current configuration can decrypt using the key.",
+              "explanation": "The key policy does not enable authorization through IAM, and there is no direct permission or grant. The IAM policy permission alone cannot decrypt."
             },
             {
               "id": "B",
-              "text": "Check the key policy, IAM policy, and, if necessary, grants together",
-              "explanation": "KMS usage permissions are determined by a combination of authorization elements."
+              "text": "If permissions are managed with IAM policies, enable permission through the account's IAM policies in the key policy.",
+              "explanation": "Only when the key policy allows authorization by that account's IAM policies can the role's IAM policy grant permission to use the key."
             },
             {
               "id": "C",
-              "text": "If the configuration does not use grants, verify that grants are unnecessary",
-              "explanation": "Even when grants are not used, check the combination of the key policy and IAM policy."
+              "text": "If the key policy enables IAM authorization, the execution role is allowed kms:Decrypt with the key, and there is no explicit deny, it can decrypt without issuing a grant.",
+              "explanation": "The same-account method of authorizing key operations through IAM is then valid, so no additional grant is required unless another policy denies it."
             }
           ],
           "source": {
@@ -2664,18 +2664,18 @@
             "url": "https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html"
           },
           "learning": {
-            "reason": "The key policy cannot be ignored.",
-            "concept": "The existence of a key is not permission to use it."
+            "reason": "When a KMS key policy does not allow authorization through IAM, an IAM policy permission alone cannot use the key.",
+            "concept": "To authorize KMS key use through IAM in the same account, enable that authorization path in the key policy."
           }
         },
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-106",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "Least privilege",
-          "prompt": "The order application retrieves only database credentials from AWS Secrets Manager. The secret is encrypted with a customer managed KMS key. Select two appropriate actions when allowing the application to decrypt it.",
+          "prompt": "An order application owner enables the execution role to retrieve database credentials from AWS Secrets Manager. The secret is encrypted with a customer managed KMS key in the same account. The secret retrieval is restricted to the secret ARN. Select two required actions when granting decryption permission through an IAM policy.",
           "selectionPolarity": "correct",
           "requiredChoices": 2,
           "objectiveId": "kms",
@@ -2688,18 +2688,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "Allow only the necessary operations to the required principals that need to use the target key",
-              "explanation": "This limits the target, principals, and operations."
+              "text": "In the execution role's IAM policy, allow kms:Decrypt for the ARN of the relevant KMS key.",
+              "explanation": "In addition to permission to retrieve the secret, allow the execution role to decrypt with the relevant key."
             },
             {
               "id": "B",
-              "text": "Allow kms:* for all roles",
-              "explanation": "This expands permissions to include unnecessary administrative and decryption permissions."
+              "text": "In the execution role's IAM policy, allow kms:* for every KMS key in the account.",
+              "explanation": "Only decryption with the specified key is required. Permission for every key and operation exceeds the necessary scope."
             },
             {
               "id": "C",
-              "text": "Use the key policy to verify that the principal can use the target key",
-              "explanation": "The key policy is also an element of KMS authorization."
+              "text": "Verify that the key policy for the relevant key enables use through the account's IAM policies.",
+              "explanation": "When the key policy supports IAM authorization, the execution role's IAM policy can allow decryption with the relevant key."
             }
           ],
           "source": {
@@ -2804,11 +2804,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-109",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "Backup and restoration",
-          "prompt": "The operations team restores a backup of the order database to another database and determines whether the order service can be restarted during a failure. Select two checks needed for that determination.",
+          "prompt": "An operations team for an order-processing service practices for an unavailable order database. They restore a backup to another database and verify whether the order service can resume within 30 minutes of the failure. Select two checks required for this judgment.",
           "selectionPolarity": "correct",
           "requiredChoices": 2,
           "objectiveId": "recovery",
@@ -2821,18 +2821,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "Measure the time required to restore from the backup.",
-              "explanation": "The time required for restoration is part of the recovery time used for comparison with the objective."
+              "text": "Measure the time from the assumed failure point until switching to the restored database makes it possible to accept orders.",
+              "explanation": "Recovery time includes not only restoring the backup, but also switching the connection and verifying that the order service works."
             },
             {
               "id": "B",
-              "text": "Connect to the restoration target from the application and verify the integrity of the order data.",
-              "explanation": "After the restoration completes, also verify that the application can use the data."
+              "text": "Connect the order application to the restored database and verify that a test order can be registered and orders present at the restore point can be queried successfully.",
+              "explanation": "Verify the order operations users need by connecting the application to the restored database."
             },
             {
               "id": "C",
-              "text": "A restoration test is an operation that deletes the backup",
-              "explanation": "Restore to an isolated target and verify it."
+              "text": "If the database restore job succeeds, conclude that the order service has resumed.",
+              "explanation": "A successful restore job alone does not verify that the order application can connect to the restored database and process orders."
             }
           ],
           "source": {
@@ -2847,11 +2847,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-110",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "Storing Secrets",
-          "prompt": "An operations engineer is reviewing an order application that uses a token for an external API. Select one area that should be prioritized for remediation to manage the token securely.",
+          "prompt": "An operator is inspecting an order application that uses a token for an external API. Select one place to prioritize for correction to manage the token securely.",
           "selectionPolarity": "correct",
           "requiredChoices": 1,
           "objectiveId": "secrets",
@@ -2863,18 +2863,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "The token is stored in Secrets Manager, and the order application retrieves it using an execution role.",
-              "explanation": "This separates the application code from the secret and allows the retrieval scope to be controlled through the execution role."
+              "text": "The token is stored in Secrets Manager, and the order application retrieves it using its execution role.",
+              "explanation": "This separates secrets from application code and controls the retrieval scope through the execution role."
             },
             {
               "id": "B",
-              "text": "The token is recorded as a plaintext constant in the source code and remains in the repository's change history.",
-              "explanation": "The secret can be read from the history. Consider it compromised, revoke or reissue it, and move to a method that does not record it in the code."
+              "text": "The token is recorded as a plaintext constant in source code and remains in the repository's change history.",
+              "explanation": "Someone who can view the history may have obtained the token. Revoke it at the issuer, switch to a new token, store the new token in Secrets Manager, and have the application retrieve it through its execution role."
             },
             {
               "id": "C",
-              "text": "When recording API errors in logs, the field that would record the token itself is omitted.",
-              "explanation": "This preserves the records needed for troubleshooting while reducing the paths through which the token could leak from the logs."
+              "text": "When logging API errors, the field that would record the token itself is omitted.",
+              "explanation": "This retains records needed for troubleshooting while reducing a path by which the token could leak through logs."
             }
           ],
           "source": {
@@ -2889,11 +2889,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-111",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "Secret Retrieval Permissions",
-          "prompt": "A developer gives the order application's execution role only the minimum permissions required for operations. The only secret the application needs to read is secret-a. Select one permission that should be granted.",
+          "prompt": "A developer for an order application is granting AWS Secrets Manager permissions to the execution role. The application only retrieves the value of the secret secret-a from Secrets Manager. Select the most appropriate IAM policy permission.",
           "selectionPolarity": "correct",
           "requiredChoices": 1,
           "objectiveId": "secrets",
@@ -2905,18 +2905,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "Allow retrieval of only secret-a",
-              "explanation": "This limits the target secret."
+              "text": "Allow secretsmanager:GetSecretValue for the ARN of secret-a.",
+              "explanation": "The permission can be limited to the required secret and the operation that retrieves its value."
             },
             {
               "id": "B",
-              "text": "Allow retrieval of all secrets",
-              "explanation": "This exposes unnecessary secrets."
+              "text": "Allow secretsmanager:GetSecretValue for every secret in the account.",
+              "explanation": "The operation is correct, but the scope is too broad because it also allows access to secrets other than secret-a."
             },
             {
               "id": "C",
-              "text": "Always write retrieved values to the logs",
-              "explanation": "The logs become a path for leakage."
+              "text": "Allow only secretsmanager:DescribeSecret for the ARN of secret-a.",
+              "explanation": "DescribeSecret returns secret metadata. GetSecretValue permission is required to retrieve the value."
             }
           ],
           "source": {
@@ -2924,8 +2924,8 @@
             "url": "https://docs.aws.amazon.com/secretsmanager/latest/userguide/retrieving-secrets.html"
           },
           "learning": {
-            "reason": "This limits the target secret.",
-            "concept": "Separate secrets from code and logs."
+            "reason": "The execution role needs only the operation that retrieves the value of secret-a.",
+            "concept": "Limit operations and resources to the scope the application requires."
           }
         },
         {

@@ -509,11 +509,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fundamentals.data-protection.checkpoint.encryption.v1",
-          "revision": 2,
+          "revision": 3,
           "category": "fundamentals.data-protection",
           "version": "2026-11-learning",
           "title": "分别保护传输中和静态的数据",
-          "prompt": "开发人员将用户浏览器发送到订单 API 的发票存储在 S3 中。组织要求通信使用 HTTPS，存储使用指定 KMS 密钥的 SSE-KMS。请选择一种验证这两项要求的方法。",
+          "prompt": "订单系统的开发人员将用户从浏览器发送到订单 API 的发票，由订单 API 保存到 Amazon S3。组织要求浏览器到 API、API 到 S3 两个区间都使用 HTTPS，并要求保存到 S3 的对象使用指定 KMS 密钥的 SSE-KMS。请选择一种同时验证这两项要求的方法。",
           "selectionPolarity": "correct",
           "requiredChoices": 1,
           "objectiveId": "encryption",
@@ -525,23 +525,23 @@
           "choices": [
             {
               "id": "A",
-              "text": "分别验证整个路径上的 HTTPS，以及 S3 中对象所应用的 SSE-KMS 和 KMS 密钥。",
-              "explanation": "这样可以分别验证通信加密以及存储目标的加密方式和密钥要求。"
+              "text": "确认两个区间实际使用 HTTPS，并确认 S3 对象已应用 SSE-KMS 和指定的 KMS 密钥。",
+              "explanation": "通信加密要分别确认两个区间，静态加密要确认 S3 对象的方式和密钥。"
             },
             {
               "id": "B",
-              "text": "只验证浏览器与订单 API 之间使用 HTTPS。",
-              "explanation": "这无法验证从 API 到 S3 的路径，也无法验证静态数据使用指定密钥的要求。"
+              "text": "确认浏览器到 API 的 HTTPS 以及 S3 对象已应用指定的 KMS 密钥。",
+              "explanation": "没有确认 API 到 S3 的通信是否使用 HTTPS。即使对象加密保存，也不能说明之前的通信已加密。"
             },
             {
               "id": "C",
-              "text": "由于 S3 默认加密会保护新对象，因此不验证所使用的 KMS 密钥。",
-              "explanation": "仅使用默认加密的 SSE-S3 不一定满足组织要求使用指定 KMS 密钥的条件。"
+              "text": "确认两个区间的 HTTPS，并判断只要对象受到 S3 默认加密保护就足够。",
+              "explanation": "S3 默认使用的 SSE-S3 设置不能证明使用了组织指定的 KMS 密钥。"
             },
             {
               "id": "D",
-              "text": "只验证 S3 对象使用了 SSE-KMS。",
-              "explanation": "这无法验证指定的密钥和通信路径上的 HTTPS。"
+              "text": "确认两个区间的 HTTPS 和 S3 对象使用 SSE-KMS 加密，但不检查实际使用的密钥。",
+              "explanation": "即使使用 SSE-KMS，也必须确认实际使用的是组织指定的密钥。"
             }
           ],
           "source": {
@@ -556,11 +556,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fundamentals.data-protection.checkpoint.kms.v1",
-          "revision": 2,
+          "revision": 3,
           "category": "fundamentals.data-protection",
           "version": "2026-11-learning",
           "title": "分别确认 KMS 密钥和访问权限",
-          "prompt": "运维人员尝试通过应用程序读取使用 SSE-KMS 加密的 S3 对象时，访问被拒绝。请选择一种排查原因的方法。",
+          "prompt": "运营人员正在调查：发票应用程序的执行角色无法读取同一 AWS 账户中使用 SSE-KMS 加密的 Amazon S3 对象。为了区分 S3 读取权限和 AWS KMS 解密权限哪一项不足，应确认什么？请选择一项。",
           "selectionPolarity": "correct",
           "requiredChoices": 1,
           "objectiveId": "kms",
@@ -572,23 +572,23 @@
           "choices": [
             {
               "id": "A",
-              "text": "只确认是否知道密钥 ARN。",
-              "explanation": "标识信息不等于权限。"
+              "text": "确认应用使用的 KMS 密钥 ARN，并在能够识别密钥后判断解密也已获准。",
+              "explanation": "ARN 是密钥标识符。知道 ARN 并不表示执行角色已获准解密。"
             },
             {
               "id": "B",
-              "text": "向所有人授予 kms:Decrypt。",
-              "explanation": "这是过度授权。"
+              "text": "在 S3 存储桶中允许执行角色读取，就判断 AWS KMS 解密权限也已授予。",
+              "explanation": "S3 读取权限和 KMS 密钥解密权限是分开的。在存储桶中允许读取不会授予 KMS 权限。"
             },
             {
               "id": "C",
-              "text": "确认 S3 对象的读取权限，以及 KMS 密钥策略或 IAM 策略所允许的解密权限。",
-              "explanation": "这样可以确认数据和密钥的授权边界。"
+              "text": "分别确认执行角色能否对对象执行 s3:GetObject，以及能否使用目标密钥执行 kms:Decrypt。",
+              "explanation": "确认 S3 的允许和拒绝；对 KMS 则确认实际使用的授权路径，例如密钥策略直接授权、委托给 IAM 的授权或 Grant。"
             },
             {
               "id": "D",
-              "text": "删除并重新创建存储桶。",
-              "explanation": "这无法解决原因，并且存在数据丢失风险。"
+              "text": "只要 AWS KMS 允许解密，就不确认 S3 对象读取权限。",
+              "explanation": "即使允许解密，如果没有从 S3 获取对象的权限，也无法读取对象。"
             }
           ],
           "source": {

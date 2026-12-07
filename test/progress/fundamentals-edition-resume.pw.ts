@@ -93,6 +93,9 @@ for (const submitted of [false, true]) {
     await expect(archive).toBeVisible();
     await archive.locator('summary').click();
     if (submitted) {
+      await expect(
+        page.locator('.lesson-catalog-status-passed + .lesson-catalog-prior-pass'),
+      ).toHaveText('この単元は以前の教材で合格済みです。');
       await expect(archive).toContainText('合格');
       await expect(archive).toContainText('得点: 12 / 12');
     } else {

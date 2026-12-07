@@ -87,10 +87,13 @@ test('sidecar checksums match every Japanese paragraph in all 65 units', () => {
   }
 });
 
-test('all 65 units keep section, paragraph, checkpoint order and locale positions', () => {
-  const units = qualificationUnits();
-  expect(units).toHaveLength(65);
-  for (const [courseId, unitId] of units) {
+const positionUnits = qualificationUnits();
+test('the locale position tests cover all 65 qualification units', () => {
+  expect(positionUnits).toHaveLength(65);
+});
+
+for (const [courseId, unitId] of positionUnits) {
+  test(`${courseId}/${unitId} keeps section, paragraph, checkpoint order and locale positions`, () => {
     const canonical = JSON.parse(
       fs.readFileSync(path.join(root, courseId, 'ja', `${unitId}.json`), 'utf8'),
     ) as StudyUnit;
@@ -112,5 +115,5 @@ test('all 65 units keep section, paragraph, checkpoint order and locale position
           expect(position && slideForPosition(localized, locale, position)).toBeDefined();
         }
     }
-  }
-});
+  });
+}

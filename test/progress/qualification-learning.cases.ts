@@ -122,9 +122,8 @@ export const qualificationLearningCases: QualificationLearningCase[] = [
     courseId: 'ai-business-strategist',
     firstTitle: 'AIの基礎とリテラシー',
     nextUnit: 'strategy-value',
-    prompt:
-      /営業部長は固定の価格表と割引条件に従う見積作成を自動化します。入力条件が同じなら同じ結果を返し/,
-    answer: /規則ベースの自動化/,
+    prompt: /営業部は、価格表と契約上の割引条件から見積金額を計算し/,
+    answer: /規則で金額を計算し、確定した金額と例外理由から生成AIで説明の下書きを作る/,
     choiceCount: 4,
     figureInNextUnit: true,
   },

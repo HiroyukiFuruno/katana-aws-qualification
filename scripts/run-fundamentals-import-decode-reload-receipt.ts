@@ -7,17 +7,11 @@ import {
   startCandidateDatabase,
   stopCandidateDatabase,
 } from './current-candidate-integration-shared.ts';
-import { dataMigrations } from './data-migrations';
+import { currentFundamentalsCatalogMigrations } from './data-migrations';
 
 const test = resolve(import.meta.dir, 'fundamentals-import-decode-reload-receipt.test.ts');
 const migration = '202612050006_fundamentals_progress_current_candidate.sql';
-const firstCatalog = '202612070004_fundamentals_catalog_content_quality.sql';
-const catalogStart = dataMigrations.indexOf(firstCatalog);
-if (catalogStart < 0) throw new Error('The import test is missing the catalog baseline');
-const catalogs = dataMigrations
-  .slice(catalogStart)
-  .filter((file) => /^\d+_fundamentals_catalog_/.test(file));
-const migrations = [migration, ...catalogs];
+const migrations = [migration, ...currentFundamentalsCatalogMigrations];
 
 function fingerprint(file: string) {
   const bytes = readFileSync(resolve(import.meta.dir, '../supabase/migrations', file));

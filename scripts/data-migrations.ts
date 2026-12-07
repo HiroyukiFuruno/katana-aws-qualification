@@ -48,3 +48,9 @@ export const dataMigrations = [
   '202612070013_fundamentals_catalog_data_protection_context.sql',
   '202612070014_fundamentals_catalog_cloud_concepts_context.sql',
 ] as const;
+
+export const currentFundamentalsCatalogMigrations = dataMigrations.filter(
+  (name) =>
+    name > '202612050006_fundamentals_progress_current_candidate.sql' &&
+    /^\d{12}_fundamentals_catalog(?:_[a-z0-9_]+)?\.sql$/.test(name),
+);

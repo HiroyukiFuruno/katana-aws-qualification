@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseDeliveryIndex } from '../../src/fundamentals/delivery/loadIndex';
@@ -16,7 +17,10 @@ const cloudConceptsAsset = parseDeliveryUnit(
   JSON.parse(readFileSync(resolve(deliveryRoot, `${cloudConceptsEntry.slug}.json`), 'utf8')),
   cloudConceptsEntry,
 );
-const historicalVersion = 'ba3c90a7f0f349f923c74577dae13686a8bbc0a921608244fed0240b5350ab85';
+// 互換性を検証するため、現行と同じ採点規則を持つ検証専用の旧版を用いる。
+const historicalVersion = createHash('sha256')
+  .update(`pr254-browser-compatible:${cloudConceptsAsset.contentVersion}`)
+  .digest('hex');
 
 function sql(value: unknown) {
   return `'${String(value).replaceAll("'", "''")}'`;
@@ -100,12 +104,11 @@ export function seedPr254Draft(userId: string) {
   };
   const setup = `
 insert into public.learning_state(user_id) values (${sql(userId)}) on conflict (user_id) do nothing;
-insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
-select unit_id, ${sql(historicalVersion)}, content_hash, plan, final_questions
+insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions, published_at)
+select unit_id, ${sql(historicalVersion)}, decode(${sql(historicalVersion)}, 'hex'), plan, final_questions, '2020-01-01T00:00:00Z'
   from public.published_fundamentals_catalogs
  where unit_id = ${sql(cloudConceptsAsset.unit.id)}
- order by published_at desc, content_version desc
- limit 1
+   and content_version = ${sql(cloudConceptsAsset.contentVersion)}
 on conflict (unit_id, content_version) do nothing;
 insert into public.fundamentals_final_sessions(
   user_id, session_id, unit_id, content_version, catalog_hash, start_hash,
@@ -113,7 +116,7 @@ insert into public.fundamentals_final_sessions(
   started_at, revision
 ) values (
   ${sql(userId)}, ${sql(sessionId)}, ${sql(cloudConceptsAsset.unit.id)}, ${sql(historicalVersion)},
-  extensions.digest('pr254-browser-old', 'sha256'), extensions.digest('pr254-browser-start', 'sha256'),
+  decode(${sql(historicalVersion)}, 'hex'), extensions.digest('pr254-browser-start', 'sha256'),
   ${sql(JSON.stringify(questions))}::jsonb, ${sql(JSON.stringify(responses))}::jsonb, 11, 'draft', null,
   10, null, '2026-01-02T00:00:00.000000Z', 11
 );

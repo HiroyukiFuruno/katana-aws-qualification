@@ -5,6 +5,7 @@ import {
   client,
   contentVersion,
   createSession,
+  currentCatalogMigrations,
   databaseQuery,
   importSource,
   initialGuestLesson,
@@ -29,7 +30,7 @@ const oldVersion = 'old-cicd-version';
 const oldSessionId = 'd5000000-0000-4000-8000-000000000001';
 
 try {
-  await startCandidateDatabase([migration, '202612070004_fundamentals_catalog_content_quality.sql']);
+  await startCandidateDatabase([migration, ...currentCatalogMigrations]);
   const summaryMember = await createSession('p2-summary-before-backfill');
   await client(summaryMember.user.id).rpc('initialize_learning_state', {});
   const firstSlide = asset.steps.find((step) => step.kind === 'reading');

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { parseQuestions } from '../../src/questions';
+import { acceptTermsIfNeeded } from '../progress/course';
 
 const clfQuestions = parseQuestions(
   JSON.parse(readFileSync('public/courses/clf-c02/mock-2026-11.json', 'utf8')),
@@ -14,6 +15,7 @@ export const viewports = [
 
 export async function grantAdvertisingConsent(page: Page) {
   await page.getByRole('button', { name: 'アクセス解析・広告を許可', exact: true }).click();
+  await acceptTermsIfNeeded(page);
 }
 
 export async function selectIncorrectAnswer(page: Page) {
@@ -28,9 +30,33 @@ export async function selectIncorrectAnswer(page: Page) {
 }
 
 export async function expectPlacements(page: Page, width: number) {
-  await expect(page.locator('.site-ad--inline')).toHaveCount(1);
-  await expect(page.locator('.site-ad--bottom')).toHaveCount(width === 1000 ? 1 : 0);
-  await expect(page.locator('.site-ad--left, .site-ad--right')).toHaveCount(width === 1600 ? 2 : 0);
+  const inline = page.locator('.site-ad--inline');
+  await expect(inline).toHaveCount(1);
+  await expect
+    .poll(async () => {
+      const frames = await page.locator('.site-ad--inline, .site-ad--bottom').evaluateAll((elements) =>
+        elements
+          .filter((element) => element.isConnected)
+          .map((element) => {
+            const { width, x, right } = element.getBoundingClientRect();
+            return {
+              width,
+              x,
+              right,
+              inlineSize: Number.parseFloat(getComputedStyle(element).inlineSize),
+            };
+          }),
+      );
+      return (
+        frames.length === (width >= 768 ? 2 : 1) &&
+        frames.every(
+          (frame) =>
+            Math.abs(frame.inlineSize - width * 0.95) < 0.5 &&
+            (frame.width === 0 || (frame.x >= 0 && frame.right <= width)),
+        )
+      );
+    })
+    .toBe(true);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
     .toBeLessThanOrEqual(0);

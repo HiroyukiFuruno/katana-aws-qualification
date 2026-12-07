@@ -1,16 +1,18 @@
 import { expect, test } from '@playwright/test';
+import { acceptTermsIfNeeded } from '../progress/course';
 
 for (const path of ['dashboard', 'account/settings', 'assessment']) {
   for (const [width, placement, count] of [
     [390, 'inline', 1],
     [1000, 'bottom', 1],
-    [1600, 'left, .site-ad--right', 2],
+    [1600, 'bottom', 1],
   ] as const) {
     test(`${path}: ${width}px advertisement follows consent`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/ja/${path}/`);
       await expect(page.locator('.site-ad')).toHaveCount(0);
       await page.getByRole('button', { name: 'アクセス解析・広告を許可', exact: true }).click();
+      await acceptTermsIfNeeded(page);
       const ads = page.locator(`.site-ad--${placement}`);
       await expect(ads).toHaveCount(count);
       {

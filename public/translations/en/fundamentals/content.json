@@ -7629,11 +7629,11 @@
         {
           "unitId": "fundamentals.release-rollback",
           "id": "fund-release-005",
-          "revision": 2,
+          "revision": 3,
           "category": "デプロイ復旧",
           "version": "2026-11",
           "title": "When monitoring data is insufficient",
-          "prompt": "After releasing an updated version of the Orders API to only 5%, the metric for the updated version’s order-completion rate became unavailable. Select two judgments by the person responsible that are incorrect.",
+          "prompt": "The operator updating an orders API sent 5% of production requests to the new version. Logs confirm that the new version is processing requests, but its order-completion rate cannot be measured. Expanding the rollout requires the new version's completion rate to be at or above a predefined lower bound. Which two decisions are incorrect?",
           "selectionPolarity": "incorrect",
           "requiredChoices": 2,
           "objectiveId": "release-2",
@@ -7646,18 +7646,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "Do not expand the switch to the updated version until the order-completion rate can be verified",
-              "explanation": "This avoids expanding the scope without the necessary monitoring and maintains the safety conditions."
+              "text": "Do not expand the rollout; check the logs and measurement path and measure the new version's completion rate again.",
+              "explanation": "Once measurement is restored, the operator can determine whether the condition for gradual expansion is met."
             },
             {
               "id": "B",
-              "text": "Conclude that no failure has occurred because the metrics cannot be retrieved",
-              "explanation": "Measurement may have stopped, and the inability to retrieve metrics is not evidence of normal operation."
+              "text": "Because the new version's completion rate is not recorded, conclude that it is not below the lower bound.",
+              "explanation": "Without a measurement, the rate cannot be compared with the lower bound."
             },
             {
               "id": "C",
-              "text": "Look only at the combined total count for the previous and updated versions, then switch the remaining traffic",
-              "explanation": "The updated version’s order-completion rate cannot be verified from the total count alone."
+              "text": "If the overall order-completion rate is at or above the lower bound, assume the new version also meets it and switch the rest of the traffic.",
+              "explanation": "The new version handles only 5% of requests, so failures in it can be hidden by successful requests handled by the previous version."
             }
           ],
           "source": {
@@ -7665,8 +7665,8 @@
             "url": "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-configure-advanced-options.html"
           },
           "learning": {
-            "reason": "Measurement may have stopped, and the inability to retrieve metrics is not evidence of normal operation. The updated version’s order-completion rate cannot be verified from the total count alone.",
-            "concept": "Decide the monitoring items, observation period, and abort conditions before release."
+            "reason": "While the new version's order-completion rate cannot be obtained, it is impossible to determine whether the condition for expanding the rollout has been met.",
+            "concept": "In a canary rollout, measure the results of the new and previous versions separately."
           }
         },
         {
@@ -7767,11 +7767,11 @@
         {
           "unitId": "fundamentals.release-rollback",
           "id": "fund-release-008",
-          "revision": 2,
+          "revision": 3,
           "category": "デプロイ復旧",
           "version": "2026-11",
           "title": "Data does not change during a rollback",
-          "prompt": "The updated version of the Reservations API wrote some reservations in a format that the previous version cannot read. When choosing a recovery method, select the one incorrect judgment.",
+          "prompt": "The operator of a reservations API confirms that the new version stored some reservations in a format the previous version cannot read. To restore reservation lookup without losing stored reservations, which decision is incorrect? Select one.",
           "selectionPolarity": "incorrect",
           "requiredChoices": 1,
           "objectiveId": "release-3",
@@ -7783,18 +7783,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "Verify whether the previous version can handle the new reservations",
-              "explanation": "The condition for rolling back is that the previous version can read the current data."
+              "text": "Identify the reservations stored by the new version and determine which users' lookups are affected.",
+              "explanation": "The already-written data also requires a response, so the impact must be identified."
             },
             {
               "id": "B",
-              "text": "Also compare recovery using a corrected version that can handle the new format",
-              "explanation": "This is an alternative recovery method to consider when returning to the previous version is not possible."
+              "text": "Prepare a fixed version that can read the new format and verify that it can look up both existing reservations and those stored by the new version.",
+              "explanation": "This verifies a recovery option that retains both old and new data."
             },
             {
               "id": "C",
-              "text": "If traffic is returned to the previous version, the reservation contents will automatically revert as well",
-              "explanation": "Returning traffic does not restore data that has already been saved."
+              "text": "Conclude that routing traffic back to the previous version automatically changes the reservation data back to the previous format.",
+              "explanation": "Changing the request destination does not change data that has already been stored."
             }
           ],
           "source": {
@@ -7904,11 +7904,11 @@
         {
           "unitId": "fundamentals.release-rollback",
           "id": "fund-release-011",
-          "revision": 2,
+          "revision": 3,
           "category": "デプロイ復旧",
           "version": "2026-11",
           "title": "Orders placed after the backup",
-          "prompt": "You are restoring an order database from a backup to another environment. Orders were also placed after the backup was taken. Select one judgment by the operations staff that is incorrect.",
+          "prompt": "An operator of an order service restored a database to a separate database from a snapshot taken at 09:00. The original service continued accepting orders after 09:00, and traffic has not yet been switched to the restored database. Which decision is incorrect when switching without losing accepted orders? Select one.",
           "selectionPolarity": "incorrect",
           "requiredChoices": 1,
           "objectiveId": "release-4",
@@ -7920,27 +7920,27 @@
           "choices": [
             {
               "id": "A",
-              "text": "Identify the orders placed after the backup was taken.",
-              "explanation": "You can understand which changes might be lost after restoration."
+              "text": "Identify orders accepted by the original database after 09:00.",
+              "explanation": "This reveals the difference between the restored state and orders accepted after the restore point."
             },
             {
               "id": "B",
-              "text": "Because the restoration succeeded, assume that it includes all orders placed afterward.",
-              "explanation": "Changes made after the restoration point are not necessarily included."
+              "text": "Because the restore completed, conclude that orders after 09:00 are also all present in the restored database.",
+              "explanation": "The restore used a snapshot from 09:00, so orders accepted afterward are not included in it."
             },
             {
               "id": "C",
-              "text": "Compare the old and new order data and determine which differences should be applied to the restoration target.",
-              "explanation": "Before the switchover, you can identify items requiring handling for omissions, duplicates, and reprocessing."
+              "text": "Before switching, reconcile the orders in the original and restored databases and decide which differences to apply to the restored database.",
+              "explanation": "This keeps already accepted orders available after the switch."
             }
           ],
           "source": {
-            "label": "AWS Prescriptive Guidance: Database Schema Changes",
-            "url": "https://docs.aws.amazon.com/prescriptive-guidance/latest/blue-green-deployments/schema-changes.html"
+            "label": "Restoring from an Amazon RDS snapshot",
+            "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_RestoreFromSnapshot.html"
           },
           "learning": {
-            "reason": "Changes made after the restoration point are not necessarily included.",
-            "concept": "Add and migrate first, then remove the old structure after the previous version is no longer needed."
+            "reason": "A restore from the 09:00 snapshot does not include orders written to the original database after 09:00.",
+            "concept": "Before switching to the restored database, identify changes made after the restore point and decide how to preserve them."
           }
         },
         {

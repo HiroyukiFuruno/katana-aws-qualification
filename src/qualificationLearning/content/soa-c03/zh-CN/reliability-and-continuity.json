@@ -55,6 +55,25 @@
           "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/sysops-administrator-associate-03/sysops-administrator-associate-03.html"
         }
       ]
+    },
+    {
+      "id": "rds-recovery-choice",
+      "title": "选择应对 AZ 故障和误删除的恢复方式",
+      "paragraphs": [
+        "订单应用使用 Amazon RDS Multi-AZ 数据库实例部署。如果主实例所在的 AZ 发生故障，RDS 会自动故障转移到另一个 AZ 中的备用实例。现有数据库端点名称不会改变。请确认应用已重新建立连接，并且可以继续写入和读取订单。",
+        "另一方面，如果在正常运行的生产数据库中误删了订单数据，则应将删除前的时间点恢复到另一个数据库实例中。在切换应用连接之前，验证恢复的订单和应用连接，并决定如何处理恢复时间点之后产生的有效订单。",
+        "将恢复所用时间与恢复时间目标（RTO）进行比较。确认数据恢复到了哪个时间点，并将可能丢失的数据时间范围与恢复点目标（RPO）允许的范围进行比较。"
+      ],
+      "sources": [
+        {
+          "label": "Amazon RDS Multi-AZ 数据库实例的故障转移",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html"
+        },
+        {
+          "label": "将 Amazon RDS 数据库实例恢复到指定时间",
+          "url": "https://docs.aws.amazon.com/ja_jp/AmazonRDS/latest/UserGuide/USER_PIT.html"
+        }
+      ]
     }
   ],
   "checkpoints": [
@@ -120,6 +139,50 @@
           "id": "a",
           "text": "确认表示需求和饱和程度的指标、最小容量、最大容量和期望容量、运行状况检查，以及启动时设置。",
           "explanation": "结合运行条件，可以确认系统是否能够跟上负载波动。"
+        }
+      ],
+      "correct": ["a"]
+    },
+    {
+      "id": "soa-reliability-rds-failover",
+      "prompt": "订单应用团队运行 Amazon RDS Multi-AZ 数据库实例。主实例所在的 AZ 发生中断，应用的数据库连接断开。RDS 完成故障转移后，应如何确认应用可以再次接受订单？",
+      "choices": [
+        {
+          "id": "a",
+          "text": "确认可以重新连接到现有数据库端点，然后尝试写入和读取订单。",
+          "explanation": "RDS 会更新 DNS 记录，让现有端点指向接管后的数据库。连接恢复后，还要验证用户能否正常提交和查询订单。"
+        },
+        {
+          "id": "b",
+          "text": "为应用配置备用实例专用的读取端点。",
+          "explanation": "Multi-AZ 数据库实例部署中的备用实例不处理正常的读取流量。"
+        },
+        {
+          "id": "c",
+          "text": "以本次连接中断为依据切换到前一天的备份。",
+          "explanation": "仅凭 AZ 故障和连接丢失，无法判定必须将数据回滚到过去。"
+        }
+      ],
+      "correct": ["a"]
+    },
+    {
+      "id": "soa-reliability-rds-restore",
+      "prompt": "订单应用运营人员发现订单在 14:10 被从生产数据库中误删。两个 AZ 和数据库连接均正常，并且可以使用 RDS 时间点还原。在更改生产应用的数据库连接之前，应确认什么？",
+      "choices": [
+        {
+          "id": "a",
+          "text": "将删除前的时间点恢复到另一个数据库实例。验证缺失的订单和应用连接，并决定如何处理恢复时间点之后产生的有效订单。",
+          "explanation": "使用另一个数据库实例可以保留当前数据，同时验证用于恢复的数据和连接。"
+        },
+        {
+          "id": "b",
+          "text": "故障转移到备用实例并再次查询相同的数据。",
+          "explanation": "生产环境的更改会复制到备用实例，因此故障转移无法选择删除前的状态。"
+        },
+        {
+          "id": "c",
+          "text": "恢复到最新可用时间，数据库启动后立即切换。",
+          "explanation": "如果恢复时间点在删除之后，缺失的订单仍可能不存在。"
         }
       ],
       "correct": ["a"]

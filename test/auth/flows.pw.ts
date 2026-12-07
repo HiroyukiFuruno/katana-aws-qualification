@@ -1,5 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { acceptTerms, runAdapter, signIn } from './helpers';
+
+async function openAccountSettings(page: Page) {
+  await page.goto('/ja/account/settings/');
+  const settings = page.getByRole('heading', { name: 'アカウント設定', exact: true });
+  const agree = page.getByRole('button', { name: '規約に同意して開始', exact: true });
+  await expect(settings.or(agree)).toBeVisible();
+  if (await agree.isVisible()) await agree.click();
+  await expect(settings).toBeVisible();
+}
 
 test('real OIDC sign-in, verified session, reload, refresh, home and sign-out', async ({ page }) => {
   await signIn(page);
@@ -32,8 +41,7 @@ test('the last identity cannot be removed and its mobile control stays inside th
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await signIn(page);
-  await acceptTerms(page);
-  await page.goto('/ja/account/settings/');
+  await openAccountSettings(page);
   expect(await runAdapter<boolean>(page, 'unlinkLast')).toBe(true);
   const unlink = page.getByRole('button', { name: '連携解除', exact: true });
   await expect(unlink).toBeDisabled();
@@ -57,8 +65,7 @@ test('a different user never inherits the previous session', async ({ page }) =>
   await page.setViewportSize({ width: 360, height: 800 });
   await test.step('sign in and confirm the first account', async () => {
     await signIn(page);
-    await acceptTerms(page);
-    await page.goto('/ja/account/settings/');
+    await openAccountSettings(page);
     await expect(page.getByText('learner@example.test', { exact: true })).toBeVisible();
   });
   await test.step('sign out of the first account', async () => {
@@ -68,8 +75,7 @@ test('a different user never inherits the previous session', async ({ page }) =>
   });
   await test.step('sign in as the second account and check session isolation', async () => {
     await signIn(page, 'other');
-    await acceptTerms(page);
-    await page.goto('/ja/account/settings/');
+    await openAccountSettings(page);
     await expect(page.getByText('other@example.test', { exact: true })).toBeVisible();
     await expect(page.getByText('learner@example.test', { exact: true })).toHaveCount(0);
   });

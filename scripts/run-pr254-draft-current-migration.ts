@@ -7,6 +7,12 @@ import { readLessonSnapshot } from '../src/fundamentals/state/snapshotCodec';
 import { startCandidateDatabase, stopCandidateDatabase } from './current-candidate-integration-shared';
 import { psql } from './current-candidate-test-shared';
 import {
+  failedResponses,
+  passedResponses,
+  verifyFailedSubmittedHistory,
+  verifySubmittedHistory,
+} from './pr254-submitted-history-test';
+import {
   client,
   finalQuestions,
   plan,
@@ -19,6 +25,7 @@ const catalogMigration = '202612060001_fundamentals_catalog_content_quality.sql'
 const draftMigration = '202612070001_fundamentals_draft_current_migration.sql';
 const questionOrderMigration = '202612070002_fundamentals_final_question_order_reconciliation.sql';
 const migrationUnitId = 'fundamentals.pr254-draft-migration';
+const failedHistoryUnitId = 'fundamentals.pr254-failed-history';
 const oldVersion = 'a'.repeat(64);
 const currentVersion = 'c'.repeat(64);
 const incompatibleUnitId = 'fundamentals.incompatible';
@@ -38,17 +45,7 @@ const current = readLessonRecordAsset(
   migrationUnitId,
   currentVersion,
 );
-const responses = Object.fromEntries(
-  legacy.finalQuestions.map((question, position) => [
-    position,
-    {
-      questionRef: lessonQuestionRef(question),
-      selected: question.correct,
-      selectedAt: '2026-01-02T00:00:00.000000Z',
-      durationMs: 20,
-    },
-  ]),
-);
+const responses = passedResponses;
 
 try {
   await startCandidateDatabase([migration, catalogMigration, draftMigration, questionOrderMigration]);
@@ -69,6 +66,17 @@ insert into public.fundamentals_final_sessions(
   ${sql(JSON.stringify(finalQuestions))}::jsonb, '{}'::jsonb, 5, 'draft', null, 10, null,
   '2026-01-02T00:00:00.000000Z', 2
 );
+insert into public.fundamentals_final_sessions(
+  user_id, session_id, unit_id, content_version, catalog_hash, start_hash,
+  question_order, responses, position, state, score, required_score, passed,
+  started_at, submitted_at, submitted_received_at, submission_hash, revision
+) values (
+  ${sql(userId)}, '65656565-6565-4656-8656-656565656565', ${sql(migrationUnitId)}, ${sql(oldVersion)},
+  extensions.digest('pr254-migration-old', 'sha256'), extensions.digest('pr254-submitted-start', 'sha256'),
+  ${sql(JSON.stringify(finalQuestions))}::jsonb, ${sql(JSON.stringify(responses))}::jsonb, 11,
+  'submitted', 12, 10, true, '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z',
+  '2026-01-01T01:00:00Z', extensions.digest('pr254-submitted', 'sha256'), 1
+);
 insert into public.fundamentals_unit_progress(
   user_id, unit_id, content_version, completed_slide_ids, completed_checkpoint_ids,
   furthest_plan_position, resume_stage, resume_step_id, active_final_session_id,
@@ -77,8 +85,27 @@ insert into public.fundamentals_unit_progress(
   ${sql(userId)}, ${sql(migrationUnitId)}, ${sql(oldVersion)},
   ${sql(JSON.stringify(plan.filter((step) => step.kind === 'slide').map((step) => step.id)))}::jsonb,
   ${sql(JSON.stringify(plan.filter((step) => step.kind === 'checkpoint').map((step) => step.id)))}::jsonb,
-  ${plan.length}, 'final', null, '62626262-6262-4626-8626-626262626262', null, null, 7
+  ${plan.length}, 'final', null, '62626262-6262-4626-8626-626262626262',
+  '65656565-6565-4656-8656-656565656565', '2026-01-01T01:00:00Z', 7
 );
+insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
+values
+  (${sql(failedHistoryUnitId)}, ${sql(oldVersion)}, extensions.digest('pr254-failed-old', 'sha256'), ${sql(JSON.stringify(plan))}::jsonb, ${sql(JSON.stringify(finalQuestions))}::jsonb),
+  (${sql(failedHistoryUnitId)}, ${sql(currentVersion)}, extensions.digest('pr254-failed-current', 'sha256'), ${sql(JSON.stringify(plan))}::jsonb, ${sql(JSON.stringify(finalQuestions))}::jsonb);
+insert into public.fundamentals_final_sessions(
+  user_id, session_id, unit_id, content_version, catalog_hash, start_hash, question_order, responses, position, state, score, required_score, passed, started_at, revision
+) values (
+  ${sql(userId)}, '68686868-6868-4686-8686-686868686868', ${sql(failedHistoryUnitId)}, ${sql(oldVersion)},
+  extensions.digest('pr254-failed-old', 'sha256'), extensions.digest('pr254-failed-draft', 'sha256'), ${sql(JSON.stringify(finalQuestions))}::jsonb, ${sql(JSON.stringify(responses))}::jsonb, 5, 'draft', null, 10, null, '2026-01-02T00:00:00Z', 2
+);
+insert into public.fundamentals_final_sessions(
+  user_id, session_id, unit_id, content_version, catalog_hash, start_hash, question_order, responses, position, state, score, required_score, passed, started_at, submitted_at, submitted_received_at, submission_hash, revision
+) values (
+  ${sql(userId)}, '69696969-6969-4696-8696-696969696969', ${sql(failedHistoryUnitId)}, ${sql(oldVersion)},
+  extensions.digest('pr254-failed-old', 'sha256'), extensions.digest('pr254-failed-start', 'sha256'), ${sql(JSON.stringify(finalQuestions))}::jsonb, ${sql(JSON.stringify(failedResponses))}::jsonb, 11, 'submitted', 8, 10, false, '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T01:00:00Z', extensions.digest('pr254-failed-submitted', 'sha256'), 1
+);
+insert into public.fundamentals_unit_progress(user_id, unit_id, content_version, completed_slide_ids, completed_checkpoint_ids, furthest_plan_position, resume_stage, resume_step_id, active_final_session_id, passed_final_session_id, passed_at, revision)
+values (${sql(userId)}, ${sql(failedHistoryUnitId)}, ${sql(oldVersion)}, ${sql(JSON.stringify(plan.filter((step) => step.kind === 'slide').map((step) => step.id)))}::jsonb, ${sql(JSON.stringify(plan.filter((step) => step.kind === 'checkpoint').map((step) => step.id)))}::jsonb, ${plan.length}, 'final', null, '68686868-6868-4686-8686-686868686868', null, null, 7);
 select set_config('request.jwt.claims', ${sql(JSON.stringify({ sub: userId, role: 'authenticated' }))}, false);
 update public.fundamentals_final_sessions
    set responses = ${sql(JSON.stringify(responses))}::jsonb, position = 5
@@ -125,7 +152,9 @@ insert into public.fundamentals_final_sessions(
     p_expected_generation: 0,
   });
   const oldSnapshot = readLessonSnapshot(oldRaw, oldAsset);
-  expect(Object.keys(oldSnapshot.sessions[0]?.responses ?? {})).toHaveLength(12);
+  expect(
+    Object.keys(oldSnapshot.sessions.find((session) => session.state === 'draft')?.responses ?? {}),
+  ).toHaveLength(12);
   psql(
     'drop table public.fundamentals_unit_progress; select public.install_fundamentals_current_candidate_retired_rpc_wrappers();',
   );
@@ -134,6 +163,13 @@ insert into public.fundamentals_final_sessions(
     p_content_version: current.contentVersion,
     p_generation: 0,
   });
+  await verifySubmittedHistory(migrationUnitId, oldVersion, currentVersion);
+  await client.rpc('ensure_fundamentals_progress_current_candidate_for_current_user', {
+    p_unit_id: failedHistoryUnitId,
+    p_content_version: currentVersion,
+    p_generation: 0,
+  });
+  await verifyFailedSubmittedHistory(failedHistoryUnitId, oldVersion, currentVersion);
   psql(`
 do $$
 begin

@@ -130,7 +130,14 @@ update public.fundamentals_progress_current_candidate
      true
    )
  where user_id = ${sql(userId)} and unit_id = ${sql(cloudConceptsAsset.unit.id)};
-drop table if exists public.fundamentals_unit_progress;
+do $$ begin
+  if to_regclass('public.fundamentals_unit_progress_pr254_fixture') is not null then
+    raise exception 'previous draft fixture was not cleaned up';
+  end if;
+  if to_regclass('public.fundamentals_unit_progress') is not null then
+    alter table public.fundamentals_unit_progress rename to fundamentals_unit_progress_pr254_fixture;
+  end if;
+end $$;
 select public.ensure_fundamentals_progress_current_candidate_for_current_user(
   ${sql(cloudConceptsAsset.unit.id)}, ${sql(cloudConceptsAsset.contentVersion)}, 0
 );

@@ -66,10 +66,17 @@ export function useLessonUnit(
               cause instanceof Error &&
               (cause.message === 'Historical lesson plan is unavailable.' ||
                 cause.message === 'Historical full delivery is unavailable.');
+            const unknownRequestedVersion =
+              contentVersion !== undefined &&
+              draft?.status === 'none' &&
+              cause instanceof Error &&
+              cause.message === 'Historical lesson plan is unavailable.';
+            const matchingDraft =
+              draft?.status === 'ready' && draft.candidates[0]?.contentVersion === requestedVersion;
             if (
               services.guest !== null ||
               requestedVersion === undefined ||
-              draft?.candidates.length !== 1 ||
+              (!unknownRequestedVersion && !matchingDraft) ||
               !unavailableHistoricalAsset
             )
               throw cause;

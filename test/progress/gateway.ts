@@ -1,6 +1,6 @@
 import { deleteAccount } from '../../supabase/functions/delete-account/handler';
 import { heldResponses } from './held-responses';
-import { seedPr254Draft } from './pr254-draft-seed';
+import { handlePr254DraftFixture } from './pr254-draft-gateway';
 import { appOrigin, authOrigin, fixtureKey, gatewayOrigin, restOrigin } from './settings';
 
 let finalizeFailure: 'after' | 'before' | undefined;
@@ -102,18 +102,8 @@ export function serveProgressGateway() {
         faults.confirmedSaveFailure = true;
         return new Response(null, { status: 204 });
       }
-      if (path === '/test/pr254-draft-seed' && request.method === 'POST') {
-        try {
-          const body = (await request.json()) as { userId?: unknown };
-          const seeded = seedPr254Draft(typeof body.userId === 'string' ? body.userId : '');
-          return cors(Response.json(seeded), request);
-        } catch (error) {
-          return cors(
-            new Response(error instanceof Error ? error.message : String(error), { status: 400 }),
-            request,
-          );
-        }
-      }
+      const draftFixture = await handlePr254DraftFixture(request, path);
+      if (draftFixture) return cors(draftFixture, request);
       const control = held.control(request);
       if (control) return control;
       if (path.startsWith('/auth/v1/'))

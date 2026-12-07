@@ -15,6 +15,11 @@ import { gatewayOrigin } from './settings';
 const currentAsset = lessonAssets.find((asset) => asset.unit.id === 'fundamentals.cloud-concepts');
 if (!currentAsset) throw new Error('Missing current cloud-concepts lesson fixture.');
 
+test.afterEach(async () => {
+  const response = await fetch(`${gatewayOrigin}/test/pr254-draft-cleanup`, { method: 'POST' });
+  if (!response.ok) throw new Error(`P1 browser fixture cleanup failed: ${await response.text()}`);
+});
+
 async function seedOldDraft() {
   const [member] = await createSessions();
   const seed = await fetch(`${gatewayOrigin}/test/pr254-draft-seed`, {

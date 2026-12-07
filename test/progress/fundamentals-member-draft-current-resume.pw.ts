@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
+import { replayRpc } from './api';
 import {
   acceptTermsIfNeeded,
   lessonAssets,
@@ -15,6 +16,11 @@ import { gatewayOrigin } from './settings';
 const currentAsset = lessonAssets.find((asset) => asset.unit.id === 'fundamentals.cloud-concepts');
 if (!currentAsset) throw new Error('Missing current cloud-concepts lesson fixture.');
 
+test.afterEach(async () => {
+  const response = await fetch(`${gatewayOrigin}/test/pr254-draft-cleanup`, { method: 'POST' });
+  if (!response.ok) throw new Error(`P1 browser fixture cleanup failed: ${await response.text()}`);
+});
+
 async function seedOldDraft() {
   const [member] = await createSessions();
   const seed = await fetch(`${gatewayOrigin}/test/pr254-draft-seed`, {
@@ -26,6 +32,59 @@ async function seedOldDraft() {
   if (!seed.ok) throw new Error(`P1 browser fixture seed failed: ${seedBody}`);
   const { sessionId: seededSessionId } = JSON.parse(seedBody) as { sessionId: string };
   return { member, seededSessionId };
+}
+
+for (const draftStatus of ['ready', 'inconsistent'] as const) {
+  test(`an unknown version preserves a ${draftStatus} saved draft`, async ({ page }) => {
+    const { member, seededSessionId } = await seedOldDraft();
+    if (draftStatus === 'inconsistent') {
+      const response = await fetch(`${gatewayOrigin}/test/pr254-draft-inconsistent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: member.userId, sessionId: seededSessionId }),
+      });
+      expect(response.ok).toBe(true);
+    }
+    await page.goto('/ja/study/fundamentals/');
+    await setRealSession(page, member);
+    await acceptTermsIfNeeded(page);
+    const resolution = await replayRpc(
+      '/rpc/resolve_fundamentals_final_draft_current_candidate',
+      member.accessToken,
+      { p_unit_id: currentAsset.unit.id, p_expected_generation: 0 },
+    );
+    expect(resolution.ok).toBe(true);
+    expect((await resolution.json()).status).toBe(draftStatus);
+    const before = await replayRpc(
+      '/rpc/load_fundamentals_progress_current_candidate',
+      member.accessToken,
+      {
+        p_expected_generation: 0,
+      },
+    );
+    expect(before.ok).toBe(true);
+    const saved = await before.json();
+    await page.goto(
+      lessonPath({
+        locale: 'ja',
+        unitId: currentAsset.unit.id,
+        stage: 'resume',
+        contentVersion: '0'.repeat(64),
+      }),
+    );
+    await acceptTermsIfNeeded(page);
+    await acceptNecessaryCookies(page);
+    await expect(page.getByRole('alert')).toContainText('基礎教材を読み込めませんでした');
+    const after = await replayRpc(
+      '/rpc/load_fundamentals_progress_current_candidate',
+      member.accessToken,
+      {
+        p_expected_generation: 0,
+      },
+    );
+    expect(after.ok).toBe(true);
+    expect(await after.json()).toEqual(saved);
+  });
 }
 
 test('member resumes an old draft from the normal resume URL without a versioned visit', async ({

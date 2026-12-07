@@ -37,6 +37,11 @@ begin
     from public.published_fundamentals_catalogs
    where unit_id = p_unit_id and content_version = p_content_version;
   if not found then raise exception 'candidate lesson catalog not found' using errcode = '22023'; end if;
+  -- 履歴読込は過去の全版を参照するため、最新以外への移行を行わない。
+  if p_content_version is distinct from (
+    select content_version from public.published_fundamentals_catalogs
+     where unit_id = p_unit_id order by published_at desc, content_version desc limit 1
+  ) then return; end if;
   perform pg_advisory_xact_lock(hashtextextended(
     p_user_id::text || ':candidate:unit:' || p_unit_id, 207006));
   select count(*) into v_plan_count from jsonb_array_elements(v_catalog.plan);
@@ -236,11 +241,22 @@ begin
     'revision', coalesce((v_current_progress->>'revision')::bigint, 0) + 1
   );
   v_source := jsonb_set(v_source, array['byVersion', p_content_version], v_old_progress, true);
-  v_source := jsonb_set(v_source, array['byVersion'], (v_source->'byVersion') - v_session.content_version, true);
-  v_source := jsonb_set(v_source, '{sourceVersions}',
-    (select coalesce(jsonb_agg(value order by value), '[]'::jsonb)
-       from jsonb_array_elements_text(coalesce(v_source->'sourceVersions', '[]'::jsonb)) item(value)
-      where value <> v_session.content_version), true);
+  if exists (
+    select 1 from public.fundamentals_final_sessions
+     where user_id = p_user_id and unit_id = p_unit_id
+       and content_version = v_session.content_version and state = 'submitted'
+  ) then
+    v_source := jsonb_set(
+      v_source, array['byVersion', v_session.content_version, 'activeFinalSessionId'],
+      'null'::jsonb, true
+    );
+  else
+    v_source := jsonb_set(v_source, array['byVersion'], (v_source->'byVersion') - v_session.content_version, true);
+    v_source := jsonb_set(v_source, '{sourceVersions}',
+      (select coalesce(jsonb_agg(value order by value), '[]'::jsonb)
+         from jsonb_array_elements_text(coalesce(v_source->'sourceVersions', '[]'::jsonb)) item(value)
+        where value <> v_session.content_version), true);
+  end if;
   v_source := jsonb_set(v_source, '{stage}', '"final"'::jsonb, true);
   v_source := jsonb_set(v_source, '{status}', '"active"'::jsonb, true);
   v_candidate.snapshot := jsonb_set(v_candidate.snapshot, '{legacy,sourceSnapshot}', v_source, true);

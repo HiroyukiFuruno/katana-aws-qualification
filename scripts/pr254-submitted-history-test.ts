@@ -92,6 +92,11 @@ export async function verifyFailedSubmittedHistory(
     score: 8,
     passed: false,
   });
+  await client.rpc('ensure_fundamentals_progress_current_candidate_for_current_user', {
+    p_unit_id: unitId,
+    p_content_version: oldVersion,
+    p_generation: 0,
+  });
   const history = await client.rpc<Array<Record<string, unknown>>>(
     'load_fundamentals_history_summaries_current_candidate',
     {
@@ -116,6 +121,11 @@ export async function verifyFailedSubmittedHistory(
   expect(failed).toMatchObject({ state: 'submitted', score: 8, passed: false });
   expect(failed.responses).toEqual(failedResponses);
   psql(
-    `do $$ begin if not exists (select 1 from public.fundamentals_final_sessions where user_id = ${sql(userId)} and session_id = '69696969-6969-4696-8696-696969696969' and content_version = ${sql(oldVersion)} and state = 'submitted' and score = 8 and passed = false and responses = ${sql(JSON.stringify(failedResponses))}::jsonb) then raise exception 'failed-only submitted history was not preserved'; end if; end $$;`,
+    `do $$ begin
+      if not exists (select 1 from public.fundamentals_final_sessions where user_id = ${sql(userId)} and session_id = '69696969-6969-4696-8696-696969696969' and content_version = ${sql(oldVersion)} and state = 'submitted' and score = 8 and passed = false and responses = ${sql(JSON.stringify(failedResponses))}::jsonb)
+         or not exists (select 1 from public.fundamentals_final_sessions where user_id = ${sql(userId)} and session_id = '68686868-6868-4686-8686-686868686868' and content_version = ${sql(currentVersion)} and state = 'draft')
+         or not exists (select 1 from public.fundamentals_progress_current_candidate where user_id = ${sql(userId)} and unit_id = ${sql(unitId)} and snapshot #>> array['legacy','sourceSnapshot','byVersion',${sql(currentVersion)},'activeFinalSessionId'] = '68686868-6868-4686-8686-686868686868')
+      then raise exception 'failed-only history or migrated draft was not preserved'; end if;
+    end $$;`,
   );
 }

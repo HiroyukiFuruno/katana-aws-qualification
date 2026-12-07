@@ -191,8 +191,8 @@
       }
     }
   ],
-  "contentHash": "e8f775335ff4ada5462b853f789b26a074f4d62eb0d6f0f268f0e55da16320e1",
-  "contentVersion": "49b580a6093aca0558dd7e61db7b20504f8ad8f7310cf60dc3f87e5a80c63bbb",
+  "contentHash": "2fea542610395ab974382a03fee1d9696fab755f6635040b503e74b8d9014b2c",
+  "contentVersion": "ccb8179f3180bd4e9ad3882def4de0521ead207bc5056fa0c7fd2cd8fc12ebb7",
   "finalPolicy": {
     "attemptScope": "current-attempt-only",
     "passCorrect": 10,
@@ -242,18 +242,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "Verify the discount-calculation rules with unit tests.",
-          "explanation": "Checking local rules within a small scope makes it easier to narrow down the cause."
+          "text": "Fix the product price and discount conditions used in the E2E test, and verify the discounted amount calculated by the order service with a unit test.",
+          "explanation": "This verifies the order service's internal calculation separately from payment processing."
         },
         {
           "id": "B",
-          "text": "Delete the integration test with the payment API to investigate the cause faster.",
-          "explanation": "This is incorrect. Removing service-boundary checks prevents problems occurring in the payment integration from being detected."
+          "text": "Once the unit test for the discount calculation succeeds, conclude that the payment service accepted the request from the order service.",
+          "explanation": "The calculation result alone cannot show whether communication across the API succeeded."
         },
         {
           "id": "C",
-          "text": "Verify the data formats of the order API and payment API with an integration test.",
-          "explanation": "This allows failures at the service boundary to be investigated separately from the E2E test."
+          "text": "Use the payment service's verification environment, and verify in an integration test the amount and currency passed from the order service to the payment API and the response returned by the API.",
+          "explanation": "This lets you investigate the cause by focusing on the boundary between the order and payment services."
         }
       ],
       "correct": [
@@ -261,9 +261,9 @@
       ],
       "id": "fund-testing-002",
       "objectiveId": "test-levels",
-      "prompt": "A developer narrows down the cause of a failed E2E test for completed purchases. Select one incorrect response.",
+      "prompt": "A developer of an online shopping site ran an E2E test that finalized an order using a discount. The screen displayed a payment error, but they could not confirm whether the amount billed after the discount was also correct. Select one inappropriate action for isolating the discount calculation from the payment integration.",
       "requiredChoices": 1,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "test-levels",
       "selectionPolarity": "incorrect",
       "source": {
@@ -327,28 +327,28 @@
       "choices": [
         {
           "id": "A",
-          "text": "Explicitly specify the inputs, prerequisites, expected values, and execution conditions.",
-          "explanation": "This is a correct design required to rerun the test under the same conditions."
+          "text": "Record the product, delivery destination, order time, and expected shipping charge in each test case.",
+          "explanation": "Recording the inputs, time, and expected value allows the shipping charge to be rechecked under the same order conditions."
         },
         {
           "id": "B",
-          "text": "Fix or record variations in time, random numbers, and external responses.",
-          "explanation": "Controlling or recording factors that change the result is correct test design."
+          "text": "Control the time used during the test and explicitly specify the time zone.",
+          "explanation": "Aligning the time and time zone makes it possible to reproduce the conditions before and after the shipping-charge switch."
         },
         {
           "id": "C",
-          "text": "Determine the expected value from the actual result each time the test runs.",
-          "explanation": "This is incorrect. Creating the expected value from the actual result risks treating a defect as the correct result."
+          "text": "Set the expected shipping charge to the value returned by the order API in that run.",
+          "explanation": "An implementation error would also become part of the expected value, so it should be determined from the specification."
         },
         {
           "id": "D",
-          "text": "Delete failed inputs and actual results to speed up the investigation.",
-          "explanation": "This is incorrect. Inputs and actual results from failures should be saved as evidence for reproduction and root-cause investigation."
+          "text": "When a test fails, record only the execution date and omit the order time and time zone.",
+          "explanation": "The conditions cannot be reproduced."
         },
         {
           "id": "E",
-          "text": "Test boundary values and abnormal responses as separate cases.",
-          "explanation": "This is a correct design that explicitly verifies specification branches."
+          "text": "Run the order immediately before and immediately after the boundary as separate test cases.",
+          "explanation": "This makes it easier to identify which side of the boundary failed."
         }
       ],
       "correct": [
@@ -357,9 +357,9 @@
       ],
       "id": "fund-testing-004",
       "objectiveId": "test-design",
-      "prompt": "A test engineer designs tests so that order calculations can be verified under the same conditions even after changes. Select two incorrect items.",
+      "prompt": "A test engineer for an online shopping site is validating a change to an order API in which shipping charges change at midnight Japan time. They want to reproduce the shipping charges when ordering the same product at 23:59:59 and at 00:00:01 on the following day after the change. Select two incorrect test designs.",
       "requiredChoices": 2,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "test-design",
       "selectionPolarity": "incorrect",
       "source": {
@@ -550,28 +550,28 @@
       "choices": [
         {
           "id": "A",
-          "text": "Document the required tests, coverage thresholds, and stopping conditions as quality gates.",
-          "explanation": "You can decide in advance what to measure and which results should stop the process."
+          "text": "Run the required integration tests for the candidate commit to be advanced to production, and use their success to decide whether to release it.",
+          "explanation": "Using the result for the same commit as the release candidate verifies that the candidate passed the required checks."
         },
         {
           "id": "B",
-          "text": "Store each build's test report with links to the commit and execution environment.",
-          "explanation": "Associating the results with the changes and environment makes it possible to investigate failure rates and trends."
+          "text": "Output the raw test results to Amazon S3, associate the commit SHA with the CodeBuild build ID, and retain them through the audit 90 days later.",
+          "explanation": "Keeping the results linked to the build allows the test results for the released change to be traced 90 days later as well."
         },
         {
           "id": "C",
-          "text": "Use only the memory of the person who viewed the screen as evidence that the gate was passed.",
-          "explanation": "Without stored reports, the decision and investigation cannot be reproduced."
+          "text": "Even if the candidate commit's tests fail, advance the candidate to production if the immediately preceding commit succeeded.",
+          "explanation": "The result for the previous commit cannot verify the candidate's requirements."
         },
         {
           "id": "D",
-          "text": "For builds with a high failure rate, lower the threshold without checking the cause.",
-          "explanation": "Instead of adjusting the criteria to the results, investigate the cause and maintain the conditions."
+          "text": "On the day of the audit, it is sufficient to look only at CodeBuild's standard test report.",
+          "explanation": "The standard report expires 30 days after it is created."
         },
         {
           "id": "E",
-          "text": "Delete failed required tests and make the decision based only on the remaining successes.",
-          "explanation": "Deleting required tests hides failures that the quality gates are supposed to detect."
+          "text": "Save the test results, but do not associate them with a commit or build.",
+          "explanation": "You cannot trace which candidate the test results belong to."
         }
       ],
       "correct": [
@@ -580,9 +580,9 @@
       ],
       "id": "fund-testing-009",
       "objectiveId": "quality-gates",
-      "prompt": "The release owner uses the results of multiple CodeBuild runs to decide whether to deploy the artifacts to the next environment. Select two correct practices.",
+      "prompt": "A release manager validates candidate commits for use in the staging environment with AWS CodeBuild. They must advance to production only when the required integration tests succeed, and must be able to determine during an audit 90 days later which commit passed the tests. Select two actions that satisfy both requirements.",
       "requiredChoices": 2,
-      "revision": 3,
+      "revision": 4,
       "sectionId": "quality-gates",
       "selectionPolarity": "correct",
       "source": {
@@ -635,23 +635,23 @@
       "choices": [
         {
           "id": "A",
-          "text": "Record the first mismatch, inputs, actual results, logs, and the change commit.",
-          "explanation": "This is the correct starting point for reproducing the same failure and narrowing down the layer causing it."
+          "text": "Record the request input, the actual HTTP response, the logs from the failure, and the target commit.",
+          "explanation": "This preserves the conditions needed to isolate and reproduce the cause."
         },
         {
           "id": "B",
-          "text": "Reduce it to the smallest failing case and investigate the layer where the expected and actual results first diverge.",
-          "explanation": "This is the correct response for isolating the cause without expanding the scope of the change."
+          "text": "Narrow the investigation to the smallest test that reproduces the failure with the same input, and use the logs to investigate the first behavior that differed from expectations.",
+          "explanation": "This distinguishes the first anomaly from subsequent errors caused by the chain of failures."
         },
         {
           "id": "C",
-          "text": "After fixing the cause, add the same conditions to a regression test.",
-          "explanation": "This is the correct response for ensuring that the same defect can be detected by future quality gates."
+          "text": "Run the immediately preceding successful commit and the current commit under the same conditions to investigate the change's impact, then add a regression test under the same conditions after fixing it.",
+          "explanation": "Matching the execution conditions makes the change's impact easier to investigate, and the regression test can verify that the same defect does not recur."
         },
         {
           "id": "D",
-          "text": "Without confirming the cause, delete the failed test so that the pipeline passes.",
-          "explanation": "This is incorrect. Deleting the test hides the defect and prevents its recurrence from being detected."
+          "text": "Disable the failed test and make CI pass before investigating the cause.",
+          "explanation": "This prevents the failure from being detected and does not verify the change's impact."
         }
       ],
       "correct": [
@@ -659,9 +659,9 @@
       ],
       "id": "fund-testing-011",
       "objectiveId": "failure-regression",
-      "prompt": "A developer confirmed a test failure in the order API during CI. As the first response to investigate the cause, select one incorrect action.",
+      "prompt": "A developer of an order API changed the order-finalization process, and an integration test in CI returned HTTP 500 for an order request that normally returns HTTP 201. The same test succeeded on the immediately preceding commit. Select one inappropriate action for investigating the cause and preventing recurrence.",
       "requiredChoices": 1,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "failure-regression",
       "selectionPolarity": "incorrect",
       "source": {

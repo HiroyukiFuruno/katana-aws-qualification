@@ -7,6 +7,21 @@ import terms from '../src/glossary-terms.json';
 import { termAnchor } from '../src/glossaryAnchor';
 import { locales } from '../src/locales';
 
+test('AI 教材の用語を日本語で検索できる', () => {
+  const queries: Record<string, string> = {
+    深層学習: 'Deep learning',
+    ニューラルネットワーク: 'Neural network',
+    クラスタリング: 'Clustering',
+    業務ルール: 'Business rules',
+    学習データ: 'Training data',
+    評価データ: 'Evaluation data',
+    サーバーレス推論: 'Serverless inference',
+  };
+  for (const [query, expected] of Object.entries(queries)) {
+    expect(filterGlossary(query).map((entry) => entry.term)).toEqual([expected]);
+  }
+});
+
 test('用語を100語以上に拡充し、全語を分類する', () => {
   expect(terms.length).toBeGreaterThanOrEqual(100);
   expect(new Set(glossary.map((entry) => entry.term.toLowerCase())).size).toBe(glossary.length);

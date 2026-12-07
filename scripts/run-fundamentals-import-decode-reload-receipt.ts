@@ -11,7 +11,7 @@ import {
 const test = resolve(import.meta.dir, 'fundamentals-import-decode-reload-receipt.test.ts');
 const migration = '202612050006_fundamentals_progress_current_candidate.sql';
 const migrationPath = resolve(import.meta.dir, '../supabase/migrations', migration);
-const catalogMigration = '202612060001_fundamentals_catalog_content_quality.sql';
+const catalogMigration = '202612070004_fundamentals_catalog_content_quality.sql';
 const catalogMigrationPath = resolve(import.meta.dir, '../supabase/migrations', catalogMigration);
 const migrationBytes = readFileSync(migrationPath);
 const migrationSha256 = createHash('sha256').update(migrationBytes).digest('hex');

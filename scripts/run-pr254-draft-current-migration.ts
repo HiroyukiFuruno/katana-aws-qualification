@@ -12,6 +12,7 @@ import {
   verifyFailedSubmittedHistory,
   verifySubmittedHistory,
 } from './pr254-submitted-history-test';
+import { applyPr254AfterRetirement, pr254TestMigrations } from './pr254-test-migrations';
 import {
   client,
   finalQuestions,
@@ -20,10 +21,6 @@ import {
   userId,
 } from './verify-pr225-historical-legacy-load-fixture';
 
-const migration = '202612050006_fundamentals_progress_current_candidate.sql';
-const catalogMigration = '202612060001_fundamentals_catalog_content_quality.sql';
-const draftMigration = '202612070001_fundamentals_draft_current_migration.sql';
-const questionOrderMigration = '202612070002_fundamentals_final_question_order_reconciliation.sql';
 const migrationUnitId = 'fundamentals.pr254-draft-migration';
 const failedHistoryUnitId = 'fundamentals.pr254-failed-history';
 const oldVersion = 'a'.repeat(64);
@@ -48,7 +45,7 @@ const current = readLessonRecordAsset(
 const responses = passedResponses;
 
 try {
-  await startCandidateDatabase([migration, catalogMigration, draftMigration, questionOrderMigration]);
+  await startCandidateDatabase(pr254TestMigrations);
   psql(`
 insert into auth.users(id, email) values (${sql(userId)}, 'pr254-draft-migration@example.test');
 insert into public.learning_state(user_id) values (${sql(userId)});
@@ -110,26 +107,6 @@ select set_config('request.jwt.claims', ${sql(JSON.stringify({ sub: userId, role
 update public.fundamentals_final_sessions
    set responses = ${sql(JSON.stringify(responses))}::jsonb, position = 5
  where session_id = '62626262-6262-4626-8626-626262626262';
-update public.fundamentals_progress_current_candidate
-   set snapshot = jsonb_set(
-     snapshot,
-     array['legacy', 'sourceSnapshot', 'byVersion', ${sql(oldVersion)}, 'customMarker'],
-     '"preserve-me"'::jsonb,
-     true
-   )
- where user_id = ${sql(userId)} and unit_id = ${sql(migrationUnitId)};
-do $$
-begin
-  if not exists (
-    select 1
-      from public.fundamentals_progress_current_candidate
-     where user_id = ${sql(userId)}
-       and unit_id = ${sql(migrationUnitId)}
-       and snapshot #>> array['legacy', 'sourceSnapshot', 'byVersion', ${sql(oldVersion)}, 'customMarker'] = 'preserve-me'
-  ) then
-    raise exception 'unmodeled progress fixture was not seeded';
-  end if;
-end $$;
 insert into public.published_fundamentals_catalogs(unit_id, content_version, content_hash, plan, final_questions)
 values
   (${sql(incompatibleUnitId)}, ${sql(incompatibleOldVersion)}, extensions.digest('pr254-incompatible-old', 'sha256'), ${sql(JSON.stringify(plan))}::jsonb, ${sql(JSON.stringify(finalQuestions))}::jsonb),
@@ -155,9 +132,22 @@ insert into public.fundamentals_final_sessions(
   expect(
     Object.keys(oldSnapshot.sessions.find((session) => session.state === 'draft')?.responses ?? {}),
   ).toHaveLength(12);
-  psql(
-    'drop table public.fundamentals_unit_progress; select public.install_fundamentals_current_candidate_retired_rpc_wrappers();',
-  );
+  psql(`
+set role service_role;
+select set_config('request.jwt.claim.role', 'service_role', false);
+select public.backfill_fundamentals_progress_current_candidate(0);
+select public.audit_fundamentals_progress_current_candidate(0);
+select public.retire_fundamentals_progress_current_candidate(0);
+reset role;
+`);
+  applyPr254AfterRetirement();
+  psql(`
+update public.fundamentals_progress_current_candidate
+   set snapshot = jsonb_set(snapshot,
+     array['legacy', 'sourceSnapshot', 'byVersion', ${sql(oldVersion)}, 'customMarker'],
+     '"preserve-me"'::jsonb, true)
+ where user_id = ${sql(userId)} and unit_id = ${sql(migrationUnitId)};
+`);
   await client.rpc('ensure_fundamentals_progress_current_candidate_for_current_user', {
     p_unit_id: current.unit.id,
     p_content_version: current.contentVersion,

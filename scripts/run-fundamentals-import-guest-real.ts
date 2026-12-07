@@ -5,13 +5,14 @@ import {
   stopCandidateDatabase,
 } from './current-candidate-integration-shared.ts';
 
+import { currentFundamentalsCatalogMigrations } from './data-migrations';
+
 const migration = '202612050006_fundamentals_progress_current_candidate.sql';
-const catalogMigration = '202612070004_fundamentals_catalog_content_quality.sql';
 const test = resolve(import.meta.dir, 'fundamentals-import-guest-real.test.ts');
 const schemaRepo = process.env.KAQ_PRODUCTION_SCHEMA_REPO;
 if (!schemaRepo) throw new Error('KAQ_PRODUCTION_SCHEMA_REPO is required');
 try {
-  await startCandidateDatabase([migration, catalogMigration]);
+  await startCandidateDatabase([migration, ...currentFundamentalsCatalogMigrations]);
   run(
     'docker',
     [

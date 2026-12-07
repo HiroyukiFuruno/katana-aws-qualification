@@ -5,7 +5,12 @@ import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import type { LessonRecordAsset } from '../../src/fundamentals/delivery/recordAsset';
 import { readLessonSnapshot } from '../../src/fundamentals/state/snapshotCodec';
 import { learningEventRows, replayRpc } from './api';
-import { acceptTermsIfNeeded, lessonAssets, lessonPrefix } from './fundamentals.helpers';
+import {
+  acceptTermsIfNeeded,
+  lessonAssets,
+  lessonPrefix,
+  selectLessonAnswer,
+} from './fundamentals.helpers';
 import { preparation, savedGuestSource } from './fundamentals-compatibility.fixture';
 import { createSessions, type RealSession, setRealSession } from './sessions';
 
@@ -48,11 +53,12 @@ for (const questionId of [
     checkpoints.some(({ id }) => id === questionId),
   );
   if (!current) throw new Error(`No current lesson contains checkpoint ${questionId}`);
+  const carriesAnswer = questionId !== 'fundamentals.cloud-concepts.checkpoint.on-demand.v1';
   const mapping = compatibility.units.find(
     ({ unitId, contentVersion, questions }) =>
       unitId === current.unit.id &&
       contentVersion === current.contentVersion &&
-      questions.includes(questionId),
+      questions.includes(questionId) === carriesAnswer,
   );
   if (!mapping) throw new Error('Missing reviewed answer compatibility');
   let historical: Awaited<ReturnType<typeof legacyLessonRecord>>;
@@ -69,7 +75,9 @@ for (const questionId of [
   const currentQuestion = current.checkpoints.find(({ id }) => id === questionId);
   if (!target || !previousQuestion || !currentQuestion) throw new Error('Missing checkpoint');
   for (const kind of ['guest', 'member'] as const) {
-    test(`a ${kind} resumes a compatible answer (${questionId})`, async ({ page }) => {
+    test(`a ${kind} ${carriesAnswer ? 'resumes a compatible answer' : 'answers a revised question again'} (${questionId})`, async ({
+      page,
+    }) => {
       await page.goto('/ja/study/fundamentals/');
       await acceptTermsIfNeeded(page);
       await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
@@ -103,11 +111,13 @@ for (const questionId of [
         }),
       );
       await acceptTermsIfNeeded(page);
-      await expect(page.getByText(label, { exact: true })).toBeVisible();
+      await expect(page.getByText(label, { exact: true })).toHaveCount(carriesAnswer ? 1 : 0);
       const choices = page.locator(`fieldset input[name="${questionId}"]`);
       for (const { id } of currentQuestion.choices) {
         const choice = choices.and(page.locator(`[value="${id}"]`));
-        await expect(choice).toBeChecked({ checked: currentQuestion.correct.includes(id) });
+        await expect(choice).toBeChecked({
+          checked: carriesAnswer && currentQuestion.correct.includes(id),
+        });
       }
       if (member) {
         const saved = await replayRpc('/rpc/load_fundamentals_snapshot', member.accessToken, {
@@ -121,6 +131,7 @@ for (const questionId of [
       } else {
         expect(await page.evaluate((key) => localStorage.getItem(key), newKey)).toBe(newBytes);
       }
+      if (!carriesAnswer) await selectLessonAnswer(page, currentQuestion, currentQuestion.correct);
       await page.getByRole('button', { name: '回答を確認', exact: true }).click();
       await expect(page.locator('.lesson-assessment').getByRole('status')).toHaveText('正解です。');
       await expect(page.getByText(label, { exact: true })).toHaveCount(0);

@@ -17,8 +17,8 @@ const unitVersions = new Set(
 );
 
 test('checks the historical index and rejects duplicate identities', () => {
-  expect(index.assets).toHaveLength(270);
-  expect(unitVersions).toHaveLength(27);
+  expect(index.assets).toHaveLength(280);
+  expect(unitVersions).toHaveLength(28);
   expect(new Set(index.assets.map(({ locale }) => locale))).toEqual(
     new Set(['ja', 'de', 'en', 'es', 'fr', 'it', 'ko', 'pt', 'zh-CN', 'zh-TW']),
   );

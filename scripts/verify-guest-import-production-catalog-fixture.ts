@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { LessonRecordAsset } from '../src/fundamentals/delivery/recordAsset';
 import type { GuestLessonSource, LessonSnapshot } from '../src/fundamentals/state/types';
-import { dataMigrations } from './data-migrations.ts';
+import { currentFundamentalsCatalogMigrations } from './data-migrations.ts';
 
 const productionRepo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 process.env.KAQ_PRODUCTION_SCHEMA_REPO ??= productionRepo;
@@ -27,9 +27,7 @@ export const { importGuestLesson } = await import('../src/fundamentals/state/imp
 export const { lessonQuestionRef } = await import('../src/fundamentals/state/grade.ts');
 
 export const migration = '202612050006_fundamentals_progress_current_candidate.sql';
-export const currentCatalogMigrations = dataMigrations.filter(
-  (name) => name > migration && /^\d{12}_fundamentals_catalog(?:_[a-z0-9_]+)?\.sql$/.test(name),
-);
+export const currentCatalogMigrations = currentFundamentalsCatalogMigrations;
 export const asset = JSON.parse(
   readFileSync(resolve(productionRepo, 'public/fundamentals/delivery/cicd.json'), 'utf8'),
 ) as LessonRecordAsset;

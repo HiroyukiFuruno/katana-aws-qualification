@@ -5,6 +5,7 @@ import {
   lessonAssets,
   nextButton,
   selectLessonAnswer,
+  visibleLessonSteps,
 } from '../progress/fundamentals.helpers';
 import {
   expectPlacements,
@@ -44,7 +45,7 @@ for (const [name, width] of viewports) {
     await page.goto(lessonPath({ locale: 'ja', unitId: asset.unit.id, stage: 'resume' }));
     await grantAdvertisingConsent(page);
 
-    for (const step of asset.steps.filter((candidate) => candidate.kind !== 'final')) {
+    for (const step of visibleLessonSteps(asset).filter((candidate) => candidate.kind !== 'final')) {
       await expectPlacements(page, width);
       if (step.kind === 'checkpoint') {
         const question = asset.checkpoints.find((candidate) => candidate.id === step.assessmentId);
@@ -77,7 +78,7 @@ for (const [name, width] of viewports) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 812 });
-    await page.goto('/ja/study/clf-c02/');
+    await page.goto('/ja/study/clf-c02/?mode=study');
     await grantAdvertisingConsent(page);
     await page.locator('.question-set-picker select').nth(1).selectOption('1');
     await page.getByRole('button', { name: '学習を始める', exact: true }).click();

@@ -9,23 +9,16 @@ const slot = '1732021005';
 const siteAdServingEnabled = import.meta.env.PROD && import.meta.env.VITE_ADSENSE_SERVING === '1';
 
 const mobile = window.matchMedia('(width < 768px)');
-const wide = window.matchMedia('(width >= 1520px)');
-
 function subscribeViewport(onChange: () => void) {
   mobile.addEventListener('change', onChange);
-  wide.addEventListener('change', onChange);
-  return () => {
-    mobile.removeEventListener('change', onChange);
-    wide.removeEventListener('change', onChange);
-  };
+  return () => mobile.removeEventListener('change', onChange);
 }
 
 function adViewport() {
-  if (mobile.matches) return 'mobile';
-  return wide.matches ? 'wide' : 'standard';
+  return mobile.matches;
 }
 
-type Placement = 'bottom' | 'inline' | 'left' | 'right';
+type Placement = 'bottom' | 'inline';
 
 export function SiteAdLayout({
   children,
@@ -38,11 +31,7 @@ export function SiteAdLayout({
 }) {
   return (
     <>
-      <div className="site-ad-layout">
-        <div className="site-ad-content">{children}</div>
-        {show && <SiteAd key={`left:${viewKey}`} placement="left" />}
-        {show && <SiteAd key={`right:${viewKey}`} placement="right" />}
-      </div>
+      {children}
       {show && <SiteAd key={viewKey} placement="bottom" />}
     </>
   );
@@ -50,7 +39,7 @@ export function SiteAdLayout({
 
 export function SiteAd({ placement }: { placement: Placement }) {
   const consent = useCookieConsent();
-  const viewport = useSyncExternalStore(subscribeViewport, adViewport);
+  const isMobile = useSyncExternalStore(subscribeViewport, adViewport);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -63,8 +52,7 @@ export function SiteAd({ placement }: { placement: Placement }) {
 
   if (!siteAdServingEnabled || consent.value !== 'granted' || dismissed) return null;
 
-  const targetViewport = placement === 'bottom' ? 'standard' : 'wide';
-  if (placement !== 'inline' && viewport !== targetViewport) return null;
+  if (placement === 'bottom' && isMobile) return null;
 
   return <AdSenseUnit placement={placement} onClose={() => setDismissed(true)} />;
 }
@@ -89,18 +77,14 @@ function AdSenseUnit({ placement, onClose }: { placement: Placement; onClose: ()
     document.head.appendChild(script);
   }, []);
 
-  const bottom = placement === 'bottom';
-  const size =
-    placement === 'inline' ? { width: 'min(100%, 320px)', height: 90 } : { width: 160, height: 600 };
-
   const unit = (
     <ins
       className="adsbygoogle"
-      style={bottom ? { display: 'block' } : { display: 'block', ...size }}
+      style={{ display: 'block' }}
       data-ad-client={publisher}
       data-ad-slot={slot}
-      data-ad-format={bottom ? 'auto' : undefined}
-      data-full-width-responsive={bottom ? 'false' : undefined}
+      data-ad-format={placement === 'bottom' ? 'auto' : undefined}
+      data-full-width-responsive="false"
     />
   );
   return (

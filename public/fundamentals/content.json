@@ -2543,11 +2543,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-103",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "保護境界の整理",
-          "prompt": "顧客情報をブラウザからAPI経由でS3へ保存します。保護を確認する対象として正しいものを2つ選んでください。",
+          "prompt": "注文システムのセキュリティ担当者は、ブラウザから注文APIへ送った住所が、注文APIからS3へ保存されるまでの保護を検証しています。組織の要件は、通信中の暗号化と、S3の保存時に指定のKMSキーを使うことです。確認すべきことを2つ選んでください。",
           "selectionPolarity": "correct",
           "requiredChoices": 2,
           "objectiveId": "encryption",
@@ -2560,18 +2560,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "ブラウザからAPIまでのTLSを確認する",
-              "explanation": "利用者からAPIまでの通信を保護します。"
+              "text": "ブラウザとAPIの間、およびAPIとS3の間の両方でTLSを使用していることを確かめる。",
+              "explanation": "利用者からAPIまでと、APIからS3までの二つの区間を確認すると、通信中の保護を検証できます。"
             },
             {
               "id": "B",
-              "text": "APIからS3までの経路を確認しない",
-              "explanation": "APIから保存先までの通信も保護対象です。"
+              "text": "APIがS3へ書き込みに成功していれば、その通信ではTLSを使っていると判断する。",
+              "explanation": "書き込みの成否だけでは、実際に使用した通信の暗号化方式は分かりません。"
             },
             {
               "id": "C",
-              "text": "保存先の暗号化と鍵を利用する主体を確認する",
-              "explanation": "保存時の暗号化と鍵利用の権限を確認します。"
+              "text": "保存したS3オブジェクトがSSE-KMSで暗号化され、指定のKMSキーが使われていることを確かめる。",
+              "explanation": "保存時の要件は、S3オブジェクトに適用された暗号化方式とキーの両方を確認します。"
             }
           ],
           "source": {
@@ -2579,18 +2579,18 @@
             "url": "https://docs.aws.amazon.com/security/latest/userguide/data-protection.html"
           },
           "learning": {
-            "reason": "利用者からAPIまでの通信を保護します。 保存時の暗号化と鍵利用の権限を確認します。",
-            "concept": "TLSは転送中を守る。"
+            "reason": "ブラウザからAPIまでとAPIからS3までの二つの通信区間、およびS3オブジェクトの暗号化方式とキーを確認します。",
+            "concept": "通信中の暗号化と保存時の暗号化は、保護する範囲が異なります。"
           }
         },
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-104",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "KMS利用許可",
-          "prompt": "注文 API が S3 のオブジェクトを読み込もうとすると AccessDenied が返ります。オブジェクトは SSE-KMS で暗号化されています。原因の調査や対応として誤っているものを2つ選んでください。",
+          "prompt": "注文APIの運用担当者は、APIの実行ロールでSSE-KMSによって暗号化されたS3オブジェクトを読み取ると、AccessDeniedが返ることを確認しました。APIは既に実行ロールを引き受けています。この読み取り失敗の調査や対応として誤っているものを2つ選んでください。",
           "selectionPolarity": "incorrect",
           "requiredChoices": 2,
           "objectiveId": "kms",
@@ -2603,18 +2603,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "S3の読み取り権限とKMSキーの復号権限",
-              "explanation": "データとキーは別の認可境界です。"
+              "text": "実行ロールに対象オブジェクトの読み取りと対象KMSキーでの復号がそれぞれ許可されているかを調べる。",
+              "explanation": "オブジェクト取得と復号は別の操作です。それぞれの許可や拒否を確認して、どこで失敗しているか絞り込みます。"
             },
             {
               "id": "B",
-              "text": "KMSキーの名前だけ",
-              "explanation": "識別情報は利用許可ではありません。"
+              "text": "KMSキーを名前で検索できれば復号は許可されていると判断し、復号権限は調べない。",
+              "explanation": "キーを識別できることから、ロールにkms:Decryptが許可されているとは判断できません。"
             },
             {
               "id": "C",
-              "text": "実行ロールの信頼ポリシーを変更し、すべての AWS アカウントのプリンシパルを引き受け元として許可する。",
-              "explanation": "引き受け元を広げても、S3 や KMS に必要な権限は確認できません。ロールを引き受けられる範囲を不必要に広げる対応です。"
+              "text": "実行ロールの信頼ポリシーだけを確認し、APIがロールを引き受けられるならS3の読み取りも許可済みと判断する。",
+              "explanation": "信頼ポリシーはロールを引き受けられる主体を決めます。ロールを引き受けられても、S3の読み取りやKMSの復号に必要な許可は別に確認します。"
             }
           ],
           "source": {
@@ -2622,18 +2622,18 @@
             "url": "https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html"
           },
           "learning": {
-            "reason": "識別情報は利用許可ではありません。 過剰権限で最小権限に反します。",
-            "concept": "キーの存在は利用許可ではない。"
+            "reason": "ロールを引き受けられることと、そのロールでS3オブジェクトを取得したりKMSキーで復号したりできることは別です。",
+            "concept": "信頼ポリシーはロールの引き受けを、アクセス許可はその後に実行できる操作を制御します。"
           }
         },
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-105",
-          "revision": 3,
+          "revision": 4,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "KMSの認可",
-          "prompt": "IAM ロールにkms:Decryptを許可しましたが、対象KMS キーのキーポリシーがIAM ポリシー利用を認めていません。誤った確認を1つ選んでください。",
+          "prompt": "注文処理の運用担当者は、実行ロールのIAMポリシーに、同じAWSアカウントのカスタマーマネージドKMSキーでのkms:Decryptを許可しました。対象キーのキーポリシーはIAMポリシーによる許可を有効にしておらず、実行ロールを直接許可する設定もグラントもありません。この状態について誤っている説明を1つ選んでください。",
           "selectionPolarity": "incorrect",
           "requiredChoices": 1,
           "objectiveId": "kms",
@@ -2645,18 +2645,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "IAM ポリシーだけで必ず復号できる",
-              "explanation": "キーポリシーを無視できません。"
+              "text": "実行ロールのIAMポリシーで許可したので、現在の設定で対象キーを使って復号できる。",
+              "explanation": "対象キーのキーポリシーはIAMを使った許可を有効にしておらず、直接許可もグラントもありません。IAMポリシーの許可だけでは復号できません。"
             },
             {
               "id": "B",
-              "text": "キーポリシー、IAM ポリシー、必要ならグラントを合わせて確認する",
-              "explanation": "KMSの利用許可は認可要素の組み合わせで決まります。"
+              "text": "許可をIAMポリシーで管理する場合、対象キーのキーポリシーでアカウントのIAMポリシーを使った許可を有効にする。",
+              "explanation": "キーポリシーがそのアカウントのIAMポリシーによる許可を認めて初めて、ロールのIAMポリシーによる対象キーへの許可を使えます。"
             },
             {
               "id": "C",
-              "text": "グラントを使わない構成なら、グラントが不要であることを確認する",
-              "explanation": "グラントを使わない場合も、キーポリシーとIAM ポリシーの組み合わせを確認します。"
+              "text": "キーポリシーがIAMによる許可を有効にし、実行ロールに対象キーでのkms:Decryptが許可され、明示的な拒否もなければ、グラントを発行せずに復号できる。",
+              "explanation": "同じアカウントで対象キーへの操作をIAMで許可する方法が成立し、別のポリシーで拒否されていなければ、グラントを追加する必要はありません。"
             }
           ],
           "source": {
@@ -2664,18 +2664,18 @@
             "url": "https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html"
           },
           "learning": {
-            "reason": "キーポリシーを無視できません。",
-            "concept": "キーの存在は利用許可ではない。"
+            "reason": "KMSキーのキーポリシーがIAMを使った許可を認めていない場合、IAMポリシーでの許可だけでは対象キーを使えません。",
+            "concept": "同じアカウントでIAMによりKMSキーの使用を許可するには、キーポリシーでその経路を有効にします。"
           }
         },
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-106",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "最小権限",
-          "prompt": "注文アプリケーションは、AWS Secrets Managerからデータベースの認証情報だけを取得します。そのシークレットを顧客管理のKMSキーで暗号化しています。アプリケーションに復号を許可する際、適切な対応を2つ選んでください。",
+          "prompt": "注文アプリケーションの担当者は、実行ロールからAWS Secrets Managerのデータベース認証情報を取得できるようにします。シークレットは同じアカウントのカスタマーマネージドKMSキーで暗号化されています。取得をシークレットのARNに限定したうえで、復号権限をIAMポリシーで付ける際に必要な対応を2つ選んでください。",
           "selectionPolarity": "correct",
           "requiredChoices": 2,
           "objectiveId": "kms",
@@ -2688,18 +2688,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "対象キーを使う必要な実行主体に必要操作だけを許可する",
-              "explanation": "対象、主体、操作を絞れます。"
+              "text": "実行ロールのIAMポリシーで、対象のKMSキーのARNに対してkms:Decryptを許可する。",
+              "explanation": "シークレットを取得する許可とは別に、実行ロールが対象キーで復号できるようにします。"
             },
             {
               "id": "B",
-              "text": "kms:*を全ロールへ許可する",
-              "explanation": "不要な管理・復号権限まで広がります。"
+              "text": "実行ロールのIAMポリシーで、アカウントにあるすべてのKMSキーに対してkms:*を許可する。",
+              "explanation": "必要なのは、指定したキーによる復号です。すべてのキーと操作への許可は必要な範囲を超えます。"
             },
             {
               "id": "C",
-              "text": "キーポリシーで実行主体が対象キーを使えることを確認する",
-              "explanation": "キーポリシーもKMS認可の要素です。"
+              "text": "対象キーのキーポリシーで、アカウントのIAMポリシーによる使用許可が有効になっていることを確認する。",
+              "explanation": "キーポリシーがIAMによる許可に対応していれば、実行ロールのIAMポリシーで対象キーへの復号を許可できます。"
             }
           ],
           "source": {
@@ -2804,11 +2804,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-109",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "バックアップと復元",
-          "prompt": "運用チームは注文データベースのバックアップを別のデータベースに復元し、障害時に注文サービスを再開できるかを判断します。その判断に必要な確認を2つ選んでください。",
+          "prompt": "注文サービスの運用チームは、注文データベースが使えなくなった場合の訓練を行います。バックアップを別のデータベースに復元して、障害発生から30分以内に注文サービスを再開できるか確認します。この判断に必要な確認を2つ選んでください。",
           "selectionPolarity": "correct",
           "requiredChoices": 2,
           "objectiveId": "recovery",
@@ -2821,18 +2821,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "バックアップからの復元にかかった時間を測る。",
-              "explanation": "復元にかかった時間は、目標と比べるための復旧時間の一部です。"
+              "text": "障害発生を想定した時点から、復元先に切り替えて注文を受け付けられるようになるまでの時間を測る。",
+              "explanation": "復旧時間には、バックアップからの復元だけでなく、接続の切り替えや注文サービスの動作確認に要する時間も含めます。"
             },
             {
               "id": "B",
-              "text": "復元先にアプリケーションから接続し、注文データの整合性を確かめる。",
-              "explanation": "復元処理の完了後、アプリケーションがデータを利用できることまで確認します。"
+              "text": "注文アプリケーションを復元先に接続し、テスト注文の登録と、復元時点にある注文の照会が成功することを確認する。",
+              "explanation": "利用者が必要とする注文操作を、アプリケーションから復元先へ接続して確認します。"
             },
             {
               "id": "C",
-              "text": "復元試験はバックアップを削除する操作である",
-              "explanation": "分離先へ復元して確認します。"
+              "text": "データベースの復元ジョブが成功すれば、注文サービスを再開できたと判断する。",
+              "explanation": "復元ジョブの成功だけでは、注文アプリケーションが復元先へ接続し、注文を処理できることまでは確認できません。"
             }
           ],
           "source": {
@@ -2847,7 +2847,7 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-110",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "秘密情報の保存",
@@ -2869,7 +2869,7 @@
             {
               "id": "B",
               "text": "トークンが平文の定数としてソースコードに記録され、リポジトリの変更履歴にも残っている。",
-              "explanation": "秘密情報が履歴から読める状態です。流出したものとして失効や再発行を検討し、コードに記録しない方法へ移します。"
+              "explanation": "履歴を閲覧できる人がトークンを取得した可能性があります。発行元で失効させ、新しいトークンへ切り替えます。新しいトークンはSecrets Managerに保存し、アプリケーションには実行ロールで取得させます。"
             },
             {
               "id": "C",
@@ -2889,11 +2889,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fund-data-111",
-          "revision": 2,
+          "revision": 3,
           "category": "データ保護",
           "version": "2026-11-learning",
           "title": "秘密情報の取得権限",
-          "prompt": "開発担当者は、注文アプリケーションの実行ロールに、運用に必要な最小限の権限を付けます。アプリケーションが読み取る必要のあるシークレットは secret-a だけです。付けるべき権限を1つ選んでください。",
+          "prompt": "注文アプリケーションの開発担当者は、実行ロールにAWS Secrets Managerの権限を付けます。アプリケーションがSecrets Managerで行うのは、シークレットsecret-aの値の取得だけです。IAMポリシーに付ける権限として最も適切なものを1つ選んでください。",
           "selectionPolarity": "correct",
           "requiredChoices": 1,
           "objectiveId": "secrets",
@@ -2905,18 +2905,18 @@
           "choices": [
             {
               "id": "A",
-              "text": "secret-aの取得だけを許可する",
-              "explanation": "対象シークレットを限定できます。"
+              "text": "secret-aのARNを対象として、secretsmanager:GetSecretValueを許可する。",
+              "explanation": "必要なシークレットと、値を取得する操作だけに許可を限定できます。"
             },
             {
               "id": "B",
-              "text": "全シークレットの取得を許可する",
-              "explanation": "不要な秘密情報まで露出します。"
+              "text": "アカウント内のすべてのシークレットに対してsecretsmanager:GetSecretValueを許可する。",
+              "explanation": "取得操作は合っていますが、secret-a以外のシークレットにもアクセスできるため範囲が広すぎます。"
             },
             {
               "id": "C",
-              "text": "取得した値を常にログへ出す",
-              "explanation": "ログが漏えい経路になります。"
+              "text": "secret-aのARNを対象として、secretsmanager:DescribeSecretだけを許可する。",
+              "explanation": "DescribeSecretで得られるのはシークレットのメタデータです。値の取得にはGetSecretValueの許可が必要です。"
             }
           ],
           "source": {
@@ -2924,8 +2924,8 @@
             "url": "https://docs.aws.amazon.com/secretsmanager/latest/userguide/retrieving-secrets.html"
           },
           "learning": {
-            "reason": "対象シークレットを限定できます。",
-            "concept": "秘密情報をコードとログから分離する。"
+            "reason": "実行ロールに必要なのは、secret-aの値を取得する操作だけです。",
+            "concept": "操作とリソースを、アプリケーションが必要とする範囲に限定します。"
           }
         },
         {

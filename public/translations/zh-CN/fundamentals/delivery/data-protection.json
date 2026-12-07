@@ -3,11 +3,11 @@
     {
       "unitId": "fundamentals.data-protection",
       "id": "fundamentals.data-protection.checkpoint.encryption.v1",
-      "revision": 2,
+      "revision": 3,
       "category": "fundamentals.data-protection",
       "version": "2026-11-learning",
       "title": "分别保护传输中和静态的数据",
-      "prompt": "开发人员将用户浏览器发送到订单 API 的发票存储在 S3 中。组织要求通信使用 HTTPS，存储使用指定 KMS 密钥的 SSE-KMS。请选择一种验证这两项要求的方法。",
+      "prompt": "订单系统的开发人员将用户从浏览器发送到订单 API 的发票，由订单 API 保存到 Amazon S3。组织要求浏览器到 API、API 到 S3 两个区间都使用 HTTPS，并要求保存到 S3 的对象使用指定 KMS 密钥的 SSE-KMS。请选择一种同时验证这两项要求的方法。",
       "selectionPolarity": "correct",
       "requiredChoices": 1,
       "objectiveId": "encryption",
@@ -19,23 +19,23 @@
       "choices": [
         {
           "id": "A",
-          "text": "分别验证整个路径上的 HTTPS，以及 S3 中对象所应用的 SSE-KMS 和 KMS 密钥。",
-          "explanation": "这样可以分别验证通信加密以及存储目标的加密方式和密钥要求。"
+          "text": "确认两个区间实际使用 HTTPS，并确认 S3 对象已应用 SSE-KMS 和指定的 KMS 密钥。",
+          "explanation": "通信加密要分别确认两个区间，静态加密要确认 S3 对象的方式和密钥。"
         },
         {
           "id": "B",
-          "text": "只验证浏览器与订单 API 之间使用 HTTPS。",
-          "explanation": "这无法验证从 API 到 S3 的路径，也无法验证静态数据使用指定密钥的要求。"
+          "text": "确认浏览器到 API 的 HTTPS 以及 S3 对象已应用指定的 KMS 密钥。",
+          "explanation": "没有确认 API 到 S3 的通信是否使用 HTTPS。即使对象加密保存，也不能说明之前的通信已加密。"
         },
         {
           "id": "C",
-          "text": "由于 S3 默认加密会保护新对象，因此不验证所使用的 KMS 密钥。",
-          "explanation": "仅使用默认加密的 SSE-S3 不一定满足组织要求使用指定 KMS 密钥的条件。"
+          "text": "确认两个区间的 HTTPS，并判断只要对象受到 S3 默认加密保护就足够。",
+          "explanation": "S3 默认使用的 SSE-S3 设置不能证明使用了组织指定的 KMS 密钥。"
         },
         {
           "id": "D",
-          "text": "只验证 S3 对象使用了 SSE-KMS。",
-          "explanation": "这无法验证指定的密钥和通信路径上的 HTTPS。"
+          "text": "确认两个区间的 HTTPS 和 S3 对象使用 SSE-KMS 加密，但不检查实际使用的密钥。",
+          "explanation": "即使使用 SSE-KMS，也必须确认实际使用的是组织指定的密钥。"
         }
       ],
       "source": {
@@ -50,11 +50,11 @@
     {
       "unitId": "fundamentals.data-protection",
       "id": "fundamentals.data-protection.checkpoint.kms.v1",
-      "revision": 2,
+      "revision": 3,
       "category": "fundamentals.data-protection",
       "version": "2026-11-learning",
       "title": "分别确认 KMS 密钥和访问权限",
-      "prompt": "运维人员尝试通过应用程序读取使用 SSE-KMS 加密的 S3 对象时，访问被拒绝。请选择一种排查原因的方法。",
+      "prompt": "运营人员正在调查：发票应用程序的执行角色无法读取同一 AWS 账户中使用 SSE-KMS 加密的 Amazon S3 对象。为了区分 S3 读取权限和 AWS KMS 解密权限哪一项不足，应确认什么？请选择一项。",
       "selectionPolarity": "correct",
       "requiredChoices": 1,
       "objectiveId": "kms",
@@ -66,23 +66,23 @@
       "choices": [
         {
           "id": "A",
-          "text": "只确认是否知道密钥 ARN。",
-          "explanation": "标识信息不等于权限。"
+          "text": "确认应用使用的 KMS 密钥 ARN，并在能够识别密钥后判断解密也已获准。",
+          "explanation": "ARN 是密钥标识符。知道 ARN 并不表示执行角色已获准解密。"
         },
         {
           "id": "B",
-          "text": "向所有人授予 kms:Decrypt。",
-          "explanation": "这是过度授权。"
+          "text": "在 S3 存储桶中允许执行角色读取，就判断 AWS KMS 解密权限也已授予。",
+          "explanation": "S3 读取权限和 KMS 密钥解密权限是分开的。在存储桶中允许读取不会授予 KMS 权限。"
         },
         {
           "id": "C",
-          "text": "确认 S3 对象的读取权限，以及 KMS 密钥策略或 IAM 策略所允许的解密权限。",
-          "explanation": "这样可以确认数据和密钥的授权边界。"
+          "text": "分别确认执行角色能否对对象执行 s3:GetObject，以及能否使用目标密钥执行 kms:Decrypt。",
+          "explanation": "确认 S3 的允许和拒绝；对 KMS 则确认实际使用的授权路径，例如密钥策略直接授权、委托给 IAM 的授权或 Grant。"
         },
         {
           "id": "D",
-          "text": "删除并重新创建存储桶。",
-          "explanation": "这无法解决原因，并且存在数据丢失风险。"
+          "text": "只要 AWS KMS 允许解密，就不确认 S3 对象读取权限。",
+          "explanation": "即使允许解密，如果没有从 S3 获取对象的权限，也无法读取对象。"
         }
       ],
       "source": {
@@ -189,8 +189,8 @@
       }
     }
   ],
-  "contentHash": "99254ab7ef8ceb3d8c38daf5adf3b16da3b4a66d8085acfd8c278125d58bcc8e",
-  "contentVersion": "16ab4d6dfc6fdeda11e34a22dadbaf231f6120b55495881746260dc1c7a35e4b",
+  "contentHash": "59fdef77be4a631349adb27004215f82a4fc845908eb70dab2f71491975d62d5",
+  "contentVersion": "b8dc93deead14b0586a29b7ca31dfa3633af185a37f30509dea73f23bf8036ff",
   "finalPolicy": {
     "attemptScope": "current-attempt-only",
     "passCorrect": 10,
@@ -277,18 +277,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "检查从浏览器到 API 的 TLS",
-          "explanation": "这可以保护从用户到 API 的通信。"
+          "text": "确认浏览器与 API 之间以及 API 与 S3 之间都使用 TLS。",
+          "explanation": "确认用户到 API 以及 API 到 S3 的两个区间，才能验证传输中的保护。"
         },
         {
           "id": "B",
-          "text": "不检查从 API 到 S3 的路径",
-          "explanation": "从 API 到存储目标的通信也属于保护对象。"
+          "text": "如果 API 成功写入 S3，就判断该通信使用了 TLS。",
+          "explanation": "写入是否成功不能说明实际使用的通信加密方式。"
         },
         {
           "id": "C",
-          "text": "检查存储加密以及使用密钥的主体",
-          "explanation": "检查静态数据加密和使用密钥所需的权限。"
+          "text": "确认保存的 S3 对象使用 SSE-KMS 加密，并确认使用了指定的 KMS 密钥。",
+          "explanation": "静态保存要求同时确认应用的加密方式和密钥。"
         }
       ],
       "correct": [
@@ -297,9 +297,9 @@
       ],
       "id": "fund-data-103",
       "objectiveId": "encryption",
-      "prompt": "客户信息通过浏览器中的 API 存储到 S3。请选择两个应检查的正确保护对象。",
+      "prompt": "订单系统的安全人员正在验证：从浏览器发送到订单 API 的地址，直到由订单 API 保存到 S3 之前的保护。组织要求加密传输，并要求 S3 静态保存时使用指定的 KMS 密钥。请选择需要确认的两项。",
       "requiredChoices": 2,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "encryption",
       "selectionPolarity": "correct",
       "source": {
@@ -315,18 +315,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "S3 读取权限和 KMS 密钥解密权限",
-          "explanation": "数据和密钥属于不同的授权边界。"
+          "text": "检查执行角色是否分别被允许读取目标对象以及使用目标 KMS 密钥解密。",
+          "explanation": "获取对象和解密是不同的操作。分别检查允许和拒绝，可以缩小失败范围。"
         },
         {
           "id": "B",
-          "text": "仅 KMS 密钥的名称",
-          "explanation": "标识信息不等于使用权限。"
+          "text": "只要能按名称找到 KMS 密钥，就判断已获准解密，不调查解密权限。",
+          "explanation": "能够识别密钥不能证明角色获准执行 kms:Decrypt。"
         },
         {
           "id": "C",
-          "text": "修改执行角色的信任策略，允许所有 AWS 账户中的主体作为信任实体。",
-          "explanation": "扩大信任实体范围并不能确认 S3 或 KMS 所需的权限。这会不必要地扩大可以担任该角色的范围。"
+          "text": "只检查执行角色的信任策略；只要 API 能承担角色，就判断 S3 读取也已获准。",
+          "explanation": "信任策略决定哪些主体可以承担角色。角色能够被承担，并不代表 S3 读取或 KMS 解密权限已获准。"
         }
       ],
       "correct": [
@@ -335,9 +335,9 @@
       ],
       "id": "fund-data-104",
       "objectiveId": "kms",
-      "prompt": "订单 API 尝试读取 S3 对象时返回 AccessDenied。该对象使用 SSE-KMS 加密。请选择两项作为原因调查或处理措施是不正确的。",
+      "prompt": "订单 API 的运营人员确认：API 使用执行角色读取由 SSE-KMS 加密的 S3 对象时返回 AccessDenied。API 已经承担了执行角色。对于这次读取失败，哪些调查或处理方式是错误的？请选择两项。",
       "requiredChoices": 2,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "kms",
       "selectionPolarity": "incorrect",
       "source": {
@@ -353,18 +353,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "仅凭 IAM 策略就一定可以解密",
-          "explanation": "不能忽略密钥策略。"
+          "text": "因为执行角色的 IAM 策略已允许，所以当前设置可以使用目标密钥解密。",
+          "explanation": "目标密钥的密钥策略未启用 IAM 授权，也没有直接授权或 Grant；仅有 IAM 策略允许并不能解密。"
         },
         {
           "id": "B",
-          "text": "结合检查密钥策略、IAM 策略，以及必要时的授权",
-          "explanation": "KMS 使用权限由多种授权要素的组合决定。"
+          "text": "如果通过 IAM 策略管理授权，应在目标密钥的密钥策略中启用账户的 IAM 策略授权。",
+          "explanation": "只有密钥策略允许账户使用 IAM 策略授权后，才能使用角色 IAM 策略对目标密钥的授权。"
         },
         {
           "id": "C",
-          "text": "如果配置不使用授权，请确认不需要授权",
-          "explanation": "即使不使用授权，也要检查密钥策略与 IAM 策略的组合。"
+          "text": "如果密钥策略启用了 IAM 授权、执行角色获准使用目标密钥执行 kms:Decrypt，且没有显式拒绝，即使没有 Grant 也可以解密。",
+          "explanation": "在同一账户中，可以通过 IAM 授权使用目标密钥；未被其他策略拒绝时不需要额外添加 Grant。"
         }
       ],
       "correct": [
@@ -372,9 +372,9 @@
       ],
       "id": "fund-data-105",
       "objectiveId": "kms",
-      "prompt": "我们已允许 IAM 角色使用 kms:Decrypt，但目标 KMS 密钥的密钥策略不允许使用 IAM 策略。请选择一项不正确的检查。",
+      "prompt": "订单处理运营人员已在执行角色的 IAM 策略中允许使用同一 AWS 账户的客户管理 KMS 密钥执行 kms:Decrypt。目标密钥的密钥策略未启用 IAM 策略授权，也没有直接允许该执行角色或 Grant。在此状态下，请选择一项错误的说明。",
       "requiredChoices": 1,
-      "revision": 3,
+      "revision": 4,
       "sectionId": "kms",
       "selectionPolarity": "incorrect",
       "source": {
@@ -390,18 +390,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "仅向需要使用目标密钥的必要主体授予必要操作权限",
-          "explanation": "这样可以限定目标、主体和操作。"
+          "text": "在执行角色的 IAM 策略中，允许针对目标 KMS 密钥 ARN 执行 kms:Decrypt。",
+          "explanation": "除了获取密钥的权限外，还要让执行角色能够使用目标密钥解密。"
         },
         {
           "id": "B",
-          "text": "向所有角色授予 kms:*",
-          "explanation": "这会扩展权限，包括不必要的管理和解密权限。"
+          "text": "在执行角色的 IAM 策略中，允许对账户中的所有 KMS 密钥执行 kms:*。",
+          "explanation": "只需要指定密钥的解密权限；允许所有密钥和操作超出了必要范围。"
         },
         {
           "id": "C",
-          "text": "通过密钥策略确认主体可以使用目标密钥",
-          "explanation": "密钥策略也是 KMS 授权的要素。"
+          "text": "确认目标密钥的密钥策略已启用账户 IAM 策略的使用授权。",
+          "explanation": "如果密钥策略允许 IAM 授权，就可以通过执行角色的 IAM 策略允许使用目标密钥解密。"
         }
       ],
       "correct": [
@@ -410,9 +410,9 @@
       ],
       "id": "fund-data-106",
       "objectiveId": "kms",
-      "prompt": "订单应用程序仅从 AWS Secrets Manager 获取数据库凭证。该密钥使用客户管理的 KMS 密钥加密。允许应用程序解密时，请选择两项适当的措施。",
+      "prompt": "订单应用程序的负责人要让执行角色获取 AWS Secrets Manager 中的数据库凭证。该密钥由同一账户的客户管理 KMS 密钥加密。在将获取权限限制到该密钥的 ARN，并通过 IAM 策略授予解密权限时，请选择两项必要措施。",
       "requiredChoices": 2,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "kms",
       "selectionPolarity": "correct",
       "source": {
@@ -508,18 +508,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "测量从备份恢复所需的时间。",
-          "explanation": "恢复所需的时间是用于与目标比较的恢复时间的一部分。"
+          "text": "从假定发生故障的时刻开始，测量直到切换到恢复数据库并能够接收订单为止的时间。",
+          "explanation": "恢复时间不仅包括从备份恢复，还包括切换连接和确认订单服务运行所需的时间。"
         },
         {
           "id": "B",
-          "text": "从应用程序连接到恢复目标，并确认订单数据的一致性。",
-          "explanation": "恢复处理完成后，还要确认应用程序能够使用这些数据。"
+          "text": "将订单应用程序连接到恢复数据库，并确认测试订单能够登记、恢复时刻已有的订单能够查询。",
+          "explanation": "通过应用程序连接恢复数据库，确认用户需要的订单操作。"
         },
         {
           "id": "C",
-          "text": "恢复测试是删除备份的操作",
-          "explanation": "恢复到隔离的目标并进行确认。"
+          "text": "只要数据库恢复作业成功，就判断订单服务已经能够恢复。",
+          "explanation": "恢复作业成功不能确认订单应用程序能连接恢复数据库并处理订单。"
         }
       ],
       "correct": [
@@ -528,9 +528,9 @@
       ],
       "id": "fund-data-109",
       "objectiveId": "recovery",
-      "prompt": "运营团队将订单数据库的备份恢复到另一个数据库，以判断发生故障时是否能够重新启动订单服务。请选择两项对此判断所需的检查。",
+      "prompt": "订单服务运营团队演练订单数据库不可用时的情况。他们将备份恢复到另一个数据库，并确认能否在故障发生后 30 分钟内恢复订单服务。请选择完成该判断所需确认的两项。",
       "requiredChoices": 2,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "recovery",
       "selectionPolarity": "correct",
       "source": {
@@ -546,18 +546,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "令牌存储在 Secrets Manager 中，订单应用程序通过执行角色获取该令牌。",
-          "explanation": "这样可以将应用程序代码与机密信息分离，并通过执行角色控制获取范围。"
+          "text": "令牌保存在 Secrets Manager 中，订单应用程序通过执行角色获取它。",
+          "explanation": "可以将应用程序代码与秘密信息分离，并通过执行角色控制获取范围。"
         },
         {
           "id": "B",
-          "text": "令牌以明文常量的形式记录在源代码中，并且还保留在存储库的更改历史记录中。",
-          "explanation": "机密信息处于可以从历史记录中读取的状态。应将其视为已泄露，考虑使其失效或重新签发，并迁移到不将其记录在代码中的方法。"
+          "text": "令牌作为明文常量记录在源代码中，并且已经留在仓库的变更历史中。",
+          "explanation": "能够查看历史的人可能已经取得令牌。应由发行方使其失效并切换到新令牌；新令牌保存到 Secrets Manager，应用程序通过执行角色获取。"
         },
         {
           "id": "C",
-          "text": "将 API 错误记录到日志时，排除了会记录令牌本身的字段。",
-          "explanation": "在保留故障排查所需记录的同时，减少了令牌从日志中泄露的途径。"
+          "text": "记录 API 错误日志时，排除记录令牌本身的字段。",
+          "explanation": "在保留故障处理所需记录的同时，可以减少令牌从日志泄露的路径。"
         }
       ],
       "correct": [
@@ -565,9 +565,9 @@
       ],
       "id": "fund-data-110",
       "objectiveId": "secrets",
-      "prompt": "一名运维人员正在检查一个使用外部 API 令牌的订单应用程序。为了安全地管理令牌，请选择一个应优先修复的地方。",
+      "prompt": "运营人员正在检查使用外部 API 令牌的订单应用程序。为了安全管理令牌，请选择一个应优先修复的位置。",
       "requiredChoices": 1,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "secrets",
       "selectionPolarity": "correct",
       "source": {
@@ -583,18 +583,18 @@
       "choices": [
         {
           "id": "A",
-          "text": "仅允许获取 secret-a",
-          "explanation": "可以限定目标机密信息。"
+          "text": "将资源限定为 secret-a 的 ARN，并允许 secretsmanager:GetSecretValue。",
+          "explanation": "可以将权限限定为所需的密钥和获取值这一操作。"
         },
         {
           "id": "B",
-          "text": "允许获取所有机密信息",
-          "explanation": "会暴露不需要的机密信息。"
+          "text": "允许对账户中的所有密钥执行 secretsmanager:GetSecretValue。",
+          "explanation": "操作是正确的，但还允许访问 secret-a 之外的密钥，范围过大。"
         },
         {
           "id": "C",
-          "text": "始终将获取的值写入日志",
-          "explanation": "日志会成为泄露途径。"
+          "text": "将资源限定为 secret-a 的 ARN，并只允许 secretsmanager:DescribeSecret。",
+          "explanation": "DescribeSecret 只能取得密钥元数据；获取值需要 secretsmanager:GetSecretValue。"
         }
       ],
       "correct": [
@@ -602,9 +602,9 @@
       ],
       "id": "fund-data-111",
       "objectiveId": "secrets",
-      "prompt": "开发人员为订单应用程序的执行角色授予运维所需的最小权限。应用程序需要读取的唯一机密信息是 secret-a。请选择一项应授予的权限。",
+      "prompt": "订单应用程序的开发人员要为执行角色添加 AWS Secrets Manager 权限。应用程序在 Secrets Manager 中只需要获取密钥 secret-a 的值。请选择 IAM 策略中最合适的一项权限。",
       "requiredChoices": 1,
-      "revision": 2,
+      "revision": 3,
       "sectionId": "secrets",
       "selectionPolarity": "correct",
       "source": {

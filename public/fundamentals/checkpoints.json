@@ -509,11 +509,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fundamentals.data-protection.checkpoint.encryption.v1",
-          "revision": 2,
+          "revision": 3,
           "category": "fundamentals.data-protection",
           "version": "2026-11-learning",
           "title": "転送中と保存時を分けて保護する",
-          "prompt": "開発担当者が、利用者のブラウザから注文APIへ送信した請求書をS3へ保存します。組織は通信用にHTTPS、保存用に指定したKMSキーによるSSE-KMSを求めています。両方の要件を検証する方法を1つ選んでください。",
+          "prompt": "注文システムの開発担当者は、利用者がブラウザから注文APIに送信した請求書を、注文APIからAmazon S3へ保存します。組織はブラウザからAPI、APIからS3までの両区間にHTTPSを求め、S3に保存するオブジェクトには指定のKMSキーによるSSE-KMSを求めています。両方の要件を確認する方法を1つ選んでください。",
           "selectionPolarity": "correct",
           "requiredChoices": 1,
           "objectiveId": "encryption",
@@ -525,23 +525,23 @@
           "choices": [
             {
               "id": "A",
-              "text": "全経路のHTTPSと、S3上のオブジェクトに適用されたSSE-KMSおよびKMSキーを別々に確認する。",
-              "explanation": "通信の暗号化と保存先の暗号化方式・キーの要件を、それぞれ確かめられます。"
+              "text": "両区間で実際にHTTPSを使ったことを確認し、S3オブジェクトにSSE-KMSと指定のKMSキーが適用されたことを確認する。",
+              "explanation": "通信の暗号化は二つの区間で、保存時の暗号化はS3オブジェクトの方式とキーで確認します。"
             },
             {
               "id": "B",
-              "text": "ブラウザと注文APIの間でHTTPSになっていることだけを確認する。",
-              "explanation": "APIからS3への経路と、保存時の指定キーの要件を確認できません。"
+              "text": "ブラウザから注文APIまでのHTTPSと、S3オブジェクトに指定のKMSキーが適用されたことを確認する。",
+              "explanation": "注文APIからS3への通信がHTTPSか確認していません。S3に暗号化して保存しても、その前の通信を暗号化できるわけではありません。"
             },
             {
               "id": "C",
-              "text": "S3の標準暗号化で新しいオブジェクトが保護されるため、使用されたKMSキーは確認しない。",
-              "explanation": "標準暗号化のSSE-S3だけでは、組織が指定したKMSキーを使う条件を満たすとは限りません。"
+              "text": "両区間のHTTPSを確認し、S3の標準暗号化でオブジェクトが保護されていれば十分と判断する。",
+              "explanation": "S3の標準暗号化に使われるSSE-S3の設定から、指定のKMSキーが適用されたことは分かりません。"
             },
             {
               "id": "D",
-              "text": "S3のオブジェクトでSSE-KMSになっていることだけを確認する。",
-              "explanation": "指定されたキーと、通信経路のHTTPSを確認できません。"
+              "text": "両区間のHTTPSと、S3オブジェクトがSSE-KMSで暗号化されていることを確認し、使われたキーは調べない。",
+              "explanation": "SSE-KMSでも、実際に使われたのが組織が指定したキーかを確かめる必要があります。"
             }
           ],
           "source": {
@@ -556,11 +556,11 @@
         {
           "unitId": "fundamentals.data-protection",
           "id": "fundamentals.data-protection.checkpoint.kms.v1",
-          "revision": 2,
+          "revision": 3,
           "category": "fundamentals.data-protection",
           "version": "2026-11-learning",
           "title": "KMSキーと利用権限を分けて確認する",
-          "prompt": "運用担当者が、SSE-KMSで暗号化したS3のオブジェクトをアプリケーションで読み取ろうとすると、アクセスが拒否されます。原因を切り分ける方法を1つ選んでください。",
+          "prompt": "運用担当者は、請求書アプリケーションの実行ロールが、同じAWSアカウントにあるSSE-KMSで暗号化されたAmazon S3オブジェクトを読み取れない原因を調査しています。S3の読み取りとAWS KMSの復号のどちらで権限が不足しているかを切り分けるには、何を確認しますか。1つ選んでください。",
           "selectionPolarity": "correct",
           "requiredChoices": 1,
           "objectiveId": "kms",
@@ -572,23 +572,23 @@
           "choices": [
             {
               "id": "A",
-              "text": "キーARNを知っているかだけ確認する",
-              "explanation": "識別情報は許可ではありません。"
+              "text": "アプリケーションが使うKMSキーのARNを確認し、キーを識別できれば復号も許可されたと判断する。",
+              "explanation": "ARNはキーの識別子です。ARNを知っていても、実行ロールに復号が許可されるわけではありません。"
             },
             {
               "id": "B",
-              "text": "全員にkms:Decryptを付与する",
-              "explanation": "過剰権限です。"
+              "text": "S3バケットで実行ロールに読み取りを許可すれば、AWS KMSの復号権限も付与されたと判断する。",
+              "explanation": "S3での読み取り許可とKMSキーでの復号許可は別です。バケットで読み取りを許可しても、KMSの許可は付与されません。"
             },
             {
               "id": "C",
-              "text": "S3 オブジェクトの読み取り権限と、KMS のキーポリシーや IAM ポリシーで認められた復号権限を確認する。",
-              "explanation": "データとキーの認可境界を確認できます。"
+              "text": "実行ロールが対象オブジェクトに対しs3:GetObjectを実行できるかと、対象キーでkms:Decryptを実行できるかを別々に確認する。",
+              "explanation": "S3の許可と拒否を確認し、KMSではキーポリシーによる直接許可、IAMに委任した許可、グラントなど、構成で使っている経路を確認します。"
             },
             {
               "id": "D",
-              "text": "バケットを削除して再作成する",
-              "explanation": "原因を解消せず損失の危険があります。"
+              "text": "AWS KMSで復号が許可されていれば、S3側のオブジェクト読み取り権限は確認しない。",
+              "explanation": "復号が許可されていても、対象オブジェクトをS3から取得する許可がなければ読み取れません。"
             }
           ],
           "source": {

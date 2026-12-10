@@ -60,9 +60,13 @@ export function createMemberProgressRepository(
     assertCurrentProgressOwner(operation);
     return result;
   }
-  async function select<T>(table: string, filters?: Record<string, string>) {
+  async function selectAttempts(filters?: Record<string, string>) {
     assertCurrentProgressOwner(operation);
-    const result = await client.select<T>(table, filters);
+    const result = await client.select<Parameters<typeof eventFromRow>[0][]>(
+      'learning_events',
+      filters,
+      'attempts',
+    );
     assertCurrentProgressOwner(operation);
     return result;
   }
@@ -87,8 +91,7 @@ export function createMemberProgressRepository(
       }),
     async loadAttempts(question) {
       const initialGeneration = generation;
-      const rows = await select<Parameters<typeof eventFromRow>[0][]>(
-        'learning_events',
+      const rows = await selectAttempts(
         question && {
           question_id: `eq.${question.questionId}`,
           question_revision: `eq.${question.questionRevision}`,

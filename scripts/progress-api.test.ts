@@ -22,7 +22,7 @@ test('progress reads every server-limited page with authenticated requests', asy
       async () => 'verified-token',
       () => true,
     );
-    expect(await api.select('learning_events')).toEqual([
+    expect(await api.select('learning_events', {}, 'attempts')).toEqual([
       { event_id: 'a' },
       { event_id: 'b' },
       { event_id: 'c' },

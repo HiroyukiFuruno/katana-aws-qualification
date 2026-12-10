@@ -43,7 +43,7 @@ export function sameProgressOwner(left: ProgressOwner, right: ProgressOwner) {
 
 export type ProgressRpcClient = {
   rpc<T>(name: string, args: Record<string, unknown>): Promise<T>;
-  select<T>(table: string, filters?: Record<string, string>): Promise<T>;
+  select<T>(table: string, filters?: Record<string, string>, projection?: 'attempts'): Promise<T>;
 };
 
 export class ProgressOwnerChangedError extends Error {

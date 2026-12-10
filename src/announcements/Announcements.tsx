@@ -4,7 +4,7 @@ import { usePreferences } from '../preferences';
 import { AnnouncementList } from './AnnouncementList';
 import {
   type AwsAnnouncementPage,
-  newestAnnouncements,
+  mergeAnnouncementPages,
   operatorAnnouncements,
 } from './announcementTypes';
 import { awsAnnouncementLink, firstAwsAnnouncementYear } from './awsSource';
@@ -34,43 +34,50 @@ function AnnouncementArchive() {
   const [keyword, setKeyword] = useState('');
   const [year, setYear] = useState('');
   const [page, setPage] = useState(0);
-  const endpoint = `/api/aws-announcements/?${new URLSearchParams({ locale, page: String(page), ...(year && { year }), ...(keyword && { q: keyword }) })}`;
-  const [result, setResult] = useState<{ endpoint: string; data: AwsAnnouncementPage | null }>();
+  const query = new URLSearchParams({
+    locale,
+    ...(year && { year }),
+    ...(keyword && { q: keyword }),
+  }).toString();
+  const [result, setResult] = useState<{
+    query: string;
+    pages: AwsAnnouncementPage[];
+    failed: boolean;
+  }>();
   useEffect(() => {
     if (pickedOnly) return;
     const controller = new AbortController();
-    void fetch(endpoint, { signal: controller.signal })
+    void fetch(`/api/aws-announcements/?${query}&page=${page}`, { signal: controller.signal })
       .then(async (response) => (response.ok ? ((await response.json()) as AwsAnnouncementPage) : null))
       .catch(() => null)
       .then((data) => {
-        if (!controller.signal.aborted) setResult({ endpoint, data });
+        if (controller.signal.aborted) return;
+        setResult((previous) => {
+          const pages = previous?.query === query ? previous.pages.slice(0, page) : [];
+          return { query, pages: data ? [...pages, data] : pages, failed: !data };
+        });
       });
     return () => controller.abort();
-  }, [endpoint, pickedOnly]);
+  }, [query, page, pickedOnly]);
 
-  const settled = result?.endpoint === endpoint ? result : undefined;
+  const current = result?.query === query ? result : undefined;
+  const pages = current?.pages ?? [];
+  const latestPage = pages.at(-1);
+  const loading = !pickedOnly && !current?.failed && pages.length <= page;
   const picks = localAwsAnnouncements(locale, true);
-  const selected = new Map(picks.map((entry) => [entry.href?.replace(/\/$/u, ''), entry]));
-  const blogEntries = pickedOnly
-    ? []
-    : localAwsAnnouncements(locale).filter((entry) => !entry.picked && entry.href?.includes('/blogs/'));
   const normalized = keyword.toLocaleLowerCase(locale);
   const local = (
-    pickedOnly ? picks : [...picks, ...blogEntries, ...operatorAnnouncements(locale)]
+    pickedOnly ? picks : [...localAwsAnnouncements(locale), ...operatorAnnouncements(locale)]
   ).filter(
     ({ title, publishedAt }) =>
       (!year || publishedAt.startsWith(year)) &&
       (!normalized || title.toLocaleLowerCase(locale).includes(normalized)),
   );
-  const remote = settled?.data?.entries ?? [];
-  const pageEntries = new Map(
-    (page === 0 ? local : []).map((entry) => [entry.href?.replace(/\/$/u, '') ?? entry.title, entry]),
-  );
-  for (const entry of remote) {
-    const key = entry.href?.replace(/\/$/u, '') ?? entry.title;
-    pageEntries.set(key, selected.get(key) ?? entry);
-  }
-  const entries = pickedOnly ? local : newestAnnouncements([...pageEntries.values()]);
+  const entries = pickedOnly
+    ? local
+    : loading && !pages.length
+      ? []
+      : mergeAnnouncementPages(pages, local, picks);
   const currentYear = new Date().getUTCFullYear();
 
   return (
@@ -85,6 +92,7 @@ function AnnouncementArchive() {
           className="announcements-filters"
           onSubmit={(event) => {
             event.preventDefault();
+            if (input.trim() === keyword) return;
             setKeyword(input.trim());
             setPage(0);
           }}
@@ -94,10 +102,7 @@ function AnnouncementArchive() {
               type="button"
               className="announcement-filter-tag"
               aria-pressed={pickedOnly}
-              onClick={() => {
-                setPickedOnly(!pickedOnly);
-                setPage(0);
-              }}
+              onClick={() => setPickedOnly(true)}
             >
               {t('announcementsPicked')}
             </button>
@@ -105,10 +110,7 @@ function AnnouncementArchive() {
               type="button"
               className="announcement-filter-tag"
               aria-pressed={!pickedOnly}
-              onClick={() => {
-                setPickedOnly(false);
-                setPage(0);
-              }}
+              onClick={() => setPickedOnly(false)}
             >
               {t('announcementsShowAll')}
             </button>
@@ -145,9 +147,9 @@ function AnnouncementArchive() {
           <button type="submit">{t('announcementsSearch')}</button>
         </form>
         {entries.length > 0 && <AnnouncementList entries={entries} />}
-        {!pickedOnly && !settled ? (
+        {loading ? (
           <p role="status">{t('announcementsLoading')}</p>
-        ) : !pickedOnly && !settled?.data ? (
+        ) : !pickedOnly && current?.failed ? (
           <p role="status">{t('announcementsUnavailable')}</p>
         ) : (
           entries.length === 0 && <p role="status">{t('announcementsEmpty')}</p>
@@ -155,13 +157,8 @@ function AnnouncementArchive() {
         {!pickedOnly && (
           <div className="announcements-controls">
             <a href={awsAnnouncementLink(locale)}>{t('announcementsAws')}</a>
-            {page > 0 && (
-              <button type="button" onClick={() => setPage(page - 1)}>
-                {t('announcementsPrevious')}
-              </button>
-            )}
-            {settled?.data?.hasNext && (
-              <button type="button" onClick={() => setPage(page + 1)}>
+            {!current?.failed && latestPage?.hasNext && (
+              <button type="button" disabled={loading} onClick={() => setPage(page + 1)}>
                 {t('announcementsNext')}
               </button>
             )}

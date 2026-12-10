@@ -6,31 +6,16 @@ import { validateHistoricalVisibleTranslation } from './history-resume-translati
 
 const unitId = 'fundamentals.cloud-concepts';
 const version = 'e5817f89fc59b0e0246f866de8461c3a8bb91c6455a5c75df5b04dc443109d7b';
-test('checks every pinned legacy reference and records locale mismatches safely', () => {
-  const manifest = legacyManifest as {
-    sourceCommit: string;
-    assets: { unit: { id: string }; contentVersion: string; contentHash: string }[];
-  };
-  expect(manifest.assets).toHaveLength(19);
-  const counts = Object.fromEntries(LOCALES.map((locale) => [locale, { ok: 0, rejected: 0 }]));
-  for (const asset of manifest.assets) {
-    for (const locale of LOCALES) {
-      try {
-        const delivery = loadHistoricalDelivery(asset.unit.id, asset.contentVersion, locale);
-        expect(delivery.contentHash).toBe(asset.contentHash);
-        const count = counts[locale];
-        if (!count) throw new Error('Missing locale counter.');
-        count.ok += 1;
-      } catch (error) {
-        const count = counts[locale];
-        if (!count) throw new Error('Missing locale counter.');
-        count.rejected += 1;
-        expect(String(error)).toContain('Historical');
-      }
-    }
+test('pins the complete legacy catalogue to a source commit', () => {
+  expect(legacyManifest.assets).toHaveLength(19);
+  expect(legacyManifest.sourceCommit).toMatch(/^[a-f0-9]{40}$/);
+});
+
+test.each(LOCALES)('loads and verifies every pinned legacy reference in %s', (locale) => {
+  for (const asset of legacyManifest.assets) {
+    const delivery = loadHistoricalDelivery(asset.unit.id, asset.contentVersion, locale);
+    expect(delivery.contentHash).toBe(asset.contentHash);
   }
-  expect(manifest.sourceCommit).toMatch(/^[a-f0-9]{40}$/);
-  for (const locale of LOCALES) expect(counts[locale]).toEqual({ ok: 19, rejected: 0 });
 });
 test.each(LOCALES.slice(1))('validates every obtainable legacy final question in %s', (locale) => {
   let validated = 0;

@@ -31,7 +31,13 @@ for (const width of [320, 390, 768, 1280]) {
         ),
       );
       expect(geometry.brand.x + geometry.brand.width).toBeLessThanOrEqual(geometry.controls.x);
-      for (const itemWidth of geometry.menu) expect(itemWidth).toBeCloseTo(geometry.nav.width / 4, 0);
+      expect(geometry.menu).toHaveLength(5);
+      for (const itemWidth of geometry.menu) {
+        expect(itemWidth).toBeCloseTo(geometry.nav.width / geometry.menu.length, 0);
+      }
+      await expect(
+        page.locator(`.site-navigation > a[href="${localePath(locale, 'announcements')}"]`),
+      ).toBeVisible();
       await expect(page.locator('#site-locale')).toBeVisible();
       await expect(page.locator('.account-avatar-button')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

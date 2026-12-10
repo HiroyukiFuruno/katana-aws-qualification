@@ -1,3 +1,4 @@
+import { Announcements } from './announcements/Announcements';
 import { AccountBenefits } from './auth/AccountBenefits';
 import { LandingAccount } from './LandingAccount';
 import { LandingFaq } from './LandingFaq';
@@ -14,6 +15,9 @@ export function LandingPage() {
     <main id="main" className="landing">
       <PageIntro>
         <LandingHero />
+        <div className="shell landing-announcements">
+          <Announcements />
+        </div>
       </PageIntro>
       <div className="shell layout-stack landing-content">
         <LandingConcept />

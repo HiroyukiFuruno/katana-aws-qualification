@@ -18,6 +18,7 @@ function escapeHtml(value: string) {
     .replaceAll('"', '&quot;');
 }
 
+const sitemap = await readFile('dist/sitemap.xml', 'utf8');
 for (const locale of locales) {
   const path = localePath(locale);
   const html = await readFile(join('dist', path, 'index.html'), 'utf8');
@@ -29,8 +30,26 @@ for (const locale of locales) {
       `${locale}: include landing content in initial HTML`,
     );
   }
-  for (const page of ['study', 'assessment', 'certifications/overview']) {
+  for (const page of ['study', 'assessment', 'certifications/overview', 'announcements']) {
     assert(html.includes(`href="${localePath(locale, page)}"`), `${locale}: link to ${page}`);
+  }
+  const announcementsPath = localePath(locale, 'announcements');
+  const announcementsUrl = `https://kaq.katana-projects.org${announcementsPath}`;
+  const archive = await readFile(join('dist', announcementsPath, 'index.html'), 'utf8');
+  assert(sitemap.includes(`<loc>${announcementsUrl}</loc>`));
+  assert(archive.includes(`<link rel="canonical" href="${announcementsUrl}">`));
+  assert(archive.includes(`<h1>${escapeHtml(messages[locale].announcements)}</h1>`));
+  assert(
+    archive.includes(
+      `<meta name="description" content="${escapeHtml(messages[locale].announcementsDescription)}">`,
+    ),
+  );
+  for (const alternate of locales) {
+    assert(
+      archive.includes(
+        `hreflang="${alternate}" href="https://kaq.katana-projects.org${localePath(alternate, 'announcements')}"`,
+      ),
+    );
   }
   const study = await readFile(join('dist', localePath(locale, 'study'), 'index.html'), 'utf8');
   const copy = messages[locale];

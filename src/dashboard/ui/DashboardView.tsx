@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Announcements } from '../../announcements/Announcements';
 import { savedPlanAlignment } from '../../learningPlan/savedPlanAlignment';
 import { localePath } from '../../locales';
 import { MilestonesPanel } from '../../milestones/MilestonesPanel';
@@ -159,6 +160,7 @@ export function DashboardView(props: DashboardViewProps) {
           </DashboardDensityContext.Provider>
         </section>
       )}
+      <Announcements />
       {props.owner === 'guest' && props.consented && (
         <aside className="card dashboard-account-pitch">
           <div>

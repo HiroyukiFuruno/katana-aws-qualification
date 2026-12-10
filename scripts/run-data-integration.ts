@@ -118,7 +118,7 @@ function applyMigrations(migrations: readonly string[]) {
       '-d',
       'kaq_data',
       '-f',
-      `/migrations/${migration}`,
+      migration.startsWith('/') ? migration : `/migrations/${migration}`,
     ]);
   }
 }
@@ -144,7 +144,7 @@ try {
   await verifyLearningPlanTrackingPostgrest();
   await verifyMilestoneClient();
   await verifyFundamentalsShadowAdminRest();
-  applyMigrations(dataMigrations.slice(cleanupIndex));
+  applyMigrations([...dataMigrations.slice(cleanupIndex), '/verification/verify-unit-scope.sql']);
 } finally {
   run('docker', [...compose, 'down', '--volumes']);
 }

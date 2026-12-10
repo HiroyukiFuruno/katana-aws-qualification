@@ -1,16 +1,22 @@
 import { isAuthRetryableFetchError } from '@supabase/auth-js';
 import type { ProgressRpcClient } from './types';
 
-const readableTables: Record<string, string> = {
-  learning_events: 'received_at,event_id',
-  exam_sessions: 'started_at,exam_id',
-  exam_responses: 'exam_id,question_key',
-  earned_certifications: 'certification_id',
-  assessment_answers: 'assessment_id',
-  migration_manifests: 'created_at,manifest_id',
-  migration_items: 'manifest_id,source_row_id',
-  roadmap_profiles: 'user_id',
-  learning_state: 'user_id',
+const readableTables: Record<string, { columns: string; order: string }> = {
+  // Keep the history projection aligned with memberEventCodec. The initial
+  // progress read only needs fields used to rebuild an event.
+  learning_events: {
+    columns:
+      'schema_version,question_id,question_revision,category,source_version,answered_at,selected,correct,answer_format,is_correct,duration_ms,attempt_number,prior_incorrect_count,mode,exam_id,review_correct,reward,certification_id,event_id',
+    order: 'received_at,event_id',
+  },
+  exam_sessions: { columns: '*', order: 'started_at,exam_id' },
+  exam_responses: { columns: '*', order: 'exam_id,question_key' },
+  earned_certifications: { columns: '*', order: 'certification_id' },
+  assessment_answers: { columns: '*', order: 'assessment_id' },
+  migration_manifests: { columns: '*', order: 'created_at,manifest_id' },
+  migration_items: { columns: '*', order: 'manifest_id,source_row_id' },
+  roadmap_profiles: { columns: '*', order: 'user_id' },
+  learning_state: { columns: '*', order: 'user_id' },
 };
 const identityFields: Record<string, string[]> = {
   learning_events: ['event_id'],
@@ -80,7 +86,8 @@ export function createProgressApi(
     },
     async select<T>(table: string, filters: Record<string, string> = {}): Promise<T> {
       if (!Object.hasOwn(readableTables, table)) throw new Error('Invalid learning table');
-      const query = new URLSearchParams({ select: '*', order: readableTables[table] });
+      const readableTable = readableTables[table];
+      const query = new URLSearchParams({ select: readableTable.columns, order: readableTable.order });
       for (const [column, value] of Object.entries(filters)) {
         if (
           ![

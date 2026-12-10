@@ -5,6 +5,7 @@ import {
   clearGuestConsent,
   dashboardText,
   expectDashboardMetrics,
+  openMemberDashboardAndExpectMetrics,
   saveMemberDashboardAttempts,
   seedGuestDashboardAttempts,
 } from './dashboard.helpers';
@@ -78,8 +79,7 @@ test('member dashboard is isolated from another member and retained guest histor
     await seedGuestDashboardAttempts(firstPage);
     await openMemberCourse(firstPage, first);
     await saveMemberDashboardAttempts(firstPage);
-    await firstPage.goto('/ja/dashboard/');
-    await expectDashboardMetrics(firstPage, '2', '50%');
+    await openMemberDashboardAndExpectMetrics(firstPage, '2', '50%');
 
     await setRealSession(firstPage, second);
     await acceptTermsIfNeeded(firstPage);

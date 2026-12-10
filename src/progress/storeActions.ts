@@ -9,7 +9,6 @@ import { memberAttemptSnapshot, recoverMemberAttempt, retryMemberPending } from 
 import { initializeMemberGeneration } from './storeMemberInitialization';
 import { prepareFreshMemberAttempt } from './storeMemberPreparation';
 import type * as StoreTypes from './storeTypes';
-
 export function createStoreActions(
   input: StoreTypes.ProgressStoreInput,
   {
@@ -42,7 +41,8 @@ export function createStoreActions(
       } else {
         if (!member) throw new Error('A member progress client is required.');
         await initializeMemberGeneration(member, setGeneration);
-        const [events, profile] = await Promise.all([member.loadAttempts(), member.loadProfile()]);
+        const history = input.loadHistory === false ? [] : member.loadAttempts();
+        const [events, profile] = await Promise.all([history, member.loadProfile()]);
         if (getSnapshotVersion() !== version) return getSnapshot();
         ready({
           attempts: events,

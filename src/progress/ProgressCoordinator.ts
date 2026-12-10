@@ -21,6 +21,7 @@ export class ProgressCoordinator {
     private readonly authStore: AuthStore,
     private readonly configuration: ProgressConfiguration | null,
     private readonly storage: BrowserStorage,
+    private readonly loadHistory = true,
   ) {
     setActiveProgressStore(null);
   }
@@ -62,10 +63,8 @@ export class ProgressCoordinator {
     for (const listener of this.listeners) listener();
   }
   private publishStore(store: ProgressStore) {
-    const snapshot = store.getSnapshot();
-    this.publish(
-      snapshot.state === 'ready' ? { status: 'ready', store } : { status: snapshot.state, store: null },
-    );
+    const { state: status } = store.getSnapshot();
+    this.publish({ status, store: status === 'ready' ? store : null });
   }
   private synchronize() {
     const auth = this.authStore.getSnapshot();
@@ -121,6 +120,7 @@ export class ProgressCoordinator {
     store = createProgressStore({
       client,
       isCurrent: () => this.isCurrent(owner, store),
+      loadHistory: this.loadHistory,
       onStaleGeneration: () => void store?.initialize(),
       owner,
       storage: this.storage,

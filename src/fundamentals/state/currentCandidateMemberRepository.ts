@@ -30,9 +30,12 @@ export function createCurrentCandidateMemberLessonRepository(input: {
     },
     async load(asset: LessonRecordAsset, options?: LessonLoadOptions) {
       if (isLegacyLessonVersion(asset.unit.id, asset.contentVersion)) return legacy.load(asset, options);
-      let raw = await input.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
-        p_expected_generation: ready(),
-      });
+      const loadUnit = () =>
+        input.client.rpc<unknown>('load_fundamentals_progress_current_candidate_for_unit', {
+          p_unit_id: asset.unit.id,
+          p_expected_generation: ready(),
+        });
+      let raw = await loadUnit();
       try {
         const candidate = readCurrentCandidateSnapshot(raw, asset);
         if (candidate) return candidate;
@@ -47,9 +50,7 @@ export function createCurrentCandidateMemberLessonRepository(input: {
           p_generation: ready(),
         },
       );
-      raw = await input.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
-        p_expected_generation: ready(),
-      });
+      raw = await loadUnit();
       const candidate = readCurrentCandidateSnapshot(raw, asset);
       if (!candidate) throw new Error('Current candidate lesson snapshot is unavailable.');
       return candidate;

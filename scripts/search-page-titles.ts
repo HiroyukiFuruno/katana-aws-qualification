@@ -10,6 +10,7 @@ export const indexTitles = {
   certifications: 'certGuides',
   'certifications/overview': 'certOverviewSearchTitle',
   glossary: 'glossary',
+  announcements: 'announcements',
   privacy: 'privacy',
   terms: 'termsOfUse',
 } satisfies Record<string, Message>;

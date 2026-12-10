@@ -19,6 +19,7 @@ export const publishedPages = [
   'certifications',
   'certifications/overview',
   'glossary',
+  'announcements',
   'privacy',
   'terms',
   ...certifications.map((cert) => `certifications/${cert.id}`),
@@ -46,6 +47,7 @@ export const publicOverviewPages = new Set([
   'certifications',
   'certifications/overview',
   'glossary',
+  'announcements',
   ...studyCourses.map(({ id }) => `study/${id}`),
   ...studyCourses.map(({ id }) => `certifications/${id}`),
 ]);

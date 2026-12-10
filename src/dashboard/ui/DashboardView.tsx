@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Announcements } from '../../announcements/Announcements';
 import { savedPlanAlignment } from '../../learningPlan/savedPlanAlignment';
 import { localePath } from '../../locales';
 import { MilestonesPanel } from '../../milestones/MilestonesPanel';
@@ -81,6 +82,7 @@ export function DashboardView(props: DashboardViewProps) {
             )}
           </div>
         </header>
+        <Announcements />
       </PageIntro>
       {!props.consented && props.owner === 'guest' && (
         <section className="notice dashboard-consent">

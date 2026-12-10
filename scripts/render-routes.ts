@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { awsAnnouncementLink } from '../src/announcements/awsSource.ts';
 import { appliedArticleForSlides, appliedPageMetadata } from '../src/applied/routes.ts';
 import { localePath, locales } from '../src/locales.ts';
 import { type Message, messages } from '../src/messages.ts';
@@ -28,11 +29,11 @@ function escapeHtml(value: string) {
 }
 function descriptionFor(entry: string, dictionary: Record<Message, string>, localized?: string) {
   if (localized) return localized;
+  if (entry === 'announcements') return dictionary.announcementsDescription;
   if (entry === 'glossary') return dictionary.glossaryIntro;
   if (entry === 'certifications/overview') return dictionary.certOverviewDescription;
   return dictionary.landingDescription;
 }
-
 for (const locale of locales) {
   const dictionary = messages[locale];
   const content = await localizedBuildContent(locale);
@@ -65,11 +66,13 @@ for (const locale of locales) {
       ),
     );
     const staticBody =
-      entry === 'terms'
-        ? await staticTermsMarkup(locale, dictionary)
-        : lesson
-          ? `<main data-static-lesson="true"><article><h1>${escapeHtml(lesson.body.heading)}</h1><p data-static-overview="true">${escapeHtml(lesson.body.overview)}</p></article></main>`
-          : '';
+      entry === 'announcements'
+        ? `<main id="main"><h1>${escapeHtml(dictionary.announcements)}</h1><p>${description}</p><a href="${escapeHtml(awsAnnouncementLink(locale))}">${escapeHtml(dictionary.announcementsAws)}</a></main>`
+        : entry === 'terms'
+          ? await staticTermsMarkup(locale, dictionary)
+          : lesson
+            ? `<main data-static-lesson="true"><article><h1>${escapeHtml(lesson.body.heading)}</h1><p data-static-overview="true">${escapeHtml(lesson.body.overview)}</p></article></main>`
+            : '';
     const html = template
       .replace('lang="en"', `lang="${locale}"`)
       .replace(
@@ -93,7 +96,6 @@ for (const locale of locales) {
     if (indexable) published.push(origin + path);
   }
 }
-
 for (const locale of locales) {
   const dictionary = messages[locale];
   for (const [entry, title] of Object.entries(accountTitle)) {
@@ -118,7 +120,6 @@ for (const locale of locales) {
     await writeFile(join(directory, 'index.html'), html);
   }
 }
-
 for (const locale of locales) {
   const content = await localizedBuildContent(locale);
   for (const entry of privateLessonPages) {
@@ -143,7 +144,6 @@ for (const locale of locales) {
     await writeFile(join(directory, 'index.html'), html);
   }
 }
-
 await writeFile(
   'dist/sitemap.xml',
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${published.map((url) => `  <url><loc>${url}</loc></url>`).join('\n')}\n</urlset>\n`,

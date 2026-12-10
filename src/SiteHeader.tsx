@@ -126,6 +126,12 @@ export function SiteHeader({ section, subpage }: { section: string; subpage?: st
           >
             {t('glossary')}
           </a>
+          <a
+            href={localePath(locale, 'announcements')}
+            aria-current={section === 'announcements' ? 'page' : undefined}
+          >
+            {t('announcements')}
+          </a>
         </nav>
       </div>
     </header>

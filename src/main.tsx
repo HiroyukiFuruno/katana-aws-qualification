@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AnalyticsSettings } from './AnalyticsSettings';
 import { useAcceptedMemberHomeRedirect } from './terms/useAcceptedMemberHomeRedirect';
 import './applied/applied-case.css';
+import { AnnouncementsPage } from './announcements/Announcements';
 import { appliedArticleForSlides } from './applied/routes';
 import { AccountPages } from './auth/AccountPages';
 import { AccountPrivacy } from './auth/AccountPrivacy';
@@ -144,6 +145,8 @@ function App() {
         <CertificationOverview />
       ) : section === 'certifications' ? (
         <CertificationPages id={courseId} />
+      ) : section === 'announcements' ? (
+        <AnnouncementsPage />
       ) : section === 'glossary' ? (
         <GlossaryPage />
       ) : section === 'privacy' ? (

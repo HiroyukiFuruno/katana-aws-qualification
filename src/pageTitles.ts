@@ -14,6 +14,7 @@ const titles: Record<string, Message> = {
   certifications: 'certGuides',
   'certifications/overview': 'certOverviewSearchTitle',
   glossary: 'glossary',
+  announcements: 'announcements',
   privacy: 'privacy',
   terms: 'termsOfUse',
   ...accountTitle,

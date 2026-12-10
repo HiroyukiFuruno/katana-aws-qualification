@@ -1,12 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defineConfig, type HtmlTagDescriptor, loadEnv } from 'vite';
+import { type Connect, defineConfig, type HtmlTagDescriptor, loadEnv } from 'vite';
+import { GET as getAwsAnnouncements } from './api/aws-announcements.ts';
 import { catalogStats } from './scripts/catalog-stats.ts';
 import { certifications, studyCourses } from './src/certifications.ts';
 import { documentImageAttributes } from './src/images/catalog.ts';
 import { messages } from './src/messages.ts';
 import { pageTitle } from './src/pageTitles.ts';
 import { routeAt } from './src/routes.ts';
+
+const announcementsMiddleware: Connect.NextHandleFunction = (request, response, next) => {
+  const url = new URL(request.url ?? '/', 'http://localhost');
+  if (request.method !== 'GET' || !/^\/api\/aws-announcements\/?$/u.test(url.pathname)) {
+    next();
+    return;
+  }
+  void getAwsAnnouncements(new Request(url)).then(async (result) => {
+    response.writeHead(result.status, Object.fromEntries(result.headers));
+    response.end(await result.text());
+  }, next);
+};
 
 export default defineConfig(({ command, isPreview, mode }) => {
   const env = loadEnv(mode, process.cwd());
@@ -35,6 +48,15 @@ export default defineConfig(({ command, isPreview, mode }) => {
       __KAQ_CATALOG_STATS__: JSON.stringify({ certifications: certificationCount, questions }),
     },
     plugins: [
+      {
+        name: 'local-aws-announcements',
+        configureServer(server) {
+          server.middlewares.use(announcementsMiddleware);
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use(announcementsMiddleware);
+        },
+      },
       {
         name: 'localized-document-metadata',
         transformIndexHtml(html, context) {

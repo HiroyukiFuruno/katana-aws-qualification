@@ -42,6 +42,7 @@ async function renderLanding(locale: (typeof locales)[number]) {
         <a href={localePath(locale, 'certifications/overview')}>{copy.certOverviewTitle}</a>
         <a href={localePath(locale, 'study')}>{copy.study}</a>
         <a href={localePath(locale, 'assessment')}>{copy.skillsAssessment}</a>
+        <a href={localePath(locale, 'announcements')}>{copy.announcements}</a>
       </nav>
       <footer>
         <a href={`https://katana-series.katana-projects.org${localePath(locale)}`}>

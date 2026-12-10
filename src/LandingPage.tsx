@@ -3,6 +3,7 @@ import { AccountBenefits } from './auth/AccountBenefits';
 import { LandingAccount } from './LandingAccount';
 import { LandingFaq } from './LandingFaq';
 import { LandingPaths, LandingValues } from './LandingJourney';
+import { LandingLocaleLinks } from './LandingLocaleLinks';
 import { LandingConcept, LandingHero } from './LandingStory';
 import { PageIntro } from './PageIntro';
 import { usePreferences } from './preferences';
@@ -10,7 +11,7 @@ import { SiteAd } from './SiteAd';
 import './landing.css';
 
 export function LandingPage() {
-  const { t } = usePreferences();
+  const { locale, t } = usePreferences();
   return (
     <main id="main" className="landing">
       <PageIntro>
@@ -30,6 +31,7 @@ export function LandingPage() {
           <AccountBenefits context="home" />
         </details>
         <LandingFaq />
+        <LandingLocaleLinks locale={locale} />
       </div>
     </main>
   );

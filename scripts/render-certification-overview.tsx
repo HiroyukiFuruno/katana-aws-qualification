@@ -6,6 +6,7 @@ import {
   CertificationOverviewLink,
 } from '../src/CertificationOverviewContent.tsx';
 import type { SiteContent } from '../src/contentTypes.ts';
+import { LandingLocaleLinks } from '../src/LandingLocaleLinks.tsx';
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
 import { StudyEntryCards } from '../src/StudyEntryCards.tsx';
@@ -44,6 +45,7 @@ async function renderLanding(locale: (typeof locales)[number]) {
         <a href={localePath(locale, 'assessment')}>{copy.skillsAssessment}</a>
         <a href={localePath(locale, 'announcements')}>{copy.announcements}</a>
       </nav>
+      <LandingLocaleLinks locale={locale} />
       <footer>
         <a href={`https://katana-series.katana-projects.org${localePath(locale)}`}>
           {copy.katanaWebsite}

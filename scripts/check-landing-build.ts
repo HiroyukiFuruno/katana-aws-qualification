@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { appliedDirectory, appliedIndexPage } from '../src/applied/routes.ts';
 import { studyCourses } from '../src/certifications.ts';
+import localeNames from '../src/locale-names.json' with { type: 'json' };
 import { localePath, locales } from '../src/locales.ts';
 import { messages } from '../src/messages.ts';
 import {
@@ -33,6 +34,30 @@ for (const locale of locales) {
   for (const page of ['study', 'assessment', 'certifications/overview', 'announcements']) {
     assert(html.includes(`href="${localePath(locale, page)}"`), `${locale}: link to ${page}`);
   }
+  const localeNavigation = html.match(/<nav class="landing-locale-links"[^>]*>(.*?)<\/nav>/s)?.[1];
+  assert(localeNavigation, `${locale}: render language navigation in initial HTML`);
+  const languageLinks = [
+    ...localeNavigation.matchAll(
+      /<a href="([^"]+)" hrefLang="([^"]+)" lang="([^"]+)"([^>]*)>([^<]+)<\/a>/g,
+    ),
+  ];
+  assert.deepEqual(
+    languageLinks.map(([, href, hrefLang, lang, attributes, label]) => [
+      href,
+      hrefLang,
+      lang,
+      attributes,
+      label,
+    ]),
+    locales.map((language) => [
+      localePath(language),
+      language,
+      language,
+      language === locale ? ' aria-current="page"' : '',
+      escapeHtml(localeNames[language]),
+    ]),
+    `${locale}: link to every language top with the current language marked`,
+  );
   const announcementsPath = localePath(locale, 'announcements');
   const announcementsUrl = `https://kaq.katana-projects.org${announcementsPath}`;
   const archive = await readFile(join('dist', announcementsPath, 'index.html'), 'utf8');
@@ -115,4 +140,6 @@ assert(messages.ja.landingUsesTitle.includes('AWS認定資格'));
 assert(messages.ja.landingSearchTitle.includes('AWS認定資格'));
 assert(messages.ja.landingConceptUses.includes('AWS認定資格の試験対策'));
 assert(messages.ja.landingDescription.includes('AWS認定資格の試験対策'));
-console.log(`Validated landing metadata and study entry links in ${locales.length} languages`);
+console.log(
+  `Validated landing metadata, language links, and study entry links in ${locales.length} languages`,
+);

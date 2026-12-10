@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { ProgressApiError } from '../src/progress/api';
 import type { ProgressRpcClient } from '../src/progress/types';
 import { requestAsRole } from '../test/data/rest-client';
 import { env, run, compose as sharedCompose } from './current-candidate-integration-shared';
@@ -73,7 +74,19 @@ export async function rpc<T>(name: string, args: Record<string, unknown>, subjec
     method: 'POST',
     body: args,
   });
-  if (!response.ok) throw new Error(`${name}: ${response.status} ${await response.text()}`);
+  if (!response.ok) {
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    const code =
+      body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'
+        ? body.code
+        : null;
+    const error = new ProgressApiError(response.status, code);
+    error.message = `${name}: ${response.status} ${await response.text()}`;
+    throw error;
+  }
   return (await response.json()) as T;
 }
 

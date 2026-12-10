@@ -82,7 +82,6 @@ export function DashboardView(props: DashboardViewProps) {
             )}
           </div>
         </header>
-        <Announcements />
       </PageIntro>
       {!props.consented && props.owner === 'guest' && (
         <section className="notice dashboard-consent">
@@ -161,6 +160,7 @@ export function DashboardView(props: DashboardViewProps) {
           </DashboardDensityContext.Provider>
         </section>
       )}
+      <Announcements />
       {props.owner === 'guest' && props.consented && (
         <aside className="card dashboard-account-pitch">
           <div>

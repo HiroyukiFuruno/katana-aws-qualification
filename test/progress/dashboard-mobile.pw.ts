@@ -25,6 +25,8 @@ test('mobile dashboard switches charts and keeps detailed data behind the chosen
   await expect(page.getByRole('tabpanel')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: t.dashboardOverviewDaily })).toBeVisible();
   await expect(page.getByRole('heading', { name: t.dashboardRecommendationTitle })).toBeInViewport();
+  const announcements = page.getByRole('region', { name: t.announcements });
+  await expect(announcements.getByRole('listitem')).toHaveCount(3);
   await trend.scrollIntoViewIfNeeded();
   await expect(trend.locator('.dashboard-viz-svg')).toBeInViewport({ ratio: 0.5 });
   await expect(table).toBeHidden();

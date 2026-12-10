@@ -22,6 +22,32 @@ const attempt: Attempt = {
   sourceVersion: '2026-11',
 };
 
+test('the member summary path initializes and retries without reading all attempt rows', async () => {
+  const rpcNames: string[] = [];
+  const store = createProgressStore({
+    client: {
+      async rpc(name) {
+        rpcNames.push(name);
+        if (name === 'initialize_learning_state') return 3;
+        if (name === 'load_roadmap_profile_snapshot_v2') return [];
+        throw new Error(`Unexpected RPC: ${name}`);
+      },
+      async select(table) {
+        throw new Error(`The summary path fetched ${table}`);
+      },
+    },
+    isCurrent: () => true,
+    loadHistory: false,
+    owner: { kind: 'member', generation: 1, userId: 'member-a' },
+    storage: memoryStorage(),
+  });
+
+  expect(await store.initialize()).toMatchObject({ state: 'ready', attempts: [] });
+  await store.retryPending();
+  expect(store.getSnapshot()).toMatchObject({ state: 'ready', attempts: [] });
+  expect(rpcNames).toContain('load_roadmap_profile_snapshot_v2');
+});
+
 test('a guest without learning-record consent keeps progress only in memory', async () => {
   const local = memoryStorage();
   const store = createProgressStore({

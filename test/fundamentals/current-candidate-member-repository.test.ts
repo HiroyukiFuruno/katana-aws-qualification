@@ -53,10 +53,11 @@ describe('current candidate member repository', () => {
   test('ensures a newly published version after a legacy-only load response', async () => {
     const calls: string[] = [];
     const client: ProgressRpcClient = {
-      async rpc(name) {
+      async rpc(name, args) {
         calls.push(name);
         if (name === 'initialize_learning_state') return 0;
-        if (name === 'load_fundamentals_progress_current_candidate') {
+        if (name === 'load_fundamentals_progress_current_candidate_for_unit') {
+          expect(args).toEqual({ p_unit_id: asset.unit.id, p_expected_generation: 0 });
           return calls.filter((call) => call === name).length === 1
             ? candidate('review-v1', 3)
             : candidate(asset.contentVersion, 4);
@@ -81,19 +82,20 @@ describe('current candidate member repository', () => {
     expect(result.contentVersion).toBe(asset.contentVersion);
     expect(calls).toEqual([
       'initialize_learning_state',
-      'load_fundamentals_progress_current_candidate',
+      'load_fundamentals_progress_current_candidate_for_unit',
       'ensure_fundamentals_progress_current_candidate_for_current_user',
-      'load_fundamentals_progress_current_candidate',
+      'load_fundamentals_progress_current_candidate_for_unit',
     ]);
   });
 
   test('does not hide corruption when the requested version is already present', async () => {
     const calls: string[] = [];
     const client: ProgressRpcClient = {
-      async rpc(name) {
+      async rpc(name, args) {
         calls.push(name);
         if (name === 'initialize_learning_state') return 0;
-        if (name === 'load_fundamentals_progress_current_candidate') {
+        if (name === 'load_fundamentals_progress_current_candidate_for_unit') {
+          expect(args).toEqual({ p_unit_id: asset.unit.id, p_expected_generation: 0 });
           return [
             {
               unitId: asset.unit.id,
@@ -127,6 +129,9 @@ describe('current candidate member repository', () => {
     await expect(repository.load(asset)).rejects.toThrow(
       'A completed slide is outside the published plan.',
     );
-    expect(calls).toEqual(['initialize_learning_state', 'load_fundamentals_progress_current_candidate']);
+    expect(calls).toEqual([
+      'initialize_learning_state',
+      'load_fundamentals_progress_current_candidate_for_unit',
+    ]);
   });
 });

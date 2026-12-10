@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import type { Locale } from '../../src/locales';
 import ja from '../../src/locales/ja.json' with { type: 'json' };
 import { messages } from '../../src/messages';
@@ -9,6 +9,20 @@ const historyKey = 'saa-study.attempts.v1';
 const consentKey = 'katana.learning-progress-consent.v1';
 
 export { ja as dashboardText };
+
+export async function openMemberDashboardAndExpectMetrics(page: Page, count: string, rate: string) {
+  const paths: string[] = [];
+  const record = (request: Request) => paths.push(new URL(request.url()).pathname);
+  page.on('request', record);
+  try {
+    await page.goto('/ja/dashboard/');
+    await expectDashboardMetrics(page, count, rate);
+    expect(paths.some((path) => path.endsWith('/rpc/dashboard_summary'))).toBe(true);
+    expect(paths.some((path) => path.endsWith('/learning_events'))).toBe(false);
+  } finally {
+    page.off('request', record);
+  }
+}
 
 async function questions(page: Page) {
   return page.evaluate(async () => {

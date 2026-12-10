@@ -22,7 +22,7 @@ test('progress reads every server-limited page with authenticated requests', asy
       async () => 'verified-token',
       () => true,
     );
-    expect(await api.select('learning_events')).toEqual([
+    expect(await api.select('learning_events', {}, 'attempts')).toEqual([
       { event_id: 'a' },
       { event_id: 'b' },
       { event_id: 'c' },
@@ -30,6 +30,11 @@ test('progress reads every server-limited page with authenticated requests', asy
     expect(new Headers(requests[0].headers).get('Authorization')).toBe('Bearer verified-token');
     expect(new Headers(requests[1].headers).get('Range')).toBe('2-1001');
     expect(new Headers(requests[0].headers).get('apikey')).toBe('public-key');
+    const requestUrl = String((globalThis.fetch as ReturnType<typeof mock>).mock.calls[0]?.[0]);
+    expect(requestUrl).toContain(
+      'select=schema_version%2Cquestion_id%2Cquestion_revision%2Ccategory%2Csource_version%2Canswered_at%2Cselected%2Ccorrect%2Canswer_format%2Cis_correct%2Cduration_ms%2Cattempt_number%2Cprior_incorrect_count%2Cmode%2Cexam_id%2Creview_correct%2Creward%2Ccertification_id%2Cevent_id',
+    );
+    expect(requestUrl).not.toContain('select=*');
   } finally {
     globalThis.fetch = original;
   }

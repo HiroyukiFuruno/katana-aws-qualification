@@ -2,6 +2,7 @@ import type { ProgressRpcClient } from '../../progress/types';
 import { isLegacyLessonVersion } from '../delivery/legacyRecordAsset';
 import type { LessonRecordAsset } from '../delivery/recordAsset';
 import {
+  createCurrentCandidateProgressLoader,
   readCurrentCandidateCheckpointSelection,
   resolveCurrentCandidateDraft,
 } from './currentCandidateMemberReads';
@@ -17,6 +18,7 @@ export function createCurrentCandidateMemberLessonRepository(input: {
   isCurrent: () => boolean;
 }) {
   const legacy = createMemberLessonRepository(input);
+  const loadUnit = createCurrentCandidateProgressLoader(input.client);
   let generation: number | undefined;
   const ready = () => {
     if (generation === undefined) throw new Error('Lesson repository is not initialized');
@@ -30,9 +32,7 @@ export function createCurrentCandidateMemberLessonRepository(input: {
     },
     async load(asset: LessonRecordAsset, options?: LessonLoadOptions) {
       if (isLegacyLessonVersion(asset.unit.id, asset.contentVersion)) return legacy.load(asset, options);
-      let raw = await input.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
-        p_expected_generation: ready(),
-      });
+      let raw = await loadUnit(asset.unit.id, ready());
       try {
         const candidate = readCurrentCandidateSnapshot(raw, asset);
         if (candidate) return candidate;
@@ -47,9 +47,7 @@ export function createCurrentCandidateMemberLessonRepository(input: {
           p_generation: ready(),
         },
       );
-      raw = await input.client.rpc<unknown>('load_fundamentals_progress_current_candidate', {
-        p_expected_generation: ready(),
-      });
+      raw = await loadUnit(asset.unit.id, ready());
       const candidate = readCurrentCandidateSnapshot(raw, asset);
       if (!candidate) throw new Error('Current candidate lesson snapshot is unavailable.');
       return candidate;

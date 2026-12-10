@@ -31,7 +31,13 @@ const storage: BrowserStorage = {
   removeItem: (key) => localStorage.removeItem(key),
 };
 
-export function ProgressProvider({ children }: { children: ReactNode }) {
+export function ProgressProvider({
+  children,
+  loadHistory = true,
+}: {
+  children: ReactNode;
+  loadHistory?: boolean;
+}) {
   const { authStore } = useAccount();
   const [coordinator] = useState(
     () =>
@@ -44,6 +50,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
             })
           : null,
         storage,
+        loadHistory,
       ),
   );
   useEffect(() => coordinator.start(), [coordinator]);

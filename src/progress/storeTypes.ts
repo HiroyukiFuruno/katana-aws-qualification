@@ -76,6 +76,7 @@ export type ProgressStoreInput = {
   onStaleGeneration?: () => void;
   onProfileConflict?: () => void;
   owner: ProgressOwner;
+  loadHistory?: boolean;
   storage: BrowserStorage;
 };
 

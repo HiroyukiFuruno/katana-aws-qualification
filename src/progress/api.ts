@@ -1,6 +1,10 @@
 import { isAuthRetryableFetchError } from '@supabase/auth-js';
 import type { ProgressRpcClient } from './types';
 
+// 履歴画面の列は memberEventCodec に合わせ、移行照合には完全な行を返す。
+const attemptColumns =
+  'schema_version,question_id,question_revision,category,source_version,answered_at,selected,correct,answer_format,is_correct,duration_ms,attempt_number,prior_incorrect_count,mode,exam_id,review_correct,reward,certification_id,event_id';
+
 const readableTables: Record<string, string> = {
   learning_events: 'received_at,event_id',
   exam_sessions: 'started_at,exam_id',
@@ -78,9 +82,14 @@ export function createProgressApi(
       });
       return result.body as T;
     },
-    async select<T>(table: string, filters: Record<string, string> = {}): Promise<T> {
+    async select<T>(
+      table: string,
+      filters: Record<string, string> = {},
+      projection?: 'attempts',
+    ): Promise<T> {
       if (!Object.hasOwn(readableTables, table)) throw new Error('Invalid learning table');
-      const query = new URLSearchParams({ select: '*', order: readableTables[table] });
+      const columns = table === 'learning_events' && projection === 'attempts' ? attemptColumns : '*';
+      const query = new URLSearchParams({ select: columns, order: readableTables[table] });
       for (const [column, value] of Object.entries(filters)) {
         if (
           ![

@@ -6,9 +6,8 @@ import { assertContentPayloadHash, contentPayloadHash } from './content-translat
 import { validateTranslation } from './content-translation-validation';
 import { legacyQuestionTranslation } from './legacy-question-translation';
 import { validateNaturalReview } from './natural-question-review';
-import { naturalQuestionHash } from './natural-translation-content';
+import { naturalQuestionHash, questionTranslationSource } from './natural-translation-content';
 import { targetLocalesFor } from './natural-translation-schema';
-import { contentJobs } from './translation-data';
 
 type Provenance = {
   sourceHash: string;
@@ -17,18 +16,18 @@ type Provenance = {
 };
 const hash = contentPayloadHash;
 
-export async function legacyNaturalExports() {
+export async function legacyNaturalExports(locales = targetLocalesFor('ja')) {
   const paths = [aiBusinessStrategistCourse.mock, ...(aiBusinessStrategistCourse.archives ?? [])].filter(
     (path): path is string => Boolean(path),
   );
-  const jobs = await contentJobs();
-  const sources = paths.map((path) => {
-    const job = jobs.find((job) => job.path === path);
-    assert(job, `Missing legacy source bank: ${path}`);
-    return job;
-  });
+  const sources = await Promise.all(
+    paths.map(async (path) => {
+      const questions: Question[] = JSON.parse(await readFile(`public/${path}`, 'utf8'));
+      return { path, data: questions.map(questionTranslationSource) };
+    }),
+  );
   const outputs = [];
-  for (const locale of targetLocalesFor('ja')) {
+  for (const locale of locales) {
     const manifest: Record<string, Provenance> = JSON.parse(
       await readFile(`public/translations/${locale}/natural-manifest.json`, 'utf8'),
     );

@@ -41,7 +41,7 @@
 
 ## scs-c03-practice-04
 - revision: 3 / 正答: A
-- AWS根拠: https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-findings.html — 組織をtrust zoneとするIAM Access Analyzer外部アクセスanalyzerは未使用アクセスも検出する。
+- AWS根拠: https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-findings.html — 組織を信頼ゾーンとする外部アクセスアナライザーは、実際のアクセス履歴がなくても組織外へのアクセスを許可するポリシーを検出する。未使用アクセスの分析は別のアナライザーで行う。
 - 誤答判断・条件変更: Bはunused access analyzer、Cは組織内も外部扱い、Dは実アクセス履歴だけでpolicy潜在許可を検出できない。
 - locale別実読境界:
 - ja: question SHA a951a26d6c6b583b86b99707b0d5503e6961ec47b7fea6842203450a0ee47d86; prompt=共有サービスの監査では、S3バケットのポリシーが組織外のIAM主体に読み取りを許し得るかを調べる。過去に読み取りが発生していない場合も検出し、同じ組織内のアカウントへの許可は調査対; 正答=組織を信頼ゾーンとするIAM Access Analyzerの外部アクセスアナライザーを、対象リージョンで使用する。; learning=組織を信頼ゾーンにしたIAM Access Analyzerの外部アクセス評価 / 対象のポリシーによって組織外のどの主体がアクセス可能かを評価し、実際のアクセスを必要としない。

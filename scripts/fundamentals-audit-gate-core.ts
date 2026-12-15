@@ -101,18 +101,20 @@ export function validateAsset(asset: Asset, entry: Unit, label: string): Questio
     !same(checkpointIds, entry.checkpointIds) ||
     !same(finalIds, entry.finalQuestionIds) ||
     new Set(actual.map((question) => question.id)).size !== actual.length ||
-    actual.some(
-      (question) =>
+    actual.some((question) => {
+      const choices = question.choices;
+      return (
         question.unitId !== entry.unitId ||
         !Number.isInteger(question.revision) ||
         question.revision < 1 ||
         question.correct.length === 0 ||
         !question.prompt?.trim() ||
-        !question.choices?.length ||
-        new Set(question.choices.map((choice) => choice.id)).size !== question.choices.length ||
-        question.correct.some((id) => !question.choices.some((choice) => choice.id === id)) ||
-        question.choices.some((choice) => !choice.text.trim() || !choice.explanation?.trim()),
-    )
+        !choices?.length ||
+        new Set(choices.map((choice) => choice.id)).size !== choices.length ||
+        question.correct.some((id) => !choices?.some((choice) => choice.id === id)) ||
+        choices.some((choice) => !choice.text.trim() || !choice.explanation?.trim())
+      );
+    })
   )
     fail(`${label}: invalid question sequence`);
   return actual;

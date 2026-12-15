@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { locales } from '../src/locales';
 import { sourceLocaleOf } from '../src/questionSourceLocale';
+import { hasRequiredAuditSources } from './audit-evidence-source-policy';
 import { assertNoHeldReviewedQuestions, loadAuditHolds } from './scs-audit-holds';
 
 export const auditLocales = locales;
@@ -133,11 +134,7 @@ export function checkAuditEvidence(root: string, ledger: Ledger) {
         throw new Error(`${entry.id}: missing reviewed locale ${locale}`);
       }
     }
-    if (
-      !/^[-*] AWS根拠: https:\/\/(?:docs\.aws\.amazon\.com|aws\.amazon\.com)\/\S+\s+—\s+\S.+$/m.test(
-        section,
-      )
-    ) {
+    if (!hasRequiredAuditSources(entry.id, expected.get(entry.id)?.revision ?? -1, section)) {
       throw new Error(`${entry.id}: missing AWS source`);
     }
     reviewed += 1;

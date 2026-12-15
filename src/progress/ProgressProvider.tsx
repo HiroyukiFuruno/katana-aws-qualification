@@ -34,9 +34,13 @@ const storage: BrowserStorage = {
 export function ProgressProvider({
   children,
   loadHistory = true,
+  historyCertificationId,
+  historyQuestionIds,
 }: {
   children: ReactNode;
   loadHistory?: boolean;
+  historyCertificationId?: string;
+  historyQuestionIds?: () => Promise<ReadonlySet<string>>;
 }) {
   const { authStore } = useAccount();
   const [coordinator] = useState(
@@ -51,6 +55,8 @@ export function ProgressProvider({
           : null,
         storage,
         loadHistory,
+        historyCertificationId,
+        historyQuestionIds,
       ),
   );
   useEffect(() => coordinator.start(), [coordinator]);

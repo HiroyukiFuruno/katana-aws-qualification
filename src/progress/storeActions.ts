@@ -5,8 +5,12 @@ import type { StoreActionDependencies } from './storeActionTypes';
 import { resetGuestProgress } from './storeGuestExams';
 import { updateGuestHistory } from './storeGuestHistory';
 import { loadGuestProgress } from './storeGuestLoad';
-import { memberAttemptSnapshot, recoverMemberAttempt, retryMemberPending } from './storeMemberAttempts';
-import { initializeMemberGeneration } from './storeMemberInitialization';
+import {
+  memberAttemptSnapshotForInput,
+  recoverMemberAttempt,
+  retryMemberPending,
+} from './storeMemberAttempts';
+import { loadMemberProgress } from './storeMemberInitialization';
 import { prepareFreshMemberAttempt } from './storeMemberPreparation';
 import type * as StoreTypes from './storeTypes';
 export function createStoreActions(
@@ -40,16 +44,9 @@ export function createStoreActions(
         });
       } else {
         if (!member) throw new Error('A member progress client is required.');
-        await initializeMemberGeneration(member, setGeneration);
-        const history = input.loadHistory === false ? [] : member.loadAttempts();
-        const [events, profile] = await Promise.all([history, member.loadProfile()]);
+        const progress = await loadMemberProgress(member, setGeneration, input);
         if (getSnapshotVersion() !== version) return getSnapshot();
-        ready({
-          attempts: events,
-          corruptRows: 0,
-          profile: profile.profile,
-          profileRevision: profile.revision,
-        });
+        ready(progress);
         if (queue?.hasPending()) failed('save');
       }
     } catch {
@@ -85,11 +82,13 @@ export function createStoreActions(
             prepare,
             flushed,
             getSnapshot,
+            input.historyQuestionIds,
+            input.historyCertificationId,
           );
           fresh = prepared.fresh;
           return prepared.preparation;
         });
-        ready(memberAttemptSnapshot(getSnapshot(), result.flushed, fresh));
+        ready(memberAttemptSnapshotForInput(getSnapshot(), result.flushed, fresh, input));
         return result.attempt;
       } catch (error) {
         await recoverMemberAttempt(input, error, queue, member, getSnapshot, ready, failed);

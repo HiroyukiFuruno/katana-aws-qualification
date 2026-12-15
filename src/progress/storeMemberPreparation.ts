@@ -3,7 +3,7 @@ import { isTransientProgressReadError } from './api';
 import type { MemberEvent, MemberProgressRepository } from './member';
 import type { PendingEvent } from './retryOutboxStorage';
 import type { QueuePreparation } from './retryQueuePreparation';
-import { mergeMemberAttempts } from './storeMemberAttempts';
+import { mergeMemberAttempts, scopedFlushed } from './storeMemberAttempts';
 import type { ProgressSnapshot } from './storeTypes';
 
 type PrepareAttempt = (attempts: Attempt[]) => Attempt;
@@ -14,14 +14,17 @@ export async function prepareFreshMemberAttempt(
   prepare: PrepareAttempt | undefined,
   flushed: PendingEvent[],
   getSnapshot: () => ProgressSnapshot,
+  questionIds?: ReadonlySet<string>,
+  certificationId?: string,
 ): Promise<{ fresh: MemberEvent[]; preparation: QueuePreparation }> {
   let fresh: MemberEvent[] = [];
+  const scoped = scopedFlushed(flushed, questionIds, certificationId);
   try {
     fresh = await member.loadAttempts(attempt);
     member.assertCurrent();
     return {
       fresh,
-      preparation: prepare?.(mergeMemberAttempts(getSnapshot().attempts, flushed, fresh)) ?? attempt,
+      preparation: prepare?.(mergeMemberAttempts(getSnapshot().attempts, scoped, fresh)) ?? attempt,
     };
   } catch (error) {
     if (!isTransientProgressReadError(error)) throw error;
@@ -29,7 +32,7 @@ export async function prepareFreshMemberAttempt(
     return {
       fresh,
       preparation: {
-        attempt: prepare?.(mergeMemberAttempts(getSnapshot().attempts, flushed)) ?? attempt,
+        attempt: prepare?.(mergeMemberAttempts(getSnapshot().attempts, scoped)) ?? attempt,
         rethrow: error,
       },
     };

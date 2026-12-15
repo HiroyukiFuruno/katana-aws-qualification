@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { ProgressApiError } from '../src/progress/api';
 import { createMemberExamRepository } from '../src/progress/examRepository';
 import type { ProgressRpcClient } from '../src/progress/types';
 
@@ -6,6 +7,7 @@ test('migrated submitted sessions use exam event chronology over dated sessions'
   const client: ProgressRpcClient = {
     async rpc<T>(name: string) {
       if (name === 'read_learning_clock') return '2026-11-20T00:00:00Z' as T;
+      if (name === 'load_latest_submitted_exam_v2') throw new ProgressApiError(404, 'PGRST202');
       throw new Error(`Unexpected RPC ${name}`);
     },
     async select<T>(table: string) {

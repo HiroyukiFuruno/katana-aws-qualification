@@ -72,6 +72,8 @@ export type ProgressStoreActions = Pick<
 >;
 export type ProgressStoreInput = {
   client?: ProgressRpcClient;
+  historyCertificationId?: string;
+  historyQuestionIds?: ReadonlySet<string>;
   isCurrent: () => boolean;
   onStaleGeneration?: () => void;
   onProfileConflict?: () => void;

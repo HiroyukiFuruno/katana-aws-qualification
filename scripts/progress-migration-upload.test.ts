@@ -77,10 +77,12 @@ test('manifest requests differ when equal raw values belong to different source 
 
 test('cookie rows are accepted only when every historical incorrect ID exists remotely', async () => {
   const rejected: string[] = [];
+  const incompleteFilters: (Record<string, string> | undefined)[] = [];
   const incomplete = {
     reject: async (_manifest: string, _row: string, reason: string) => void rejected.push(reason),
     repository: {
-      async loadAttempts() {
+      async loadAttempts(_question?: unknown, filters?: Record<string, string>) {
+        incompleteFilters.push(filters);
         return [{ isCorrect: false, questionId: 'q-1' }];
       },
       async write() {
@@ -96,11 +98,18 @@ test('cookie rows are accepted only when every historical incorrect ID exists re
     });
   }
   expect(rejected).toEqual(['unreconstructed_cookie', 'unreconstructed_cookie']);
+  expect(incompleteFilters).toEqual([{ question_id: 'in.("q-1","missing")' }]);
+  await uploadCookie(incomplete, JSON.stringify(['q,1', 'q)2', 'q"3', 'q\\4']), 'manifest', false);
+  expect(incompleteFilters.at(-1)).toEqual({
+    question_id: 'in.("q,1","q)2","q\\"3","q\\\\4")',
+  });
   const accepted: { name?: string } = {};
+  let acceptedFilters: Record<string, string> | undefined;
   const complete = {
     reject: async () => {},
     repository: {
-      async loadAttempts() {
+      async loadAttempts(_question?: unknown, filters?: Record<string, string>) {
+        acceptedFilters = filters;
         return [{ isCorrect: false, questionId: 'q-1' }];
       },
       async write(name: string) {
@@ -113,5 +122,6 @@ test('cookie rows are accepted only when every historical incorrect ID exists re
     imported: 1,
     rejected: 0,
   });
+  expect(acceptedFilters).toEqual({ question_id: 'in.("q-1")' });
   expect(accepted.name).toBe('accept_migration_row');
 });

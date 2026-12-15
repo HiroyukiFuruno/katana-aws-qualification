@@ -8,3 +8,15 @@ test('completion fails when an AWS source is unavailable', async () => {
   await expect(verifyAuditSources([url], ok)).resolves.toBeUndefined();
   await expect(verifyAuditSources([url], missing)).rejects.toThrow('AWS source unavailable (404)');
 });
+
+test('completion fails on an HTTP redirect instead of following it', async () => {
+  const url = 'https://docs.aws.amazon.com/example';
+  const redirect = (() =>
+    Promise.resolve(
+      new Response(null, {
+        status: 301,
+        headers: { location: 'https://docs.aws.amazon.com/other' },
+      }),
+    )) as typeof fetch;
+  await expect(verifyAuditSources([url], redirect)).rejects.toThrow('AWS source unavailable (301)');
+});

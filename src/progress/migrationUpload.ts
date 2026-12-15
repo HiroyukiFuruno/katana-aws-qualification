@@ -76,7 +76,9 @@ async function migrate(context: MigrationContext, source: LegacyPreviewSource) {
     p_fingerprint: sourceFingerprint,
     p_declared_rows: completedCache ? 0 : declaredRows(source),
   });
-  const manifests = await context.select<ManifestRow[]>('migration_manifests');
+  const manifests = await context.select<ManifestRow[]>('migration_manifests', {
+    manifest_id: `eq.${manifestId}`,
+  });
   const completed = manifests.some(
     (manifest) => manifest.manifest_id === manifestId && manifest.status === 'completed',
   );

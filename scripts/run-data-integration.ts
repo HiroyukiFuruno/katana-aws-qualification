@@ -4,6 +4,7 @@ import { verifyAssessmentPresentationPostgrest } from '../test/data/verify-asses
 import { verifyCertificationMilestonesPostgrest } from '../test/data/verify-certification-milestones-rest.ts';
 import { verifyConcurrentRevisions } from '../test/data/verify-concurrency.ts';
 import { verifyDashboardPostgrest } from '../test/data/verify-dashboard-rest.ts';
+import { verifyExamHistoryRead } from '../test/data/verify-exam-history.ts';
 import { verifyFundamentalsShadowAdminRest } from '../test/data/verify-fundamentals-shadow-admin-rest.ts';
 import { verifyLearningPlanTrackingPostgrest } from '../test/data/verify-learning-plan-tracking-rest.ts';
 import { verifyLearningPlansPostgrest } from '../test/data/verify-learning-plans-rest.ts';
@@ -17,7 +18,6 @@ function run(command: string, args: string[]) {
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed: ${result.status}`);
 }
-
 function psql(userA: string, userB: string) {
   run('docker', [
     ...compose,
@@ -69,7 +69,6 @@ function psql(userA: string, userB: string) {
     '/verification/verify-qualification-transfer.sql',
   ]);
 }
-
 function psqlCutoverGuardAsDatabaseOwner() {
   run('docker', [
     ...compose,
@@ -102,7 +101,6 @@ function psqlCutoverGuardAsDatabaseOwner() {
     '/verification/verify-fundamentals-progress-cutover-guard.sql',
   ]);
 }
-
 function applyMigrations(migrations: readonly string[]) {
   for (const migration of migrations) {
     run('docker', [
@@ -145,6 +143,8 @@ try {
   await verifyMilestoneClient();
   await verifyFundamentalsShadowAdminRest();
   applyMigrations([...dataMigrations.slice(cleanupIndex), '/verification/verify-unit-scope.sql']);
+  const [examUserA, examUserB] = await createSessions();
+  verifyExamHistoryRead(examUserA.user.id, examUserB.user.id);
 } finally {
   run('docker', [...compose, 'down', '--volumes']);
 }

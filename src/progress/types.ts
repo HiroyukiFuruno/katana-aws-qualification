@@ -4,6 +4,15 @@ export type GuestProgressOwner = { kind: 'guest'; generation: number };
 export type MemberProgressOwner = { kind: 'member'; generation: number; userId: string };
 export type ProgressOwner = GuestProgressOwner | MemberProgressOwner;
 
+export function progressOwnerFor(
+  userId: string | undefined,
+  generation: number,
+  configured: boolean,
+): ProgressOwner | null {
+  if (!userId) return { generation, kind: 'guest' };
+  return configured ? { generation, kind: 'member', userId } : null;
+}
+
 export function matchesAuthOwner(auth: AuthState, owner: ProgressOwner) {
   return owner.kind === 'member'
     ? auth.status === 'ready' && auth.account?.id === owner.userId

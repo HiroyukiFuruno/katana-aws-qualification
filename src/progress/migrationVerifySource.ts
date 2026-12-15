@@ -1,7 +1,7 @@
 import { normalizeCertificationId } from '../certificationAliases';
 import { sameStrings } from './migrationCodec';
-import type { MigrationContext } from './migrationContext';
-import { isCompletedExamCache } from './migrationDraftUpload';
+import { loadAttemptsByIds, type MigrationContext } from './migrationContext';
+import { isCanonicalExamId, isCompletedExamCache } from './migrationDraftUpload';
 import { draft, incorrectCookie, profile } from './migrationLegacy';
 import type { LegacyPreviewSource } from './migrationTypes';
 import { hasImportedDraft, hasImportedEvents, type ImportedEvent } from './migrationVerification';
@@ -24,6 +24,7 @@ export async function verify(
   }
   if (source.sourceName === 'exam-draft-local-storage') {
     const saved = draft(raw);
+    if (saved && !isCanonicalExamId(saved.id)) return false;
     if (saved) {
       const details = await Promise.all(
         saved.order.map(async (key) => {
@@ -48,7 +49,7 @@ export async function verify(
             source_version: string;
             state: string;
           }[]
-        >('exam_sessions'),
+        >('exam_sessions', { exam_id: `eq.${saved.id}` }),
         await context.select<
           {
             exam_id: string;
@@ -58,18 +59,27 @@ export async function verify(
             duration_ms: number;
             selected_at: string | null;
           }[]
-        >('exam_responses'),
+        >('exam_responses', { exam_id: `eq.${saved.id}` }),
       )
     );
   }
   if (source.sourceName === 'wrong-cookie-v1' || source.sourceName === 'wrong-index-local-storage') {
     const ids = incorrectCookie(raw);
+    if (!ids) return false;
     const reconstructed = new Set(
-      (await context.repository.loadAttempts())
+      (await loadAttemptsByIds(context, 'question_id', ids))
         .filter((attempt) => !attempt.isCorrect)
         .map((attempt) => attempt.questionId),
     );
-    return !!ids && ids.every((id) => reconstructed.has(id));
+    return ids.every((id) => reconstructed.has(id));
   }
-  return hasImportedEvents(await context.repository.loadAttempts(), expected);
+  if (!expected.length) return true;
+  return hasImportedEvents(
+    await loadAttemptsByIds(
+      context,
+      'event_id',
+      expected.map((item) => item.eventId),
+    ),
+    expected,
+  );
 }

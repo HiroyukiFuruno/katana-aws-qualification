@@ -42,7 +42,9 @@ async function generation(input: LessonMigrationInput) {
 
 async function verifiedManifest(input: LessonMigrationInput, manifestId: string, sourceHash: string) {
   current(input);
-  const manifests = await input.access.client.select<Manifest[]>('migration_manifests');
+  const manifests = await input.access.client.select<Manifest[]>('migration_manifests', {
+    manifest_id: `eq.${manifestId}`,
+  });
   current(input);
   return manifests.some(
     (item) =>

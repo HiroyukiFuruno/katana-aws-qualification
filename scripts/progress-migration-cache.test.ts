@@ -30,18 +30,24 @@ test('completed exam cache matches submitted history without creating a draft', 
       },
     },
   };
+  let sessionFilters: Record<string, string> | undefined;
+  let attemptFilters: Record<string, string> | undefined;
   const context = {
-    select: async () => [
-      {
-        exam_id: draft.id,
-        certification_id: 'saa-c03',
-        source_version: 'v1',
-        question_order: [{ question_id: 'q-1', question_revision: 1 }],
-        state: 'submitted',
-      },
-    ],
+    select: async (_table: string, filters?: Record<string, string>) => {
+      sessionFilters = filters;
+      return [
+        {
+          exam_id: draft.id,
+          certification_id: 'saa-c03',
+          source_version: 'v1',
+          question_order: [{ question_id: 'q-1', question_revision: 1 }],
+          state: 'submitted',
+        },
+      ];
+    },
     repository: {
-      async loadAttempts() {
+      async loadAttempts(_question?: unknown, filters?: Record<string, string>) {
+        attemptFilters = filters;
         return [
           {
             examId: draft.id,
@@ -64,6 +70,15 @@ test('completed exam cache matches submitted history without creating a draft', 
   expect(await isCompletedExamCache(context, draft, [{ certificationId: 'saa-c03', question }])).toBe(
     true,
   );
+  expect(sessionFilters).toEqual({ exam_id: `eq.${draft.id}` });
+  expect(attemptFilters).toEqual({ exam_id: `eq.${draft.id}` });
+  sessionFilters = undefined;
+  expect(
+    await isCompletedExamCache(context, { ...draft, id: 'invalid-id' }, [
+      { certificationId: 'saa-c03', question },
+    ]),
+  ).toBe(false);
+  expect(sessionFilters).toBeUndefined();
   expect(
     await isCompletedExamCache(
       context,

@@ -1,5 +1,7 @@
 import type { Attempt } from '../attempts';
+import { ProgressApiError } from './api';
 import { eventFromRow, eventPayload, type MemberEvent } from './memberEventCodec';
+import { profilePresentation } from './profileCodec';
 import type { Profile } from './profileTypes';
 import type { MemberProgressOwner, ProgressOperation, ProgressRpcClient } from './types';
 import { assertCurrentProgressOwner } from './types';
@@ -13,35 +15,20 @@ type ProfileSnapshotRow = {
   revision: number;
 };
 
-function profilePresentation(value: unknown): Pick<Profile, 'optionOrders' | 'order'> {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    return { optionOrders: {}, order: [] };
-  const presentation = value as { optionOrders?: unknown; order?: unknown };
-  const order = Array.isArray(presentation.order)
-    ? presentation.order.filter((item): item is string => typeof item === 'string')
-    : [];
-  const optionOrders =
-    presentation.optionOrders &&
-    typeof presentation.optionOrders === 'object' &&
-    !Array.isArray(presentation.optionOrders)
-      ? Object.fromEntries(
-          Object.entries(presentation.optionOrders).flatMap(([key, candidate]) =>
-            Array.isArray(candidate) && candidate.every((item) => Number.isSafeInteger(item))
-              ? [[key, candidate]]
-              : [],
-          ),
-        )
-      : {};
-  return { optionOrders, order };
-}
-
 export type MemberProgressRepository = {
   readonly owner: MemberProgressOwner;
   append(event: MemberEvent): Promise<string>;
   assertCurrent(): void;
   initialize(): Promise<number>;
   refreshGeneration(): Promise<boolean>;
-  loadAttempts(question?: Pick<Attempt, 'questionId' | 'questionRevision'>): Promise<MemberEvent[]>;
+  loadAttempts(
+    question?: Pick<Attempt, 'questionId' | 'questionRevision'>,
+    filters?: Record<string, string>,
+  ): Promise<MemberEvent[]>;
+  loadAttemptsForQuestions(
+    questionIds: ReadonlySet<string>,
+    certificationId: string,
+  ): Promise<MemberEvent[]>;
   loadProfile(): Promise<{ profile: Profile; revision: number }>;
   replaceProfile(profile: Profile, expectedRevision: number): Promise<number>;
   reset(): Promise<number>;
@@ -73,6 +60,24 @@ export function createMemberProgressRepository(
   async function write<T>(name: string, args: Record<string, unknown>) {
     return rpc<T>(name, { ...args, p_expected_generation: generation });
   }
+  async function loadAttempts(
+    question?: Pick<Attempt, 'questionId' | 'questionRevision'>,
+    filters?: Record<string, string>,
+  ) {
+    const initialGeneration = generation;
+    const rows = await selectAttempts({
+      ...filters,
+      ...(question && {
+        question_id: `eq.${question.questionId}`,
+        question_revision: `eq.${question.questionRevision}`,
+      }),
+    });
+    if (initialGeneration !== undefined) {
+      const currentGeneration = await rpc<number>('initialize_learning_state', {});
+      if (currentGeneration !== initialGeneration) throw new Error('Learning data changed during read');
+    }
+    return rows.map(eventFromRow);
+  }
   return {
     owner,
     assertCurrent: () => assertCurrentProgressOwner(operation),
@@ -89,19 +94,21 @@ export function createMemberProgressRepository(
       write<string>('append_learning_event', {
         p_event: eventPayload(event),
       }),
-    async loadAttempts(question) {
-      const initialGeneration = generation;
-      const rows = await selectAttempts(
-        question && {
-          question_id: `eq.${question.questionId}`,
-          question_revision: `eq.${question.questionRevision}`,
-        },
-      );
-      if (initialGeneration !== undefined) {
-        const currentGeneration = await rpc<number>('initialize_learning_state', {});
-        if (currentGeneration !== initialGeneration)
-          throw new Error('Learning data changed during read');
+    loadAttempts,
+    async loadAttemptsForQuestions(questionIds, certificationId) {
+      let rows: Parameters<typeof eventFromRow>[0][];
+      try {
+        rows = await rpc<Parameters<typeof eventFromRow>[0][]>('load_course_history_v2', {
+          p_question_ids: [...questionIds],
+          p_certification_id: certificationId,
+          p_expected_generation: generation,
+        });
+      } catch (error) {
+        if (!(error instanceof ProgressApiError && error.status === 404 && error.code === 'PGRST202'))
+          throw error;
+        return loadAttempts();
       }
+      if (!Array.isArray(rows)) throw new Error('Invalid learning response');
       return rows.map(eventFromRow);
     },
     async loadProfile() {

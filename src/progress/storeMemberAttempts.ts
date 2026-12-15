@@ -16,6 +16,20 @@ function attemptIdentity(attempt: Attempt) {
     : eventKey(typeof event.certificationId === 'string' ? event.certificationId : '', attempt);
 }
 
+export function scopedFlushed(
+  flushed: PendingEvent[],
+  questionIds?: ReadonlySet<string>,
+  certificationId?: string,
+) {
+  return questionIds
+    ? flushed.filter(
+        (item) =>
+          questionIds.has(item.attempt.questionId) ||
+          (item.certificationId === certificationId && item.attempt.mode === 'exam'),
+      )
+    : flushed;
+}
+
 export function mergeMemberAttempts(
   current: Attempt[],
   flushed: PendingEvent[],
@@ -34,26 +48,56 @@ export function memberAttemptSnapshot(
   snapshot: ProgressSnapshot,
   flushed: PendingEvent[],
   fresh: MemberEvent[] = [],
+  questionIds?: ReadonlySet<string>,
+  certificationId?: string,
 ): ProgressReadyData {
   return {
-    attempts: mergeMemberAttempts(snapshot.attempts, flushed, fresh),
+    attempts: mergeMemberAttempts(
+      snapshot.attempts,
+      scopedFlushed(flushed, questionIds, certificationId),
+      fresh,
+    ),
     corruptRows: snapshot.corruptRows,
     profile: snapshot.profile,
     profileRevision: snapshot.profileRevision,
   };
 }
 
-export function memberAttemptReceipt(error: unknown, snapshot: ProgressSnapshot) {
+export function memberAttemptSnapshotForInput(
+  snapshot: ProgressSnapshot,
+  flushed: PendingEvent[],
+  fresh: MemberEvent[],
+  input: Pick<ProgressStoreInput, 'historyCertificationId' | 'historyQuestionIds'>,
+) {
+  return memberAttemptSnapshot(
+    snapshot,
+    flushed,
+    fresh,
+    input.historyQuestionIds,
+    input.historyCertificationId,
+  );
+}
+
+export function memberAttemptReceipt(
+  error: unknown,
+  snapshot: ProgressSnapshot,
+  questionIds?: ReadonlySet<string>,
+  certificationId?: string,
+) {
   const flushed = flushedEventsFor(error);
-  return flushed.length ? memberAttemptSnapshot(snapshot, flushed) : undefined;
+  return flushed.length
+    ? memberAttemptSnapshot(snapshot, flushed, [], questionIds, certificationId)
+    : undefined;
 }
 
 export function publishMemberAttemptReceipt(
   error: unknown,
   snapshot: ProgressSnapshot,
   ready: (next: ProgressReadyData) => void,
+  questionIds?: ReadonlySet<string>,
+  certificationId?: string,
 ) {
-  const receipt = memberAttemptReceipt(error, snapshot);
+  const receipt = memberAttemptReceipt(error, snapshot, questionIds, certificationId);
   if (receipt) ready(receipt);
 }
 
@@ -66,7 +110,13 @@ export async function recoverMemberAttempt(
   ready: (next: ProgressReadyData) => void,
   failed: (error: 'save') => void,
 ) {
-  publishMemberAttemptReceipt(error, getSnapshot(), ready);
+  const receipt = memberAttemptReceipt(
+    error,
+    getSnapshot(),
+    input.historyQuestionIds,
+    input.historyCertificationId,
+  );
+  if (receipt) ready(receipt);
   await recoverAttempt(input, error, queue, member, failed);
 }
 
@@ -81,7 +131,16 @@ export async function retryMemberPending(
 ) {
   try {
     const flushed = member && queue ? await queue.flush(member) : [];
-    if (flushed.length) ready(memberAttemptSnapshot(getSnapshot(), flushed));
+    if (flushed.length)
+      ready(
+        memberAttemptSnapshot(
+          getSnapshot(),
+          flushed,
+          [],
+          input.historyQuestionIds,
+          input.historyCertificationId,
+        ),
+      );
     await initialize();
   } catch (error) {
     await recoverMemberAttempt(input, error, queue, member, getSnapshot, ready, failed);

@@ -1,5 +1,5 @@
 import { normalizeCertificationId } from '../certificationAliases';
-import type { MigrationContext, Upload } from './migrationContext';
+import { loadAttemptsByIds, type MigrationContext, type Upload } from './migrationContext';
 import { incorrectCookie, profile } from './migrationLegacy';
 export async function uploadProfile(
   context: MigrationContext,
@@ -38,12 +38,16 @@ export async function uploadCookie(
   completed: boolean,
 ): Promise<Upload> {
   const ids = incorrectCookie(raw);
+  if (!ids) {
+    if (!completed) await context.reject(manifestId, 'cookie', 'unreconstructed_cookie');
+    return { events: [], imported: 0, rejected: 1 };
+  }
   const reconstructed = new Set(
-    (await context.repository.loadAttempts())
+    (await loadAttemptsByIds(context, 'question_id', ids))
       .filter((attempt) => !attempt.isCorrect)
       .map((attempt) => attempt.questionId),
   );
-  if (!ids?.every((id) => reconstructed.has(id))) {
+  if (!ids.every((id) => reconstructed.has(id))) {
     if (!completed) await context.reject(manifestId, 'cookie', 'unreconstructed_cookie');
     return { events: [], imported: 0, rejected: 1 };
   }

@@ -6,23 +6,24 @@ import { draft } from './migrationLegacy';
 import type { LegacyQuestionResolution } from './migrationTypes';
 
 type Resolved = { certificationId: string; question: Question };
+export const isCanonicalExamId = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(id);
 
 export async function isCompletedExamCache(
   context: MigrationContext,
   saved: Awaited<ReturnType<typeof draft>>,
   details: readonly Resolved[],
 ) {
-  if (!saved) return false;
-  const sessions =
-    await context.select<
-      {
-        exam_id: string;
-        certification_id: string;
-        source_version: string;
-        question_order: { question_id: string; question_revision: number }[];
-        state: string;
-      }[]
-    >('exam_sessions');
+  if (!saved || !isCanonicalExamId(saved.id)) return false;
+  const sessions = await context.select<
+    {
+      exam_id: string;
+      certification_id: string;
+      source_version: string;
+      question_order: { question_id: string; question_revision: number }[];
+      state: string;
+    }[]
+  >('exam_sessions', { exam_id: `eq.${saved.id}` });
   const session = sessions.find((item) => item.exam_id === saved.id && item.state === 'submitted');
   if (!session || session.question_order.length !== details.length) return false;
   if (new Set(details.map((item) => item.certificationId)).size !== 1) return false;
@@ -34,9 +35,9 @@ export async function isCompletedExamCache(
   if (new Set(saved.order).size !== saved.order.length) return false;
   const orderKeys = new Set(saved.order);
   if (Object.keys(saved.responses).some((key) => !orderKeys.has(key))) return false;
-  const attempts = (await context.repository.loadAttempts()).filter(
-    (attempt) => attempt.examId === saved.id,
-  );
+  const attempts = (
+    await context.repository.loadAttempts(undefined, { exam_id: `eq.${saved.id}` })
+  ).filter((attempt) => attempt.examId === saved.id);
   if (attempts.length !== details.length) return false;
   return details.every(({ question }, index) => {
     const key = questionKey(question);

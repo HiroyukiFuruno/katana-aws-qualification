@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { ProgressApiError } from '../src/progress/api';
 import { createMemberExamRepository } from '../src/progress/examRepository';
 import type { ProgressRpcClient } from '../src/progress/types';
 
@@ -7,6 +8,7 @@ test('submitted exam results load the latest submitted session without changing 
   const client: ProgressRpcClient = {
     async rpc<T>(name: string) {
       if (name === 'read_learning_clock') return '2026-11-20T00:00:00Z' as T;
+      if (name === 'load_latest_submitted_exam_v2') throw new ProgressApiError(404, 'PGRST202');
       throw new Error(`Unexpected RPC ${name}`);
     },
     async select<T>(table: string, filters?: Record<string, string>) {
@@ -84,8 +86,10 @@ test('submitted results reject a late owner change after response read', async (
   let current = true;
   const repository = createMemberExamRepository(
     {
-      rpc: async <T>(name: string) =>
-        (name === 'read_learning_clock' ? '2026-11-20T00:00:00Z' : []) as T,
+      rpc: async <T>(name: string) => {
+        if (name === 'load_latest_submitted_exam_v2') throw new ProgressApiError(404, 'PGRST202');
+        return (name === 'read_learning_clock' ? '2026-11-20T00:00:00Z' : []) as T;
+      },
       select: async <T>(table: string) => {
         if (table === 'exam_responses') current = false;
         return (

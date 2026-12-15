@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
-import { guestLessonPrefix } from '../src/learningStorage';
-import { guestProgressConsentKey } from '../src/progress/guest';
-import { importGuestLesson, readGuestLessonImport } from '../src/fundamentals/state/importGuestLesson';
 import { initialGuestLesson } from '../src/fundamentals/state/guestInitial';
 import { guestLessonSnapshot } from '../src/fundamentals/state/guestSnapshot';
-import { emptyLessonSnapshot, lessonAsset } from './fundamentals-state-fixture';
+import { importGuestLesson, readGuestLessonImport } from '../src/fundamentals/state/importGuestLesson';
+import { guestLessonPrefix } from '../src/learningStorage';
+import { guestProgressConsentKey } from '../src/progress/guest';
 import { sourceWithReceipts } from './fundamentals-import-fixture';
+import { emptyLessonSnapshot, lessonAsset } from './fundamentals-state-fixture';
 
 const userId = '10000000-0000-4000-8000-000000000001';
 const key = `${guestLessonPrefix}${lessonAsset.unit.id}.${lessonAsset.contentVersion}`;
@@ -20,6 +20,7 @@ function input(
     [key, raw],
   ]);
   const calls: { args: Record<string, unknown>; name: string }[] = [];
+  const selectFilters: Record<string, string>[] = [];
   const client = {
     rpc: async <T>(name: string, args: Record<string, unknown>) => {
       calls.push({ name, args });
@@ -28,18 +29,21 @@ function input(
       if (name === 'import_fundamentals_unit_current_candidate') return snapshot as T;
       return undefined as T;
     },
-    select: async <T>() =>
-      [
+    select: async <T>(_table: string, filters?: Record<string, string>) => {
+      if (filters) selectFilters.push(filters);
+      return [
         {
           manifest_id: calls[1]?.args.p_manifest_id,
           source_name: 'fundamentals-progress-local-storage',
           source_fingerprint: calls[1]?.args.p_fingerprint,
           status: 'completed',
         },
-      ] as T,
+      ] as T;
+    },
   };
   return {
     calls,
+    selectFilters,
     values,
     value: {
       asset: lessonAsset,
@@ -76,6 +80,7 @@ test('imports the validated consented source with exact manifest RPC arguments t
   expect(fixture.calls[2]?.args.p_source_row_id).toBe(
     `${lessonAsset.unit.id}:${lessonAsset.contentVersion}`,
   );
+  expect(fixture.selectFilters).toEqual([{ manifest_id: `eq.${fixture.calls[1]?.args.p_manifest_id}` }]);
 });
 
 test('retains a changed, corrupt, or non-consented source without claiming success', async () => {

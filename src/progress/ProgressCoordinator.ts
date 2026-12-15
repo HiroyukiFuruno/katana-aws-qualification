@@ -1,11 +1,12 @@
 import type { AuthStore } from '../auth/AuthStore';
 import { setActiveProgressStore } from '../history';
-import { createMemberClient } from './memberClient';
+import { isCurrentProgressStore, progressStoreSnapshot } from './coordinatorHelpers';
+import { createCoordinatorStore } from './coordinatorStore';
 import type { ProgressConfiguration, ProgressCoordinatorSnapshot } from './coordinatorTypes';
 import type { BrowserStorage } from './guest';
-import { createProgressStore } from './store';
 import type { ProgressStore } from './storeTypes';
-import { matchesAuthOwner, type ProgressOwner, sameProgressOwner } from './types';
+import { matchesAuthOwner, type ProgressOwner, progressOwnerFor, sameProgressOwner } from './types';
+
 export type { ProgressCoordinatorSnapshot } from './coordinatorTypes';
 export class ProgressCoordinator {
   private active = false;
@@ -22,6 +23,8 @@ export class ProgressCoordinator {
     private readonly configuration: ProgressConfiguration | null,
     private readonly storage: BrowserStorage,
     private readonly loadHistory = true,
+    private readonly historyCertificationId?: string,
+    private readonly historyQuestionIds?: () => Promise<ReadonlySet<string>>,
   ) {
     setActiveProgressStore(null);
   }
@@ -50,7 +53,7 @@ export class ProgressCoordinator {
   }
   async retry() {
     const store = this.store;
-    if (!store) return;
+    if (!store) return this.active ? void this.synchronize() : undefined;
     try {
       await store.retryPending();
     } catch {
@@ -62,10 +65,7 @@ export class ProgressCoordinator {
     setActiveProgressStore(snapshot.store ?? null);
     for (const listener of this.listeners) listener();
   }
-  private publishStore(store: ProgressStore) {
-    const { state: status } = store.getSnapshot();
-    this.publish({ status, store: status === 'ready' ? store : null });
-  }
+  private publishStore = (store: ProgressStore) => this.publish(progressStoreSnapshot(store));
   private synchronize() {
     const auth = this.authStore.getSnapshot();
     if (auth.status === 'loading') {
@@ -78,7 +78,11 @@ export class ProgressCoordinator {
       this.publish({ status: 'error', store: null });
       return;
     }
-    const owner = this.ownerFor(auth.status === 'ready' ? auth.account?.id : undefined);
+    const owner = progressOwnerFor(
+      auth.status === 'ready' ? auth.account?.id : undefined,
+      this.generation,
+      !!this.authStore.service && !!this.configuration,
+    );
     if (!owner) {
       this.publish({ status: 'error', store: null });
       return;
@@ -94,16 +98,19 @@ export class ProgressCoordinator {
         this.publish({ status: 'error', store: null });
     });
   }
-  private ownerFor(userId?: string): ProgressOwner | null {
-    if (!userId) return { generation: this.generation, kind: 'guest' };
-    if (!this.authStore.service || !this.configuration) return null;
-    return { generation: this.generation, kind: 'member', userId };
-  }
   private async replaceStore(nextOwner: ProgressOwner, transitionId: number) {
     if (this.owner) this.generation++;
-    const owner = this.ownerFor(nextOwner.kind === 'member' ? nextOwner.userId : undefined);
+    const owner = progressOwnerFor(
+      nextOwner.kind === 'member' ? nextOwner.userId : undefined,
+      this.generation,
+      !!this.authStore.service && !!this.configuration,
+    );
     if (!owner) throw new Error('Member progress requires authentication.');
     await this.disposeStore();
+    const historyQuestionIds =
+      owner.kind === 'member' && this.loadHistory && this.historyQuestionIds
+        ? await this.historyQuestionIds()
+        : undefined;
     if (
       !this.active ||
       this.transitionId !== transitionId ||
@@ -111,17 +118,13 @@ export class ProgressCoordinator {
     )
       return;
     let store: ProgressStore | null = null;
-    const client =
-      owner.kind === 'member'
-        ? createMemberClient(this.authStore, this.configuration, owner, () =>
-            this.isCurrent(owner, store),
-          )
-        : undefined;
-    store = createProgressStore({
-      client,
+    store = createCoordinatorStore({
+      authStore: this.authStore,
+      configuration: this.configuration,
+      historyCertificationId: this.historyCertificationId,
+      historyQuestionIds,
       isCurrent: () => this.isCurrent(owner, store),
       loadHistory: this.loadHistory,
-      onStaleGeneration: () => void store?.initialize(),
       owner,
       storage: this.storage,
     });
@@ -134,11 +137,7 @@ export class ProgressCoordinator {
     void store.initialize();
   }
   private isCurrent = (owner: ProgressOwner, store: ProgressStore | null) =>
-    this.active &&
-    matchesAuthOwner(this.authStore.getSnapshot(), owner) &&
-    this.owner !== null &&
-    sameProgressOwner(this.owner, owner) &&
-    this.store === store;
+    isCurrentProgressStore(this.active, this.authStore, owner, this.owner, this.store, store);
   private async disposeStore() {
     setActiveProgressStore(null);
     this.unsubscribeStore?.();

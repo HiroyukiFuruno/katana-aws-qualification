@@ -1,5 +1,6 @@
 import type { ExamDraft, ExamResponse } from '../exam';
 import { createExamClock } from '../examClock';
+import { ProgressApiError } from './api';
 import type { ExamFinalizationEvent } from './examFinalization';
 import { presentation, questionKey, refs, type SessionRow } from './examRepositoryCodec';
 import { readExamSession, type SubmittedExamDraft } from './examRepositoryRead';
@@ -36,6 +37,18 @@ export function createMemberExamRepository(
     },
     async loadSubmitted(certificationId: string): Promise<SubmittedExamDraft | undefined> {
       if (!isCurrent()) throw new Error('Progress owner changed');
+      try {
+        const sessions = await rpc<SessionRow[]>('load_latest_submitted_exam_v2', {
+          p_certification_id: certificationId,
+        });
+        const session = sessions[0];
+        return session
+          ? ((await readExamSession(client, readClock, isCurrent, session, true)) as SubmittedExamDraft)
+          : undefined;
+      } catch (error) {
+        if (!(error instanceof ProgressApiError && error.status === 404 && error.code === 'PGRST202'))
+          throw error;
+      }
       const sessions = await client.select<SessionRow[]>('exam_sessions', {
         certification_id: `eq.${certificationId}`,
         state: 'eq.submitted',

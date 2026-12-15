@@ -36,3 +36,25 @@ export function parseStoredProfile(value: string | null) {
       : [],
   };
 }
+
+export function profilePresentation(value: unknown): Pick<Profile, 'optionOrders' | 'order'> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return { optionOrders: {}, order: [] };
+  const presentation = value as { optionOrders?: unknown; order?: unknown };
+  const order = Array.isArray(presentation.order)
+    ? presentation.order.filter((item): item is string => typeof item === 'string')
+    : [];
+  const optionOrders =
+    presentation.optionOrders &&
+    typeof presentation.optionOrders === 'object' &&
+    !Array.isArray(presentation.optionOrders)
+      ? Object.fromEntries(
+          Object.entries(presentation.optionOrders).flatMap(([key, candidate]) =>
+            Array.isArray(candidate) && candidate.every((item) => Number.isSafeInteger(item))
+              ? [[key, candidate]]
+              : [],
+          ),
+        )
+      : {};
+  return { optionOrders, order };
+}

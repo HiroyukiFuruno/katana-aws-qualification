@@ -7,7 +7,7 @@ import { localizedDocumentationSource, sourceDocumentationUrl } from '../src/sou
 import type { CheckpointDocument } from './fundamentals-delivery/source';
 
 test('source URL aliases are exact HTTPS destinations without chains or cycles', () => {
-  expect(Object.keys(aliases)).toHaveLength(8);
+  expect(Object.keys(aliases)).toHaveLength(9);
   for (const [source, destination] of Object.entries(aliases)) {
     expect(source.startsWith('https://')).toBe(true);
     expect(destination.startsWith('https://')).toBe(true);
@@ -21,6 +21,25 @@ test('only own known aliases are applied', () => {
   expect(sourceDocumentationUrl(original)).toBe(aliases[original as keyof typeof aliases]);
   expect(sourceDocumentationUrl('https://example.com/unknown')).toBe('https://example.com/unknown');
   expect(sourceDocumentationUrl('toString')).toBe('toString');
+});
+
+test('data protection source uses the live English guide while retaining the Japanese alias', () => {
+  const original = 'https://docs.aws.amazon.com/security/latest/userguide/data-protection.html';
+  const english =
+    'https://docs.aws.amazon.com/prescriptive-guidance/latest/encryption-best-practices/encryption-best-practices.html';
+  expect(sourceDocumentationUrl(original)).toBe(english);
+  for (const locale of ['en', 'de', 'es', 'fr', 'it', 'ko', 'pt', 'zh-CN', 'zh-TW'] as const) {
+    expect(localizedDocumentationSource({ url: original, label: 'Original source' }, locale)).toEqual({
+      url: english,
+      label: 'Original source',
+      locale: undefined,
+    });
+  }
+  expect(localizedDocumentationSource({ url: original, label: 'Original source' }, 'ja')).toEqual({
+    url: 'https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/encryption-best-practices/welcome.html',
+    label: 'AWS サービスの暗号化のベストプラクティス',
+    locale: 'ja',
+  });
 });
 
 test('verified Japanese AWS references use the actual Japanese destination and a clear Japanese label', () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { verifyQuestionSourceOverrides } from './verify-question-source-overrides';
+import { questionSourceUrls, verifyQuestionSourceOverrides } from './verify-question-source-overrides';
 
 const direct = (() =>
   Promise.resolve(
@@ -8,6 +8,31 @@ const direct = (() =>
       headers: { 'content-type': 'text/html' },
     }),
   )) as typeof fetch;
+
+test('includes global alias destinations once and excludes retired alias sources', () => {
+  const urls = new Set(questionSourceUrls);
+  expect(questionSourceUrls).toHaveLength(urls.size);
+  expect(questionSourceUrls).toContain(
+    'https://docs.aws.amazon.com/prescriptive-guidance/latest/encryption-best-practices/encryption-best-practices.html',
+  );
+  expect(questionSourceUrls).not.toContain(
+    'https://docs.aws.amazon.com/security/latest/userguide/data-protection.html',
+  );
+});
+
+test('default audit fetches each question and alias destination exactly once', async () => {
+  const calls: string[] = [];
+  const samePage = ((input: RequestInfo | URL) => {
+    const url = input.toString();
+    calls.push(url);
+    return Promise.resolve(new Response(`<link rel="canonical" href="${url}">`, { status: 200 }));
+  }) as typeof fetch;
+  await expect(verifyQuestionSourceOverrides(undefined, samePage)).resolves.toEqual({
+    checked: questionSourceUrls.length,
+    canonicalMissing: [],
+  });
+  expect(calls).toEqual(questionSourceUrls);
+});
 
 test('accepts an official page whose canonical URL is the requested URL', async () => {
   await expect(

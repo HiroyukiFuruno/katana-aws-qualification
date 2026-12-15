@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: ko
+- revision: 3
+- correct: B,E
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: 5346a2f4209c443f0fd9ce46c078885e9769ca66aa39a92133132a1eca6119a9
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 고객, 주문, 주문 항목을 연결하여 월별로 집계해야 합니다. 데이터베이스를 선택할 때 올바른 판단을 두 가지 고르세요.
+- observed choices and explanations: A: 테이블 간 관계는 필요하지 않다고 보고, 데이터를 저장할 수 있는지만 검토한다.（조인과 집계를 수행하려면 관계와 쿼리를 설계해야 합니다.） / B: SQL 조인과 집계가 필요하므로 RDS를 비교한다.（관계를 가로지르는 쿼리가 비교 기준이 됩니다.） / C: S3를 선택하면 고객, 주문, 주문 항목 간의 관계를 고려하지 않아도 된다.（S3는 객체 스토리지를 제공하며 조인 문제를 해결하지 않습니다.） / D: EC2를 선택하면 데이터 모델이나 검색 방법을 결정하지 않아도 된다.（컴퓨팅 방식과 데이터 모델은 별개의 판단 사항입니다.） / E: 필요한 검색 방법과 데이터 일관성 요구 사항을 확인한 후 데이터베이스를 선택한다.（요구 사항을 바탕으로 서비스를 비교합니다.）
+- observed learning reason: 관계를 가로지르는 쿼리, 검색 방법, 데이터 일관성 요구 사항을 비교 기준으로 삼아 데이터베이스를 선택합니다.
+- observed learning concept: 조인, SQL, 트랜잭션은 RDS를 비교하는 기준입니다.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

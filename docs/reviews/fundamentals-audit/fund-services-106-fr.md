@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: fr
+- revision: 3
+- correct: B,E
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: da05674dcf53f3be4dcd4abbae49506ef7cfeb78dd35a9f5a7688833a5abd5ee
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Vous devez associer les clients, les commandes et les lignes de commande, puis effectuer une agrégation mensuelle. Sélectionnez deux considérations correctes pour choisir une base de données.
+- observed choices and explanations: A: Considérer que les relations entre les tables sont inutiles et vérifier uniquement si les données peuvent être stockées.（Les jointures et les agrégations nécessitent de concevoir les relations et les requêtes.） / B: Comparer RDS, car des jointures et des agrégations SQL sont nécessaires.（Les requêtes entre plusieurs relations constituent un critère de comparaison.） / C: Si vous choisissez S3, vous n’avez pas besoin de prendre en compte les relations entre les clients, les commandes et les lignes de commande.（S3 fournit un stockage d’objets et ne résout pas les jointures.） / D: Si vous choisissez EC2, vous n’avez pas besoin de définir un modèle de données ni une méthode de recherche.（L’approche de calcul et le modèle de données sont deux considérations distinctes.） / E: Vérifier les méthodes de recherche nécessaires et les exigences de cohérence des données avant de choisir une base de données.（Comparer les services en fonction des exigences.）
+- observed learning reason: Choisir une base de données en prenant comme critères de comparaison les requêtes entre plusieurs relations, les méthodes de recherche et les exigences de cohérence des données.
+- observed learning concept: Les jointures, SQL et les transactions sont des critères de comparaison pour RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

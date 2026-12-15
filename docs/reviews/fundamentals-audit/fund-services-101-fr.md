@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: fr
+- revision: 4
+- correct: A
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: aa4063d443535a6a5771359cdc5f83dac726f0f5a400c61a3791ef76724a7732
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: L’équipe d’exploitation d’une application métier doit exécuter un agent de surveillance dédié sur le système d’exploitation invité et décider quand appliquer les correctifs à ce système. Quel environnement d’exécution AWS répond à ces exigences ?
+- observed choices and explanations: A: Exécuter l’agent de surveillance sur le système d’exploitation invité d’une instance EC2 et laisser l’équipe d’exploitation appliquer les correctifs au système d’exploitation.（Avec EC2, le client gère le système d’exploitation invité. L’équipe peut y exécuter l’agent de surveillance et planifier les correctifs du système d’exploitation.） / B: Ne pas prendre en compte la nécessité de gérer le système d’exploitation pour choisir une méthode d’exécution.（Le périmètre de responsabilité de la gestion du système d’exploitation est une condition importante qui distingue EC2 de Lambda.） / C: Déplacer l’application vers AWS Lambda et laisser l’équipe d’exploitation appliquer les correctifs au système d’exploitation de l’environnement d’exécution de la fonction.（AWS gère le système d’exploitation de l’environnement d’exécution Lambda. L’équipe ne peut pas choisir quand les correctifs du système d’exploitation sont appliqués.）
+- observed learning reason: Avec EC2, le client gère le système d’exploitation invité. L’équipe peut y exécuter l’agent de surveillance et planifier les correctifs du système d’exploitation.
+- observed learning concept: Pour réduire la gestion du système d’exploitation grâce à un traitement événementiel, comparez Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

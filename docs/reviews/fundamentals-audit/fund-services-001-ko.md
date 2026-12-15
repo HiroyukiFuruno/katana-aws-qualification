@@ -1,0 +1,20 @@
+## fund-services-001
+- locale: ko
+- revision: 3
+- correct: A
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: 9940dead1f2de64891df97b69dc12f27811bbcb01fafd63ff256b45e5ca492d0
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- support: EC2で利用者がguest OSを管理しagent常駐とpatch時期を決められる。LambdaのOSはAWS管理。S3/DynamoDB/EBSの事実は各補助資料で別途確認した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 사용자가 OS 패치와 애플리케이션을 관리하는 가상 서버에 대한 올바른 설명을 하나 선택하십시오.
+- observed choices and explanations: A: EC2는 사용자가 OS와 애플리케이션을 관리할 수 있는 가상 서버입니다.（EC2에서는 사용자가 게스트 OS와 설치된 애플리케이션을 관리합니다.） / B: S3는 파일이 도착할 때만 코드를 실행하는 함수입니다.（S3는 객체를 저장하며, 이벤트 실행은 Lambda가 담당합니다.） / C: DynamoDB는 OS에 연결하는 블록 디스크입니다.（연결 가능한 디스크는 EBS의 역할입니다.）
+- observed learning reason: EC2에서는 사용자가 게스트 OS와 설치된 애플리케이션을 관리합니다.
+- observed learning concept: 이벤트 기반으로 OS 관리를 줄이려면 Lambda를 비교합니다.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

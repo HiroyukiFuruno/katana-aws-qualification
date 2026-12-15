@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: pt
+- revision: 3
+- correct: B,E
+- asset SHA: bd90e5b474d272355a69af15b1a531d89d7ce0f778b2bd478eaa1d64565e0d8e
+- question SHA: f9a201c3da692935a5f10b8dceadbea0798d2387e3336a51cf34654a1cd9edb9
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: É necessário relacionar clientes, pedidos e itens de pedido e fazer uma agregação mensal. Selecione duas considerações corretas para escolher um banco de dados.
+- observed choices and explanations: A: Considerar que os relacionamentos entre tabelas são desnecessários e verificar apenas se os dados podem ser armazenados.（Junções e agregações exigem o projeto de relacionamentos e consultas.） / B: Comparar o RDS porque são necessárias junções e agregações em SQL.（Consultas que atravessam relacionamentos são um critério de comparação.） / C: Se você escolher o S3, não precisará considerar os relacionamentos entre clientes, pedidos e itens de pedido.（O S3 oferece armazenamento de objetos e não resolve junções.） / D: Se você escolher o EC2, não precisará definir um modelo de dados nem um método de pesquisa.（A abordagem de computação e o modelo de dados são considerações distintas.） / E: Confirmar os métodos de pesquisa necessários e os requisitos de consistência dos dados antes de escolher um banco de dados.（Comparar os serviços com base nos requisitos.）
+- observed learning reason: Escolher um banco de dados usando como critérios de comparação as consultas que atravessam relacionamentos, os métodos de pesquisa e os requisitos de consistência dos dados.
+- observed learning concept: Junções, SQL e transações são critérios para comparar o RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

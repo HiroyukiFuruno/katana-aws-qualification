@@ -1,0 +1,20 @@
+## fund-services-001
+- locale: it
+- revision: 3
+- correct: A
+- asset SHA: 0a7fd6d435342be4a16b65cfbc1285f8ac6ef1c42a726e7a8225c7d635322c22
+- question SHA: 652c4b3fc1cd2de578ca4d9131e276b19750c6d7901e90b6ae42494b9c6aa398
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- support: EC2で利用者がguest OSを管理しagent常駐とpatch時期を決められる。LambdaのOSはAWS管理。S3/DynamoDB/EBSの事実は各補助資料で別途確認した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Scegli una descrizione corretta di un server virtuale in cui l’utente gestisce le patch del sistema operativo e le applicazioni.
+- observed choices and explanations: A: EC2 è un server virtuale in cui l’utente può gestire il sistema operativo e le applicazioni.（Con EC2, l’utente gestisce il sistema operativo guest e le applicazioni installate.） / B: S3 è una funzione che esegue codice solo quando arriva un file.（S3 archivia gli oggetti; Lambda gestisce l’esecuzione basata sugli eventi.） / C: DynamoDB è un disco a blocchi che si connette al sistema operativo.（Un disco collegabile rientra nel ruolo di EBS.）
+- observed learning reason: Con EC2, l’utente gestisce il sistema operativo guest e le applicazioni installate.
+- observed learning concept: Per ridurre la gestione del sistema operativo tramite elaborazione basata sugli eventi, confronta Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

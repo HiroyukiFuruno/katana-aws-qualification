@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: it
+- revision: 3
+- correct: A,C
+- asset SHA: 0a7fd6d435342be4a16b65cfbc1285f8ac6ef1c42a726e7a8225c7d635322c22
+- question SHA: ccc306be0ae8ad96fe2efd6d1d32799ab3e4053a39cee4b6d8480ded2437ce95
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Seleziona due pratiche di progettazione corrette prima di scegliere DynamoDB.
+- observed choices and explanations: A: Elenca prima le chiavi da utilizzare per le operazioni di lettura e scrittura.（Progetta concentrandoti sui pattern di accesso e sulle chiavi.） / B: Presupponi che qualsiasi colonna possa essere unita senza limiti in un secondo momento.（Non presupporre l'uso di join relazionali.） / C: Verifica che le query necessarie corrispondano all'accesso basato sulle chiavi.（Confronta i requisiti con il modello di dati.） / D: Applica patch del sistema operativo a DynamoDB.（Gli utenti non aggiornano il sistema operativo di un database gestito.）
+- observed learning reason: Progetta concentrandoti sui pattern di accesso e sulle chiavi. Confronta i requisiti con il modello di dati.
+- observed learning concept: Join, SQL e transazioni sono criteri di confronto con RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

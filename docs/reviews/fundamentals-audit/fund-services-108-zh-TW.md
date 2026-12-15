@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: zh-TW
+- revision: 3
+- correct: B,D
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: 35a13783358d8156181a97c8aca7c5dba9fefb9ca92e03247868e059d70dad49
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 會計團隊會檢查從業務合作夥伴收到的 CSV，將必要欄位登錄到業務資料庫，並保存原始檔案。請選出兩項作為 AWS 職責分工時不正確的做法。
+- observed choices and explanations: A: 將原始 CSV 儲存到 S3。（可以將原始檔案以物件形式儲存。） / B: 將 IAM 用作 CSV 內容的儲存位置。（IAM 用於存取控制，不是內容的儲存位置。） / C: 根據事件和處理內容選擇檢查的執行方式。（根據需求比較抵達時處理與常駐處理。） / D: 選擇 EC2 後就不考慮資料庫的搜尋需求。（計算方式與資料庫需求應分別確認。）
+- observed learning reason: IAM 用於存取控制，不是內容的儲存位置。計算方式與資料庫需求應分別確認。
+- observed learning concept: 將接收、儲存、轉換與搜尋視為不同的職責。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

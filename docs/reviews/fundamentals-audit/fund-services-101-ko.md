@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: ko
+- revision: 4
+- correct: A
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: a537caca465f6a6edf92288f6280eb84efe10ff4d1693dfb31c76515a6fa4df5
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 비즈니스 애플리케이션의 운영 팀은 게스트 OS에서 전용 모니터링 에이전트를 실행하고 해당 OS에 패치를 적용할 시점을 결정해야 합니다. 어떤 AWS 실행 환경이 이 요구 사항을 충족합니까?
+- observed choices and explanations: A: EC2 게스트 OS에서 모니터링 에이전트를 실행하고 운영 팀이 OS에 패치를 적용합니다.（EC2에서는 고객이 게스트 OS를 관리합니다. 팀은 게스트 OS에서 모니터링 에이전트를 실행하고 OS 패치 일정을 정할 수 있습니다.） / B: 실행 방식을 결정할 때 OS 관리가 필요한지는 판단 기준으로 삼지 않습니다.（OS 관리 책임 범위는 EC2와 Lambda를 구분하는 중요한 조건입니다.） / C: 애플리케이션을 AWS Lambda로 이동하고 운영 팀이 함수 실행 환경의 OS에 패치를 적용합니다.（Lambda 실행 환경의 OS는 AWS가 관리합니다. 팀은 OS 패치 적용 시점을 정할 수 없습니다.）
+- observed learning reason: EC2에서는 고객이 게스트 OS를 관리합니다. 팀은 게스트 OS에서 모니터링 에이전트를 실행하고 OS 패치 일정을 정할 수 있습니다.
+- observed learning concept: 이벤트 기반으로 OS 관리를 줄이려면 Lambda를 비교합니다.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

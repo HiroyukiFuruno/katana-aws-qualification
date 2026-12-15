@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: it
+- revision: 3
+- correct: B,E
+- asset SHA: 0a7fd6d435342be4a16b65cfbc1285f8ac6ef1c42a726e7a8225c7d635322c22
+- question SHA: a0520c23303cac12b0ffba542b7ea47712cbc929a1a7cd8e8dd53fb911d03dfe
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: È necessario mettere in relazione clienti, ordini e righe d’ordine ed eseguire un’aggregazione mensile. Seleziona due considerazioni corrette per scegliere un database.
+- observed choices and explanations: A: Ritenere non necessarie le relazioni tra le tabelle e verificare solo se i dati possono essere archiviati.（Le join e le aggregazioni richiedono la progettazione delle relazioni e delle query.） / B: Confrontare RDS perché sono necessarie join e aggregazioni SQL.（Le query tra relazioni sono un criterio di confronto.） / C: Se scegli S3, non devi considerare le relazioni tra clienti, ordini e righe d’ordine.（S3 fornisce l’archiviazione di oggetti e non risolve le join.） / D: Se scegli EC2, non devi definire un modello di dati né un metodo di ricerca.（L’approccio di calcolo e il modello di dati sono considerazioni distinte.） / E: Verificare i metodi di ricerca necessari e i requisiti di coerenza dei dati prima di scegliere un database.（Confrontare i servizi in base ai requisiti.）
+- observed learning reason: Scegliere un database usando come criteri di confronto le query tra relazioni, i metodi di ricerca e i requisiti di coerenza dei dati.
+- observed learning concept: Join, SQL e transazioni sono criteri di confronto per RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: en
+- revision: 3
+- correct: A,C
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: aff4a31e26ef14a0658a2e0a72d994560200b84861ac2e9665630e91bbc4e9b4
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Select two correct design practices before choosing DynamoDB.
+- observed choices and explanations: A: List in advance which keys will be used for reads and writes.（Design around access patterns and keys.） / B: Assume that any columns can be joined without limits later.（Do not assume relational joins.） / C: Verify that the required queries match key-based access.（Compare the requirements with the data model.） / D: Apply OS patches to DynamoDB.（Users do not update the OS of a managed database.）
+- observed learning reason: Design around access patterns and keys. Compare the requirements with the data model.
+- observed learning concept: Joins, SQL, and transactions are comparison criteria for RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

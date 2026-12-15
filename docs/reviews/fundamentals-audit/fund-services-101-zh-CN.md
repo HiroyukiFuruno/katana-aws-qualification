@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: zh-CN
+- revision: 4
+- correct: A
+- asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
+- question SHA: f707635867c637a1dc3e70951b85526aefd556e9da7334788172899dfa15fd79
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 业务应用的运维团队需要在来宾操作系统上运行专用监控代理，并决定为该操作系统打补丁的时间。哪种 AWS 执行环境满足这些要求？
+- observed choices and explanations: A: 在 EC2 来宾操作系统上运行监控代理，并由运维团队为该操作系统打补丁。（使用 EC2 时，客户负责管理来宾操作系统。团队可以在其中运行监控代理并安排操作系统补丁。） / B: 确定执行方式时，不要把是否需要管理操作系统作为判断依据。（操作系统管理的责任范围是区分 EC2 和 Lambda 的重要条件。） / C: 将应用程序迁移到 AWS Lambda，并由运维团队为函数执行环境的操作系统打补丁。（AWS 负责管理 Lambda 执行环境的操作系统。团队无法选择操作系统补丁的应用时间。）
+- observed learning reason: 使用 EC2 时，客户负责管理来宾操作系统。团队可以在其中运行监控代理并安排操作系统补丁。
+- observed learning concept: 如果要通过事件驱动来减少操作系统管理，应比较 Lambda。
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

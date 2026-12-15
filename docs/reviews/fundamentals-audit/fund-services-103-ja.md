@@ -1,0 +1,20 @@
+## fund-services-103
+- locale: ja
+- revision: 3
+- correct: A
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: 22b3fd93c25f79c619615ff5230e6037397878d7967df8f3c7e00f0a6ee4c5ea
+- source URLs: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- support: EC2のOS filesystemは接続block storageのEBSを比較し、PDFのようなファイルobjectはS3を比較する。AはS3だけを接続diskとするため誤り、B/Cは要件に一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: EC2のOSファイルシステムとアップロードPDFの保存先について、誤っているものを1つ選んでください。
+- observed choices and explanations: A: S3だけをEC2の接続ディスクとして選ぶ。（EC2の接続ブロックストレージはEBSを比較します。） / B: EC2へ接続するブロックストレージとしてEBSを比較する。（OSファイルシステムの保存先に合います。） / C: PDFはキーで扱うためS3を比較する。（PDFのようなファイルはS3オブジェクトとして扱えます。）
+- observed learning reason: EC2の接続ブロックストレージはEBSを比較します。
+- observed learning concept: S3はキーで扱うオブジェクト保存。
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: fr
+- revision: 3
+- correct: B,D
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: 633869638849e3255b094ccf49b912668f94064dcf08af493865ef9bb02b5f63
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: L’équipe comptable inspecte les fichiers CSV reçus des partenaires commerciaux, enregistre les champs nécessaires dans la base de données métier et conserve les originaux. Sélectionnez deux éléments incorrects concernant la répartition des responsabilités dans AWS.
+- observed choices and explanations: A: Stocker le CSV original dans S3.（Le fichier original peut être conservé sous forme d’objet.） / B: Utiliser IAM comme emplacement de stockage du contenu du CSV.（IAM assure le contrôle des accès ; ce n’est pas un emplacement de stockage du contenu.） / C: Choisir le mode d’exécution de l’inspection en fonction de l’événement et du traitement à effectuer.（Comparer le traitement à l’arrivée et le traitement continu selon les exigences.） / D: Après avoir choisi EC2, ne pas tenir compte des exigences de recherche dans la base de données.（Le mode de calcul et les exigences de la base de données doivent être examinés séparément.）
+- observed learning reason: IAM assure le contrôle des accès ; ce n’est pas un emplacement de stockage du contenu. Le mode de calcul et les exigences de la base de données doivent être examinés séparément.
+- observed learning concept: Traiter la réception, le stockage, la transformation et la recherche comme des responsabilités distinctes.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

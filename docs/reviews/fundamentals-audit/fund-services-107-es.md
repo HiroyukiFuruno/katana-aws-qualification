@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: es
+- revision: 3
+- correct: A,C
+- asset SHA: 6aa1debc71b66b196076fe0a71c398bb1b72cec2ca816cd777e63744a4405312
+- question SHA: 526ca0969f7c1174bc7b174bc9967e43db1221984a9847906ff90c8dcf98acd8
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Seleccione dos prácticas de diseño correctas antes de elegir DynamoDB.
+- observed choices and explanations: A: Enumere primero las claves que se utilizarán para las lecturas y escrituras.（Diseñe centrándose en los patrones de acceso y las claves.） / B: Dé por supuesto que cualquier columna puede combinarse sin límites posteriormente.（No presuponga combinaciones relacionales.） / C: Compruebe que las consultas necesarias coincidan con el acceso basado en claves.（Compare los requisitos con el modelo de datos.） / D: Aplique parches del sistema operativo a DynamoDB.（Los usuarios no actualizan el sistema operativo de una base de datos administrada.）
+- observed learning reason: Diseñe centrándose en los patrones de acceso y las claves. Compare los requisitos con el modelo de datos.
+- observed learning concept: Las combinaciones, SQL y las transacciones son criterios de comparación con RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

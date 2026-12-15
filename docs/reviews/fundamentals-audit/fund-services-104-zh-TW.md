@@ -1,0 +1,20 @@
+## fund-services-104
+- locale: zh-TW
+- revision: 3
+- correct: C
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: 9d76d443a55dabe7d05996ba955b55b2c8875e0d1d35345020c55d7d654a33f6
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- support: 写真objectはS3、EC2 OS領域はEBS。IAMはaccess controlで保存先ではないためCが誤り。storage service資料とIAM introductionで責務境界を分けて確認。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 在將照片資料與 EC2 作業系統區域分開的設計中，請選出一項錯誤的說法。
+- observed choices and explanations: A: 將照片資料作為 S3 物件處理。（適合透過金鑰儲存及擷取照片。） / B: 針對作業系統區域比較連接至 EC2 的 EBS。（這是作業系統使用的區塊儲存。） / C: 即使儲存目標不同，也將所有內容儲存在 IAM 中。（IAM 用於存取控制，不是資料儲存位置。）
+- observed learning reason: IAM 用於存取控制，不是資料儲存位置。
+- observed learning concept: S3 是以金鑰處理的物件儲存。
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

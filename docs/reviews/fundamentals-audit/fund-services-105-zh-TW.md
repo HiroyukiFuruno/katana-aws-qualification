@@ -1,0 +1,20 @@
+## fund-services-105
+- locale: zh-TW
+- revision: 3
+- correct: A,D
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: 2bdd6fbb165dbde55c26b8abdfce630cb4ae00c5eee13c1198007db503a8e815
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 請選出兩項關於比較 RDS 與 DynamoDB 的正確說法。
+- observed choices and explanations: A: RDS 是適合使用資料表關聯與 SQL 的資料的候選服務。（RDS 是用來運作關聯式資料庫的服務。） / B: DynamoDB 之後會自動最佳化任何查詢。（先設計存取金鑰與存取模式。） / C: DynamoDB 是用來連接作業系統磁碟的服務。（作業系統磁碟屬於 EBS 的職責。） / D: 在 DynamoDB 中，將讀寫所使用的金鑰作為設計的出發點。（確認以金鑰為中心的存取模式。）
+- observed learning reason: RDS 是用來運作關聯式資料庫的服務。確認以金鑰為中心的存取模式。
+- observed learning concept: 聯結、SQL 與交易是比較 RDS 時的判斷軸。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

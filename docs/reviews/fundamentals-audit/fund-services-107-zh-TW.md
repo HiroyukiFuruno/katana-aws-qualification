@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: zh-TW
+- revision: 3
+- correct: A,C
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: d0f0baf9502836b3f334ec80a12788cf85df643e6822261c1f215c0d42f4609e
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 請選出選擇 DynamoDB 前正確的兩項設計做法。
+- observed choices and explanations: A: 先列出將使用哪些金鑰進行讀取和寫入。（以存取模式和金鑰為中心進行設計。） / B: 假設之後可以不受限制地連接任意欄位。（不要以關聯式連接為前提。） / C: 確認所需查詢是否符合以金鑰為基礎的存取方式。（將需求與資料模型進行比對。） / D: 將作業系統修補程式套用至 DynamoDB。（在受管控的資料庫中，使用者不會更新其作業系統。）
+- observed learning reason: 以存取模式和金鑰為中心進行設計。將需求與資料模型進行比對。
+- observed learning concept: 連接、SQL 和交易是比較 RDS 時的考量軸。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: de
+- revision: 3
+- correct: B
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: 0a294cd332c356981bd0a25cbe97f9b7a46ce3600ee241822f560397a095c694
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Ein Entwickler möchte eine kurze Größenänderung nur dann ausführen, wenn ein Bild in S3 hochgeladen wird. Wählen Sie einen Ausführungsansatz, der zuerst in Betracht gezogen werden sollte.
+- observed choices and explanations: A: Eingänge ausschließlich mit einer dauerhaft laufenden EC2-Instanz überwachen.（Vergleichen, ob Betriebssystemverwaltung und Dauerbetrieb erforderlich sind.） / B: Lambda durch ein S3-Objekterstellungsereignis starten.（Damit kann als Reaktion auf ein Ereignis ein kurzer Verarbeitungsvorgang ausgeführt werden. Planen Sie außerdem Idempotenz ein, um doppelte Benachrichtigungen zu verarbeiten.） / C: S3 als Datenbank für SQL-Aggregationen verwenden.（S3 speichert Objekte; es ist weder ein Ausführungsansatz noch eine SQL-Datenbank.）
+- observed learning reason: Damit kann als Reaktion auf ein Ereignis ein kurzer Verarbeitungsvorgang ausgeführt werden. Planen Sie außerdem Idempotenz ein, um doppelte Benachrichtigungen zu verarbeiten.
+- observed learning concept: Wenn ereignisgesteuerte Verarbeitung die Betriebssystemverwaltung reduzieren soll, vergleichen Sie Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

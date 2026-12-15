@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: en
+- revision: 3
+- correct: B,D
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: a843993bb21b3739c1cc268161f155f1ee129cab784a8e5368f02bfe761ddd31
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: The accounting team inspects CSV files received from business partners, registers the required fields in the business database, and stores the originals. Choose two items that are incorrect as an AWS responsibility allocation.
+- observed choices and explanations: A: Store the original CSV in S3.（The original file can be stored as an object.） / B: Use IAM as the storage location for the CSV contents.（IAM provides access control; it is not a storage location for the contents.） / C: Choose the inspection execution method based on the event and the processing requirements.（Compare event-time processing with continuously running processing based on the requirements.） / D: If EC2 is selected, do not consider the database search requirements.（The compute method and database requirements must be considered separately.）
+- observed learning reason: IAM provides access control; it is not a storage location for the contents. The compute method and database requirements must be considered separately.
+- observed learning concept: Treat receiving, storing, transforming, and searching as separate responsibilities.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

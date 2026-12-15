@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: zh-CN
+- revision: 3
+- correct: B,D
+- asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
+- question SHA: f582026236290a349ca35b11c0185ada63693814b39403c90d56b3e50063ac65
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 财务团队会检查从业务合作伙伴处收到的 CSV，将必要字段登记到业务数据库中，并保存原始文件。请选择两项作为 AWS 职责划分时不正确的做法。
+- observed choices and explanations: A: 将原始 CSV 保存到 S3。（可以将原始文件作为对象保存。） / B: 将 IAM 用作 CSV 内容的存储位置。（IAM 用于访问控制，而不是用于存储内容。） / C: 根据事件和处理内容选择检查的执行方式。（根据需求比较到达时处理和常驻处理。） / D: 选择 EC2 后就不考虑数据库的搜索需求。（计算方式和数据库需求应分别确认。）
+- observed learning reason: IAM 用于访问控制，而不是用于存储内容。计算方式和数据库需求应分别确认。
+- observed learning concept: 将接收、存储、转换和搜索视为不同的职责。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

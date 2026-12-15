@@ -1,0 +1,20 @@
+## fund-services-103
+- locale: zh-TW
+- revision: 3
+- correct: A
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: 1455114096d9277ebc97631d828e30bee838922a54e184a1666117afffeeb404
+- source URLs: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- support: EC2のOS filesystemは接続block storageのEBSを比較し、PDFのようなファイルobjectはS3を比較する。AはS3だけを接続diskとするため誤り、B/Cは要件に一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 關於 EC2 作業系統檔案系統與上傳 PDF 的儲存位置，請選出一項錯誤的說法。
+- observed choices and explanations: A: 只選擇 S3 作為連接至 EC2 的磁碟。（將 EBS 作為 EC2 的連接區塊儲存進行比較。） / B: 將 EBS 作為連接至 EC2 的區塊儲存進行比較。（它適合作為作業系統檔案系統的儲存位置。） / C: 由於 PDF 以金鑰處理，因此比較 S3。（PDF 等檔案可以作為 S3 物件處理。）
+- observed learning reason: 將 EBS 作為 EC2 的連接區塊儲存進行比較。
+- observed learning concept: S3 是以金鑰處理的物件儲存。
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

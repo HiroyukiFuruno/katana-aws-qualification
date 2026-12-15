@@ -1,0 +1,20 @@
+## fund-services-102
+- locale: zh-CN
+- revision: 3
+- correct: B
+- asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
+- question SHA: 86b9f450c73022be3e6937bf4da31cc66e29de8a8fc800daa87e3af33300dbb6
+- source URLs: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- support: S3はkeyでobjectを扱うobject storage。EC2へ接続するOS block deviceはEBSであり、Bが誤り。A/CはS3のobject/keyモデルと一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 请选择一个关于 S3 存储方式的错误说法。
+- observed choices and explanations: A: 在存储桶中使用键处理对象。（S3 使用键来标识对象。） / B: 连接到 EC2，并将其用作操作系统的块设备。（这是对 EBS 的说明，不是 S3 的使用方式。） / C: 可以将图像和文档作为对象存储。（S3 是对象存储。）
+- observed learning reason: 这是对 EBS 的说明，不是 S3 的使用方式。
+- observed learning concept: S3 是使用键处理的对象存储。
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

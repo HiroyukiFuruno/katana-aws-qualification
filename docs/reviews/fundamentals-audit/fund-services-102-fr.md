@@ -1,0 +1,20 @@
+## fund-services-102
+- locale: fr
+- revision: 3
+- correct: B
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: 234b4e8a58c700a26675c0f3f2e4bd8c4605256c2c31ea4f902b0f21779bb484
+- source URLs: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- support: S3はkeyでobjectを扱うobject storage。EC2へ接続するOS block deviceはEBSであり、Bが誤り。A/CはS3のobject/keyモデルと一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Choisissez une affirmation incorrecte concernant le mode de stockage de S3.
+- observed choices and explanations: A: Gérer les objets d’un compartiment à l’aide de clés.（S3 identifie les objets à l’aide de clés.） / B: Se connecter à EC2 et l’utiliser comme périphérique de blocs du système d’exploitation.（Cela décrit EBS, et non l’utilisation de S3.） / C: Stocker des images et des documents sous forme d’objets.（S3 est un stockage d’objets.）
+- observed learning reason: Cela décrit EBS, et non l’utilisation de S3.
+- observed learning concept: S3 est un stockage d’objets géré à l’aide de clés.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

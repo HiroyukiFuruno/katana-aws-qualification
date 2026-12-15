@@ -1,0 +1,20 @@
+## fund-services-001
+- locale: ja
+- revision: 3
+- correct: A
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: 9a449e5f231e38ef3b7f494f7ff7018060e75f570b50416142418054af2e6460
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- support: EC2で利用者がguest OSを管理しagent常駐とpatch時期を決められる。LambdaのOSはAWS管理。S3/DynamoDB/EBSの事実は各補助資料で別途確認した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: OSパッチとアプリを利用者が管理する仮想サーバーについて正しいものを1つ選んでください。
+- observed choices and explanations: A: EC2は利用者がOSやアプリを管理できる仮想サーバーである。（EC2ではゲストOSと導入アプリを利用者が管理します。） / B: S3はファイル到着時だけコードを実行する関数である。（S3はオブジェクト保存で、イベント実行はLambdaです。） / C: DynamoDBはOSへ接続するブロックディスクである。（接続ディスクはEBSの役割です。）
+- observed learning reason: EC2ではゲストOSと導入アプリを利用者が管理します。
+- observed learning concept: イベント駆動でOS管理を減らすならLambdaを比較する。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

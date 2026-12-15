@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: it
+- revision: 3
+- correct: B,D
+- asset SHA: 0a7fd6d435342be4a16b65cfbc1285f8ac6ef1c42a726e7a8225c7d635322c22
+- question SHA: bc5f456c1d72df1a5cf2cff2e5045d04812ccfe63bf68eea59290f0d81b1705d
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Il team contabile ispeziona i file CSV ricevuti dai partner commerciali, registra i campi necessari nel database aziendale e conserva gli originali. Scegliere due opzioni errate nella suddivisione delle responsabilità in AWS.
+- observed choices and explanations: A: Salvare il CSV originale in S3.（Il file originale può essere archiviato come oggetto.） / B: Usare IAM come posizione di archiviazione del contenuto del CSV.（IAM fornisce il controllo degli accessi; non è una posizione per archiviare il contenuto.） / C: Scegliere il metodo di esecuzione dell’ispezione in base all’evento e al contenuto dell’elaborazione.（Confrontare l’elaborazione all’arrivo con l’elaborazione continua in base ai requisiti.） / D: Dopo aver scelto EC2, non considerare i requisiti di ricerca del database.（Il metodo di calcolo e i requisiti del database devono essere esaminati separatamente.）
+- observed learning reason: IAM fornisce il controllo degli accessi; non è una posizione per archiviare il contenuto. Il metodo di calcolo e i requisiti del database devono essere esaminati separatamente.
+- observed learning concept: Trattare ricezione, archiviazione, trasformazione e ricerca come responsabilità distinte.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

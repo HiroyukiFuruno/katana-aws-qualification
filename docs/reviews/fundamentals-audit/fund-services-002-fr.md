@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: fr
+- revision: 3
+- correct: B
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: cd1bed254bf2d2a606965adc41e9491cb17f3ffcc356226f670811ec05a01dde
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Un développeur souhaite exécuter un bref traitement de réduction uniquement lorsqu’une image est chargée dans S3. Choisissez une méthode d’exécution à envisager en premier.
+- observed choices and explanations: A: Surveiller les arrivées uniquement à l’aide d’une instance EC2 toujours active.（Comparer si la gestion du système d’exploitation et le fonctionnement continu sont nécessaires.） / B: Démarrer Lambda à partir d’un événement de création d’objet S3.（Cela permet d’exécuter un bref traitement en réponse à un événement. Concevez également l’idempotence pour gérer les notifications en double.） / C: Utiliser S3 comme base de données pour effectuer des agrégations SQL.（S3 stocke des objets ; ce n’est ni une méthode d’exécution ni une base de données SQL.）
+- observed learning reason: Cela permet d’exécuter un bref traitement en réponse à un événement. Concevez également l’idempotence pour gérer les notifications en double.
+- observed learning concept: Pour réduire la gestion du système d’exploitation grâce à un traitement événementiel, comparez Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

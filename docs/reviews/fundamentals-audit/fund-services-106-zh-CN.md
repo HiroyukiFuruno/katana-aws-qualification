@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: zh-CN
+- revision: 3
+- correct: B,E
+- asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
+- question SHA: 41e0fc9bcfcf1e0b3be6b76da5f3819693258b89e2aef062b70adf8b64866cae
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 您需要关联客户、订单和订单行，并按月进行汇总。请选择选择数据库时正确的两项判断。
+- observed choices and explanations: A: 认为表之间不需要关系，只考虑是否能够存储数据。（连接和聚合需要设计关系和查询。） / B: 由于需要 SQL 连接和聚合，因此比较 RDS。（跨关系的查询是比较依据之一。） / C: 选择 S3 后，就不必考虑客户、订单和订单行之间的关系。（S3 用于对象存储，无法解决连接问题。） / D: 选择 EC2 后，就不必确定数据模型或检索方法。（计算方式和数据模型是不同的判断事项。） / E: 先确认所需的检索方法和数据一致性要求，再选择数据库。（根据需求比较服务。）
+- observed learning reason: 以跨关系的查询、检索方法和数据一致性要求为比较依据，选择数据库。
+- observed learning concept: 连接、SQL 和事务是比较 RDS 时的依据。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: en
+- revision: 3
+- correct: B,E
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: db45a8f17433d83e4cb532d2493d9485dc5aabf3ef813e216a5ec401caff2625
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: You need to associate customers, orders, and order items and aggregate them monthly. Select two correct considerations for choosing a database.
+- observed choices and explanations: A: Assume that relationships between tables are unnecessary and consider only whether the data can be stored.（Joins and aggregations require designing relationships and queries.） / B: Compare RDS because SQL joins and aggregations are required.（Queries across relationships are a basis for comparison.） / C: If you choose S3, you do not need to consider the relationships among customers, orders, and order items.（S3 provides object storage and does not solve joins.） / D: If you choose EC2, you do not need to decide on a data model or search method.（The computing approach and the data model are separate considerations.） / E: Confirm the required search methods and data consistency requirements before choosing a database.（Compare services based on the requirements.）
+- observed learning reason: Choose a database by using queries across relationships, search methods, and data consistency requirements as comparison criteria.
+- observed learning concept: Joins, SQL, and transactions are comparison criteria for RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

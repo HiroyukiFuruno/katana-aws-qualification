@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: ja
+- revision: 4
+- correct: A
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: dfc7f6f7b412e085dd15872d71dd514e4eb75f011bf5f05ae28d81d42e017f85
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 業務アプリの運用チームは、ゲストOSに専用の監視エージェントを常駐させ、OSパッチの適用日も管理する必要があります。要件を満たすAWSの実行方式を1つ選んでください。
+- observed choices and explanations: A: EC2のゲストOSに監視エージェントを常駐させ、運用チームがOSにパッチを適用する。（EC2では利用者がゲストOSを管理します。監視エージェントを常駐させることも、パッチの適用日を決めることもできます。） / B: OS管理の要否は実行方式の判断材料にしない。（OS管理の責任範囲はEC2とLambdaを分ける重要な条件です。） / C: AWS Lambdaに移し、運用チームが関数の実行環境のOSにパッチを適用する。（Lambdaの実行環境のOSはAWSが管理します。運用チームはOSパッチの適用日を選べません。）
+- observed learning reason: EC2では利用者がゲストOSを管理します。監視エージェントを常駐させることも、パッチの適用日を決めることもできます。
+- observed learning concept: イベント駆動でOS管理を減らすならLambdaを比較する。
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

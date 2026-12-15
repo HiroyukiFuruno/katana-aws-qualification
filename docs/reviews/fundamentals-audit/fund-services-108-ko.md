@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: ko
+- revision: 3
+- correct: B,D
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: 404a1b4db3fb1ef8d4bd9ed6378428addca7d8029e926fcb37efda4c58acafff
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 회계 팀은 거래처에서 받은 CSV를 검사하고, 필요한 항목을 업무 데이터베이스에 등록한 후 원본을 보관합니다. AWS에서 역할을 분담하는 방식으로 잘못된 항목을 2개 고르세요.
+- observed choices and explanations: A: 원본 CSV를 S3에 저장한다.（원본 파일을 객체로 보관할 수 있습니다.） / B: IAM을 CSV 본문의 저장 위치로 사용한다.（IAM은 액세스 제어를 제공하며 본문을 저장하는 위치가 아닙니다.） / C: 이벤트와 처리 내용에 따라 검사 실행 방식을 선택한다.（요구 사항에 따라 도착 시 처리와 상시 실행 처리를 비교합니다.） / D: EC2를 선택하면 데이터베이스 검색 요구 사항을 고려하지 않는다.（컴퓨팅 방식과 데이터베이스 요구 사항은 별도로 확인해야 합니다.）
+- observed learning reason: IAM은 액세스 제어를 제공하며 본문을 저장하는 위치가 아닙니다. 컴퓨팅 방식과 데이터베이스 요구 사항은 별도로 확인해야 합니다.
+- observed learning concept: 수신, 저장, 변환, 검색을 서로 다른 책임으로 다룹니다.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

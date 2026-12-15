@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: ja
+- revision: 3
+- correct: A,C
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: 7a16b7bb28e8ff4de15f2f78076e6ed737c202d8c95d804787d575de7b488986
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: DynamoDBを選ぶ前の設計として正しいものを2つ選んでください。
+- observed choices and explanations: A: どのキーで読み書きするかを先に書き出す。（アクセスパターンをキー中心に設計します。） / B: 任意の列を後から無制限に結合できる前提にする。（リレーショナル結合を前提にはしません。） / C: 必要な問い合わせがキーアクセスと合うか確認する。（要件とデータモデルを照合します。） / D: OSパッチをDynamoDBへ適用する。（マネージドDBのOSを利用者が更新する設計ではありません。）
+- observed learning reason: アクセスパターンをキー中心に設計します。 要件とデータモデルを照合します。
+- observed learning concept: 結合・SQL・トランザクションはRDSの比較軸。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

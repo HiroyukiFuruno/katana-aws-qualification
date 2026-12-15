@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: zh-TW
+- revision: 3
+- correct: B,E
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: 8d1c4963fe591eee24aa19ad5e45948b666b39d3c863a9bfb5fb7a656e77bedf
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 您需要關聯客戶、訂單和訂單明細，並按月彙總。請選出選擇資料庫時正確的兩項判斷。
+- observed choices and explanations: A: 認為資料表之間不需要關係，只考慮是否能夠儲存資料。（聯結和彙總需要設計關係與查詢。） / B: 由於需要 SQL 聯結和彙總，因此比較 RDS。（跨關係的查詢是比較依據之一。） / C: 選擇 S3 後，就不必考慮客戶、訂單和訂單明細之間的關係。（S3 用於物件儲存，無法解決聯結問題。） / D: 選擇 EC2 後，就不必決定資料模型或搜尋方法。（運算方式和資料模型是不同的判斷事項。） / E: 先確認所需的搜尋方法和資料一致性需求，再選擇資料庫。（根據需求比較服務。）
+- observed learning reason: 以跨關係的查詢、搜尋方法和資料一致性需求作為比較依據，選擇資料庫。
+- observed learning concept: 聯結、SQL 和交易是比較 RDS 時的依據。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-104
+- locale: fr
+- revision: 3
+- correct: C
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: 3a489f334a8671fb3cee79ac57b351c78eb84082ebe1003a1f542b0bdb97d1b8
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- support: 写真objectはS3、EC2 OS領域はEBS。IAMはaccess controlで保存先ではないためCが誤り。storage service資料とIAM introductionで責務境界を分けて確認。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Dans une conception séparant les données des photos de la zone de l’OS d’EC2, sélectionnez une affirmation incorrecte.
+- observed choices and explanations: A: Gérer les données des photos comme des objets S3.（Cela convient au stockage et à la récupération des photos par clé.） / B: Comparer EBS, connecté à EC2, pour la zone de l’OS.（Il s’agit du stockage en mode bloc utilisé par l’OS.） / C: Stocker tout dans IAM même lorsque les cibles de stockage diffèrent.（IAM fournit un contrôle d’accès, et non un emplacement de stockage des données.）
+- observed learning reason: IAM fournit un contrôle d’accès, et non un emplacement de stockage des données.
+- observed learning concept: S3 fournit un stockage d’objets gérés par clé.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: zh-TW
+- revision: 4
+- correct: A
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: aa8db21d6c8121cc089be5a3f81d1402931a136bd6fbd58bcaeba2f965d06cc1
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 業務應用程式的營運團隊需要在客體作業系統上執行專用監控代理程式，並決定為該作業系統套用修補程式的時間。哪一種 AWS 執行環境符合這些要求？
+- observed choices and explanations: A: 在 EC2 客體作業系統上執行監控代理程式，並由營運團隊為該作業系統套用修補程式。（使用 EC2 時，客戶負責管理客體作業系統。團隊可以在其中執行監控代理程式並安排作業系統修補程式。） / B: 決定執行方式時，不要將是否需要管理作業系統作為判斷依據。（作業系統管理的責任範圍是區分 EC2 和 Lambda 的重要條件。） / C: 將應用程式移至 AWS Lambda，並由營運團隊為函式執行環境的作業系統套用修補程式。（AWS 負責管理 Lambda 執行環境的作業系統。團隊無法選擇套用作業系統修補程式的時間。）
+- observed learning reason: 使用 EC2 時，客戶負責管理客體作業系統。團隊可以在其中執行監控代理程式並安排作業系統修補程式。
+- observed learning concept: 如果要透過事件驅動來減少作業系統管理，應比較 Lambda。
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: ja
+- revision: 3
+- correct: B,E
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: 838b79cf2e6678463281486e800ae45d7cf140aa9c90503e63fbcef93c258c80
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 顧客、注文、注文行を関連付けて月次集計する要件です。データベースを選ぶ判断として正しいものを2つ選んでください。
+- observed choices and explanations: A: テーブル間の関係は不要と考え、データを保存できるかだけを検討する。（結合・集計には関係と問い合わせの設計が必要です。） / B: SQLの結合・集計が必要なためRDSを比較する。（関係をまたぐ問い合わせが比較軸になります。） / C: S3を選べば、顧客・注文・注文行の関係を考えなくてよい。（S3はオブジェクト保存で結合を解決しません。） / D: EC2を選べば、データモデルや検索方法を決めなくてよい。（計算方式とデータモデルは別の判断です。） / E: 必要な検索方法とデータ整合性の要件を確認してから、DBを選ぶ。（要件からサービスを比較します。）
+- observed learning reason: 関係をまたぐ問い合わせ、検索方法、データ整合性の要件を比較軸にして、データベースを選びます。
+- observed learning concept: 結合・SQL・トランザクションはRDSの比較軸。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

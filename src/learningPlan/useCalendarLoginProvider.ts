@@ -6,8 +6,7 @@ import type { CalendarDestination } from './connectedCalendarClient';
 
 export type CalendarLoginProvider = CalendarDestination | 'unknown';
 export type CalendarLoginProviderState =
-  | { status: 'loading' }
-  | { status: 'ready'; provider: CalendarLoginProvider };
+  { status: 'loading' } | { status: 'ready'; provider: CalendarLoginProvider };
 
 type Snapshot = {
   service: AccountAuth | null;

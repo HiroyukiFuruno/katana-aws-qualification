@@ -5,16 +5,21 @@ import { readLessonRecordAsset } from './recordAsset';
 const compatibilityRecords = compatibilityRecordAssets.assets;
 
 export function legacyQuestionLocation(questionId: string, revision: number) {
+  return legacyQuestionLocations(questionId, revision)[0];
+}
+
+export function legacyQuestionLocations(questionId: string, revision: number) {
+  const locations = [];
   for (const asset of [...legacyRecordAssets.assets, ...compatibilityRecords]) {
     if (
       [...asset.checkpoints, ...asset.finalQuestions].some(
         (question) => question.id === questionId && question.revision === revision,
       )
     ) {
-      return { contentVersion: asset.contentVersion, unitId: asset.unit.id };
+      locations.push({ contentVersion: asset.contentVersion, unitId: asset.unit.id });
     }
   }
-  return undefined;
+  return locations;
 }
 
 export function isLegacyLessonVersion(unitId: string, contentVersion: string) {

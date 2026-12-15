@@ -10,8 +10,7 @@ export type TokenResult =
   | ProviderFailure;
 
 export type CalendarListResult =
-  | { kind: 'ok'; calendars: { id: string; name: string }[] }
-  | ProviderFailure;
+  { kind: 'ok'; calendars: { id: string; name: string }[] } | ProviderFailure;
 
 export type CalendarEvent = {
   calendarId: string;
@@ -30,9 +29,7 @@ export type CalendarEventResult =
   | ProviderFailure;
 
 export type IdentityResult =
-  | { kind: 'ok'; issuer: string; subject: string }
-  | { kind: 'invalid-id-token' }
-  | ProviderFailure;
+  { kind: 'ok'; issuer: string; subject: string } | { kind: 'invalid-id-token' } | ProviderFailure;
 
 export type CalendarProviderAdapter = {
   authorizationUrl(input: {

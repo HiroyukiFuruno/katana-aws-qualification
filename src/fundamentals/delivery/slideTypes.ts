@@ -1,11 +1,5 @@
 export type LessonStepKind =
-  | 'intro'
-  | 'reading'
-  | 'example'
-  | 'misconception'
-  | 'takeaway'
-  | 'checkpoint'
-  | 'final';
+  'intro' | 'reading' | 'example' | 'misconception' | 'takeaway' | 'checkpoint' | 'final';
 
 export type LessonSlideBlock = {
   kind:

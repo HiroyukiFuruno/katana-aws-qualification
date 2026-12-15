@@ -13,10 +13,7 @@ export type CalendarStart = CalendarPrincipal & {
 export type CalendarAttempt = Omit<CalendarStart, 'stateHash'> & { authorizationId: string };
 type ConnectionStatus = 'connected' | 'different-account' | 'stale-attempt';
 type Failure =
-  | 'consent_denied'
-  | 'code_exchange_failed'
-  | 'identity_verification_failed'
-  | 'invalid_callback';
+  'consent_denied' | 'code_exchange_failed' | 'identity_verification_failed' | 'invalid_callback';
 export type CalendarConnectionStore = {
   begin(attempt: CalendarStart): Promise<void>;
   take(

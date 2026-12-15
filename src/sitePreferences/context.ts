@@ -2,12 +2,7 @@ import { createContext, useContext } from 'react';
 import { defaultSitePreferences, type SitePreferences } from './repository';
 
 export type SitePreferenceNotice =
-  | 'idle'
-  | 'saving'
-  | 'saved'
-  | 'load-error'
-  | 'save-error'
-  | 'conflict';
+  'idle' | 'saving' | 'saved' | 'load-error' | 'save-error' | 'conflict';
 
 export type SitePreferenceContext = {
   kind: 'guest' | 'member' | 'pending';

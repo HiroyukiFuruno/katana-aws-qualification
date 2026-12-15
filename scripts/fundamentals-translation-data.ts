@@ -3,12 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export type NarrativeJson =
-  | string
-  | number
-  | boolean
-  | null
-  | NarrativeJson[]
-  | { [key: string]: NarrativeJson };
+  string | number | boolean | null | NarrativeJson[] | { [key: string]: NarrativeJson };
 export type NarrativeUnit = {
   path: string[];
   hash: string;

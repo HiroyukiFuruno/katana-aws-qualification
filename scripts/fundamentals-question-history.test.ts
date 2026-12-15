@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { makeAttempt } from '../src/attempts';
 import { dashboardGuestAttempts } from '../src/dashboard/guestAttempts';
 import { parseCheckpointQuestions } from '../src/fundamentals/checkpointQuestions';
+import { legacyFullLesson } from '../src/fundamentals/delivery/legacyFullAsset';
 import { legacyQuestionLocation } from '../src/fundamentals/delivery/legacyRecordAsset';
 import legacy from '../src/fundamentals/delivery/legacyRecordAssets.json';
 import { locales } from '../src/locales';
@@ -54,7 +55,6 @@ test('all 200 retained questions still count for guests and resolve for localize
     }
   }
 });
-
 test('new fundamentals answers use separate revisions from the archived grading key', async () => {
   const historical = await historyQuestions();
   const content = (await read('fundamentals/content.json')) as { units: { questions: Question[] }[] };
@@ -72,7 +72,6 @@ test('new fundamentals answers use separate revisions from the archived grading 
   expect((await resolve(before.id, before.revision))?.question.correct).toEqual(['A']);
   expect((await resolve(after.id, after.revision))?.question.correct).toEqual(['A', 'B']);
 });
-
 test('all 19 prior grading catalogs can resolve their saved question identities', async () => {
   const resolve = createQuestionResolver(fetchAsset);
   expect(legacy.assets).toHaveLength(19);
@@ -84,7 +83,6 @@ test('all 19 prior grading catalogs can resolve their saved question identities'
     }
   }
 });
-
 test('revision 2 compatibility questions resolve from the retained catalog', async () => {
   const resolve = createQuestionResolver(fetchAsset);
   for (const questionId of ['fund-cloud-106', 'fund-cloud-109', 'fund-cloud-110', 'fund-cloud-112']) {
@@ -102,4 +100,44 @@ test('revision 2 compatibility questions resolve from the retained catalog', asy
   );
   expect(result.excludedRecords).toBe(0);
   expect(result.events).toHaveLength(1);
+});
+test('revision 2 resolves from the retained full delivery when compatibility records duplicate it', async () => {
+  const questionId = 'fund-cloud-103';
+  expect(legacyQuestionLocation(questionId, 2)).toEqual({
+    contentVersion: 'ba3c90a7f0f349f923c74577dae13686a8bbc0a921608244fed0240b5350ab85',
+    unitId: 'fundamentals.cloud-concepts',
+  });
+  for (const locale of locales) {
+    const resolved = await createLocalizedQuestionResolver(locale, fetchAsset)(questionId, 2);
+    expect(resolved?.question.id).toBe(questionId);
+    expect(resolved?.question.revision).toBe(2);
+    expect(resolved?.question.prompt).toBeTruthy();
+  }
+  const missing = await createQuestionResolver(fetchAsset)(questionId, 99);
+  expect(missing).toBeUndefined();
+});
+
+test('retained full delivery rejects a payload for another unit', async () => {
+  const index = await read('fundamentals/delivery/legacy-full-index.json');
+  const reference = index.assets.find(
+    (item: { contentVersion: string; locale: string; unitId: string }) =>
+      item.contentVersion === '42c78f76617e83c5c87504d02e196e5e4b59a0fa88d7cc22609d3015e15ce817' &&
+      item.locale === 'ja',
+  );
+  if (!reference) throw new Error('Missing cloud historical asset reference.');
+  const asset = await read(`fundamentals/delivery/legacy-full/${reference.path}`);
+  asset.unit.id = 'fundamentals.identity-access';
+  const bytes = new TextEncoder().encode(JSON.stringify(asset));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  reference.bodyHash = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  const fetcher = async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.endsWith('/legacy-full-index.json')) return new Response(JSON.stringify(index));
+    return new Response(JSON.stringify(asset));
+  };
+  await expect(
+    legacyFullLesson('fundamentals.cloud-concepts', reference.contentVersion, 'ja', fetcher),
+  ).rejects.toThrow('Historical full delivery identity is invalid.');
 });

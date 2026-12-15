@@ -85,7 +85,11 @@ export function validateReviewedMetadata(
   evidence: Evidence,
   learningRequired: boolean,
 ): void {
-  if (!/^https:\/\/(?:docs\.aws\.amazon\.com|aws\.amazon\.com)\/\S+$/.test(evidence.awsUrl))
+  if (
+    !/^https:\/\/(?:docs\.aws\.amazon\.com|aws\.amazon\.com|www\.rfc-editor\.org)\/\S+$/.test(
+      evidence.awsUrl,
+    )
+  )
     fail(`${id}/${locale}: missing AWS URL`);
   if (!evidence.awsReachable) fail(`${id}/${locale}: AWS URL was not reached`);
   if (

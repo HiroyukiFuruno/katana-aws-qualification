@@ -61,3 +61,25 @@ test('audit source extraction resolves retired Private CA URLs through the displ
     rmSync(fixture.root, { recursive: true, force: true });
   }
 });
+
+test('audit source extraction includes RFC evidence and resolves retired AWS URLs', () => {
+  const fixture = createAuditEvidenceFixture({
+    prefix: 'kaq-rfc-alias-',
+    content: JSON.stringify([{ id: 'one', revision: 1, correct: ['A'] }]),
+    reviewedId: 'one',
+    revision: 1,
+    answer: 'A',
+    sourceUrl: 'https://www.rfc-editor.org/rfc/rfc768',
+  });
+  try {
+    const ledgerPath = writeAuditEvidenceLedger(fixture, [
+      { id: 'one', status: 'reviewed', evidence: 'evidence.md' },
+    ]);
+    const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
+    expect(reviewedSourceUrls(fixture.root, ledger)).toEqual([
+      'https://www.rfc-editor.org/rfc/rfc768.html',
+    ]);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});

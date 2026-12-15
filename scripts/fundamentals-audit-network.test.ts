@@ -36,6 +36,28 @@ test('fetches locale-specific displayed aliases instead of a retired primary URL
   expect(requested).not.toContain(retired);
 });
 
+test('resolves RFC primary aliases before strict reachability checks', async () => {
+  const candidate = ledger();
+  const firstId = Object.keys(candidate.entries)[0];
+  if (!firstId) throw new Error('missing AWS entry');
+  const entry = required(candidate.entries[firstId], 'missing AWS entry');
+  for (const evidence of Object.values(entry.locales) as Evidence[]) {
+    evidence.status = 'reviewed';
+    evidence.awsUrl = 'https://www.rfc-editor.org/rfc/rfc768';
+    evidence.sourceUrls = ['https://www.rfc-editor.org/rfc/rfc768'];
+  }
+  const requested: string[] = [];
+  await verifyFundamentalsAwsUrls(
+    { ...candidate, entries: { [firstId]: entry } },
+    async (input, options) => {
+      expect(options?.redirect).toBe('error');
+      requested.push(String(input));
+      return new Response(null, { status: 200 });
+    },
+  );
+  expect(requested).toEqual(['https://www.rfc-editor.org/rfc/rfc768.html']);
+});
+
 test('rejects a redirect from a resolved displayed alias', async () => {
   const { candidate } = aliasedLedger();
   await expect(

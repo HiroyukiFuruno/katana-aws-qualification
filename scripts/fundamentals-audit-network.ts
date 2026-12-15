@@ -17,6 +17,7 @@ export async function verifyFundamentalsAwsUrls(
         for (const url of evidence.sourceUrls) urls.add(sourceDocumentationUrl(url));
       }
     }
+  for (const url of urls) assertAllowedSourceUrl(url);
   for (const url of urls) {
     let response: Response;
     try {
@@ -26,6 +27,22 @@ export async function verifyFundamentalsAwsUrls(
     }
     if (!response.ok) fail(`AWS URL is unreachable (${response.status} ${response.statusText}): ${url}`);
   }
+}
+
+function assertAllowedSourceUrl(value: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    fail(`invalid source URL: ${value}`);
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    !['aws.amazon.com', 'd1.awsstatic.com', 'docs.aws.amazon.com', 'www.rfc-editor.org'].includes(
+      parsed.hostname,
+    )
+  )
+    fail(`invalid source URL: ${value}`);
 }
 export async function runFundamentalsAudit(
   root: string,

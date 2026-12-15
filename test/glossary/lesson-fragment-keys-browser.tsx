@@ -10,6 +10,7 @@ import { LessonRelatedReading } from '../../src/fundamentals/learner/LessonRelat
 const params = new URLSearchParams(location.search);
 const unitId = params.get('unit');
 const stepId = params.get('step');
+const questionId = params.get('questionId');
 const related = params.get('renderer') === 'related';
 if (!unitId || !stepId) throw new Error('The regression requires a published unit and step.');
 const published = await loadDeliveryUnit(await loadDeliveryIndex(), unitId);
@@ -39,8 +40,19 @@ function FragmentRegression({
 }) {
   const [current, setCurrent] = useState(target);
   const [revision, setRevision] = useState(0);
-  const question = asset.checkpoints.find((question) => question.sectionId === current.sectionId);
+  const requestedQuestion = questionId
+    ? [...asset.checkpoints, ...asset.finalQuestions].find((candidate) => candidate.id === questionId)
+    : undefined;
+  if (questionId && !requestedQuestion) throw new Error(`Missing published checkpoint: ${questionId}`);
+  if (requestedQuestion && requestedQuestion.sectionId !== target.sectionId)
+    throw new Error(`Question does not match target section: ${requestedQuestion.id}`);
+  const question =
+    current.id === target.id && requestedQuestion
+      ? requestedQuestion
+      : asset.checkpoints.find((candidate) => candidate.sectionId === current.sectionId);
   if (!question) throw new Error('Missing published checkpoint for the reading section.');
+  if (current.id === target.id && requestedQuestion && question.id !== requestedQuestion.id)
+    throw new Error(`Checkpoint does not match target section: ${requestedQuestion.id}`);
   return (
     <>
       <nav>

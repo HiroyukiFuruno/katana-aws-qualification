@@ -37,19 +37,39 @@ export async function verifyQuestionSourceOverrides(
   urls: string[] = questionSourceUrls,
   fetcher: typeof fetch = fetch,
 ): Promise<QuestionSourceVerification> {
-  const responses = new Map<string, Response>();
-  const recordingFetcher = (input: RequestInfo | URL, init?: RequestInit) =>
-    fetcher(input, init).then((response) => {
-      responses.set(input.toString(), response);
+  const bodies = new Map<string, string | undefined>();
+  const recordingFetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input.toString();
+    const response = await fetcher(input, init);
+    if (!response.ok) return response;
+    const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+    if (
+      contentType &&
+      !contentType.includes('text/html') &&
+      !contentType.includes('application/xhtml+xml')
+    ) {
+      bodies.set(url, undefined);
       return response;
-    });
+    }
+    try {
+      bodies.set(url, await response.text());
+    } catch (cause) {
+      const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+      throw new Error(`AWS source body read failed (${detail}): ${url}`, { cause });
+    }
+    return response;
+  };
   await verifyAuditSources(urls, recordingFetcher as typeof fetch);
   const failures: string[] = [];
   const canonicalMissing: string[] = [];
   for (const url of urls) {
-    const response = responses.get(url);
-    if (!response) throw new Error(`AWS source response was not recorded: ${url}`);
-    const canonical = canonicalUrl(await response.text());
+    if (!bodies.has(url)) throw new Error(`AWS source response was not recorded: ${url}`);
+    const body = bodies.get(url);
+    if (body === undefined) {
+      canonicalMissing.push(url);
+      continue;
+    }
+    const canonical = canonicalUrl(body);
     if (!canonical) {
       canonicalMissing.push(url);
       continue;

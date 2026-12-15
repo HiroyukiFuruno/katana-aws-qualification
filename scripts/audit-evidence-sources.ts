@@ -2,7 +2,13 @@ import { type Ledger, readInside } from './audit-evidence';
 
 export async function verifyAuditSources(urls: string[], fetcher: typeof fetch = fetch): Promise<void> {
   for (const url of urls) {
-    const response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    let response: Response;
+    try {
+      response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    } catch (cause) {
+      const detail = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+      throw new Error(`AWS source request failed (${detail}): ${url}`, { cause });
+    }
     if (!response.ok) throw new Error(`AWS source unavailable (${response.status}): ${url}`);
   }
 }

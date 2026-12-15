@@ -351,3 +351,12 @@ revision 1。正答D。AWS利用実績がなくplanned EC2/S3構成を比較す�
 - 対象5問×9言語=45件は、意味照合まで完了し、修正候補なし。
 - 今回未監査: `mock-2026-11.json` の他ID、同IDでも別内容の `questions.json`、および基礎学習/他資格の設問。
 - 今回は教材ソースを変更していない。AWS一次資料の更新日・将来のサービス仕様変更まで継続監視したものではない。
+
+## 2026-12-15 訂正と履歴の保持
+
+`clf-c02-bill01-002` は Savings Plans の約束を、米ドル建ての1時間あたりの利用額と明示する改訂2へ更新した。日本語と9言語の設問文を修正し、選択肢・正答・解説は維持した。独立レビューで10言語の条件と意味を照合した。旧改訂1は各言語の既存アーカイブへ原文どおり追加し、学習履歴の索引に改訂1と2を登録した。
+
+- 根拠: [Savings Plans とリザーブドインスタンスの比較](https://docs.aws.amazon.com/ja_jp/savingsplans/latest/userguide/sp-ris.html)、[Savings Plans の購入](https://docs.aws.amazon.com/savingsplans/latest/userguide/purchase-sp-direct.html)
+- 独立レビュー: セッション `01a27869-87f3-7910-9c47-38cce911079f`。9翻訳の設問・選択肢・解説と金額・時間単位を照合。
+- 既存アーカイブを含め、変更対象以外の設問が不変であることと、10言語の改訂1が元ファイルと完全一致することを機械的に照合した。改訂1と2がそれぞれアーカイブと現行問題に解決されることを索引で確認した。
+- 公開翻訳整合性検査 `bun run i18n:content:published` と問題検査 `bun run content:check` は成功。全問題の監査完了を意味しない。

@@ -10,6 +10,14 @@ const returnKey = 'kaq.calendar.authorization.return.v1';
 const callbackKey = 'kaq.calendar.authorization.callback.v1';
 
 async function createSavedPlan(page: Page, user: Awaited<ReturnType<typeof createSessions>>[number]) {
+  await page.addInitScript(
+    ({ returnKey: key, callbackKey: marker, connected }) => {
+      if (!connected && location.hash === '#calendar-connected' && sessionStorage.getItem(key)) {
+        sessionStorage.setItem(marker, String(Date.now()));
+      }
+    },
+    { returnKey, callbackKey, connected: process.env.VITE_CALENDAR_PROVIDER_CONNECTIONS === 'true' },
+  );
   await page.goto(planPath);
   await page.getByRole('button', { name: t.cookieNecessary, exact: true }).click();
   await setRealSession(page, user);
@@ -34,11 +42,10 @@ async function reloadAuthenticatedPlan(page: Page) {
 
 async function seedReturn(page: Page, value: Record<string, unknown>) {
   await page.evaluate(
-    ({ returnKey: key, callbackKey: marker, value: entry }) => {
+    ({ returnKey: key, value: entry }) => {
       sessionStorage.setItem(key, JSON.stringify({ ...entry, savedAt: Date.now() }));
-      sessionStorage.setItem(marker, String(Date.now()));
     },
-    { returnKey, callbackKey, value },
+    { returnKey, value },
   );
 }
 
@@ -65,6 +72,8 @@ test('認可復帰後に同じ会員のplan選択と日時を復元し、送信�
       locale: 'ja',
       provider: 'google',
     });
+    await page.locator('.plan-calendar summary').click();
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), callbackKey)).toBeNull();
     await page.evaluate(() =>
       history.replaceState(history.state, '', `${location.pathname}#calendar-connected`),
     );

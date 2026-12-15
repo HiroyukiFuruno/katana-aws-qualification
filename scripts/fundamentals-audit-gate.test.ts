@@ -82,7 +82,10 @@ test('rejects incomplete, partial, zero-entry and missing-AWS evidence', async (
   reject(value, 'audit incomplete');
   const empty = ledger();
   empty.entries = {};
-  reject(empty, 'audit incomplete');
+  reject(empty, 'audit ledger entries must not be empty');
+  expect(() => checkFundamentalsAudit(root, empty, false)).toThrow(
+    'audit ledger entries must not be empty',
+  );
   const partial = ledger();
   const partialEntry = partial.entries[firstId];
   if (!partialEntry) throw new Error('missing partial entry');
@@ -103,7 +106,6 @@ test('rejects incomplete, partial, zero-entry and missing-AWS evidence', async (
     verifyFundamentalsAwsUrls(reachable, async () => new Response(null, { status: 404 })),
   ).rejects.toThrow('unreachable');
 });
-
 test('binds reviewed evidence to a non-empty ID-specific file', () => {
   withDelivery(root, (temporaryRoot) => {
     const candidate = ledger(temporaryRoot);
@@ -121,7 +123,6 @@ test('binds reviewed evidence to a non-empty ID-specific file', () => {
     expect(() => checkFundamentalsAudit(temporaryRoot, candidate)).toThrow('invalid evidence path');
   });
 });
-
 test('rejects ledger and evidence content mismatches', () => {
   for (const mutation of ['url', 'prompt'])
     withDelivery(root, (temporaryRoot) => {

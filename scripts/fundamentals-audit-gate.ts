@@ -1,10 +1,5 @@
 import { join } from 'node:path';
-import {
-  loadLearning,
-  questionSha,
-  validateEvidenceFile,
-  validateReviewedMetadata,
-} from './fundamentals-audit-evidence';
+import { loadLearning } from './fundamentals-audit-evidence';
 import {
   type Asset,
   type AuditLedger,
@@ -20,6 +15,7 @@ import {
   type Unit,
   validateAsset,
 } from './fundamentals-audit-gate-core';
+import { requireAuditComplete, validateAuditEntries } from './fundamentals-audit-validation';
 export function checkFundamentalsAudit(root: string, ledger: AuditLedger, requireComplete = true) {
   const base = join(root, 'public/fundamentals/delivery');
   const indexPath = join(base, 'index.json');
@@ -98,53 +94,8 @@ export function checkFundamentalsAudit(root: string, ledger: AuditLedger, requir
     for (const question of questions(asset)) expected.set(question.id, question);
   }
   if (expected.size === 0) fail('source questions are empty');
-  let reviewed = 0;
-  for (const [id, entry] of Object.entries(ledger.entries)) {
-    const question = required(expected.get(id), `unknown question: ${id}`);
-    if (
-      entry.unitId !== question.unitId ||
-      entry.revision !== question.revision ||
-      JSON.stringify(entry.correct) !== JSON.stringify(question.correct)
-    )
-      fail(`${id}: evidence metadata mismatch`);
-    for (const locale of LOCALES) {
-      const evidence = required(entry.locales[locale], `${id}: missing ${locale} evidence`);
-      if (evidence.awsUrl !== entry.awsUrl) fail(`${id}/${locale}: AWS URL ledger mismatch`);
-      const assetRecord = required(
-        ledger.assets[locale].units[question.unitId],
-        `${id}/${locale}: missing asset hash`,
-      );
-      if (evidence.assetPath !== assetRecord.path || evidence.assetSha256 !== assetRecord.sha256)
-        fail(`${id}/${locale}: evidence asset binding mismatch`);
-      if (evidence.status === 'reviewed') {
-        if (evidence.evidencePath.length === 0 || /^\//.test(evidence.evidencePath))
-          fail(`${id}/${locale}: missing evidence file`);
-        validateEvidenceFile(root, evidence, question, locale);
-        checkHash(
-          join(root, evidence.evidencePath),
-          evidence.evidenceSha256,
-          `${id}/${locale} evidence`,
-        );
-        const localizedQuestion = required(
-          localeQuestions.get(locale)?.get(id),
-          `${id}/${locale}: missing localized question`,
-        );
-        if (evidence.questionSha256 !== questionSha(localizedQuestion))
-          fail(`${id}/${locale}: question digest mismatch`);
-      }
-      if (
-        evidence.revision !== question.revision ||
-        JSON.stringify(evidence.correct) !== JSON.stringify(question.correct)
-      )
-        fail(`${id}/${locale}: evidence answer metadata mismatch`);
-      if (evidence.status === 'reviewed')
-        validateReviewedMetadata(id, locale, evidence, finalQuestionIds.has(question.id));
-    }
-    if (Object.values(entry.locales).every((evidence) => evidence.status === 'reviewed')) reviewed += 1;
-  }
-  if (requireComplete && Object.keys(ledger.entries).length !== expected.size)
-    fail(`audit incomplete: ${reviewed}/${expected.size}`);
-  if (requireComplete && reviewed !== expected.size)
-    fail(`audit incomplete: ${reviewed}/${expected.size}`);
+  if (Object.keys(ledger.entries).length === 0) fail('audit ledger entries must not be empty');
+  const reviewed = validateAuditEntries(root, ledger, expected, localeQuestions, finalQuestionIds);
+  if (requireComplete) requireAuditComplete(Object.keys(ledger.entries).length, expected.size, reviewed);
   return auditResult(expected.size, reviewed, units.length);
 }

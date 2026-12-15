@@ -1,5 +1,6 @@
 import { sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import { type Ledger, readInside } from './audit-evidence';
+import { kubernetesSupplementUrls } from './audit-evidence-source-policy';
 
 export async function verifyAuditSources(urls: string[], fetcher: typeof fetch = fetch): Promise<void> {
   for (const url of urls) {
@@ -25,6 +26,7 @@ export function reviewedSourceUrls(root: string, ledger: Ledger): string[] {
     ) ?? []) {
       urls.add(sourceDocumentationUrl(match[1]));
     }
+    for (const url of kubernetesSupplementUrls(entry.id, section ?? '')) urls.add(url);
   }
   return [...urls];
 }

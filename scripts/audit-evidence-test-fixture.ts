@@ -20,6 +20,8 @@ type FixtureOptions = {
   revision: number;
   answer: string;
   sourceUrl?: string;
+  course?: string;
+  bank?: string;
 };
 
 export function createAuditEvidenceFixture(options: FixtureOptions): AuditEvidenceFixture {
@@ -28,7 +30,7 @@ export function createAuditEvidenceFixture(options: FixtureOptions): AuditEviden
   const assets = Object.fromEntries(
     auditLocales.map((locale) => {
       const prefix = locale === 'ja' ? 'public' : `public/translations/${locale}`;
-      const path = `${prefix}/courses/example/mock.json`;
+      const path = `${prefix}/courses/${options.course ?? 'example'}/${options.bank ?? 'mock'}.json`;
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), options.content);
       return [locale, { path, sha256 }];
@@ -44,6 +46,11 @@ export function createAuditEvidenceFixture(options: FixtureOptions): AuditEviden
     evidencePath,
     `${fingerprints}\n## ${options.reviewedId}\n- revision: ${options.revision}\n- AWS根拠: ${sourceUrl} — supported statement\n${rows}\n`,
   );
+  if (options.course === 'scs-c03' && options.bank === 'full-mock-2026-11') {
+    const holdPath = join(root, 'docs/reviews/scs-c03-audit-holds.json');
+    mkdirSync(dirname(holdPath), { recursive: true });
+    writeFileSync(holdPath, JSON.stringify({ course: 'scs-c03', bank: 'full-mock-2026-11', holds: [] }));
+  }
   return { root, content: options.content, sha256, assets, evidencePath, sourceUrl };
 }
 
@@ -54,7 +61,12 @@ export function writeAuditEvidenceLedger(
   const ledgerPath = join(fixture.root, 'ledger.json');
   writeFileSync(
     ledgerPath,
-    JSON.stringify({ course: 'example', bank: 'mock', assets: fixture.assets, entries }),
+    JSON.stringify({
+      course: fixture.assets.ja.path.includes('/scs-c03/') ? 'scs-c03' : 'example',
+      bank: fixture.assets.ja.path.endsWith('/full-mock-2026-11.json') ? 'full-mock-2026-11' : 'mock',
+      assets: fixture.assets,
+      entries,
+    }),
   );
   return ledgerPath;
 }

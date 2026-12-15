@@ -90,3 +90,24 @@ for (const [slug, section, repeat] of cases) {
     });
   }
 }
+
+test('cloud concept related reading exposes the on-demand official source overrides', async ({
+  page,
+}) => {
+  await page.goto(
+    '/test/glossary/lesson-fragment-keys-browser.html?unit=fundamentals.cloud-concepts&step=fundamentals.cloud-concepts:section:on-demand:concept:1&renderer=related',
+  );
+  await page.locator('summary').click();
+  const links = page.locator('.lesson-related-content a');
+  await expect(links).toHaveCount(4);
+  const hrefs = await links.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('href')),
+  );
+  expect(hrefs).toEqual(
+    expect.arrayContaining([
+      'https://aws.amazon.com/jp/ec2/pricing/on-demand/',
+      'https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scheduled-scaling.html',
+      'https://docs.aws.amazon.com/ja_jp/AWSEC2/latest/UserGuide/using-regions-availability-zones.html',
+    ]),
+  );
+});

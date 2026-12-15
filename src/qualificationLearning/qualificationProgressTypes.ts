@@ -4,8 +4,7 @@ import type { ParagraphManifest } from './qualificationManifest';
 import type { StudyUnit } from './types';
 
 export type QualificationConflictTarget =
-  | { operation: 'answer'; questionId: string }
-  | { operation: 'position'; reachedId: string };
+  { operation: 'answer'; questionId: string } | { operation: 'position'; reachedId: string };
 export type QualificationRecord = {
   revision: number;
   progress: unknown;

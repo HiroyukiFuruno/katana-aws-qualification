@@ -3,8 +3,7 @@ import { appliedSlidePrefix } from '../../learningStorage';
 const appliedServiceLessonRecordPrefix = `${appliedSlidePrefix}service.`;
 
 export type AppliedServiceLessonOwner =
-  | { readonly kind: 'guest' }
-  | { readonly kind: 'member'; readonly userId: string };
+  { readonly kind: 'guest' } | { readonly kind: 'member'; readonly userId: string };
 
 export type AppliedServiceLessonAnswer = Readonly<{
   actionId: string;

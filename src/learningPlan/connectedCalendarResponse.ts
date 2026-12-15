@@ -1,8 +1,7 @@
 import type { CalendarMode } from './calendarPreview';
 
 export type CalendarDeliveryMode =
-  | { kind: 'all-day'; timeZone?: string }
-  | Extract<CalendarMode, { kind: 'timed' }>;
+  { kind: 'all-day'; timeZone?: string } | Extract<CalendarMode, { kind: 'timed' }>;
 
 export type CalendarDestination = 'google' | 'outlook';
 export type CalendarStatus = { status: string };

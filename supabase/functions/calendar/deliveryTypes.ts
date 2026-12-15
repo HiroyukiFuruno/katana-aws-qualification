@@ -3,8 +3,7 @@ import type { CalendarEvent, CalendarProviderAdapter, ProviderFailure } from './
 import type { calendarRpc } from './server.ts';
 
 export type CalendarDeliveryMode =
-  | { kind: 'all-day'; timeZone?: string }
-  | { kind: 'timed'; time: string; timeZone: string };
+  { kind: 'all-day'; timeZone?: string } | { kind: 'timed'; time: string; timeZone: string };
 
 /** クライアントから件名やリンクを受け取らず、保存済みの計画と教材台帳から生成する。 */
 export type CanonicalCalendarActivity = {
@@ -41,9 +40,7 @@ export type CalendarAccess =
 
 /** Google の予定は非公開の作成キーが一致した場合にのみ既存として扱う。 */
 export type CalendarEventLookupResult =
-  | { kind: 'existing'; eventId: string }
-  | { kind: 'id-collision' }
-  | ProviderFailure;
+  { kind: 'existing'; eventId: string } | { kind: 'id-collision' } | ProviderFailure;
 
 export type CalendarDeliveryDependencies = {
   rpc: ReturnType<typeof calendarRpc>;

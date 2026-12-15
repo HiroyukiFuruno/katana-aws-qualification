@@ -29,8 +29,7 @@ export type QualificationOperationTarget = {
   operation?: QualificationOperation['operation'];
 };
 export type QualificationDiscardTarget =
-  | { operation: 'answer'; questionId: string }
-  | { operation: 'position'; reachedId: string };
+  { operation: 'answer'; questionId: string } | { operation: 'position'; reachedId: string };
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export const MAX_OPERATION_COUNT = 512;
 export const MAX_ID_LENGTH = 240;

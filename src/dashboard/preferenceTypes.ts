@@ -1,12 +1,7 @@
 import type { DashboardFilters } from './queryTypes';
 
 export type DashboardMetric =
-  | 'answered'
-  | 'correct'
-  | 'incorrect'
-  | 'accuracy'
-  | 'durationMs'
-  | 'meanDurationMs';
+  'answered' | 'correct' | 'incorrect' | 'accuracy' | 'durationMs' | 'meanDurationMs';
 export type DashboardChart =
   | 'metrics'
   | 'line'

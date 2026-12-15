@@ -5,8 +5,7 @@ import type { PlannedActivity } from './planSchedule';
 export type CalendarMode = { kind: 'all-day' } | { kind: 'timed'; time: string; timeZone: string };
 
 export type CalendarInterval =
-  | { kind: 'all-day'; start: string; end: string }
-  | { kind: 'timed'; start: Date; end: Date };
+  { kind: 'all-day'; start: string; end: string } | { kind: 'timed'; start: Date; end: Date };
 
 export type CalendarPreviewInput = {
   items: readonly PlannedActivity[];

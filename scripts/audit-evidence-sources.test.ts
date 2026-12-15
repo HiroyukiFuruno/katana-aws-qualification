@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { verifyAuditSources } from './audit-evidence-sources';
+import { readFileSync, rmSync } from 'node:fs';
+import { reviewedSourceUrls, verifyAuditSources } from './audit-evidence-sources';
+import { createAuditEvidenceFixture, writeAuditEvidenceLedger } from './audit-evidence-test-fixture';
 
 test('completion fails when an AWS source is unavailable', async () => {
   const url = 'https://docs.aws.amazon.com/example';
@@ -35,5 +37,27 @@ test('completion preserves the URL and cause when a source request throws', asyn
     expect((error as Error).message).toContain(
       `AWS source request failed (Error: socket timeout): ${url}`,
     );
+  }
+});
+
+test('audit source extraction resolves retired Private CA URLs through the display alias', () => {
+  const fixture = createAuditEvidenceFixture({
+    prefix: 'kaq-privateca-alias-',
+    content: JSON.stringify([{ id: 'one', revision: 1, correct: ['A'] }]),
+    reviewedId: 'one',
+    revision: 1,
+    answer: 'A',
+    sourceUrl: 'https://docs.aws.amazon.com/privateca/latest/userguide/short-lived-certificates.html',
+  });
+  try {
+    const ledgerPath = writeAuditEvidenceLedger(fixture, [
+      { id: 'one', status: 'reviewed', evidence: 'evidence.md' },
+    ]);
+    const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
+    expect(reviewedSourceUrls(fixture.root, ledger)).toEqual([
+      'https://docs.aws.amazon.com/privateca/latest/userguide/ca-usage-mode.html',
+    ]);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
   }
 });

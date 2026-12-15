@@ -21,8 +21,8 @@ test('login provider selects only its supported calendar when it is available', 
   expect(result.alternatives).toEqual([]);
 });
 
-test('unknown, GitHub, and Facebook login keep both unconnected calendars equal', () => {
-  for (const loginProvider of [undefined, 'github', 'facebook'] as const) {
+test('unknown and GitHub login keep both unconnected calendars equal', () => {
+  for (const loginProvider of [undefined, 'github'] as const) {
     const result = selectCalendarProviders([connection('google'), connection('outlook')], loginProvider);
     expect(result.primary).toBeUndefined();
     expect(result.alternatives.map(({ provider }) => provider)).toEqual(['google', 'outlook']);

@@ -11,7 +11,6 @@ const fixtureKey = createHash('sha256')
 export default defineConfig({
   testDir: './test/auth',
   testMatch: '**/*.pw.ts',
-  testIgnore: '**/facebook-disabled.pw.ts',
   workers: 1,
   retries: 0,
   reporter: [['list'], ['json', { outputFile: 'test-results/auth/results.json' }]],
@@ -38,7 +37,6 @@ export default defineConfig({
       VITE_AUTH_GITHUB_ENABLED: 'true',
       VITE_AUTH_GOOGLE_ENABLED: 'true',
       VITE_AUTH_MICROSOFT_ENABLED: 'true',
-      VITE_AUTH_FACEBOOK_ENABLED: 'true',
     },
   },
 });

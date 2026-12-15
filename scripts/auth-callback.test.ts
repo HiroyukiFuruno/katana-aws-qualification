@@ -13,12 +13,12 @@ test('provider cancellation, expiration and unknown failures are distinct safe c
   expect(callbackFailureKind(new Error('sensitive provider response'), '')).toBe('unknown');
 });
 
-test('Facebook cancellation and missing email remain safe generic categories', () => {
+test('provider cancellation and missing email remain safe generic categories', () => {
   expect(
-    callbackFailureKind(null, '?error=access_denied&error_description=Facebook%20login%20cancelled'),
+    callbackFailureKind(null, '?error=access_denied&error_description=provider%20login%20cancelled'),
   ).toBe('cancelled');
   expect(
-    callbackFailureKind(null, '?error=server_error&error_description=Facebook%20email%20missing'),
+    callbackFailureKind(null, '?error=server_error&error_description=provider%20email%20missing'),
   ).toBe('unknown');
 });
 

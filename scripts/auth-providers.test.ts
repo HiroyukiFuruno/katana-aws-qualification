@@ -42,20 +42,12 @@ test('Microsoft uses Azure without mail or storage scopes and stays independentl
   expect(configuredProviders({ microsoft: false })).toEqual([]);
 });
 
-test('Facebook is opt-in and requests only basic profile and email access', () => {
-  expect(configuredProviders({ facebook: true })).toEqual([
-    { id: 'facebook', backend: 'facebook', name: 'Facebook', scopes: 'email public_profile' },
-  ]);
-  expect(configuredProviders({ github: true, facebook: false }).map((provider) => provider.id)).toEqual([
-    'github',
-  ]);
-  expect(configuredProviders({ github: false, facebook: true }).map((provider) => provider.id)).toEqual([
-    'facebook',
-  ]);
-  expect(configuredProviders({})).toEqual([]);
+test('only supported providers are returned even when a retired flag is present', () => {
+  const flags = { github: true, facebook: true };
+  expect(configuredProviders(flags).map((provider) => provider.id)).toEqual(['github']);
 });
 
-test('Facebook sign-in and linking send the registered backend and scopes to the SDK', async () => {
+test('GitHub sign-in and linking send the registered backend and scopes to the SDK', async () => {
   const signInWithOAuth = mock(async () => ({
     data: { url: 'https://example.test/signin' },
     error: null,
@@ -70,23 +62,23 @@ test('Facebook sign-in and linking send the registered backend and scopes to the
       error: null,
     }),
   } as unknown as GoTrueClient;
-  const auth = new SupabaseAuth(client, configuredProviders({ facebook: true }), 'https://app.example');
+  const auth = new SupabaseAuth(client, configuredProviders({ github: true }), 'https://app.example');
   const options = {
-    provider: 'facebook',
+    provider: 'github',
     options: {
-      scopes: 'email public_profile',
+      scopes: 'read:user user:email',
       redirectTo: 'https://app.example/ja/auth/callback/',
       skipBrowserRedirect: true,
     },
   };
-  await auth.signIn('facebook', 'ja');
-  await auth.linkIdentity('facebook', 'ja');
+  await auth.signIn('github', 'ja');
+  await auth.linkIdentity('github', 'ja');
   expect(signInWithOAuth).toHaveBeenCalledWith(options);
   expect(linkIdentity).toHaveBeenCalledWith(options);
 });
 
-test('a Facebook missing-email failure remains a safe generic callback failure', () => {
+test('a provider missing-email failure remains a safe generic callback failure', () => {
   expect(
-    callbackFailureKind(null, '?error=server_error&error_description=Facebook%20email%20missing'),
+    callbackFailureKind(null, '?error=server_error&error_description=provider%20email%20missing'),
   ).toBe('unknown');
 });

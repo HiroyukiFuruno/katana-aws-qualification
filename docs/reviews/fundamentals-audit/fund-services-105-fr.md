@@ -1,0 +1,20 @@
+## fund-services-105
+- locale: fr
+- revision: 3
+- correct: A,D
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: 2c68ce47bb7f656fdcd254f63991af4468ce29f89696b64cc9c2484ba7bdbab5
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Sélectionnez deux affirmations correctes pour comparer RDS et DynamoDB.
+- observed choices and explanations: A: RDS est une solution candidate pour les données utilisant des relations entre tables et SQL.（RDS est un service permettant d’exploiter des bases de données relationnelles.） / B: DynamoDB est automatiquement optimisé ultérieurement pour toute requête.（Concevez d’abord les clés et les modèles d’accès.） / C: DynamoDB est un service permettant de connecter des disques d’OS.（Les disques d’OS relèvent du rôle d’EBS.） / D: Dans DynamoDB, prenez comme point de départ les clés utilisées pour les lectures et les écritures.（Vérifiez les modèles d’accès centrés sur les clés.）
+- observed learning reason: RDS est un service permettant d’exploiter des bases de données relationnelles. Vérifiez les modèles d’accès centrés sur les clés.
+- observed learning concept: Les jointures, SQL et transactions sont des critères de comparaison pour RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

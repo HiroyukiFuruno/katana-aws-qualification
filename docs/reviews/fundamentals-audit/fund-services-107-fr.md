@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: fr
+- revision: 3
+- correct: A,C
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: 2d3fbe03e7c47e7168ba8ad6cd98b706f99ab95ae78a195fdf8e727f6d153486
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Sélectionnez deux pratiques de conception correctes avant de choisir DynamoDB.
+- observed choices and explanations: A: Commencez par lister les clés qui seront utilisées pour les lectures et les écritures.（Concevez le modèle autour des schémas d’accès et des clés.） / B: Supposez que n’importe quelles colonnes pourront être jointes ultérieurement sans limitation.（Ne partez pas du principe que des jointures relationnelles seront disponibles.） / C: Vérifiez que les requêtes nécessaires correspondent à un accès fondé sur les clés.（Comparez les exigences au modèle de données.） / D: Appliquez des correctifs du système d’exploitation à DynamoDB.（Les utilisateurs ne mettent pas à jour le système d’exploitation d’une base de données gérée.）
+- observed learning reason: Concevez le modèle autour des schémas d’accès et des clés. Comparez les exigences au modèle de données.
+- observed learning concept: Les jointures, SQL et les transactions sont des axes de comparaison avec RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

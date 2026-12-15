@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: ja
+- revision: 3
+- correct: B,D
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: c9167292964eb071f91d0d54155d24c369e9964fc5026d59256300d37129507a
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 経理チームは、取引先から届くCSVを検査し、必要な項目を業務データベースへ登録して原本を保管します。AWSでの役割分担として誤っているものを2つ選んでください。
+- observed choices and explanations: A: 原本CSVをS3へ保存する。（原本ファイルをオブジェクトとして保管できます。） / B: IAMをCSV本文の保存先にする。（IAMはアクセス制御で、本文の保存先ではありません。） / C: 検査の実行方式をイベントと処理内容から選ぶ。（到着時処理か常駐処理かを要件で比較します。） / D: EC2を選んだらDBの検索要件を考えない。（計算方式とDB要件は別に確認します。）
+- observed learning reason: IAMはアクセス制御で、本文の保存先ではありません。 計算方式とDB要件は別に確認します。
+- observed learning concept: 受信・保存・変換・検索を別責務として扱う。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

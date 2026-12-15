@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: en
+- revision: 3
+- correct: B
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: 15a57f6fc8f2339c2f2d6089578298085f5f6b0fdf3ccc2f4c137c7e88e9ba96
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: A developer wants to run a short resizing process only when an image is uploaded to S3. Choose one execution approach to consider first.
+- observed choices and explanations: A: Monitor arrivals using only an always-running EC2 instance.（Compare whether OS management and continuous operation are necessary.） / B: Start Lambda from an S3 object creation event.（This runs a short process in response to an event. Design for idempotency to handle duplicate notifications.） / C: Use S3 as a database for SQL aggregation.（S3 stores objects; it is not an execution approach or a SQL database.）
+- observed learning reason: This runs a short process in response to an event. Design for idempotency to handle duplicate notifications.
+- observed learning concept: If event-driven processing can reduce OS management, compare Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: pt
+- revision: 3
+- correct: B,D
+- asset SHA: bd90e5b474d272355a69af15b1a531d89d7ce0f778b2bd478eaa1d64565e0d8e
+- question SHA: 9a5692a4cf28d9482f01c6a92f897f60781ab9b7e747792cb81a656bbc3518d7
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: A equipe de contabilidade inspeciona os arquivos CSV recebidos de parceiros comerciais, registra os campos necessários no banco de dados corporativo e armazena os originais. Escolha duas opções incorretas quanto à divisão de responsabilidades na AWS.
+- observed choices and explanations: A: Armazenar o CSV original no S3.（O arquivo original pode ser armazenado como um objeto.） / B: Usar o IAM como local de armazenamento do conteúdo do CSV.（O IAM fornece controle de acesso; não é um local para armazenar o conteúdo.） / C: Escolher o método de execução da inspeção com base no evento e no conteúdo do processamento.（Comparar o processamento na chegada com o processamento contínuo de acordo com os requisitos.） / D: Depois de escolher o EC2, não considerar os requisitos de pesquisa do banco de dados.（O método de computação e os requisitos do banco de dados devem ser analisados separadamente.）
+- observed learning reason: O IAM fornece controle de acesso; não é um local para armazenar o conteúdo. O método de computação e os requisitos do banco de dados devem ser analisados separadamente.
+- observed learning concept: Tratar o recebimento, o armazenamento, a transformação e a pesquisa como responsabilidades distintas.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

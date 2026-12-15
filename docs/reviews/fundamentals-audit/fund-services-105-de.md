@@ -1,0 +1,20 @@
+## fund-services-105
+- locale: de
+- revision: 3
+- correct: A,D
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: ec4bdc2a13e78e19e7521f327c99f9feb41a0de8815062d54f0141d6da8a7c2f
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Wählen Sie zwei richtige Aussagen zum Vergleich von RDS und DynamoDB aus.
+- observed choices and explanations: A: RDS ist eine geeignete Lösung für Daten, die Tabellenbeziehungen und SQL verwenden.（RDS ist ein Dienst zum Betreiben relationaler Datenbanken.） / B: DynamoDB wird später für jede Abfrage automatisch optimiert.（Entwerfen Sie zuerst die Zugriffsschlüssel und Zugriffsmuster.） / C: DynamoDB ist ein Dienst zum Anschließen von Betriebssystemfestplatten.（Betriebssystemfestplatten fallen in den Zuständigkeitsbereich von EBS.） / D: Legen Sie bei DynamoDB die für Lese- und Schreibvorgänge verwendeten Schlüssel als Ausgangspunkt des Designs fest.（Bestätigen Sie schlüsselzentrierte Zugriffsmuster.）
+- observed learning reason: RDS ist ein Dienst zum Betreiben relationaler Datenbanken. Bestätigen Sie schlüsselzentrierte Zugriffsmuster.
+- observed learning concept: Joins, SQL und Transaktionen sind Vergleichskriterien für RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

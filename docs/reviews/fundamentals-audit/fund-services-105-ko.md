@@ -1,0 +1,20 @@
+## fund-services-105
+- locale: ko
+- revision: 3
+- correct: A,D
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: b24f8ef54f28190252a3fb3e5abf32186dd0cc5722fa385c43100161a7b18815
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: RDS와 DynamoDB를 비교한 설명 중 올바른 것을 두 개 선택하세요.
+- observed choices and explanations: A: RDS는 테이블 관계와 SQL을 사용하는 데이터의 후보가 될 수 있습니다.（RDS는 관계형 데이터베이스를 운영하는 서비스입니다.） / B: DynamoDB는 모든 검색을 나중에 자동으로 최적화합니다.（액세스 키와 패턴을 먼저 설계합니다.） / C: DynamoDB는 OS 디스크를 연결하는 서비스입니다.（OS 디스크는 EBS의 역할입니다.） / D: DynamoDB에서는 읽기와 쓰기에 사용할 키를 설계의 출발점으로 삼습니다.（키 중심의 액세스 패턴을 확인합니다.）
+- observed learning reason: RDS는 관계형 데이터베이스를 운영하는 서비스입니다. 키 중심의 액세스 패턴을 확인합니다.
+- observed learning concept: 조인, SQL, 트랜잭션은 RDS를 비교하는 기준입니다.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

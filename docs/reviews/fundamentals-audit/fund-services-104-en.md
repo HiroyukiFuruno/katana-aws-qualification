@@ -1,0 +1,20 @@
+## fund-services-104
+- locale: en
+- revision: 3
+- correct: C
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: 049288d96f50120341d40a0f8b10618f28efe4f97be17acbf7f0742c4ebee6eb
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- support: 写真objectはS3、EC2 OS領域はEBS。IAMはaccess controlで保存先ではないためCが誤り。storage service資料とIAM introductionで責務境界を分けて確認。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Select one incorrect statement in a design that separates the photo data from the EC2 OS area.
+- observed choices and explanations: A: Treat the photo data as S3 objects.（It is suitable for storing and retrieving photos by key.） / B: Compare EBS attached to EC2 for the OS area.（It is the block storage used by the OS.） / C: Store everything in IAM even when the storage targets differ.（IAM provides access control, not a data storage location.）
+- observed learning reason: IAM provides access control, not a data storage location.
+- observed learning concept: S3 provides object storage handled by key.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

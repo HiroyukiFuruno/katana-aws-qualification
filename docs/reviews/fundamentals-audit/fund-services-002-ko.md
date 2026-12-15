@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: ko
+- revision: 3
+- correct: B
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: 2eefaf5a9698cf96e6f2d62335a2e818f9d47a12e9fdc8c2973b042363fafb31
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 개발 담당자는 이미지가 S3에 업로드될 때만 짧은 크기 조정 처리를 실행하려고 합니다. 먼저 고려할 실행 방식을 하나 선택하십시오.
+- observed choices and explanations: A: 항상 실행 중인 EC2만 사용하여 도착을 모니터링합니다.（OS 관리와 지속적인 실행이 필요한지 비교합니다.） / B: S3 객체 생성 이벤트로 Lambda를 시작합니다.（이벤트를 계기로 짧은 처리를 실행할 수 있습니다. 중복 알림에 대비해 멱등성도 설계해야 합니다.） / C: S3를 데이터베이스로 사용하여 SQL 집계를 수행합니다.（S3는 객체 저장소이며 실행 방식이나 SQL 데이터베이스가 아닙니다.）
+- observed learning reason: 이벤트를 계기로 짧은 처리를 실행할 수 있습니다. 중복 알림에 대비해 멱등성도 설계해야 합니다.
+- observed learning concept: 이벤트 기반으로 OS 관리를 줄이려면 Lambda를 비교합니다.
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

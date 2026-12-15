@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: zh-CN
+- revision: 3
+- correct: A,C
+- asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
+- question SHA: e016eb734004145579d36cf9ac8653c42c89983ad1bccd9cf091d0897316fc06
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 请选择两项在选择 DynamoDB 之前正确的设计做法。
+- observed choices and explanations: A: 预先列出将使用哪些键进行读取和写入。（以访问模式和键为中心进行设计。） / B: 假设之后可以不受限制地连接任意列。（不要以关系连接为前提。） / C: 确认所需查询是否与基于键的访问相匹配。（将需求与数据模型进行对照。） / D: 将操作系统补丁应用于 DynamoDB。（在托管数据库中，用户不会更新其操作系统。）
+- observed learning reason: 以访问模式和键为中心进行设计。将需求与数据模型进行对照。
+- observed learning concept: 连接、SQL 和事务是比较 RDS 时的考量维度。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

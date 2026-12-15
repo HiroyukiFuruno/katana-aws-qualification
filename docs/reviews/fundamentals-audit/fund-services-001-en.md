@@ -1,0 +1,20 @@
+## fund-services-001
+- locale: en
+- revision: 3
+- correct: A
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: 272a8af2d84f5c3ea58ab24f6299e351a71d8ed99efc46aeb3f27841949f99be
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- support: EC2で利用者がguest OSを管理しagent常駐とpatch時期を決められる。LambdaのOSはAWS管理。S3/DynamoDB/EBSの事実は各補助資料で別途確認した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Choose one correct statement about a virtual server where the user manages OS patches and applications.
+- observed choices and explanations: A: EC2 is a virtual server where the user can manage the OS and applications.（With EC2, the user manages the guest OS and installed applications.） / B: S3 is a function that runs code only when a file arrives.（S3 stores objects; Lambda handles event-driven execution.） / C: DynamoDB is a block disk that connects to the OS.（A connectable disk is the role of EBS.）
+- observed learning reason: With EC2, the user manages the guest OS and installed applications.
+- observed learning concept: If event-driven processing can reduce OS management, compare Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

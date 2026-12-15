@@ -1,6 +1,6 @@
 import { localizedDocumentationSource, sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import { checkFundamentalsAudit } from './fundamentals-audit-gate';
-import { type AuditLedger, fail, type Locale } from './fundamentals-audit-gate-core';
+import { type AuditLedger, fail, LOCALES, required } from './fundamentals-audit-gate-core';
 
 type AuditUrlFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -9,15 +9,14 @@ export async function verifyFundamentalsAwsUrls(
   fetcher: AuditUrlFetcher = fetch,
 ): Promise<void> {
   const urls = new Set<string>();
-  for (const entry of Object.values(ledger.entries))
-    for (const [locale, evidence] of Object.entries(entry.locales) as [
-      Locale,
-      (typeof entry.locales)[Locale],
-    ][])
+  for (const [id, entry] of Object.entries(ledger.entries))
+    for (const locale of LOCALES) {
+      const evidence = required(entry.locales[locale], `${id}/${locale}: missing evidence`);
       if (evidence.status === 'reviewed') {
         urls.add(localizedDocumentationSource({ label: '', url: evidence.awsUrl }, locale).url);
         for (const url of evidence.sourceUrls) urls.add(sourceDocumentationUrl(url));
       }
+    }
   for (const url of urls) {
     let response: Response;
     try {

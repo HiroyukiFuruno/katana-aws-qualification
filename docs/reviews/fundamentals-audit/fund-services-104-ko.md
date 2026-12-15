@@ -1,0 +1,20 @@
+## fund-services-104
+- locale: ko
+- revision: 3
+- correct: C
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: 32f5d03f988e27c0fe7a865607b2e25caf275d5aa11313ebfc9be60a0e1ad302
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- support: 写真objectはS3、EC2 OS領域はEBS。IAMはaccess controlで保存先ではないためCが誤り。storage service資料とIAM introductionで責務境界を分けて確認。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 사진 데이터와 EC2 OS 영역을 분리하는 설계에 대한 설명 중 잘못된 것을 하나 선택하세요.
+- observed choices and explanations: A: 사진 데이터를 S3 객체로 처리한다.（키를 사용해 사진을 저장하고 가져오는 용도에 적합합니다.） / B: OS 영역에 EC2를 연결하는 EBS를 비교한다.（OS가 사용하는 블록 스토리지입니다.） / C: 저장 대상이 달라도 모든 것을 IAM에 저장한다.（IAM은 액세스 제어를 제공하며 데이터 저장 위치가 아닙니다.）
+- observed learning reason: IAM은 액세스 제어를 제공하며 데이터 저장 위치가 아닙니다.
+- observed learning concept: S3는 키로 처리하는 객체 스토리지입니다.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

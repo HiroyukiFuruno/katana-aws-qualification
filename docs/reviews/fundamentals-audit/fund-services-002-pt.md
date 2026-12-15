@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: pt
+- revision: 3
+- correct: B
+- asset SHA: bd90e5b474d272355a69af15b1a531d89d7ce0f778b2bd478eaa1d64565e0d8e
+- question SHA: 9908670aa34541a29a62bfa7cb9eaa5ae38e202bd03b5455b6cc54e23b94731e
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Um desenvolvedor quer executar um processamento curto de redimensionamento somente quando uma imagem é carregada no S3. Escolha uma abordagem de execução para considerar primeiro.
+- observed choices and explanations: A: Monitorar as chegadas usando somente uma instância do EC2 em execução contínua.（Comparar se o gerenciamento do sistema operacional e a execução contínua são necessários.） / B: Iniciar o Lambda a partir de um evento de criação de objeto do S3.（Isso permite executar um processamento curto em resposta a um evento. Projete também a idempotência para lidar com notificações duplicadas.） / C: Usar o S3 como banco de dados para agregação SQL.（O S3 armazena objetos; não é uma abordagem de execução nem um banco de dados SQL.）
+- observed learning reason: Isso permite executar um processamento curto em resposta a um evento. Projete também a idempotência para lidar com notificações duplicadas.
+- observed learning concept: Para reduzir o gerenciamento do sistema operacional com processamento orientado a eventos, compare o Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

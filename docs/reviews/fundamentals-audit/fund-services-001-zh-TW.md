@@ -1,0 +1,20 @@
+## fund-services-001
+- locale: zh-TW
+- revision: 3
+- correct: A
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: 4008076b6f2fd0e65fdfc290d3392acf7df0c5949e921049f09d441251206982
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- support: EC2で利用者がguest OSを管理しagent常駐とpatch時期を決められる。LambdaのOSはAWS管理。S3/DynamoDB/EBSの事実は各補助資料で別途確認した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 請選擇一項關於由使用者管理作業系統修補程式和應用程式之虛擬伺服器的正確敘述。
+- observed choices and explanations: A: EC2 是一種虛擬伺服器，使用者可以管理作業系統和應用程式。（在 EC2 中，使用者管理客體作業系統和已安裝的應用程式。） / B: S3 是一個僅在檔案到達時執行程式碼的函式。（S3 用於儲存物件；事件執行由 Lambda 負責。） / C: DynamoDB 是連線至作業系統的區塊磁碟。（可連線磁碟是 EBS 的職責。）
+- observed learning reason: 在 EC2 中，使用者管理客體作業系統和已安裝的應用程式。
+- observed learning concept: 如果要透過事件驅動來減少作業系統管理，應比較 Lambda。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

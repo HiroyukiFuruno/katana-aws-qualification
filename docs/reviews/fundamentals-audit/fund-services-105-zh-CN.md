@@ -1,0 +1,20 @@
+## fund-services-105
+- locale: zh-CN
+- revision: 3
+- correct: A,D
+- asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
+- question SHA: 54a703f6194ecacc49e633f15af36b8cf668e1bfc88ed29b2cf2517eeecb2f7a
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 请选择两项关于 RDS 和 DynamoDB 比较的正确说法。
+- observed choices and explanations: A: RDS 是适用于使用表关系和 SQL 的数据的候选服务。（RDS 是用于运行关系数据库的服务。） / B: DynamoDB 会在之后自动优化任何查询。（先设计访问键和访问模式。） / C: DynamoDB 是用于连接操作系统磁盘的服务。（操作系统磁盘属于 EBS 的职责。） / D: 在 DynamoDB 中，将用于读写的键作为设计的出发点。（确认以键为中心的访问模式。）
+- observed learning reason: RDS 是用于运行关系数据库的服务。确认以键为中心的访问模式。
+- observed learning concept: 连接、SQL 和事务是选择 RDS 时的比较维度。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: de
+- revision: 4
+- correct: A
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: 40e67b4d12e31dfbc025f656c5b356309fb1f5ffda7f6425a232f8c7ff372ac5
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Das Betriebsteam einer Geschäftsanwendung muss einen dedizierten Überwachungsagenten auf dem Gastbetriebssystem ausführen und selbst bestimmen, wann dieses Betriebssystem gepatcht wird. Welche AWS-Ausführungsumgebung erfüllt diese Anforderungen?
+- observed choices and explanations: A: Den Überwachungsagenten auf dem Gastbetriebssystem einer EC2-Instanz ausführen und das Betriebsteam das Betriebssystem patchen lassen.（Bei EC2 verwaltet der Kunde das Gastbetriebssystem. Das Team kann den Überwachungsagenten dort ausführen und Betriebssystem-Patches einplanen.） / B: Bei der Entscheidung über den Ausführungsansatz nicht berücksichtigen, ob eine Betriebssystemverwaltung erforderlich ist.（Der Verantwortungsbereich für die Betriebssystemverwaltung ist eine wichtige Bedingung, die EC2 und Lambda unterscheidet.） / C: Die Anwendung zu AWS Lambda verschieben und das Betriebsteam das Betriebssystem der Funktionsausführungsumgebung patchen lassen.（AWS verwaltet das Betriebssystem der Lambda-Ausführungsumgebung. Das Team kann nicht festlegen, wann Betriebssystem-Patches angewendet werden.）
+- observed learning reason: Bei EC2 verwaltet der Kunde das Gastbetriebssystem. Das Team kann den Überwachungsagenten dort ausführen und Betriebssystem-Patches einplanen.
+- observed learning concept: Wenn ereignisgesteuerte Verarbeitung die Betriebssystemverwaltung reduzieren soll, vergleichen Sie Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

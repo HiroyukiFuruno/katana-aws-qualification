@@ -1,0 +1,20 @@
+## fund-services-001
+- locale: de
+- revision: 3
+- correct: A
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: 1eaef95cd3f12eb8db8a2107395ee5e607073db60e5acfbb79849db86a12cb30
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- support: EC2で利用者がguest OSを管理しagent常駐とpatch時期を決められる。LambdaのOSはAWS管理。S3/DynamoDB/EBSの事実は各補助資料で別途確認した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Wählen Sie eine richtige Aussage über einen virtuellen Server aus, bei dem der Benutzer Betriebssystem-Patches und Anwendungen verwaltet.
+- observed choices and explanations: A: EC2 ist ein virtueller Server, auf dem der Benutzer das Betriebssystem und die Anwendungen verwalten kann.（Bei EC2 verwaltet der Benutzer das Gastbetriebssystem und die installierten Anwendungen.） / B: S3 ist eine Funktion, die Code nur ausführt, wenn eine Datei eintrifft.（S3 speichert Objekte; die ereignisgesteuerte Ausführung übernimmt Lambda.） / C: DynamoDB ist eine Blockfestplatte, die mit dem Betriebssystem verbunden wird.（Eine anschließbare Festplatte fällt in den Aufgabenbereich von EBS.）
+- observed learning reason: Bei EC2 verwaltet der Benutzer das Gastbetriebssystem und die installierten Anwendungen.
+- observed learning concept: Wenn ereignisgesteuerte Verarbeitung die Betriebssystemverwaltung reduzieren soll, vergleichen Sie Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

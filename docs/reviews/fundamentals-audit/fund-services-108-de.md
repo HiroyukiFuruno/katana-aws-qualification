@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: de
+- revision: 3
+- correct: B,D
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: 999c240873b64de4ad85a39856fe7a482ed2593cdac2f22cdb675e0ae6e8009a
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Das Buchhaltungsteam prüft die von Geschäftspartnern erhaltenen CSV-Dateien, trägt die erforderlichen Felder in die Geschäftsdatenbank ein und bewahrt die Originale auf. Wählen Sie zwei Punkte aus, die bei der Aufteilung der Verantwortlichkeiten in AWS falsch sind.
+- observed choices and explanations: A: Die originale CSV in S3 speichern.（Die Originaldatei kann als Objekt gespeichert werden.） / B: IAM als Speicherort für den Inhalt der CSV verwenden.（IAM dient der Zugriffskontrolle und ist kein Speicherort für Inhalte.） / C: Die Ausführungsmethode für die Prüfung anhand des Ereignisses und der Verarbeitungsanforderungen auswählen.（Die Verarbeitung beim Eintreffen mit einer dauerhaft laufenden Verarbeitung anhand der Anforderungen vergleichen.） / D: Nach der Auswahl von EC2 die Suchanforderungen der Datenbank nicht berücksichtigen.（Die Rechenmethode und die Anforderungen an die Datenbank müssen getrennt betrachtet werden.）
+- observed learning reason: IAM dient der Zugriffskontrolle und ist kein Speicherort für Inhalte. Die Rechenmethode und die Anforderungen an die Datenbank müssen getrennt betrachtet werden.
+- observed learning concept: Empfang, Speicherung, Transformation und Suche als getrennte Verantwortlichkeiten behandeln.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

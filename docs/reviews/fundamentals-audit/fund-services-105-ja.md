@@ -1,0 +1,20 @@
+## fund-services-105
+- locale: ja
+- revision: 3
+- correct: A,D
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: 4e2f08298769369a26c6434cf8bfcf068ce6d64cad961b18c88edd7e7ffa44b4
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: RDSとDynamoDBの比較として正しいものを2つ選んでください。
+- observed choices and explanations: A: RDSは表の関係やSQLを使うデータの候補になる。（RDSはリレーショナルDBを運用するサービスです。） / B: DynamoDBはどの検索でも後から自動最適化される。（アクセスキーとパターンを先に設計します。） / C: DynamoDBはOSディスクを接続するサービスである。（OSディスクはEBSの役割です。） / D: DynamoDBでは読み書きするキーを設計の出発点にする。（キー中心のアクセスパターンを確認します。）
+- observed learning reason: RDSはリレーショナルDBを運用するサービスです。 キー中心のアクセスパターンを確認します。
+- observed learning concept: 結合・SQL・トランザクションはRDSの比較軸。
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

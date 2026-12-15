@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: es
+- revision: 3
+- correct: B,E
+- asset SHA: 6aa1debc71b66b196076fe0a71c398bb1b72cec2ca816cd777e63744a4405312
+- question SHA: 17043c607fbd135e88dd79794f0fc315b9b8ba40d970ff330c6e784e52fdec29
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Es necesario relacionar clientes, pedidos y líneas de pedido, y realizar una agregación mensual. Seleccione dos consideraciones correctas para elegir una base de datos.
+- observed choices and explanations: A: Considerar que las relaciones entre tablas no son necesarias y comprobar únicamente si se pueden almacenar los datos.（Las combinaciones y las agregaciones requieren diseñar las relaciones y las consultas.） / B: Comparar RDS porque se necesitan combinaciones y agregaciones de SQL.（Las consultas entre relaciones son un criterio de comparación.） / C: Si elige S3, no necesita tener en cuenta las relaciones entre clientes, pedidos y líneas de pedido.（S3 proporciona almacenamiento de objetos y no resuelve las combinaciones.） / D: Si elige EC2, no necesita definir un modelo de datos ni un método de búsqueda.（El enfoque de cómputo y el modelo de datos son consideraciones independientes.） / E: Confirmar los métodos de búsqueda necesarios y los requisitos de coherencia de los datos antes de elegir una base de datos.（Comparar los servicios según los requisitos.）
+- observed learning reason: Elegir una base de datos utilizando como criterios de comparación las consultas entre relaciones, los métodos de búsqueda y los requisitos de coherencia de los datos.
+- observed learning concept: Las combinaciones, SQL y las transacciones son criterios para comparar RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-104
+- locale: de
+- revision: 3
+- correct: C
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: e14df9d3e37036cd8ca6514f65d2ee8b9011ced1aedcc94f012d653f327a0fde
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- support: 写真objectはS3、EC2 OS領域はEBS。IAMはaccess controlで保存先ではないためCが誤り。storage service資料とIAM introductionで責務境界を分けて確認。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Wählen Sie in einem Design, das die Fotodaten vom EC2-Betriebssystembereich trennt, eine falsche Aussage aus.
+- observed choices and explanations: A: Die Fotodaten als S3-Objekte verarbeiten.（Dies eignet sich zum Speichern und Abrufen von Fotos anhand eines Schlüssels.） / B: EBS, das mit EC2 verbunden ist, für den Betriebssystembereich vergleichen.（Dies ist der vom Betriebssystem verwendete Blockspeicher.） / C: Alles in IAM speichern, auch wenn sich die Speicherziele unterscheiden.（IAM stellt Zugriffskontrolle bereit, keinen Datenspeicherort.）
+- observed learning reason: IAM stellt Zugriffskontrolle bereit, keinen Datenspeicherort.
+- observed learning concept: S3 bietet anhand eines Schlüssels verarbeiteten Objektspeicher.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

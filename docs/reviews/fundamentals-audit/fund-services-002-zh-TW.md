@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: zh-TW
+- revision: 3
+- correct: B
+- asset SHA: 42ca6143c4ebdba4a34daf4507e30ef3104f8f69ed798cfadbaf36eb97ce918d
+- question SHA: d15b4bf18828250f7bb404b07b4b5284cf09589772e7bc1c16e0c0dadcd8d858
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 開發人員希望僅在影像上傳至 S3 時執行短暫的縮圖處理。請選擇首先考慮的一種執行方式。
+- observed choices and explanations: A: 僅使用持續執行的 EC2 監視到達的物件。（比較是否確實需要管理作業系統和持續執行。） / B: 透過 S3 物件建立事件啟動 Lambda。（可以根據事件執行短暫的處理。還應設計冪等性，以因應重複通知。） / C: 將 S3 作為資料庫執行 SQL 彙總。（S3 用於儲存物件，不是執行方式，也不是 SQL 資料庫。）
+- observed learning reason: 可以根據事件執行短暫的處理。還應設計冪等性，以因應重複通知。
+- observed learning concept: 如果要透過事件驅動來減少作業系統管理，應比較 Lambda。
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

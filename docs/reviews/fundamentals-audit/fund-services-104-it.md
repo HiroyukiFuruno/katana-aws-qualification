@@ -1,0 +1,20 @@
+## fund-services-104
+- locale: it
+- revision: 3
+- correct: C
+- asset SHA: 0a7fd6d435342be4a16b65cfbc1285f8ac6ef1c42a726e7a8225c7d635322c22
+- question SHA: 9ba7a91728fbd9224f1344ad2ca01e57ca20e388d0679c84928026144693ac80
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- support: 写真objectはS3、EC2 OS領域はEBS。IAMはaccess controlで保存先ではないためCが誤り。storage service資料とIAM introductionで責務境界を分けて確認。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: In un progetto che separa i dati delle foto dall’area del sistema operativo EC2, seleziona un’affermazione errata.
+- observed choices and explanations: A: Gestire i dati delle foto come oggetti S3.（È adatto per archiviare e recuperare foto tramite chiave.） / B: Confrontare EBS collegato a EC2 per l’area del sistema operativo.（È lo storage a blocchi utilizzato dal sistema operativo.） / C: Archiviare tutto in IAM anche quando le destinazioni di archiviazione sono diverse.（IAM fornisce il controllo degli accessi, non una posizione di archiviazione dei dati.）
+- observed learning reason: IAM fornisce il controllo degli accessi, non una posizione di archiviazione dei dati.
+- observed learning concept: S3 fornisce storage di oggetti gestiti tramite chiave.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

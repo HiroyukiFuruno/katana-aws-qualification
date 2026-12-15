@@ -18,6 +18,12 @@ test('includes global alias destinations once and excludes retired alias sources
   expect(questionSourceUrls).not.toContain(
     'https://docs.aws.amazon.com/security/latest/userguide/data-protection.html',
   );
+  expect(questionSourceUrls).toContain(
+    'https://docs.aws.amazon.com/privateca/latest/userguide/ca-usage-mode.html',
+  );
+  expect(questionSourceUrls).not.toContain(
+    'https://docs.aws.amazon.com/privateca/latest/userguide/short-lived-certificates.html',
+  );
 });
 
 test('default audit fetches each question and alias destination exactly once', async () => {

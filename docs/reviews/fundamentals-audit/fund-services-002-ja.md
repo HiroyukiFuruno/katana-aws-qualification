@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: ja
+- revision: 3
+- correct: B
+- asset SHA: 36724c903a8da8a5b5f0028d452bbfaf55224eb13d61625dbbc3f7df28e7e2ea
+- question SHA: 344376309c43c288601469deaf6272ad3f17180e3ff2e9a965a5889081baa717
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 開発担当者は、画像がS3にアップロードされたときだけ、短い縮小処理を実行したいと考えています。最初に検討する実行方式を1つ選んでください。
+- observed choices and explanations: A: 常時稼働するEC2だけで到着を監視する。（OS管理と常時稼働が必要かを比較する案です。） / B: S3のオブジェクト作成イベントでLambdaを起動する。（イベントを契機に短い処理を実行できます。重複通知に備え冪等性も設計します。） / C: S3をデータベースとしてSQL集計する。（S3はオブジェクト保存で、実行方式やSQL DBではありません。）
+- observed learning reason: イベントを契機に短い処理を実行できます。重複通知に備え冪等性も設計します。
+- observed learning concept: イベント駆動でOS管理を減らすならLambdaを比較する。
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

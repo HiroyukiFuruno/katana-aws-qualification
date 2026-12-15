@@ -1,0 +1,20 @@
+## fund-services-103
+- locale: fr
+- revision: 3
+- correct: A
+- asset SHA: dafff7e0dbcfdf4ea32dd87d96c770641bf12a45420b51eba6e28b35738dffb7
+- question SHA: 7cea40d5eaef0e4ea04b6d68022ce202bac828dff0fc0e6d2744038fc8dad436
+- source URLs: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- support: EC2のOS filesystemは接続block storageのEBSを比較し、PDFのようなファイルobjectはS3を比較する。AはS3だけを接続diskとするため誤り、B/Cは要件に一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Sélectionnez une affirmation incorrecte concernant les emplacements de stockage du système de fichiers de l’OS d’EC2 et des PDF téléversés.
+- observed choices and explanations: A: Choisir uniquement S3 comme disque connecté à EC2.（Comparer EBS comme stockage en mode bloc connecté à EC2.） / B: Comparer EBS comme stockage en mode bloc connecté à EC2.（Il convient comme emplacement de stockage du système de fichiers de l’OS.） / C: Comparer S3, car les PDF sont gérés par clé.（Les fichiers tels que les PDF peuvent être gérés comme des objets S3.）
+- observed learning reason: Comparer EBS comme stockage en mode bloc connecté à EC2.
+- observed learning concept: S3 fournit un stockage d’objets gérés par clé.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

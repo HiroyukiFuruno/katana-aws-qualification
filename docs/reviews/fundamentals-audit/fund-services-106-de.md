@@ -1,0 +1,20 @@
+## fund-services-106
+- locale: de
+- revision: 3
+- correct: B,E
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: 64036e0d2022bacea857d06b7d43d268af527ddfdc006b9223e2a0d5dd703bff
+- source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Kunden, Bestellungen und Bestellpositionen sollen miteinander verknüpft und monatlich aggregiert werden. Wählen Sie zwei richtige Überlegungen zur Auswahl einer Datenbank aus.
+- observed choices and explanations: A: Davon ausgehen, dass Beziehungen zwischen Tabellen nicht erforderlich sind, und nur prüfen, ob die Daten gespeichert werden können.（Joins und Aggregationen erfordern den Entwurf von Beziehungen und Abfragen.） / B: RDS vergleichen, weil SQL-Joins und -Aggregationen erforderlich sind.（Abfragen über Beziehungen hinweg sind ein Vergleichskriterium.） / C: Wenn Sie S3 auswählen, müssen Sie die Beziehungen zwischen Kunden, Bestellungen und Bestellpositionen nicht berücksichtigen.（S3 bietet Objektspeicher und löst keine Joins.） / D: Wenn Sie EC2 auswählen, müssen Sie kein Datenmodell und keine Suchmethode festlegen.（Der Rechenansatz und das Datenmodell sind getrennte Überlegungen.） / E: Die erforderlichen Suchmethoden und Anforderungen an die Datenkonsistenz prüfen und anschließend eine Datenbank auswählen.（Dienste auf Grundlage der Anforderungen vergleichen.）
+- observed learning reason: Eine Datenbank auswählen, indem Abfragen über Beziehungen hinweg, Suchmethoden und Anforderungen an die Datenkonsistenz als Vergleichskriterien verwendet werden.
+- observed learning concept: Joins, SQL und Transaktionen sind Vergleichskriterien für RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

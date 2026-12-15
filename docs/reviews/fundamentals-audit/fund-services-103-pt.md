@@ -1,0 +1,20 @@
+## fund-services-103
+- locale: pt
+- revision: 3
+- correct: A
+- asset SHA: bd90e5b474d272355a69af15b1a531d89d7ce0f778b2bd478eaa1d64565e0d8e
+- question SHA: 492404f1d4184fc24424b62c2678b6987819b94d292cb3e2a33d43e57e86cc08
+- source URLs: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- support: EC2のOS filesystemは接続block storageのEBSを比較し、PDFのようなファイルobjectはS3を比較する。AはS3だけを接続diskとするため誤り、B/Cは要件に一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Selecione uma afirmação incorreta sobre os locais de armazenamento do sistema de arquivos do SO da EC2 e dos PDFs enviados.
+- observed choices and explanations: A: Escolher somente o S3 como disco conectado à EC2.（Comparar o EBS como armazenamento em blocos conectado à EC2.） / B: Comparar o EBS como armazenamento em blocos conectado à EC2.（Ele é adequado como local de armazenamento do sistema de arquivos do SO.） / C: Comparar o S3 porque os PDFs são tratados por chave.（Arquivos como PDFs podem ser tratados como objetos do S3.）
+- observed learning reason: Comparar o EBS como armazenamento em blocos conectado à EC2.
+- observed learning concept: O S3 fornece armazenamento de objetos tratados por chave.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

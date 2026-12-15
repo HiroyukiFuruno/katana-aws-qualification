@@ -1,0 +1,20 @@
+## fund-services-105
+- locale: en
+- revision: 3
+- correct: A,D
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: 21285e26e7c0025ddd363d81a3fec354221367a3daa16948724467d35ddba2ae
+- source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Select two correct statements comparing RDS and DynamoDB.
+- observed choices and explanations: A: RDS is a candidate for data that uses table relationships and SQL.（RDS is a service for operating relational databases.） / B: DynamoDB is automatically optimized later for every query.（Design the access keys and patterns first.） / C: DynamoDB is a service for attaching OS disks.（OS disks are the responsibility of EBS.） / D: In DynamoDB, make the keys used for reads and writes the starting point of the design.（Confirm key-centered access patterns.）
+- observed learning reason: RDS is a service for operating relational databases. Confirm key-centered access patterns.
+- observed learning concept: Joins, SQL, and transactions are comparison criteria for RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

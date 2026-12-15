@@ -1,3 +1,4 @@
+import { sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import { type Ledger, readInside } from './audit-evidence';
 
 export async function verifyAuditSources(urls: string[], fetcher: typeof fetch = fetch): Promise<void> {
@@ -22,7 +23,7 @@ export function reviewedSourceUrls(root: string, ledger: Ledger): string[] {
     for (const match of section?.matchAll(
       /^[-*] AWS根拠: (https:\/\/(?:docs\.aws\.amazon\.com|aws\.amazon\.com)\/\S+)\s+—/gm,
     ) ?? []) {
-      urls.add(match[1]);
+      urls.add(sourceDocumentationUrl(match[1]));
     }
   }
   return [...urls];

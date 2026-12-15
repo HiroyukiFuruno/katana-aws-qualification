@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: it
+- revision: 4
+- correct: A
+- asset SHA: 0a7fd6d435342be4a16b65cfbc1285f8ac6ef1c42a726e7a8225c7d635322c22
+- question SHA: e1c3cc9e523f16da28be6871f856ba5ebbf75d34a37c55ccce84f455c4f9de7f
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Il team operativo di un’applicazione aziendale deve eseguire un agente di monitoraggio dedicato sul sistema operativo guest e decidere quando applicare le patch a tale sistema operativo. Quale ambiente di esecuzione AWS soddisfa questi requisiti?
+- observed choices and explanations: A: Eseguire l’agente di monitoraggio sul sistema operativo guest di un’istanza EC2 e fare in modo che il team operativo applichi le patch al sistema operativo.（Con EC2, il cliente gestisce il sistema operativo guest. Il team può eseguire l’agente di monitoraggio al suo interno e programmare le patch del sistema operativo.） / B: Non considerare se è necessaria la gestione del sistema operativo quando si decide l’approccio di esecuzione.（L’ambito della responsabilità per la gestione del sistema operativo è una condizione importante che distingue EC2 da Lambda.） / C: Spostare l’applicazione su AWS Lambda e fare in modo che il team operativo applichi le patch al sistema operativo dell’ambiente di esecuzione della funzione.（AWS gestisce il sistema operativo dell’ambiente di esecuzione Lambda. Il team non può scegliere quando vengono applicate le patch del sistema operativo.）
+- observed learning reason: Con EC2, il cliente gestisce il sistema operativo guest. Il team può eseguire l’agente di monitoraggio al suo interno e programmare le patch del sistema operativo.
+- observed learning concept: Per ridurre la gestione del sistema operativo tramite elaborazione basata sugli eventi, confronta Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-108
+- locale: es
+- revision: 3
+- correct: B,D
+- asset SHA: 6aa1debc71b66b196076fe0a71c398bb1b72cec2ca816cd777e63744a4405312
+- question SHA: 6794beb485d34d3bc889d1c3b6464d394060d6bc910aac98485ca258e70810db
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: El equipo de contabilidad inspecciona los archivos CSV recibidos de los socios comerciales, registra los campos necesarios en la base de datos empresarial y almacena los originales. Elija dos opciones incorrectas en cuanto a la división de responsabilidades en AWS.
+- observed choices and explanations: A: Almacenar el CSV original en S3.（El archivo original se puede almacenar como un objeto.） / B: Usar IAM como ubicación de almacenamiento del contenido del CSV.（IAM proporciona control de acceso; no es una ubicación para almacenar el contenido.） / C: Elegir el método de ejecución de la inspección según el evento y el contenido del procesamiento.（Comparar el procesamiento al llegar con el procesamiento continuo según los requisitos.） / D: Si se elige EC2, no considerar los requisitos de búsqueda de la base de datos.（El método de cómputo y los requisitos de la base de datos deben comprobarse por separado.）
+- observed learning reason: IAM proporciona control de acceso; no es una ubicación para almacenar el contenido. El método de cómputo y los requisitos de la base de datos deben comprobarse por separado.
+- observed learning concept: Tratar la recepción, el almacenamiento, la transformación y la búsqueda como responsabilidades distintas.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: de
+- revision: 3
+- correct: A,C
+- asset SHA: e2c2e3af9bc1704e275fd46655d8baede427b36a9f6a5f6c82d428bf093bc892
+- question SHA: 35816ead21d52f68b9c797e6f7d650af3abd4753a1d47a5343db7b0b44c7cd2b
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Wählen Sie zwei korrekte Entwurfspraktiken aus, bevor Sie DynamoDB auswählen.
+- observed choices and explanations: A: Listen Sie zuerst auf, mit welchen Schlüsseln gelesen und geschrieben werden soll.（Entwerfen Sie das Modell auf Grundlage der Zugriffsmuster und Schlüssel.） / B: Gehen Sie davon aus, dass beliebige Spalten später uneingeschränkt verknüpft werden können.（Gehen Sie nicht von relationalen Verknüpfungen aus.） / C: Prüfen Sie, ob die erforderlichen Abfragen zum schlüsselbasierten Zugriff passen.（Vergleichen Sie die Anforderungen mit dem Datenmodell.） / D: Wenden Sie Betriebssystem-Patches auf DynamoDB an.（Benutzer aktualisieren das Betriebssystem einer verwalteten Datenbank nicht.）
+- observed learning reason: Entwerfen Sie das Modell auf Grundlage der Zugriffsmuster und Schlüssel. Vergleichen Sie die Anforderungen mit dem Datenmodell.
+- observed learning concept: Verknüpfungen, SQL und Transaktionen sind Vergleichskriterien für RDS.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

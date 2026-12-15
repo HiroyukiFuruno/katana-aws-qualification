@@ -89,3 +89,23 @@ test('checks reviewed URLs while ignoring partial and pending locales', async ()
   });
   expect(requested.length).toBe(1);
 });
+
+test('ignores extra locale keys and reports missing required locales', async () => {
+  const candidate = ledger();
+  const firstId = Object.keys(candidate.entries)[0];
+  if (!firstId) throw new Error('missing AWS entry');
+  const entry = required(candidate.entries[firstId], 'missing AWS entry');
+  Object.assign(entry.locales, {
+    extra: { ...entry.locales.ja, status: 'reviewed', awsUrl: 'https://example.invalid/extra' },
+  });
+  const requested: string[] = [];
+  await verifyFundamentalsAwsUrls({ ...candidate, entries: { [firstId]: entry } }, async (input) => {
+    requested.push(String(input));
+    return new Response(null, { status: 200 });
+  });
+  expect(requested).not.toContain('https://example.invalid/extra');
+  Reflect.deleteProperty(entry.locales, 'ja');
+  await expect(
+    verifyFundamentalsAwsUrls({ ...candidate, entries: { [firstId]: entry } }),
+  ).rejects.toThrow(`${firstId}/ja: missing evidence`);
+});

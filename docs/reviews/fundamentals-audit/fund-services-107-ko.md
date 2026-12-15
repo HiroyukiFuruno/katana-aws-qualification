@@ -1,0 +1,20 @@
+## fund-services-107
+- locale: ko
+- revision: 3
+- correct: A,C
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: c3db89051b7dc634fd20dd51a34a42379c71f028923d7d462d8486a5b58fbd56
+- source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: DynamoDB를 선택하기 전에 올바른 설계 방식 두 가지를 선택하세요.
+- observed choices and explanations: A: 어떤 키로 읽고 쓸지 미리 정리합니다.（액세스 패턴과 키를 중심으로 설계합니다.） / B: 나중에 임의의 열을 제한 없이 조인할 수 있다고 가정합니다.（관계형 조인을 전제로 하지 않습니다.） / C: 필요한 쿼리가 키 기반 액세스와 일치하는지 확인합니다.（요구 사항과 데이터 모델을 대조합니다.） / D: DynamoDB에 OS 패치를 적용합니다.（관리형 데이터베이스의 OS는 사용자가 업데이트하는 대상이 아닙니다.）
+- observed learning reason: 액세스 패턴과 키를 중심으로 설계합니다. 요구 사항과 데이터 모델을 대조합니다.
+- observed learning concept: 조인, SQL, 트랜잭션은 RDS와 비교할 때의 기준입니다.
+- locale reading judgement: 正本と同じ正答条件を保持。サービス責務・データモデル・検索/結合要件の境界に意味反転なし。

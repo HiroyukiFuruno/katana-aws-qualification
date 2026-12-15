@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: es
+- revision: 4
+- correct: A
+- asset SHA: 6aa1debc71b66b196076fe0a71c398bb1b72cec2ca816cd777e63744a4405312
+- question SHA: 797cadee2bf892013ff71f26a9f0494f9c78ae890c2578734e4bdf83ebb9f713
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: El equipo de operaciones de una aplicación empresarial necesita ejecutar un agente de monitorización dedicado en el sistema operativo invitado y decidir cuándo aplicar parches a ese sistema operativo. ¿Qué entorno de ejecución de AWS cumple estos requisitos?
+- observed choices and explanations: A: Ejecutar el agente de monitorización en el sistema operativo invitado de una instancia EC2 y hacer que el equipo de operaciones aplique parches al sistema operativo.（Con EC2, el cliente administra el sistema operativo invitado. El equipo puede ejecutar allí el agente de monitorización y programar los parches del sistema operativo.） / B: No tener en cuenta si es necesaria la administración del sistema operativo al decidir el enfoque de ejecución.（El alcance de la responsabilidad de administrar el sistema operativo es una condición importante que distingue EC2 de Lambda.） / C: Trasladar la aplicación a AWS Lambda y hacer que el equipo de operaciones aplique parches al sistema operativo del entorno de ejecución de la función.（AWS administra el sistema operativo del entorno de ejecución de Lambda. El equipo no puede elegir cuándo se aplican los parches del sistema operativo.）
+- observed learning reason: Con EC2, el cliente administra el sistema operativo invitado. El equipo puede ejecutar allí el agente de monitorización y programar los parches del sistema operativo.
+- observed learning concept: Para reducir la administración del sistema operativo mediante procesamiento basado en eventos, compare Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

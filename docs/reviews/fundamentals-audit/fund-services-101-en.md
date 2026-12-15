@@ -1,0 +1,20 @@
+## fund-services-101
+- locale: en
+- revision: 4
+- correct: A
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: 15164fd49ddb964f318d531427f0494ac5a74711678143b250627784a4adbc2d
+- source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: The operations team for a business application needs to run a dedicated monitoring agent on the guest OS and decide when to patch that OS. Which AWS execution environment meets these requirements?
+- observed choices and explanations: A: Run the monitoring agent on an EC2 guest OS and have the operations team patch the OS.（With EC2, the customer manages the guest OS. The team can run the monitoring agent on it and schedule OS patches.） / B: Do not consider whether OS management is required when deciding on an execution approach.（The scope of responsibility for OS management is an important condition distinguishing EC2 from Lambda.） / C: Move the application to AWS Lambda and have the operations team patch the OS of the function execution environment.（AWS manages the OS of the Lambda execution environment. The team cannot choose when OS patches are applied.）
+- observed learning reason: With EC2, the customer manages the guest OS. The team can run the monitoring agent on it and schedule OS patches.
+- observed learning concept: If event-driven processing can reduce OS management, compare Lambda.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

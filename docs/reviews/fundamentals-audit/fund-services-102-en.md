@@ -1,0 +1,20 @@
+## fund-services-102
+- locale: en
+- revision: 3
+- correct: B
+- asset SHA: 6b4647aaacadf68b8b94bfdd26667107fa104b9fc0c8f9546d90b104d3e9a4a7
+- question SHA: 9b1866412356b62343d347c6d943be68e1d27d5468f21d65f96a998e7d36b57e
+- source URLs: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- support: S3はkeyでobjectを扱うobject storage。EC2へ接続するOS block deviceはEBSであり、Bが誤り。A/CはS3のobject/keyモデルと一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: Choose one incorrect statement about S3 storage.
+- observed choices and explanations: A: Handle objects in a bucket using keys.（S3 identifies objects using keys.） / B: Connect to EC2 and use it as an OS block device.（This describes EBS, not how S3 is used.） / C: Store images and documents as objects.（S3 is object storage.）
+- observed learning reason: This describes EBS, not how S3 is used.
+- observed learning concept: S3 is object storage handled using keys.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

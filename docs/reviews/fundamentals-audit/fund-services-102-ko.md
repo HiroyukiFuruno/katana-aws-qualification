@@ -1,0 +1,20 @@
+## fund-services-102
+- locale: ko
+- revision: 3
+- correct: B
+- asset SHA: 171f1a6af80f9e3011cbf05e6ad802e9bdadff48b4f4a886d02e5b87406b9972
+- question SHA: 59f42a2c81a6f45510d5c4286b272adbc120fdeef6e4dcbea135803999c186b7
+- source URLs: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- AWS URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- support: S3はkeyでobjectを扱うobject storage。EC2へ接続するOS block deviceはEBSであり、Bが誤り。A/CはS3のobject/keyモデルと一致。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: S3의 저장 방식에 대한 잘못된 설명을 하나 선택하십시오.
+- observed choices and explanations: A: 버킷에서 키를 사용하여 객체를 처리합니다.（S3는 키를 사용하여 객체를 식별합니다.） / B: EC2에 연결하여 OS 블록 디바이스로 사용합니다.（이는 S3의 사용 방법이 아니라 EBS에 대한 설명입니다.） / C: 이미지와 문서를 객체로 저장할 수 있습니다.（S3는 객체 스토리지입니다.）
+- observed learning reason: 이는 S3의 사용 방법이 아니라 EBS에 대한 설명입니다.
+- observed learning concept: S3는 키를 사용하여 처리하는 객체 스토리지입니다.
+- locale reading judgement: 正本と同じ正答条件を保持。OS管理責任、object/key storage、block storage、access controlの境界に意味反転なし。

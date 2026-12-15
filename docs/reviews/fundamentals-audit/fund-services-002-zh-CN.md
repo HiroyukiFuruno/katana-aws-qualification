@@ -1,0 +1,20 @@
+## fund-services-002
+- locale: zh-CN
+- revision: 3
+- correct: B
+- asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
+- question SHA: 5308e2316125802d5e6fbe02217590b50e5250be5f1f94a1022a349c668aa7ad
+- source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み
+- observed prompt boundary: 开发人员希望仅在图像上传到 S3 时运行短暂的缩略图处理。请选择首先考虑的一种执行方式。
+- observed choices and explanations: A: 仅使用始终运行的 EC2 监视到达的对象。（比较是否确实需要管理操作系统和持续运行。） / B: 通过 S3 对象创建事件启动 Lambda。（可以根据事件运行短暂的处理。还应设计幂等性，以应对重复通知。） / C: 将 S3 作为数据库执行 SQL 聚合。（S3 用于存储对象，不是执行方式，也不是 SQL 数据库。）
+- observed learning reason: 可以根据事件运行短暂的处理。还应设计幂等性，以应对重复通知。
+- observed learning concept: 如果要通过事件驱动来减少操作系统管理，应比较 Lambda。
+- locale reading judgement: 正本と同じ正答条件を保持。翻訳固有の語順・用語差はあるが、管理責任／イベント起動／object storageとblock storageの境界に意味反転なし。

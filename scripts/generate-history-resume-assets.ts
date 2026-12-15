@@ -1,72 +1,31 @@
-import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import compatibilityManifest from '../src/fundamentals/delivery/compatibilityRecordAssets.json' with {
+  type: 'json',
+};
 import {
-  type HistoricalDelivery,
-  LOCALES,
-  loadHistoricalDeliveryFromSource,
-} from './history-resume-prototype';
+  bodyHash,
+  type FullIndex,
+  type Manifest,
+  serialized,
+  validateCompatibilityIndex,
+} from './history-resume-assets';
+import { buildFull, loadMissingDelivery } from './history-resume-generator-core';
+import type { HistoricalDelivery, LOCALES } from './history-resume-prototype';
+import { writeAdditionalAssets } from './history-resume-writer';
 
 const manifestPath = new URL('../src/fundamentals/delivery/legacyRecordAssets.json', import.meta.url);
 const fullOutputDirectory = new URL('../public/fundamentals/delivery/legacy-full/', import.meta.url);
 const fullIndexPath = new URL('../public/fundamentals/delivery/legacy-full-index.json', import.meta.url);
 
-type Manifest = {
-  assets: { unit: { id: string }; contentVersion: string; contentHash: string }[];
-};
-
-type LegacyFullAsset = {
-  contentHash: string;
-  contentVersion: string;
-  finalPolicy: HistoricalDelivery['finalPolicy'];
-  timing: HistoricalDelivery['timing'];
-  totalSteps: number;
-  unit: HistoricalDelivery['unit'];
-  checkpoints: HistoricalDelivery['checkpoints'];
-  finalQuestions: HistoricalDelivery['finalQuestions'];
-  locale: (typeof LOCALES)[number];
-  steps: HistoricalDelivery['steps'];
-  unitId: string;
-};
-
-function serialized(value: unknown) {
-  return `${JSON.stringify(value, null, 2)}\n`;
-}
-function bodyHash(value: unknown) {
-  return createHash('sha256')
-    .update(Buffer.from(serialized(value), 'utf8'))
-    .digest('hex');
-}
-
-async function buildFull(manifest: Manifest) {
-  const assets: LegacyFullAsset[] = [];
-  for (const reference of manifest.assets) {
-    for (const locale of LOCALES) {
-      const delivery = loadHistoricalDeliveryFromSource(
-        reference.unit.id,
-        reference.contentVersion,
-        locale,
-      );
-      assets.push({
-        contentHash: reference.contentHash,
-        contentVersion: reference.contentVersion,
-        finalPolicy: delivery.finalPolicy,
-        checkpoints: delivery.checkpoints,
-        finalQuestions: delivery.finalQuestions,
-        locale,
-        steps: delivery.steps,
-        timing: delivery.timing,
-        totalSteps: delivery.steps.length,
-        unit: delivery.unit,
-        unitId: reference.unit.id,
-      });
-    }
-  }
-  return assets;
-}
-
+const writeMode = process.argv.includes('--write');
+if (!writeMode && !process.argv.includes('--check'))
+  throw new Error('Specify exactly one mode: --check or --write.');
+if (writeMode && process.argv.includes('--check'))
+  throw new Error('Specify exactly one mode: --check or --write.');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as Manifest;
 const fullAssets = await buildFull(manifest);
-const fullIndex = {
+const legacyIndex: FullIndex = {
   schemaVersion: 1,
   assets: fullAssets.map((asset) => ({
     contentHash: asset.contentHash,
@@ -77,9 +36,76 @@ const fullIndex = {
     unitId: asset.unitId,
   })),
 };
+const initialIndexBytes = await readFile(fullIndexPath);
+const currentIndex = JSON.parse(new TextDecoder().decode(initialIndexBytes)) as FullIndex;
+const currentKeys = new Set(
+  currentIndex.assets.map(({ unitId, contentVersion }) => `${unitId}\0${contentVersion}`),
+);
+const availableCompatibilityManifest: Manifest = {
+  assets: compatibilityManifest.assets,
+};
+const missingCompatibility = availableCompatibilityManifest.assets.filter(
+  ({ unit, contentVersion }) => !currentKeys.has(`${unit.id}\0${contentVersion}`),
+);
+const loadMissingOrRetained = (
+  unitId: string,
+  contentVersion: string,
+  locale: (typeof LOCALES)[number],
+): HistoricalDelivery => {
+  const path = new URL(
+    `${unitId.replace('fundamentals.', '')}.${contentVersion}.${locale}.json`,
+    fullOutputDirectory,
+  );
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as HistoricalDelivery;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return loadMissingDelivery(unitId, contentVersion, locale);
+  }
+};
+const additionalAssets = await buildFull({ assets: missingCompatibility }, loadMissingOrRetained);
+const additionalIndex: FullIndex['assets'] = additionalAssets.map((asset) => ({
+  contentHash: asset.contentHash,
+  bodyHash: bodyHash(asset),
+  contentVersion: asset.contentVersion,
+  locale: asset.locale,
+  path: `${asset.unitId.replace('fundamentals.', '')}.${asset.contentVersion}.${asset.locale}.json`,
+  unitId: asset.unitId,
+}));
+const generatedBytes = new Map(
+  additionalAssets.map((asset) => [
+    `${asset.unitId.replace('fundamentals.', '')}.${asset.contentVersion}.${asset.locale}.json`,
+    new TextEncoder().encode(serialized(asset)),
+  ]),
+);
+const expectedIndex: FullIndex = {
+  schemaVersion: 1,
+  assets: [...currentIndex.assets, ...additionalIndex],
+};
+await validateCompatibilityIndex(
+  manifest,
+  availableCompatibilityManifest,
+  expectedIndex,
+  async (path) =>
+    generatedBytes.get(path) ?? new Uint8Array(await readFile(new URL(path, fullOutputDirectory))),
+);
+const fullIndex: FullIndex = {
+  schemaVersion: 1,
+  assets: (() => {
+    const compatibilityKeys = new Set(
+      compatibilityManifest.assets.map(({ unit, contentVersion }) => `${unit.id}\0${contentVersion}`),
+    );
+    return [
+      ...legacyIndex.assets,
+      ...currentIndex.assets.filter(({ unitId, contentVersion }) =>
+        compatibilityKeys.has(`${unitId}\0${contentVersion}`),
+      ),
+      ...additionalIndex,
+    ];
+  })(),
+};
 if (process.argv.includes('--check')) {
-  const currentIndex = await readFile(fullIndexPath, 'utf8');
-  if (currentIndex !== serialized(fullIndex))
+  if (serialized(currentIndex) !== serialized(fullIndex))
     throw new Error('Historical full asset index is stale. Run the generator.');
   await Promise.all(
     fullAssets.map(async (asset) => {
@@ -92,18 +118,18 @@ if (process.argv.includes('--check')) {
     }),
   );
 } else {
-  await mkdir(fullOutputDirectory, { recursive: true });
-  await writeFile(fullIndexPath, serialized(fullIndex), 'utf8');
-  await Promise.all(
-    fullAssets.map((asset) =>
-      writeFile(
-        new URL(
-          `${asset.unitId.replace('fundamentals.', '')}.${asset.contentVersion}.${asset.locale}.json`,
-          fullOutputDirectory,
-        ),
-        serialized(asset),
-        'utf8',
+  await writeAdditionalAssets({
+    assets: additionalAssets,
+    directory: fullOutputDirectory,
+    index: fullIndexPath,
+    initialIndexBytes,
+    indexBytes: new TextEncoder().encode(serialized(fullIndex)),
+    validate: () =>
+      validateCompatibilityIndex(
+        manifest,
+        availableCompatibilityManifest,
+        expectedIndex,
+        async (path) => new Uint8Array(await readFile(new URL(path, fullOutputDirectory))),
       ),
-    ),
-  );
+  });
 }

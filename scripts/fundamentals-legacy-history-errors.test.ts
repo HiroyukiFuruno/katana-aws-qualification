@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { legacyFullLesson } from '../src/fundamentals/delivery/legacyFullAsset';
+import { legacyQuestionLocations } from '../src/fundamentals/delivery/legacyRecordAsset';
 import { createLocalizedQuestionResolver } from '../src/progress/questionCatalog';
 
 const oldVersion = '42c78f76617e83c5c87504d02e196e5e4b59a0fa88d7cc22609d3015e15ce817';
@@ -47,15 +48,16 @@ test('a referenced body hash mismatch propagates', async () => {
 
 test('localized history resolution propagates a failure from the first available duplicate candidate', async () => {
   const index = await read('fundamentals/delivery/legacy-full-index.json');
-  expect(
-    index.assets.some((item: { contentVersion: string }) => item.contentVersion === oldVersion),
-  ).toBe(true);
+  const firstLocation = legacyQuestionLocations('fund-cloud-103', 2)[0];
+  if (!firstLocation) throw new Error('Missing legacy question location fixture.');
   expect(
     index.assets.some(
-      (item: { contentVersion: string }) =>
-        item.contentVersion === 'ba3c90a7f0f349f923c74577dae13686a8bbc0a921608244fed0240b5350ab85',
+      (item: { contentVersion: string; unitId: string; locale: string }) =>
+        item.contentVersion === firstLocation.contentVersion &&
+        item.unitId === firstLocation.unitId &&
+        item.locale === 'en',
     ),
-  ).toBe(false);
+  ).toBe(true);
   const failingFetcher = async (input: RequestInfo | URL) =>
     String(input).endsWith('/legacy-full-index.json')
       ? new Response(JSON.stringify(index))

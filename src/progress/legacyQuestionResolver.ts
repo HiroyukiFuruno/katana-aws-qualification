@@ -2,7 +2,7 @@ import compatibilityQuestions from '../fundamentals/delivery/compatibilityQuesti
   type: 'json',
 };
 import { legacyFullLesson } from '../fundamentals/delivery/legacyFullAsset';
-import { legacyQuestionLocation } from '../fundamentals/delivery/legacyRecordAsset';
+import { legacyQuestionLocations } from '../fundamentals/delivery/legacyRecordAsset';
 import type { Locale } from '../locales';
 import type { Question } from '../questions';
 
@@ -21,18 +21,19 @@ export function createLegacyQuestionResolver(fetcher: Fetcher, locale?: Locale) 
       if (compatibilityQuestion && (!locale || locale === 'ja')) {
         return compatibilityQuestion as Question;
       }
-      const location = legacyQuestionLocation(questionId, revision);
-      if (!location) return undefined;
-      const asset = await legacyFullLesson(
-        location.unitId,
-        location.contentVersion,
-        locale ?? 'ja',
-        fetcher,
-      );
-      const question = asset?.checkpoints
-        .concat(asset.finalQuestions)
-        .find((candidate) => candidate.id === questionId && candidate.revision === revision);
-      return question as Question | undefined;
+      for (const location of legacyQuestionLocations(questionId, revision)) {
+        const asset = await legacyFullLesson(
+          location.unitId,
+          location.contentVersion,
+          locale ?? 'ja',
+          fetcher,
+        );
+        const question = asset?.checkpoints
+          .concat(asset.finalQuestions)
+          .find((candidate) => candidate.id === questionId && candidate.revision === revision);
+        if (question) return question as Question;
+      }
+      return undefined;
     })();
     questions.set(key, pending);
     void pending.catch(() => {

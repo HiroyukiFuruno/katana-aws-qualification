@@ -88,10 +88,12 @@ export async function legacyFullLesson(
   if (actualBodyHash !== reference.bodyHash) throw new Error('Historical full delivery hash mismatch.');
   const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
   if (!value || typeof value !== 'object') throw new Error('Historical full delivery is invalid.');
-  const asset = value as DeliveryUnitAsset & { unitId: string; locale: Locale };
+  const asset = value as DeliveryUnitAsset & { unitId?: string; locale?: Locale };
   if (
-    asset.unitId !== unitId ||
-    asset.locale !== locale ||
+    (asset.unitId !== undefined && asset.unitId !== unitId) ||
+    (asset.locale !== undefined && asset.locale !== locale) ||
+    !asset.unit ||
+    asset.unit.id !== unitId ||
     asset.contentVersion !== contentVersion ||
     asset.contentHash !== reference.contentHash ||
     asset.contentHash.length !== 64 ||

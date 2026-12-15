@@ -87,6 +87,17 @@ test('requires at least one structured source URL', () => {
   );
 });
 
+test('allows an RFC primary source while rejecting unrelated primary domains', () => {
+  const candidate = ledger();
+  const firstId = required(Object.keys(candidate.entries)[0], 'missing test question');
+  const evidence = required(candidate.entries[firstId], 'missing source entry').locales.ja;
+  evidence.awsUrl = 'https://www.rfc-editor.org/rfc/rfc768';
+  evidence.sourceUrls = ['https://www.rfc-editor.org/rfc/rfc768'];
+  expect(() => validateReviewedMetadata(firstId, 'ja', evidence)).not.toThrow();
+  evidence.awsUrl = 'https://example.com/source';
+  expect(() => validateReviewedMetadata(firstId, 'ja', evidence)).toThrow('missing AWS URL');
+});
+
 test('rejects whitespace-only AWS support evidence', () => {
   const candidate = ledger();
   const firstId = required(Object.keys(candidate.entries)[0], 'missing test question');

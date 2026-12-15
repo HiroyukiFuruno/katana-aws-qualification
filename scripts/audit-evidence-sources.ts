@@ -21,7 +21,7 @@ export function reviewedSourceUrls(root: string, ledger: Ledger): string[] {
       .split(/^## /m)
       .find((part) => part.split('\n', 1)[0].trim() === entry.id);
     for (const match of section?.matchAll(
-      /^[-*] AWS根拠: (https:\/\/(?:docs\.aws\.amazon\.com|aws\.amazon\.com)\/\S+)\s+—/gm,
+      /^[-*] AWS根拠: (https:\/\/(?:docs\.aws\.amazon\.com|aws\.amazon\.com|www\.rfc-editor\.org)\/\S+)\s+—/gm,
     ) ?? []) {
       urls.add(sourceDocumentationUrl(match[1]));
     }

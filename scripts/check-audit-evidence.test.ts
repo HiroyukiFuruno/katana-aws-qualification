@@ -1,5 +1,27 @@
 import { expect, test } from 'bun:test';
+import { rmSync } from 'node:fs';
+import { createAuditEvidenceFixture, writeAuditEvidenceLedger } from './audit-evidence-test-fixture';
 import { parseAuditEvidenceOptions, runAuditEvidence } from './check-audit-evidence';
+
+function makeFixture() {
+  const fixture = createAuditEvidenceFixture({
+    prefix: 'kaq-check-audit-',
+    content: JSON.stringify([
+      { id: 'reviewed', revision: 1, correct: ['D'] },
+      { id: 'pending', revision: 1, correct: ['A'] },
+    ]),
+    reviewedId: 'reviewed',
+    revision: 1,
+    answer: 'D',
+  });
+  return {
+    ...fixture,
+    ledgerPath: writeAuditEvidenceLedger(fixture, [
+      { id: 'reviewed', status: 'reviewed', evidence: 'evidence.md' },
+      { id: 'pending', status: 'pending' },
+    ]),
+  };
+}
 
 test('allows reviewed-source verification while pending entries remain', () => {
   expect(parseAuditEvidenceOptions(['--verify-reviewed-sources'])).toEqual({
@@ -20,45 +42,59 @@ test('rejects unknown audit evidence options', () => {
 });
 
 test('verifies reviewed sources even when the ledger still has pending entries', async () => {
-  const calls: string[][] = [];
-  const { result, exitCode } = await runAuditEvidence(
-    process.cwd(),
-    'docs/reviews/20261215-scs-c03-audit-ledger.json',
-    { requireComplete: false, verifyReviewedSources: true },
-    async (urls) => {
-      calls.push(urls);
-    },
-  );
-  expect(result.pending).toBeGreaterThan(0);
-  expect(exitCode).toBeUndefined();
-  expect(calls).toHaveLength(1);
-  expect(calls[0]).toHaveLength(77);
+  const fixture = makeFixture();
+  try {
+    const calls: string[][] = [];
+    const { result, exitCode } = await runAuditEvidence(
+      fixture.root,
+      fixture.ledgerPath,
+      { requireComplete: false, verifyReviewedSources: true },
+      async (urls) => {
+        calls.push(urls);
+      },
+    );
+    expect(result.pending).toBe(1);
+    expect(exitCode).toBeUndefined();
+    expect(calls).toEqual([[fixture.sourceUrl]]);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
 });
 
 test('propagates reviewed-source verification failures from the entry path', async () => {
-  await expect(
-    runAuditEvidence(
-      process.cwd(),
-      'docs/reviews/20261215-scs-c03-audit-ledger.json',
-      { requireComplete: false, verifyReviewedSources: true },
-      async () => {
-        throw new Error('source verification failed');
-      },
-    ),
-  ).rejects.toThrow('source verification failed');
+  const fixture = makeFixture();
+  try {
+    await expect(
+      runAuditEvidence(
+        fixture.root,
+        fixture.ledgerPath,
+        { requireComplete: false, verifyReviewedSources: true },
+        async () => {
+          throw new Error('source verification failed');
+        },
+      ),
+    ).rejects.toThrow('source verification failed');
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
 });
 
 test('keeps require-complete pending behavior without source verification', async () => {
-  let calls = 0;
-  const { result, exitCode } = await runAuditEvidence(
-    process.cwd(),
-    'docs/reviews/20261215-scs-c03-audit-ledger.json',
-    { requireComplete: true, verifyReviewedSources: false },
-    async () => {
-      calls += 1;
-    },
-  );
-  expect(result.pending).toBeGreaterThan(0);
-  expect(exitCode).toBe(1);
-  expect(calls).toBe(0);
+  const fixture = makeFixture();
+  try {
+    let calls = 0;
+    const { result, exitCode } = await runAuditEvidence(
+      fixture.root,
+      fixture.ledgerPath,
+      { requireComplete: true, verifyReviewedSources: false },
+      async () => {
+        calls += 1;
+      },
+    );
+    expect(result.pending).toBe(1);
+    expect(exitCode).toBe(1);
+    expect(calls).toBe(0);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
 });

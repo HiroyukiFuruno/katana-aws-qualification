@@ -79,7 +79,12 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function validateReviewedMetadata(id: string, locale: Locale, evidence: Evidence): void {
+export function validateReviewedMetadata(
+  id: string,
+  locale: Locale,
+  evidence: Evidence,
+  learningRequired: boolean,
+): void {
   if (!/^https:\/\/(?:docs\.aws\.amazon\.com|aws\.amazon\.com)\/\S+$/.test(evidence.awsUrl))
     fail(`${id}/${locale}: missing AWS URL`);
   if (!evidence.awsReachable) fail(`${id}/${locale}: AWS URL was not reached`);
@@ -97,7 +102,9 @@ export function validateReviewedMetadata(id: string, locale: Locale, evidence: E
     [evidence.prompt, evidence.choices, evidence.explanation, evidence.answer].some(
       (value) => value !== '確認済み',
     ) ||
-    !['確認済み', 'not_applicable'].includes(evidence.learning)
+    (learningRequired
+      ? evidence.learning !== '確認済み'
+      : !['確認済み', 'not_applicable'].includes(evidence.learning))
   )
     fail(`${id}/${locale}: incomplete reviewed evidence`);
 }

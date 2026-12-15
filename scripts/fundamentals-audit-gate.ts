@@ -137,14 +137,14 @@ export function checkFundamentalsAudit(root: string, ledger: AuditLedger, requir
         JSON.stringify(evidence.correct) !== JSON.stringify(question.correct)
       )
         fail(`${id}/${locale}: evidence answer metadata mismatch`);
-      if (evidence.status === 'reviewed') validateReviewedMetadata(id, locale, evidence);
+      if (evidence.status === 'reviewed')
+        validateReviewedMetadata(id, locale, evidence, finalQuestionIds.has(question.id));
     }
     if (Object.values(entry.locales).every((evidence) => evidence.status === 'reviewed')) reviewed += 1;
   }
-  if (
-    requireComplete &&
-    (Object.keys(ledger.entries).length !== expected.size || reviewed !== expected.size)
-  )
+  if (requireComplete && Object.keys(ledger.entries).length !== expected.size)
+    fail(`audit incomplete: ${reviewed}/${expected.size}`);
+  if (requireComplete && reviewed !== expected.size)
     fail(`audit incomplete: ${reviewed}/${expected.size}`);
   return auditResult(expected.size, reviewed, units.length);
 }

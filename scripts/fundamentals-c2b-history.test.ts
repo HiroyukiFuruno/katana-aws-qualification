@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
-import { createLessonAssets } from '../src/fundamentals/delivery/assets';
+import { legacyFullLesson } from '../src/fundamentals/delivery/legacyFullAsset';
+import { legacyLessonRecord } from '../src/fundamentals/delivery/legacyRecordAsset';
 import { locales } from '../src/locales';
 
 const unitId = 'fundamentals.networking-basics';
@@ -14,14 +15,20 @@ test('resolves the networking-basics c2b history in every locale', async () => {
       { headers: { 'Content-Type': 'application/json' } },
     );
   try {
-    const assets = createLessonAssets();
-    const reference = await assets.unit(unitId, contentVersion, 'ja');
+    const fetcher = async (input: RequestInfo | URL, init?: RequestInit) =>
+      globalThis.fetch(input, init);
+    const reference = await legacyFullLesson(unitId, contentVersion, 'ja', fetcher);
     if (!reference) throw new Error('Missing networking-basics c2b Japanese asset.');
+    const record = await legacyLessonRecord(unitId, contentVersion);
+    expect(record?.unit).toEqual({ id: unitId, title: reference.unit.title });
+    expect(record?.contentVersion).toBe(contentVersion);
+    expect(record?.contentHash).toBe(reference.contentHash);
+    expect(record?.finalQuestions).toHaveLength(reference.finalQuestions.length);
     const expectedQuestions = reference.checkpoints.concat(reference.finalQuestions);
     expect(expectedQuestions).toHaveLength(16);
 
     for (const locale of locales) {
-      const localized = await assets.unit(unitId, contentVersion, locale);
+      const localized = await legacyFullLesson(unitId, contentVersion, locale, fetcher);
       if (!localized) throw new Error(`Missing networking-basics c2b ${locale} asset.`);
       expect(localized.contentVersion, locale).toBe(contentVersion);
       expect(localized.contentHash, locale).toBe(reference.contentHash);

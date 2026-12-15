@@ -1,0 +1,17 @@
+## fund-route-001
+- locale: fr
+- revision: 2
+- correct: A
+- asset SHA: ba3fdbdadf25b90a865f69396cb4bbfef3bcde0513f577d719626fe270bc0fc5
+- question SHA: 3e862f57c5aed7806f7614cb4182ccc2eb3134acca13638f42ccae76465dce13
+- source URLs: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html=>https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み

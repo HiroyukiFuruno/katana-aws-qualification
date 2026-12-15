@@ -1,0 +1,17 @@
+## fundamentals.routing-connectivity.checkpoint.route-selection.v1
+- locale: fr
+- revision: 2
+- correct: A
+- asset SHA: ba3fdbdadf25b90a865f69396cb4bbfef3bcde0513f577d719626fe270bc0fc5
+- question SHA: f81cd2c6a66379dc64febd96fe9b7d78823f06d1b3aaf22e116feb38e097f542
+- source URLs: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html=>https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: not_applicable

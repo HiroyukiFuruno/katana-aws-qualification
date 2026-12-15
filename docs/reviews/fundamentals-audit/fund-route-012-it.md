@@ -1,0 +1,17 @@
+## fund-route-012
+- locale: it
+- revision: 2
+- correct: B,D
+- asset SHA: 964d814f42391b083c6970b0f81cc04da024acef39ba7e2fa637c8f6a63b3c49
+- question SHA: 64973925b92b6346e57d7f82346c300fa79d1ae3eb7a460a5a1cd3ac4269ab41
+- source URLs: https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints.html|https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints.html=>https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。PrivateLink旧URLはHTTP 301でcanonical conceptsへ転送されるため、旧provenanceを保持しpartial。 現行source resolverのlocale別表示先（ja/enを含む）と補助sourceUrlsを実通信で確認し、原source provenanceを保持したまま直接根拠の適用範囲を照合した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み

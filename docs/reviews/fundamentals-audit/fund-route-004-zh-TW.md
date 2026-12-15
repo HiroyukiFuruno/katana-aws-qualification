@@ -1,0 +1,17 @@
+## fund-route-004
+- locale: zh-TW
+- revision: 2
+- correct: C,E
+- asset SHA: 5d3893724acd3e1173fb1527ae6b6d98fd486d7fdfa5529e22024d5544a24845
+- question SHA: 879ae6a65f6fda16a4b467ac1d948e42e01b1f96286d105fa16cf5f12ddbc4be
+- source URLs: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html|https://docs.aws.amazon.com/vpc/latest/userguide/vpc-ip-addressing.html|https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html=>https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。 補助資料で両側route、Security Group、Network ACL、公開IP条件の直接事実を確認し、設問シナリオ適用と区別。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み

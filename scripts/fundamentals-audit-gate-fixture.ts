@@ -3,8 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { questionSha } from './fundamentals-audit-evidence';
 import { copyDelivery as copyPublishedDelivery } from './fundamentals-audit-fixture-io';
-import type { AuditLedger } from './fundamentals-audit-gate';
-import { type Asset, LOCALES, type Unit } from './fundamentals-audit-gate-core';
+import { type Asset, type AuditLedger, LOCALES, type Unit } from './fundamentals-audit-gate-core';
 
 export const root = process.cwd();
 export const read = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;

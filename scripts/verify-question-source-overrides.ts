@@ -1,11 +1,15 @@
 import overrides from '../src/question-source-overrides.json' with { type: 'json' };
+import aliases from '../src/source-url-aliases.json' with { type: 'json' };
 import { verifyAuditSources } from './audit-evidence-sources';
 
 type OverrideSource = { label: string; url: string };
 
-const sourceUrls = Object.values(overrides as Record<string, OverrideSource[]>).flatMap((sources) =>
-  sources.map((source) => source.url),
+const overrideSourceUrls = Object.values(overrides as Record<string, OverrideSource[]>).flatMap(
+  (sources) => sources.map((source) => source.url),
 );
+
+// 元URLは廃止済みでもaliasの対象になり得るため、実際に検査するのは移行先だけにする。
+export const questionSourceUrls = [...new Set([...overrideSourceUrls, ...Object.values(aliases)])];
 
 function canonicalUrl(body: string): string | undefined {
   for (const tag of body.matchAll(/<link\b[^>]*>/gi)) {
@@ -30,7 +34,7 @@ export type QuestionSourceVerification = {
 };
 
 export async function verifyQuestionSourceOverrides(
-  urls: string[] = [...new Set(sourceUrls)],
+  urls: string[] = questionSourceUrls,
   fetcher: typeof fetch = fetch,
 ): Promise<QuestionSourceVerification> {
   const responses = new Map<string, Response>();
@@ -63,7 +67,7 @@ export async function verifyQuestionSourceOverrides(
 if (import.meta.main) {
   const result = await verifyQuestionSourceOverrides();
   console.log(
-    `Verified ${result.checked} question-source override URLs; canonical missing: ${result.canonicalMissing.length}.`,
+    `Verified ${result.checked} question-source and alias destination URLs; canonical missing: ${result.canonicalMissing.length}.`,
   );
   if (result.canonicalMissing.length > 0) {
     console.log(`Canonical not inspected: ${result.canonicalMissing.join(', ')}`);

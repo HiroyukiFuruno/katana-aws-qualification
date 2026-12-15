@@ -1,33 +1,24 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { auditLocales, checkAuditEvidence } from './audit-evidence';
+import { createAuditEvidenceFixture } from './audit-evidence-test-fixture';
 
 test('only explicit per-question, per-locale evidence counts as reviewed', () => {
-  const root = mkdtempSync(join(tmpdir(), 'kaq-audit-'));
-  try {
-    const content = JSON.stringify([
+  const fixture = createAuditEvidenceFixture({
+    prefix: 'kaq-audit-',
+    content: JSON.stringify([
       { id: 'one', revision: 1, correct: ['D'] },
       { id: 'two', revision: 2, correct: ['D'] },
-    ]);
-    const sha256 = createHash('sha256').update(content).digest('hex');
-    const assets = Object.fromEntries(
-      auditLocales.map((locale) => {
-        const prefix = locale === 'ja' ? 'public' : `public/translations/${locale}`;
-        const path = `${prefix}/courses/example/mock.json`;
-        mkdirSync(dirname(join(root, path)), { recursive: true });
-        writeFileSync(join(root, path), content);
-        return [locale, { path, sha256 }];
-      }),
-    );
-    const fingerprints = auditLocales.map((locale) => `- ${locale} SHA-256: ${sha256}`).join('\n');
-    const rows = auditLocales
-      .map((locale) => `|${locale}|確認済み|確認済み|確認済み|D|確認済み|PASS|`)
-      .join('\n');
-    const evidence = `${fingerprints}\n## one\n- revision: 1 / answer\n- AWS根拠: https://docs.aws.amazon.com/example — supported statement\n${rows}\n\nNext: two\n`;
-    writeFileSync(join(root, 'evidence.md'), evidence);
+    ]),
+    reviewedId: 'one',
+    revision: 1,
+    answer: 'D',
+  });
+  const { root, content, sha256, assets, evidencePath } = fixture;
+  try {
+    const evidence = readFileSync(evidencePath, 'utf8');
     const ledger = {
       course: 'example',
       bank: 'mock',

@@ -12,6 +12,8 @@ const cases = [
   ['routing-connectivity', 'route-selection', true],
   ['routing-connectivity', 'internet-egress', true],
   ['observability', 'objectives', true],
+  ['networking-basics', 'http-tls', true, 'fundamentals.networking-basics.checkpoint.http-tls.v1'],
+  ['networking-basics', 'diagnosis', true, 'fundamentals.networking-basics.checkpoint.diagnosis.v1'],
 ] as const;
 
 function fixture(slug: string): DeliveryUnitAsset {
@@ -20,7 +22,7 @@ function fixture(slug: string): DeliveryUnitAsset {
   return parseDeliveryUnit(JSON.parse(readFileSync(new URL(`${slug}.json`, root), 'utf8')), entry);
 }
 
-for (const [slug, section, repeat] of cases) {
+for (const [slug, section, repeat, questionId] of cases) {
   const asset = fixture(slug);
   const readings = asset.steps.filter(
     (step) => step.kind === 'reading' && step.sectionId === section && step.blocks.length,
@@ -55,6 +57,7 @@ for (const [slug, section, repeat] of cases) {
         renderer,
         repeat: String(repeat),
       });
+      if (questionId) params.set('questionId', questionId);
       await page.goto(`/test/glossary/lesson-fragment-keys-browser.html?${params}`);
       const main = page.locator('main');
       const paragraphs =

@@ -6,6 +6,8 @@
 - question SHA: 4188fc4c1b31866b2b8fe524d342887a4f7c649ba033e81cf1407c213fe47097
 - source URLs: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
 - AWS URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- display URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- display sources: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html=>https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
 - support: S3はkeyでobjectを扱うobject storage。EC2へ接続するOS block deviceはEBSであり、Bが誤り。A/CはS3のobject/keyモデルと一致。
 - meaning: 確認済み
 - prompt: 確認済み

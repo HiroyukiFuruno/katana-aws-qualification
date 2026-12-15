@@ -6,6 +6,8 @@
 - question SHA: 142a16e9db476b9401c19c270b5be12bb8c0ddd725a4335e64dcd4e367b589d7
 - source URLs: https://aws.amazon.com/compliance/shared-responsibility-model/
 - AWS URL: https://aws.amazon.com/compliance/shared-responsibility-model/
+- display URL: https://aws.amazon.com/compliance/shared-responsibility-model/
+- display sources: https://aws.amazon.com/compliance/shared-responsibility-model/=>https://aws.amazon.com/compliance/shared-responsibility-model/
 - AWS reachability: HTTP 200; redirect:error verified
 - support: 10言語のprompt・全選択肢・解説・正答（finalはlearning含む）を個別照合。AWS公式URLはHTTP 200かつ転送なしを確認し、クラウド利点、責任共有、Region/AZ、信頼性設計の設問事実を支持する。
 - meaning: 確認済み

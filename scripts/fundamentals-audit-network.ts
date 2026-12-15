@@ -1,4 +1,4 @@
-import { localizedDocumentationSource, sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
+import { sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import { checkFundamentalsAudit } from './fundamentals-audit-gate';
 import { type AuditLedger, fail, LOCALES, required } from './fundamentals-audit-gate-core';
 
@@ -13,7 +13,7 @@ export async function verifyFundamentalsAwsUrls(
     for (const locale of LOCALES) {
       const evidence = required(entry.locales[locale], `${id}/${locale}: missing evidence`);
       if (evidence.status === 'reviewed') {
-        urls.add(localizedDocumentationSource({ label: '', url: evidence.awsUrl }, locale).url);
+        urls.add(sourceDocumentationUrl(evidence.awsUrl));
         for (const url of evidence.sourceUrls) urls.add(sourceDocumentationUrl(url));
       }
     }

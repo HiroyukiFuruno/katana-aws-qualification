@@ -10,6 +10,8 @@ export type Question = {
   unitId: string;
   prompt?: string;
   choices?: { id: string; text: string; explanation?: string }[];
+  source?: { label: string; url: string };
+  references?: { label: string; url: string }[];
   learning?: { concept: string; reason: string };
 };
 export type Unit = {
@@ -36,6 +38,8 @@ export type Evidence = {
   revision: number;
   correct: string[];
   awsUrl: string;
+  displayUrl: string;
+  displaySources: { originalUrl: string; displayUrl: string }[];
   sourceUrls: string[];
   awsReachable: boolean;
   support: string;

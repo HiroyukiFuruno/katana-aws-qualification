@@ -6,6 +6,8 @@
 - question SHA: e1c3cc9e523f16da28be6871f856ba5ebbf75d34a37c55ccce84f455c4f9de7f
 - source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
 - AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- display URL: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- display sources: https://docs.aws.amazon.com/lambda/latest/dg/welcome.html=>https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
 - support: EC2は利用者がguest OSを管理し、agent常駐とpatch時期を決められる。Lambdaの実行環境OSはAWS管理で、利用者はOS patch日を選べない。Aが要件一致、Bは責任範囲を無視、CはLambdaのOS管理を誤る。
 - meaning: 確認済み
 - prompt: 確認済み

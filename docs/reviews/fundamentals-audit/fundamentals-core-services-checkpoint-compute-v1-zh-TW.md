@@ -6,6 +6,8 @@
 - question SHA: 84090d96f26104e7fcb37c03eb93576052e857e8ee5178c28a5c5bedfdbab03d
 - source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
 - AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- display URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- display sources: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html=>https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
 - AWS reachability: HTTP 200; canonical/redirect verified
 - support: 10言語のprompt・全選択肢・解説・正答（finalはlearning含む）を個別照合。AWS公式URLはHTTP 200を確認し、設問のサービス責務と選択肢判断を支持する。
 - meaning: 確認済み

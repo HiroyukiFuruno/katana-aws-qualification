@@ -6,6 +6,8 @@
 - question SHA: 89cdfff9a64a2f38b66da17d2569b607a969eb23c097d90021a6d5fb0f086518
 - source URLs: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
 - AWS URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- display URL: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
+- display sources: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html=>https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
 - AWS reachability: HTTP 200; canonical/redirect verified
 - support: 10言語のprompt・全選択肢・解説・正答（finalはlearning含む）を個別照合。AWS公式URLはHTTP 200を確認し、設問のサービス責務と選択肢判断を支持する。
 - meaning: 確認済み

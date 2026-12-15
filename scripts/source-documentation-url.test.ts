@@ -8,7 +8,7 @@ import { localizedDocumentationSource, sourceDocumentationUrl } from '../src/sou
 import type { CheckpointDocument } from './fundamentals-delivery/source';
 
 test('source URL aliases are exact HTTPS destinations without chains or cycles', () => {
-  expect(Object.keys(aliases)).toHaveLength(14);
+  expect(Object.keys(aliases)).toHaveLength(16);
   for (const [source, destination] of Object.entries(aliases)) {
     expect(source.startsWith('https://')).toBe(true);
     expect(destination.startsWith('https://')).toBe(true);

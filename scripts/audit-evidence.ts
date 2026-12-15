@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { locales } from '../src/locales';
 import { sourceLocaleOf } from '../src/questionSourceLocale';
+import { assertNoHeldReviewedQuestions, loadAuditHolds } from './scs-audit-holds';
 
 export const auditLocales = locales;
 
@@ -10,7 +11,6 @@ type Asset = { path: string; sha256: string };
 type Entry = { id: string; status: 'reviewed' | 'pending' | 'partial'; evidence?: string };
 export type Ledger = { course: string; bank: string; assets: Record<string, Asset>; entries: Entry[] };
 type Question = { id: string; revision: number; correct: string };
-
 export function readInside(root: string, path: string): string {
   const absolute = realpathSync(resolve(root, path));
   const rel = relative(realpathSync(root), absolute);
@@ -75,6 +75,7 @@ export function checkAuditEvidence(root: string, ledger: Ledger) {
   const sourceIds = idsByLocale.get(sourceLocale) as Question[];
   if (sourceIds.length === 0) throw new Error('Source question bank is empty');
   const expected = new Map(sourceIds.map((item) => [item.id, item]));
+  assertNoHeldReviewedQuestions(ledger, expected, loadAuditHolds(root, ledger, readInside));
   for (const locale of auditLocales) {
     const ids = idsByLocale.get(locale) as Question[];
     if (

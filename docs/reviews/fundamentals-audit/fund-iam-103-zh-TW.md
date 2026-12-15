@@ -6,6 +6,8 @@
 - question SHA: 86d69d7e7af6b01d5b4a753133b546031739251076cc4cb90e74b1e4f17b3c2e
 - source URLs: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html
 - AWS URL: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html
+- display URL: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html
+- display sources: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html=>https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html
 - AWS reachability: HTTP 200; redirect:error verified
 - support: 10言語のprompt・全選択肢・解説・正答（finalはlearning含む）を個別照合。AWS公式URLはHTTP 200かつ転送なしを確認し、IAM認証/認可・policy評価・role・最小権限の設問事実を支持する。
 - meaning: 確認済み

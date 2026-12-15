@@ -1,4 +1,6 @@
 import { join } from 'node:path';
+import { questionAdditionalSources } from '../src/questionAdditionalSources';
+import { sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import {
   questionSha,
   validateEvidenceFile,
@@ -22,6 +24,19 @@ export function requireAuditComplete(entryCount: number, expected: number, revie
   if (entryCount !== expected || reviewed !== expected)
     fail(`audit incomplete: ${reviewed}/${expected}`);
 }
+
+function questionSourceUrls(question: Question): string[] {
+  return [
+    question.source?.url,
+    ...(question.references ?? []).map((source) => source.url),
+    ...questionAdditionalSources(question).map((source) => source.url),
+  ].filter((url): url is string => Boolean(url));
+}
+function officialSourceUrls(question: Question): string[] {
+  return questionSourceUrls(question).filter((url) =>
+    /^https:\/\/(?:www\.rfc-editor\.org|docs\.aws\.amazon\.com|aws\.amazon\.com)\//.test(url),
+  );
+}
 export function validateAuditEntries(
   root: string,
   ledger: AuditLedger,
@@ -38,10 +53,29 @@ export function validateAuditEntries(
       JSON.stringify(entry.correct) !== JSON.stringify(question.correct)
     )
       fail(`${id}: evidence metadata mismatch`);
+    if (!question.source?.url || entry.awsUrl !== question.source.url)
+      fail(`${id}: ledger AWS URL does not match delivery source`);
     for (const locale of LOCALES) {
       const evidence = required(entry.locales[locale], `${id}: missing ${locale} evidence`);
       requireEvidenceStatus(evidence.status, id, locale);
       if (evidence.awsUrl !== entry.awsUrl) fail(`${id}/${locale}: AWS URL ledger mismatch`);
+      const localizedQuestion = required(
+        localeQuestions.get(locale)?.get(id),
+        `${id}/${locale}: missing localized question`,
+      );
+      if (localizedQuestion.source?.url !== evidence.awsUrl)
+        fail(`${id}/${locale}: localized delivery source mismatch`);
+      const expectedDisplayUrl = sourceDocumentationUrl(evidence.awsUrl);
+      if (evidence.displayUrl !== expectedDisplayUrl) fail(`${id}/${locale}: display URL mismatch`);
+      const expectedDisplaySources = questionSourceUrls(localizedQuestion).map((url) => ({
+        originalUrl: url,
+        displayUrl: sourceDocumentationUrl(url),
+      }));
+      if (JSON.stringify(evidence.displaySources) !== JSON.stringify(expectedDisplaySources))
+        fail(`${id}/${locale}: display sources mismatch`);
+      for (const sourceUrl of officialSourceUrls(localizedQuestion))
+        if (!evidence.sourceUrls.includes(sourceUrl))
+          fail(`${id}/${locale}: missing displayed source URL ${sourceUrl}`);
       const assetRecord = required(
         ledger.assets[locale].units[question.unitId],
         `${id}/${locale}: missing asset hash`,
@@ -56,10 +90,6 @@ export function validateAuditEntries(
           join(root, evidence.evidencePath),
           evidence.evidenceSha256,
           `${id}/${locale} evidence`,
-        );
-        const localizedQuestion = required(
-          localeQuestions.get(locale)?.get(id),
-          `${id}/${locale}: missing localized question`,
         );
         if (evidence.questionSha256 !== questionSha(localizedQuestion))
           fail(`${id}/${locale}: question digest mismatch`);

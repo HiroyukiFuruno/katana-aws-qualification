@@ -1,5 +1,6 @@
 /// <reference types="bun" />
 import { expect, test } from 'bun:test';
+import { sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import { type AuditLedger, type Evidence, type Locale, required } from './fundamentals-audit-gate-core';
 import { ledger } from './fundamentals-audit-gate-fixture';
 import { verifyFundamentalsAwsUrls } from './fundamentals-audit-network';
@@ -27,12 +28,7 @@ test('fetches locale-specific displayed aliases instead of a retired primary URL
     requested.push(String(input));
     return new Response(null, { status: 200 });
   });
-  expect(new Set(requested)).toEqual(
-    new Set([
-      'https://docs.aws.amazon.com/ja_jp/prescriptive-guidance/latest/encryption-best-practices/welcome.html',
-      'https://docs.aws.amazon.com/prescriptive-guidance/latest/encryption-best-practices/encryption-best-practices.html',
-    ]),
-  );
+  expect(new Set(requested)).toEqual(new Set([sourceDocumentationUrl(retired)]));
   expect(requested).not.toContain(retired);
 });
 

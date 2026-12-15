@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { questionAdditionalSources } from '../src/questionAdditionalSources';
+import { sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import { questionSha } from './fundamentals-audit-evidence';
 import { copyDelivery as copyPublishedDelivery } from './fundamentals-audit-fixture-io';
+import { displaySources, officialSource } from './fundamentals-audit-fixture-sources';
 import { type Asset, type AuditLedger, LOCALES, type Unit } from './fundamentals-audit-gate-core';
-
 export const root = process.cwd();
 export const read = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;
 export const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -48,7 +50,6 @@ function localizedQuestion(
     learning: learningByLocale[locale].get(question.id),
   };
 }
-
 export const ledger = (baseRoot = root): AuditLedger => {
   const assets = Object.fromEntries(
     LOCALES.map((locale) => {
@@ -82,6 +83,7 @@ export const ledger = (baseRoot = root): AuditLedger => {
         revision: question.revision,
         correct: question.correct,
         awsUrl:
+          question.source?.url ??
           'https://docs.aws.amazon.com/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html',
         locales: Object.fromEntries(
           LOCALES.map((locale) => [
@@ -95,10 +97,20 @@ export const ledger = (baseRoot = root): AuditLedger => {
               revision: question.revision,
               correct: question.correct,
               awsUrl:
+                question.source?.url ??
                 'https://docs.aws.amazon.com/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html',
+              displayUrl: sourceDocumentationUrl(
+                question.source?.url ??
+                  'https://docs.aws.amazon.com/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html',
+              ),
+              displaySources: displaySources(question),
               sourceUrls: [
                 'https://www.rfc-editor.org/rfc/rfc9293',
-                'https://docs.aws.amazon.com/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html',
+                question.source?.url ??
+                  'https://docs.aws.amazon.com/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html',
+                ...questionAdditionalSources(question)
+                  .map((source) => source.url)
+                  .filter(officialSource),
               ],
               awsReachable: true,
               support: '確認済み',
@@ -121,7 +133,7 @@ export const ledger = (baseRoot = root): AuditLedger => {
       const text = Object.entries(entries)
         .map(([id, entry]) => {
           const evidence = entry.locales[locale];
-          return `## ${id}\n- locale: ${locale}\n- revision: ${evidence.revision}\n- correct: ${evidence.correct.join(',')}\n- asset SHA: ${evidence.assetSha256}\n- question SHA: ${evidence.questionSha256}\n- source URLs: ${evidence.sourceUrls.join('|')}\n- AWS URL: ${evidence.awsUrl}\n- support: ${evidence.support}\n- meaning: ${evidence.meaning}\n- prompt: ${evidence.prompt}\n- choices: ${evidence.choices}\n- explanation: ${evidence.explanation}\n- answer: ${evidence.answer}\n- learning: ${evidence.learning}\n`;
+          return `## ${id}\n- locale: ${locale}\n- revision: ${evidence.revision}\n- correct: ${evidence.correct.join(',')}\n- asset SHA: ${evidence.assetSha256}\n- question SHA: ${evidence.questionSha256}\n- source URLs: ${evidence.sourceUrls.join('|')}\n- AWS URL: ${evidence.awsUrl}\n- display URL: ${evidence.displayUrl}\n- display sources: ${evidence.displaySources.map((source) => `${source.originalUrl}=>${source.displayUrl}`).join('|')}\n- support: ${evidence.support}\n- meaning: ${evidence.meaning}\n- prompt: ${evidence.prompt}\n- choices: ${evidence.choices}\n- explanation: ${evidence.explanation}\n- answer: ${evidence.answer}\n- learning: ${evidence.learning}\n`;
         })
         .join('\n');
       writeFileSync(join(baseRoot, evidencePath), text);

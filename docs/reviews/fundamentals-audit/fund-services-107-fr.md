@@ -6,6 +6,8 @@
 - question SHA: 2d3fbe03e7c47e7168ba8ad6cd98b706f99ab95ae78a195fdf8e727f6d153486
 - source URLs: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
 - AWS URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- display URL: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
+- display sources: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html=>https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html
 - support: DynamoDBはaccess patternとpartition/sort keyを先に設計し、任意joinを後から前提にしない。OS patchはmanaged DBの利用者責務ではない。
 - meaning: 確認済み
 - prompt: 確認済み

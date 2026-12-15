@@ -4,8 +4,10 @@
 - correct: B,D
 - asset SHA: ba8a22a078ba081f50e787a8157d6457135fd52a7dd2087f59b1f45bf9498b3f
 - question SHA: f582026236290a349ca35b11c0185ada63693814b39403c90d56b3e50063ac65
-- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
-- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html
+- display URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
+- display sources: https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html=>https://docs.aws.amazon.com/wellarchitected/latest/framework/framework.html
 - support: CSV原本はS3、到着時処理はイベント/計算方式を比較し、IAMはアクセス制御で保存先ではない。DB検索要件は計算方式とは別に検討する。
 - meaning: 確認済み
 - prompt: 確認済み

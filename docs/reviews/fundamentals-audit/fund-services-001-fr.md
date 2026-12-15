@@ -6,6 +6,8 @@
 - question SHA: c0e84505cce0364abe714f4ab9f0443e2d2165de8b88451e073b6f71e56602c5
 - source URLs: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/lambda/latest/dg/welcome.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
 - AWS URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- display URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
+- display sources: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html=>https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html
 - support: EC2で利用者がguest OSを管理しagent常駐とpatch時期を決められる。LambdaのOSはAWS管理。S3/DynamoDB/EBSの事実は各補助資料で別途確認した。
 - meaning: 確認済み
 - prompt: 確認済み

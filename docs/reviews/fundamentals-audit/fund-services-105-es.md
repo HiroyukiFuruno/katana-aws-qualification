@@ -6,6 +6,8 @@
 - question SHA: d28c3c17a351cd6fa1fdd7a7bb3cd7daf4e5d1127769ed637608759b12a5894e
 - source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
 - AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- display URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
+- display sources: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html=>https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html
 - support: RDSはrelational DB、DynamoDBはkey中心のNoSQLで、結合/SQL/transactionとaccess patternを比較軸にする。EBSはOS diskの役割でDB候補ではない。
 - meaning: 確認済み
 - prompt: 確認済み

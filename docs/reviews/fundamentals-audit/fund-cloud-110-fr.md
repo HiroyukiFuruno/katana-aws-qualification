@@ -4,8 +4,10 @@
 - correct: A
 - asset SHA: 149fc482487e6acd28c877f04df624865e5f1aebe22970d1edb7ac6c22d92a7e
 - question SHA: b6d4757e933e94e15f0c5a066b5c8f5755cc1c94ccb868a6d0366d5bf4649f23
-- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html
-- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html
+- source URLs: https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html
+- AWS URL: https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html
+- display URL: https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html
+- display sources: https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html=>https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html
 - AWS reachability: HTTP 200; redirect:error verified
 - support: 10言語のprompt・全選択肢・解説・正答（finalはlearning含む）を個別照合。AWS公式URLはHTTP 200かつ転送なしを確認し、クラウド利点、責任共有、Region/AZ、信頼性設計の設問事実を支持する。
 - meaning: 確認済み

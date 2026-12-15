@@ -6,6 +6,8 @@
 - question SHA: 3d6f886bd2f206aa482b9e0a2e7763fa3548d148b735b34c7d1e3a334e723c81
 - source URLs: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html|https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html|https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
 - AWS URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- display URL: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
+- display sources: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html=>https://docs.aws.amazon.com/whitepapers/latest/aws-overview/storage-services.html
 - support: 写真objectはS3、EC2 OS領域はEBS。IAMはaccess controlで保存先ではないためCが誤り。storage service資料とIAM introductionで責務境界を分けて確認。
 - meaning: 確認済み
 - prompt: 確認済み

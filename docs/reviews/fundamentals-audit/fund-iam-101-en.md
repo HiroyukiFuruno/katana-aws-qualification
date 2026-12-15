@@ -6,6 +6,8 @@
 - question SHA: 2f97f71188c89d65eebd6937747491fb42d832f5989b79f59317c5d4b5e628d0
 - source URLs: https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html
 - AWS URL: https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html
+- display URL: https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html
+- display sources: https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html=>https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html
 - AWS reachability: HTTP 200; redirect:error verified
 - support: 10言語のprompt・全選択肢・解説・正答（finalはlearning含む）を個別照合。AWS公式URLはHTTP 200かつ転送なしを確認し、IAM認証/認可・policy評価・role・最小権限の設問事実を支持する。
 - meaning: 確認済み

@@ -6,6 +6,8 @@
 - question SHA: 1455114096d9277ebc97631d828e30bee838922a54e184a1666117afffeeb404
 - source URLs: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
 - AWS URL: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- display URL: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
+- display sources: https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html=>https://docs.aws.amazon.com/ebs/latest/userguide/what-is-ebs.html
 - support: EC2のOS filesystemは接続block storageのEBSを比較し、PDFのようなファイルobjectはS3を比較する。AはS3だけを接続diskとするため誤り、B/Cは要件に一致。
 - meaning: 確認済み
 - prompt: 確認済み

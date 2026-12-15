@@ -6,6 +6,8 @@
 - question SHA: 41e0fc9bcfcf1e0b3be6b76da5f3819693258b89e2aef062b70adf8b64866cae
 - source URLs: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html|https://docs.aws.amazon.com/whitepapers/latest/aws-overview/database.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
 - AWS URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- display URL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
+- display sources: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html=>https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html
 - support: 顧客・注文・注文行の関係を跨ぐSQL join/集計と整合性要件からRDSを比較し、S3/EC2を選ぶだけではDBモデルや検索要件を解決しない。
 - meaning: 確認済み
 - prompt: 確認済み

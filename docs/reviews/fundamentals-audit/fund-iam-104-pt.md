@@ -6,6 +6,8 @@
 - question SHA: 3f21a70e9a520fcec22b6477e54e9e2fd6ebcd679024283e6fb43fae9781a5dd
 - source URLs: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html
 - AWS URL: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html
+- display URL: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html
+- display sources: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html=>https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html
 - AWS reachability: HTTP 200; redirect:error verified
 - support: 10言語のprompt・全選択肢・解説・正答（finalはlearning含む）を個別照合。AWS公式URLはHTTP 200かつ転送なしを確認し、IAM認証/認可・policy評価・role・最小権限の設問事実を支持する。
 - meaning: 確認済み

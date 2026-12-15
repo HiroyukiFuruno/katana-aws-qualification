@@ -64,6 +64,11 @@ export function validateEvidenceFile(
     !new RegExp(`^- question SHA: ${escapeRegExp(evidence.questionSha256)}$`, 'm').test(section) ||
     !new RegExp(`^- source URLs: ${escapeRegExp(evidence.sourceUrls.join('|'))}$`, 'm').test(section) ||
     !new RegExp(`^- AWS URL: ${escapeRegExp(evidence.awsUrl)}$`, 'm').test(section) ||
+    !new RegExp(`^- display URL: ${escapeRegExp(evidence.displayUrl)}$`, 'm').test(section) ||
+    !new RegExp(
+      `^- display sources: ${escapeRegExp(evidence.displaySources.map((source) => `${source.originalUrl}=>${source.displayUrl}`).join('|'))}$`,
+      'm',
+    ).test(section) ||
     !new RegExp(`^- support: ${escapeRegExp(evidence.support)}$`, 'm').test(section) ||
     !new RegExp(`^- meaning: ${escapeRegExp(evidence.meaning)}$`, 'm').test(section) ||
     !new RegExp(`^- prompt: ${escapeRegExp(evidence.prompt)}$`, 'm').test(section) ||

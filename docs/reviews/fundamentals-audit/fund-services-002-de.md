@@ -6,6 +6,8 @@
 - question SHA: 0a294cd332c356981bd0a25cbe97f9b7a46ce3600ee241822f560397a095c694
 - source URLs: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html|https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html|https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html
 - AWS URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- display URL: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- display sources: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html=>https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
 - support: B/S3 ObjectCreatedからLambdaを起動し短い処理を実行できる。Aは常時稼働EC2とOS管理を要する比較案、CはS3をSQL DBと誤認するため不正解。Lambda with S3資料を主根拠とし、EC2/S3資料を補助根拠にした。
 - meaning: 確認済み
 - prompt: 確認済み

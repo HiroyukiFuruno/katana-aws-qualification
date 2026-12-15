@@ -113,5 +113,7 @@ test('binds locale AWS evidence to the entry ledger URL', () => {
   const firstId = required(Object.keys(candidate.entries)[0], 'missing test question');
   const entry = required(candidate.entries[firstId], 'missing test entry');
   entry.awsUrl = 'https://docs.aws.amazon.com/different/source.html';
-  expect(() => checkFundamentalsAudit(root, candidate)).toThrow('AWS URL ledger mismatch');
+  expect(() => checkFundamentalsAudit(root, candidate)).toThrow(
+    'ledger AWS URL does not match delivery source',
+  );
 });

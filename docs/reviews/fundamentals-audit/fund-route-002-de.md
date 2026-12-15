@@ -1,0 +1,17 @@
+## fund-route-002
+- locale: de
+- revision: 3
+- correct: C
+- asset SHA: 704281b08b925acc38e927ff9aa948cd1efde3854a994c4d7d9ef5b1026741cc
+- question SHA: 99bbf86af549a3332feeb5d288f925054c3bf1026deb6809de55135be922bcd8
+- source URLs: https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/subnet-route-tables.html
+- AWS URL: https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/subnet-route-tables.html
+- display URL: https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/subnet-route-tables.html
+- display sources: https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/subnet-route-tables.html=>https://docs.aws.amazon.com/ja_jp/vpc/latest/userguide/subnet-route-tables.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み

@@ -60,6 +60,32 @@ test('shows direct official sources for cloud concept questions', () => {
   ]);
 });
 
+test('shows revision-scoped networking sources without changing older revisions', () => {
+  expect(
+    questionAdditionalSources({ id: 'fund-network-102', revision: 2 }).map(({ url }) => url),
+  ).toEqual(['https://www.rfc-editor.org/rfc/rfc768.html']);
+  expect(
+    questionAdditionalSources({ id: 'fund-network-103', revision: 3 }).map(({ url }) => url),
+  ).toEqual([
+    'https://www.rfc-editor.org/rfc/rfc768.html',
+    'https://www.rfc-editor.org/rfc/rfc9293.html',
+    'https://www.rfc-editor.org/rfc/rfc9846.html',
+  ]);
+  expect(questionAdditionalSources({ id: 'fund-network-110', revision: 2 })).toEqual([
+    {
+      label: 'Troubleshooting Amazon Route 53',
+      url: 'https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/troubleshooting-route-53.html',
+    },
+  ]);
+  expect(questionAdditionalSources({ id: 'fund-network-110', revision: 2 })).not.toContainEqual({
+    label: 'Diagnose DNS connectivity issues with Route 53 Global Resolver',
+    url: 'https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/troubleshooting-route-53.html',
+  });
+  expect(questionAdditionalSources({ id: 'fund-network-102', revision: 1 })).toEqual([]);
+  expect(questionAdditionalSources({ id: 'fund-network-103', revision: 2 })).toEqual([]);
+  expect(questionAdditionalSources({ id: 'fund-network-110', revision: 1 })).toEqual([]);
+});
+
 test('LessonRelatedReading keeps cloud sources visible for published questions and locales', async () => {
   const [cloudAsset, observabilityAsset] = (await Promise.all(
     ['cloud-concepts', 'observability'].map((unit) =>

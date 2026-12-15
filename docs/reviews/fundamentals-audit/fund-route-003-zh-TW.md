@@ -1,0 +1,17 @@
+## fund-route-003
+- locale: zh-TW
+- revision: 2
+- correct: A,C
+- asset SHA: 5d3893724acd3e1173fb1527ae6b6d98fd486d7fdfa5529e22024d5544a24845
+- question SHA: d474e8b51f987953c0f807fd23b171527202d81100cead0b584c7142f18101dd
+- source URLs: https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html|https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-routing.html|https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html|https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html=>https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。 補助資料で両側route、Security Group、Network ACL、公開IP条件の直接事実を確認し、設問シナリオ適用と区別。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み

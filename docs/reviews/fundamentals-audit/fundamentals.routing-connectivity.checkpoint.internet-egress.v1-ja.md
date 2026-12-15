@@ -1,0 +1,17 @@
+## fundamentals.routing-connectivity.checkpoint.internet-egress.v1
+- locale: ja
+- revision: 2
+- correct: A,B
+- asset SHA: 2ad500cb7f979807bf15015bea63bec2b84e7ff291b78e67702d83057ee6bde6
+- question SHA: ff0d98fa80b2ae88204d935a6bef4b17335aaca7a346064d81dd63f8ed0a1f4c
+- source URLs: https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html=>https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: not_applicable

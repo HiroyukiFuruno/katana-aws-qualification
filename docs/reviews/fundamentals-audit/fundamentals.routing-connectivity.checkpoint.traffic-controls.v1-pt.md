@@ -1,0 +1,17 @@
+## fundamentals.routing-connectivity.checkpoint.traffic-controls.v1
+- locale: pt
+- revision: 2
+- correct: A
+- asset SHA: 60179889c88b4f8af6d7947c73a935e67225e46245a548f7e4ac6a2be0c482e9
+- question SHA: 33888c75799578731f58dd27671f20cf6d24a703f2a8955d67dfdb8a68f5d350
+- source URLs: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html=>https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: not_applicable

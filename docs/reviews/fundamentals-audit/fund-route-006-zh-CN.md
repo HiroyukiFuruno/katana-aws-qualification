@@ -1,0 +1,17 @@
+## fund-route-006
+- locale: zh-CN
+- revision: 2
+- correct: C
+- asset SHA: a3acf363b3203fced1795629ebcb65300a0c41781726178e36aa40bdf1a7b013
+- question SHA: 676c063cc38510527babf9f9567230efa0b02cc3cecb8e13e1d4af9c822a7170
+- source URLs: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html
+- AWS URL: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html
+- display URL: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html
+- display sources: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html=>https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html
+- support: 10言語のprompt・全選択肢・各解説・正答・learningを個別照合。AWS公式資料の直接事実（route selection/NAT/NACL/VPC peering/PrivateLink）と設問シナリオへの適用推論を区別した。
+- meaning: 確認済み
+- prompt: 確認済み
+- choices: 確認済み
+- explanation: 確認済み
+- answer: 確認済み
+- learning: 確認済み

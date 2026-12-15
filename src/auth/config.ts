@@ -25,7 +25,7 @@ export function authConfiguration(input: { url?: string; key?: string }) {
 }
 
 export function configuredProviders(
-  enabled: Partial<Record<'github' | 'google' | 'microsoft' | 'facebook', boolean>>,
+  enabled: Partial<Record<'github' | 'google' | 'microsoft', boolean>>,
 ): readonly AuthProvider[] {
   const providers = definitions as readonly AuthProvider[];
   const flags = new Map(Object.entries(enabled));

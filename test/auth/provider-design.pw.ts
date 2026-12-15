@@ -26,7 +26,7 @@ test('provider buttons load official marks with accessible branded styles', asyn
   for (const button of await buttons.all()) {
     const provider = await button.getAttribute('data-provider');
     const icon = button.locator('img');
-    if (['github', 'google', 'microsoft', 'facebook'].includes(provider ?? '')) {
+    if (['github', 'google', 'microsoft'].includes(provider ?? '')) {
       await expect(icon).toHaveAttribute('aria-hidden', 'true');
       await expect(icon).toHaveJSProperty('complete', true);
       expect(await icon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);

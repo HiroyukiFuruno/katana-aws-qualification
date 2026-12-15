@@ -1,6 +1,6 @@
 import { getStorage, getValue, removeValue, writeValue } from './currentProviderStorage';
 
-export type AuthProviderId = 'github' | 'google' | 'microsoft' | 'facebook';
+export type AuthProviderId = 'github' | 'google' | 'microsoft';
 export type CurrentAuthProvider = AuthProviderId | 'unknown';
 
 type Pending =
@@ -13,7 +13,7 @@ const confirmedKey = 'kaq.auth.current-provider.v3';
 const maxAgeMs = 12 * 60 * 60 * 1000;
 
 function isProvider(value: unknown): value is AuthProviderId {
-  return value === 'github' || value === 'google' || value === 'microsoft' || value === 'facebook';
+  return value === 'github' || value === 'google' || value === 'microsoft';
 }
 
 function readRecord(key: typeof pendingKey | typeof confirmedKey): Pending | Confirmed | undefined {

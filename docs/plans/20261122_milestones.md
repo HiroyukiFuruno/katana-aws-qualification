@@ -1,5 +1,7 @@
 # #60 資格取得目標・学習予定
 
+> 2026-12-15 更新: Facebook SSO は廃案。以下の Facebook に関する記述は当時の計画・経緯であり、現行の対象ではない。
+
 関連: [Issue #60](https://github.com/HiroyukiFuruno/katana-aws-qualification/issues/60)。ユーザーの最新指示により、#59の公開後、Facebookより優先する。#59はPR113で公開・Close済み。根拠となる現行調査は `test-results/site-preferences/milestones-design-audit.md`。
 
 ## 利用者のフロー

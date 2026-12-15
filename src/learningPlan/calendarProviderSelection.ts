@@ -5,7 +5,7 @@ export const providerNames = {
   outlook: 'learningPlanCalendarOutlook',
 } as const;
 
-export type CalendarLoginProvider = CalendarDestination | 'github' | 'facebook';
+export type CalendarLoginProvider = CalendarDestination | 'github';
 
 export type CalendarProviderSelection = {
   primary?: DestinationAvailability;

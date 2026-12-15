@@ -1,5 +1,7 @@
 # #18 Supabase・GitHub SSO実装計画
 
+> 2026-12-15 更新: Facebook SSO は廃案。以下の Facebook に関する記述は当時の計画・経緯であり、現行の対象ではない。
+
 ## 合意と対象
 - #17/#18の要件を一次情報とする。ユーザーの「worktreeを活用して18から、トランクベース」の指示により実装を開始する。
 - 専用worktree `kaq-issue-18`、短命ブランチ `release/account-github` を最新origin/mainから作成。教材拡充セッションの作業場所は変更しない。

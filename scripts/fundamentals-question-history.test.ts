@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { makeAttempt } from '../src/attempts';
 import { dashboardGuestAttempts } from '../src/dashboard/guestAttempts';
 import { parseCheckpointQuestions } from '../src/fundamentals/checkpointQuestions';
-import { legacyQuestionLocation } from '../src/fundamentals/delivery/legacyRecordAsset';
 import { legacyFullLesson } from '../src/fundamentals/delivery/legacyFullAsset';
+import { legacyQuestionLocation } from '../src/fundamentals/delivery/legacyRecordAsset';
 import legacy from '../src/fundamentals/delivery/legacyRecordAssets.json';
 import { locales } from '../src/locales';
 import {

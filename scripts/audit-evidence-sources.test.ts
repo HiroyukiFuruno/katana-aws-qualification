@@ -20,3 +20,20 @@ test('completion fails on an HTTP redirect instead of following it', async () =>
     )) as typeof fetch;
   await expect(verifyAuditSources([url], redirect)).rejects.toThrow('AWS source unavailable (301)');
 });
+
+test('completion preserves the URL and cause when a source request throws', async () => {
+  const url = 'https://docs.aws.amazon.com/example';
+  const cause = new Error('socket timeout');
+  const failing = (() => Promise.reject(cause)) as typeof fetch;
+
+  try {
+    await verifyAuditSources([url], failing);
+    throw new Error('expected source request to fail');
+  } catch (error) {
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({ cause });
+    expect((error as Error).message).toContain(
+      `AWS source request failed (Error: socket timeout): ${url}`,
+    );
+  }
+});

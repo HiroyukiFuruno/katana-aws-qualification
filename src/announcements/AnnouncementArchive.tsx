@@ -25,11 +25,11 @@ export function AnnouncementArchive() {
   const [result, setResult] = useState<{
     query: string;
     pages: AwsAnnouncementPage[];
-    failedPage?: number;
+    failedAtPage?: number;
   }>();
   const current = result?.query === query ? result : undefined;
   const pages = current?.pages ?? [];
-  const failedPage = current?.failedPage;
+  const failedAtPage = current?.failedAtPage;
   const picks = localAwsAnnouncements(locale, true);
   const normalized = keyword.toLocaleLowerCase(locale);
   const matches = ({ title, publishedAt }: { title: string; publishedAt: string }) =>
@@ -44,7 +44,7 @@ export function AnnouncementArchive() {
     pickedOnly,
     page,
     pages,
-    failedPage,
+    failedAtPage,
     mergedLength: merged.length,
   });
   useEffect(() => {
@@ -63,12 +63,12 @@ export function AnnouncementArchive() {
           return {
             query,
             pages: loaded,
-            failedPage: data ? undefined : pagination.requestPage,
+            failedAtPage: data ? undefined : page,
           };
         });
       });
     return () => controller.abort();
-  }, [query, pagination.requestPage, pagination.requestNeeded]);
+  }, [query, page, pagination.requestPage, pagination.requestNeeded]);
   const loading = pagination.requestNeeded;
   const entries = pickedOnly
     ? local.slice(0, 3)
@@ -76,6 +76,10 @@ export function AnnouncementArchive() {
       ? []
       : merged.slice(page * announcementPageSize, (page + 1) * announcementPageSize);
   const currentYear = new Date().getUTCFullYear();
+  const clearFailure = () =>
+    setResult((previous) =>
+      previous?.query === query ? { ...previous, failedAtPage: undefined } : previous,
+    );
 
   return (
     <main className="shell announcements-page" id="main">
@@ -150,17 +154,10 @@ export function AnnouncementArchive() {
           <button type="submit">{t('announcementsSearch')}</button>
         </form>
         {entries.length > 0 && <AnnouncementList entries={entries} />}
-        {pagination.failed ? (
+        {pagination.failed && failedAtPage === page ? (
           <p role="status">
             {t('announcementsUnavailable')}{' '}
-            <button
-              type="button"
-              onClick={() =>
-                setResult((previous) =>
-                  previous?.query === query ? { ...previous, failedPage: undefined } : previous,
-                )
-              }
-            >
+            <button type="button" onClick={clearFailure}>
               {t('announcementsRetry')}
             </button>
           </p>
@@ -175,19 +172,18 @@ export function AnnouncementArchive() {
               {t('announcementsAws')}
             </a>
             {page > 0 && (
-              <button
-                type="button"
-                disabled={loading || pagination.failed}
-                onClick={() => setPage(page - 1)}
-              >
+              <button type="button" disabled={loading} onClick={() => setPage(page - 1)}>
                 {t('announcementsPrevious')}
               </button>
             )}
             {pagination.hasMore && (
               <button
                 type="button"
-                disabled={loading || pagination.failed}
-                onClick={() => setPage(page + 1)}
+                disabled={loading || (pagination.failed && failedAtPage === page)}
+                onClick={() => {
+                  if (pagination.failed && failedAtPage !== page) clearFailure();
+                  setPage(page + 1);
+                }}
               >
                 {t('announcementsNext')}
               </button>

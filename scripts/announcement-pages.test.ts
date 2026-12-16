@@ -61,10 +61,38 @@ test('keeps incomplete pages blocked and retries failed remote pages', () => {
     pickedOnly: false,
     page: 0,
     pages: [first],
-    failedPage: 1,
+    failedAtPage: 0,
     mergedLength: 20,
   });
-  expect(failed).toMatchObject({ requestPage: 0, requestNeeded: false, failed: true, blocked: true });
+  expect(failed).toMatchObject({
+    requestPage: 0,
+    requestNeeded: false,
+    failed: true,
+    blocked: true,
+    hasMore: true,
+  });
+
+  const fullFirst = {
+    entries: Array.from({ length: 25 }, (_, index) => entry(`full-${index}`, 10)),
+    hasNext: true,
+  };
+  const previousPage = announcementPaginationState({
+    pickedOnly: false,
+    page: 0,
+    pages: [fullFirst],
+    failedAtPage: 1,
+    mergedLength: 25,
+  });
+  expect(previousPage).toMatchObject({ failed: true, blocked: false, hasMore: true });
+
+  const failedTarget = announcementPaginationState({
+    pickedOnly: false,
+    page: 1,
+    pages: [fullFirst],
+    failedAtPage: 1,
+    mergedLength: 25,
+  });
+  expect(failedTarget).toMatchObject({ failed: true, blocked: true });
 
   const retry = announcementPaginationState({
     pickedOnly: false,

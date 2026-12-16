@@ -14,24 +14,24 @@ export function announcementPaginationState({
   pickedOnly,
   page,
   pages,
-  failedPage,
+  failedAtPage,
   mergedLength,
 }: {
   pickedOnly: boolean;
   page: number;
   pages: readonly AwsAnnouncementPage[];
-  failedPage?: number;
+  failedAtPage?: number;
   mergedLength: number;
 }): AnnouncementPaginationState {
   const latestPage = pages.at(-1);
   const needsNextRemotePage = Boolean(
     !pickedOnly &&
-      failedPage === undefined &&
+      failedAtPage === undefined &&
       latestPage?.hasNext &&
       mergedLength < (page + 1) * announcementPageSize,
   );
   const requestPage = needsNextRemotePage ? pages.length : page;
-  const failed = !pickedOnly && failedPage !== undefined;
+  const failed = !pickedOnly && failedAtPage !== undefined;
   const requestNeeded = Boolean(
     !pickedOnly &&
       !failed &&
@@ -41,13 +41,13 @@ export function announcementPaginationState({
   const incomplete = Boolean(
     !pickedOnly &&
       ((latestPage?.hasNext && mergedLength < (page + 1) * announcementPageSize) ||
-        (failedPage !== undefined && failedPage === page)),
+        (failedAtPage !== undefined && failedAtPage === page)),
   );
   return {
     requestPage,
     requestNeeded,
     failed,
-    blocked: incomplete && (requestNeeded || failed),
+    blocked: incomplete && (requestNeeded || (failed && failedAtPage === page)),
     hasMore: Boolean(
       !pickedOnly && (latestPage?.hasNext || mergedLength > (page + 1) * announcementPageSize),
     ),

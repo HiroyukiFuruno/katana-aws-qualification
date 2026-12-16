@@ -13,9 +13,19 @@ const ledgers = [
     course: 'dva-c02',
     bank: 'mock-2026-11',
   },
+  {
+    path: 'docs/reviews/20261216-saa-c03-mock-performance-05-014/ledger.json',
+    course: 'saa-c03',
+    bank: 'mock-questions',
+  },
+  {
+    path: 'docs/reviews/20261216-aif-c01-first10-gate/ledger.json',
+    course: 'aif-c01',
+    bank: 'mock-2026-11',
+  },
 ] as const;
 
-test('new CLF and DVA audit ledgers remain valid without freezing their totals', () => {
+test('new audit ledgers remain valid without freezing their totals', () => {
   for (const expected of ledgers) {
     const ledger = JSON.parse(readFileSync(expected.path, 'utf8')) as Ledger;
     expect(ledger.course).toBe(expected.course);

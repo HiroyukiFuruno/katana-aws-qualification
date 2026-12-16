@@ -19,11 +19,20 @@ test('only explicit per-question, per-locale evidence counts as reviewed', () =>
   const { root, content, sha256, assets, evidencePath } = fixture;
   try {
     const evidence = readFileSync(evidencePath, 'utf8');
+    const reviewedEntry = {
+      id: 'one',
+      status: 'reviewed' as const,
+      evidence: 'evidence.md',
+    } as { id: string; status: 'reviewed'; evidence: string; evidenceSha256?: string };
+    Object.defineProperty(reviewedEntry, 'evidenceSha256', {
+      enumerable: true,
+      get: () => createHash('sha256').update(readFileSync(evidencePath, 'utf8')).digest('hex'),
+    });
     const ledger = {
       course: 'example',
       bank: 'mock',
       assets,
-      entries: [{ id: 'one', status: 'reviewed' as const, evidence: 'evidence.md' }],
+      entries: [reviewedEntry],
     };
     expect(checkAuditEvidence(root, ledger)).toEqual({ total: 2, reviewed: 1, pending: 1 });
     expect(checkAuditEvidence(root, { ...ledger, entries: [{ id: 'one', status: 'partial' }] })).toEqual(
@@ -67,7 +76,15 @@ test('only explicit per-question, per-locale evidence counts as reviewed', () =>
     expect(() =>
       checkAuditEvidence(root, {
         ...ledger,
-        entries: [...ledger.entries, { id: 'two', status: 'reviewed', evidence: 'evidence.md' }],
+        entries: [
+          ...ledger.entries,
+          {
+            id: 'two',
+            status: 'reviewed',
+            evidence: 'evidence.md',
+            evidenceSha256: reviewedEntry.evidenceSha256,
+          },
+        ],
       }),
     ).toThrow('two: missing or duplicate evidence section');
     writeFileSync(

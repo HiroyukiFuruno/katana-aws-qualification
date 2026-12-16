@@ -1,0 +1,66 @@
+# DVA-C02 mock first 10 independent review
+
+- reviewer: `/root/plans_audit` (independent reread; source reports by `/root/content_audit` were not treated as proof)
+- repository: `/Users/hiroyuki_furuno/works/private/katana-aws-qualification/output/kaq-issues-20261215`
+- branch: `release/scs-independent-evidence-20261216`
+- HEAD: `e143609b1c90fe8d740b5ac14a9a88e5fe4464bd`
+- current assets: `public/courses/dva-c02/mock-2026-11.json` plus nine locale translations
+- scope: `dva-c02-practice-01` through `dva-c02-practice-10`, revision/answers and all 10 locales
+
+## Asset SHA-256
+
+`ja bfcb327ea915e77e304fa3b771ff5bad5e4734709f4e2c45b18a745c5c716f90`
+
+`en 4f4f24ee70ff5b7182809492178b63645bbcaf0ca4ba57c7e86d4a03684706d6`
+
+`de fa3997477c6a8c151425336f2469c89e6cd72f89bbc27bd2d4b500598036ab17`
+
+`es 068d4252244329963ee656d0ab21673f72f3bcdc39363afa176018ef54f7c39c`
+
+`fr 9f93f445ef79eac6998514e0bfeb2f5db631229a3f5b3b73b8eb6c7d713fb63f`
+
+`it 992f5d995821c267496ac75ebba3e850ff41bbe0a338007b35f85513b424c21f`
+
+`ko 70a3213b6fd33eff41a8fcb43cc8de5e692e9cf385135edf42f6551d257612824`
+
+`pt 2d8eac35adddcc4c736e15e26dd01aa63d3f9bac2601ef026a8c3e507404310b`
+
+`zh-CN 5e4b11e27306dc0f1c07067ea93765413a60b2788c7d9927a7bed878665da25f`
+
+`zh-TW f6e151cd3dee00fa9bb8cb233e4e371a74c4f3a8cbe1890a9b8327243c91de75`
+
+## ID-level result
+
+I read the Japanese prompt, every choice text/explanation, learning fields, and the same fields in en/de/es/fr/it/ko/pt/zh-CN/zh-TW. Current question-object SHA values are listed in locale order `ja/en/de/es/fr/it/ko/pt/zh-CN/zh-TW`.
+
+| ID | answer | semantic boundary and AWS primary source | result |
+|---|---|---|---|
+| practice-01 | A | SQS partial batch response retries only failed message IDs; whole-batch retry and DLQ settings do not provide per-item success. https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html | PASS |
+| practice-02 | D | Weighted alias distributes between two published Lambda versions and permits rollback; `$LATEST`, concurrency, or an extra router do not meet the stated contract. https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html | PASS |
+| practice-03 | A | `PutItem` with `attribute_not_exists` rejects an existing key atomically; a preliminary read/scan leaves a race. https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ConditionExpressions.html | PASS |
+| practice-04 | C | Presigned PUT binds bucket/key/method/expiry and delegates upload without AWS credentials; CORS/public Put is not authorization. https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html | PASS |
+| practice-05 | A | ECS task role supplies application permissions; execution role is for ECS/Fargate agent operations such as image pull. https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html | PASS |
+| practice-06 | C | The prompt explicitly states the payment provider treats the same key and payload as one operation; reuse the same idempotency key after an ambiguous timeout. Powertools supports the general pattern but does not guarantee an external provider's contract. https://docs.aws.amazon.com/powertools/typescript/latest/features/idempotency/ | PASS with source URL correction required |
+| practice-07 | B | Kinesis partial failure returns the lowest failed sequence number, so retry starts at record 4 rather than replaying records 1–3. https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-batchfailurereporting.html | PASS |
+| practice-08 | B | DynamoDB Streams captures committed item changes; downstream processing still needs idempotency because delivery/consumer retry can duplicate effects. https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html | PASS |
+| practice-09 | A | X-Ray links sampled request segments across Lambda/downstream calls; aggregate duration or CloudTrail cannot identify a p99 path segment. https://docs.aws.amazon.com/xray/latest/devguide/xray-services-lambda.html | PASS |
+| practice-10 | A | Optimistic locking compares the read version in the conditional update and rejects stale writers, prompting reread. https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/BestPractices_OptimisticLocking.html | PASS |
+
+### Question SHA values
+
+```text
+practice-01 ja:d624a635d1761e914d13e05565d561176a2ceda21c0038f04ec7c186c0e1d04c en:ae794c64ea021aa1a199cb7a651c3b3097cf7ffc72c646a5277a9c0489fa33ac de:3d8b9aef950f2c9aa5462d31b719e27ddead020af42d28b985b6642f249f0872 es:99616ffb9a53b4cd3f2279d60f861669126401366e1c4863c5f1680cce61c53d fr:2824ccccc58901c8da5cda1668b1dd8717c230c9c275b7db0d35614894c3b9ff it:ac829f54d9ca7b239494004f60a0aac50b53ed614aebef720ba4e57fa6cf99ab ko:ccf6e499395b88d4e30d99ba1e7b999294472d86b47ff4c692fc74d2560e5d0e pt:77d1c302fc3bd4d4d2ac32b0b0fda5823017abec4ccc8496a0114620d012e976 zh-CN:c080419eb8f18b4d5209d5da17480d2c6eaae8a805595fb9997f5556220df614 zh-TW:3994f5f3c8aae46f94dc6809538b611eb6f5ce735b6da73a5dc2ae51a1fbd3b7
+practice-02 ja:d8830733eb5a063d359b8c7ddf02b4c5e00422e0aae85d9fa310470884272763 en:aaf050314b5a2cf31599fcb96f277446f619411d91708fc61a0a2681635b8554 de:12c28ab0c99faa5a0fa735ae2fdea7bb018387ce5f3df0e3c528bb6ff176b1cb es:cb1d582c57fb7556fe5b1c29cf0d1f2ee3cb93467a4889c8cfb1725bc1757c73 fr:2f81cc04424e60d51dd2386082c581d83b934a4f32009891563fa12cc5e865a0 it:b3856da41f36afd147f5d7f74c0d8c364944d9d4247abc9b8a41855f4c7eaa5f ko:c68509fc983658ed53d24b2db34d32d9e3904fb8fa0ac3d14656541ed65a58ac pt:b724bf0702765c330ef2df7da82caa62a4c2f5fb858e8886b5cc247154863b32 zh-CN:be64b93ec9e372e879e46b87efaea1faf977520604bee1b05db2e0e1bd57bac2 zh-TW:225518f4872c2dd92699d44311851e9d91c07f9bc345a859094f1a57460c94e2
+practice-03 ja:25473d9da306e91f815f9488fa941227921885ff3c3136c402611e7260db19f1 en:f132761d97ddd8c898e41e8f379595119be075da5ac518485b2449de1ea66e9a de:d9d5c0691009812db7f92d2a0a626c5ef8dfeb0181f8c91345f901b7813fe9b1 es:15124f8be9caa5687828743bb2b7c36fdca71b361f7e2867b564913180a87ecd fr:0babfebf959185011a1bd296bdc19d64420e031d3a0e999306596da4051f9609 it:dc399f5a6aa9f3cb21d1d04f747824218729fae16164876153a8dc7f8d5b77ea ko:039f44ad4d10d26d7999ddeccfeeae31d3f252bd69e08202d0487aeb9d6eb2cf pt:0f40b37a6779b4970fd66729ab1a1e33603a716464d0ba0bc677828e5295a8f0 zh-CN:07032048eb636549342946238a3092aa8ac15701584f8ef8afdcd52deeaa210d zh-TW:4c25dd1c2f1bb0f2d62aa8b4852c32961e7956427961fe2de37e2ee5093b6ac8
+practice-04 ja:793c7bc8fdaa553c56bc604ff3758497782b09b47f399436e8a46435618a806d en:73152b4d783aca018e36852d3fdf3f03813b6217ee3cbf5c584bbaeee4cfdbce de:e3290f738923ad0ffc780da9fe93f1bfae34324131a5b3663c3edd50d431ead5 es:dd4f9c1642562cc0bce3c2bcb197cf184ca89881d2ee7d8f3fad3408cc59ee05 fr:bfe1f4d33b5aa7f756e02ab51e94b77827a590e5f6e1fec6b802d2907a9ba9db it:adf8c2e97bf6f82cd53f940ebde902e7ddc49118ba09045cff1a6385940f152e ko:ab8da8c27ad4de3a6b532543d82c23b231db749d4e0d1e11916e964880658718 pt:2ceef39e6651611622aba36678da4e18bd845c489b5fc68bb518990e24d25a3b zh-CN:7d7cb905558e379cf97f59682f176164999c7cf444e2e46beefd6d3dc33240d4 zh-TW:d77658eb741e7e1fc2b627b7407d5b2abe7f6a8b44b30eb6d50ca460aeebf6fe
+practice-05 ja:6e8fff70f8f5d90614f33023b0fa7cfaefbec4bc843195b6c8a1bde8390ced99 en:e8f9a00e5f22c7ba84aad397c011054e59e090157d2ca0322c896f09e25d6ac1 de:43f433dc8f54c5ed4002254c8890f0e17d9db441a8e130ce8636a38031f6ccf6 es:8f2c7d32a16a473c33ddecebb4fc36525e43b70e9004797c5a33788c5fa81c11 fr:cf30bcc4ab1a66e5f91b99fb88bccbe6bead135b4c01cfdc506dc9a11816b103 it:50c907d3c5d87975210c66401ce2ba284e271ad17ce7f9b39b3282c9fcb5f505 ko:df149fe6a13e605cd27bc4315bb4888a4e02a8724758c05a63c9368a8cb191d5 pt:a0cf7d6d21541ad49b4b4f3e813090f9b91e6a02980a1387cec197b5501ac29b zh-CN:97b9ab1742de0fa54158e7f1a6f632443c41ea552dfc732383f39a6e0ead768a zh-TW:074ad0d2480212d712da93845832e8f37501803317b5bd7f1a6ff69a648390ea
+practice-06 ja:a67c85a0d4a4f620a5eedc73fabf511f1036ef0c8e98ac591d17a40b2632a276 en:aef1924afc418a20af956ac8df9a65b484fbc314f7ebcad4b06d37ea6e2a11d1 de:ce77b0750c98b131de0fe79ae87c92d58a5e174553a8a87efcad26dc4ad6a334 es:f663c66376bd8ed2025b2d45210a58c42bd9fcc889267e663b6317c537a08e9f fr:6849db1c73ad2a4a37c961ad99d7d9f4648d2d935d1ff629ba8f0b7219b9d46d it:04ddbfe7652a0512d711d3049aeaf39a8537d7bcc8a65437ef7df9a54a2c79fe ko:7df827182ff97b7e66c1658e937da970d7e29239054c8677cc6dd73b7074d02a pt:3201f75a80572e556e6e0a4af19921d8b21f4e5dc2b1021b51dc710200aa65c9 zh-CN:939056e36677945c6825bb2f99cd0c505fd38e50e41b5d4e8c8cbe8444948751 zh-TW:e1813571536c408def967a1aa80f0ff38dc0b4adde11046e120f81b42315afcf
+practice-07 ja:80e8a052caa2216534c5be77009e7b6ecf9510088f93ec5dad1d916f4f23f0a0 en:8ef86af9b75e853119120637213963d1d88ce6dfe4a4c988ceada16f55f6e7fc de:fc1e7f19bdb3adfc96589377463ff68ee6e73f2574c4475f6fd9bf34ffec63f5 es:f4b3aa490e81a1001ec4422878e0ff27f7bdad0aa7f40cbc44bf08dbe11c3574 fr:2577acd6c2fdca51cb7e235d3a6f3eb1e5468b44e735885fcb338ee321361011 it:04b1f7e33af2e0a156cb9438e470f7a5910c02121a59c32dc7991f433adaea0f ko:b6b5ec2e915437f622455c17e3af27c9f6d2ce9acbe2558e44fa9c7a8f5a2d9e pt:ac29db8463427b46cd7d3047018c0162443cd7ae6524e0ad9ae1729ebb83eccf zh-CN:ab0a5d06b842a93c4215703c9ba127540211b44651b485cd3bb0a72809e134d7 zh-TW:a0f732ed88153d28ce15d602a05e6abe0d1953a143b976ea399d921bc56d2ddb
+practice-08 ja:2bde9748d2a53416149c8631c2d1889181ecc3a8560ed4211892866a04983b82 en:8f050e0c6b04b436f5a2d8bd0a77fb83011f4b13bcb7d6a49dee305ae939797f de:1af644bccea70c8a6527eeac170c58e3b23e56e872c97e1b4107ee2416b8507f es:013cbe4d5aa2d9beb570a182026e84c431d9c644e3b3c5dfd163b52087363b00 fr:9980440cd193970cd878a7a7fbfdeff788111719109364f8fd9462522965903d it:2fe7fcbf76f349b63c24ff0fe0a7f78b891fceea66720ef7c80d8ca997cee33c ko:fd7ea7d535b4da30131f43cf54a69f7b12d3810dc38c44dfaba2d5796a913be6 pt:55415254025953b0bc500b70201499029b5e13551a8b1318642720aa6f17352b zh-CN:3af4885a4144fe5c61aa0d61413847237f80f7fd297f79c6e30ac495697863fc zh-TW:ddba498a5884fbd6802760f12242f187e5103323327fbdbb915251517c752b1a
+practice-09 ja:2789cae2033ce48ecf758e7aece599da72b7432affb6902cb0c78d121a6f7df5 en:9cf666b479910aef8d0ab971dc4666348fda590f0d57f6c531f11088123c2664 de:14f73b1845c7ce95228770688ba9b4347822764e47002d814bcb7686ac067e36 es:d6d01a0b6d1757321bab2d8b4fcd504f126e57d8e542577e3fd96daae1b995f5 fr:8cc61bc456d1a98abd3a3640b817aed176b0f3fb057a8d641a5b03ad9277db52 it:1d4b2f98cdc6e8b50e5c6644afc19c0498da6cf013f38dd5c8fad5d219dc7a96 ko:d49f26663ff01c88b73ee733fb86e8bbbc6b2278b1e1deadf32b931785b0fd2b pt:7648529f014f8a92a0bae68c1e6354713ad46a24145a67984e477abb199f0c72 zh-CN:e4ebdb372d26bb74bf13cc6615f74a0029ef40d73f7e60d73cdbe1e56524f0ba zh-TW:10a933a10affa1fa37e5599f319d1edd9c2972a7569586f73e19ba82e289ffcb
+practice-10 ja:46dffb21a6eda4676b5ff283715e18bf4f31429c7dfaeeb726340e06929b2770 en:f02f209073d96484117aaa2986ed89fc484f02fc4ab82a74df58669c096b461e de:3d7563415884852bb3985d2c0938cacd262d4b3f220aece2480466e081f9692c es:7aef880aa9399a0d51d4725c7ef2f596c303c279b4914deccfa0a20bf0c97452 fr:e97075e51689b70a3ea3accca32d35aadb70f85c4cb0459c6ca41b104212ce47 it:40298495d08a914fe775a6980d8578803797a160b34ddfc7fece0f0b8a6d819f ko:b7faea0bc30a6307fabb97067e278e63b77b1358e28119c9d64be149a1f3e44d pt:7588005c6d4a0d61ea07c072e582ed943de1bc7575c015e4f39a68a749dc713b zh-CN:73a440c4114f322c79ef51a4df2a9a660fe7ac8ad3289eaac42e05169600e160 zh-TW:3ba41727c011f203f295d089a7ae7bf66e185d1c9a92d1cb67ded0f73fe743ff
+```
+
+## Finding
+
+The question meaning and the explicit `practice-06` premise are sound across all ten locales. However, the revised practice-06 source uses `https://docs.powertools.aws.dev/lambda/typescript/latest/features/idempotency/`, which redirects to the AWS documentation URL `https://docs.aws.amazon.com/powertools/typescript/latest/features/idempotency/`. Because this project’s source gate rejects redirects, the canonical AWS URL must be used before treating practice-06 evidence as complete. This is a source/evidence correction, not a question-content defect. No tracked file was changed.

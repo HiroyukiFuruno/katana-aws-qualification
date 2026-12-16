@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { auditLocales } from './audit-evidence';
@@ -11,6 +11,7 @@ export type AuditEvidenceFixture = {
   assets: Record<string, { path: string; sha256: string }>;
   evidencePath: string;
   sourceUrl: string;
+  evidenceSha256: string;
 };
 
 type FixtureOptions = {
@@ -46,12 +47,13 @@ export function createAuditEvidenceFixture(options: FixtureOptions): AuditEviden
     evidencePath,
     `${fingerprints}\n## ${options.reviewedId}\n- revision: ${options.revision}\n- AWS根拠: ${sourceUrl} — supported statement\n${rows}\n`,
   );
+  const evidenceSha256 = createHash('sha256').update(readFileSync(evidencePath, 'utf8')).digest('hex');
   if (options.course === 'scs-c03' && options.bank === 'full-mock-2026-11') {
     const holdPath = join(root, 'docs/reviews/scs-c03-audit-holds.json');
     mkdirSync(dirname(holdPath), { recursive: true });
     writeFileSync(holdPath, JSON.stringify({ course: 'scs-c03', bank: 'full-mock-2026-11', holds: [] }));
   }
-  return { root, content: options.content, sha256, assets, evidencePath, sourceUrl };
+  return { root, content: options.content, sha256, assets, evidencePath, sourceUrl, evidenceSha256 };
 }
 
 export function writeAuditEvidenceLedger(
@@ -65,7 +67,16 @@ export function writeAuditEvidenceLedger(
       course: fixture.assets.ja.path.includes('/scs-c03/') ? 'scs-c03' : 'example',
       bank: fixture.assets.ja.path.endsWith('/full-mock-2026-11.json') ? 'full-mock-2026-11' : 'mock',
       assets: fixture.assets,
-      entries,
+      entries: entries.map((entry) =>
+        entry.status === 'reviewed'
+          ? {
+              ...entry,
+              evidenceSha256: createHash('sha256')
+                .update(readFileSync(fixture.evidencePath, 'utf8'))
+                .digest('hex'),
+            }
+          : entry,
+      ),
     }),
   );
   return ledgerPath;

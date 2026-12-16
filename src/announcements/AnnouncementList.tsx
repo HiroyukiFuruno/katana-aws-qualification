@@ -19,7 +19,13 @@ export function AnnouncementList({ entries }: { entries: readonly Announcement[]
             )}
           </div>
           <time dateTime={publishedAt}>{date.format(new Date(publishedAt))}</time>
-          {href ? <a href={href}>{title}</a> : <span>{title}</span>}
+          {href ? (
+            <a href={href} target="_blank" rel="noopener noreferrer">
+              {title}
+            </a>
+          ) : (
+            <span>{title}</span>
+          )}
         </li>
       ))}
     </ul>

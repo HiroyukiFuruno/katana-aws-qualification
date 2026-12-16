@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { acceptTermsIfNeeded } from './course';
 import { keys, seedLegacyRecords } from './guest-reset.helpers';
+import { appOrigin } from './settings';
 
 const consentKey = 'katana.learning-progress-consent.v1';
 const sentinelKey = 'qa.guest-reset-sentinel.v1';
@@ -10,7 +11,7 @@ test('guest reset after consent withdrawal clears legacy records permanently', a
   try {
     const page = await context.newPage();
     await context.addCookies([
-      { name: 'saa_study_incorrect_v1', value: 'mock-secure-01', url: 'http://127.0.0.1:5273/' },
+      { name: 'saa_study_incorrect_v1', value: 'mock-secure-01', url: `${appOrigin}/` },
     ]);
     await page.goto('/ja/study/saa-c03/?mode=study');
     await acceptTermsIfNeeded(page);

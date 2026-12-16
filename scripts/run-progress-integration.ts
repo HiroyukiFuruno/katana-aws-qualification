@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { serveProgressGateway } from '../test/progress/gateway';
@@ -28,6 +29,8 @@ async function waitForRest() {
   throw new Error('PostgREST did not become ready.');
 }
 const dataRoot = resolve(import.meta.dir, '..');
+if (process.argv[2] !== 'gateway')
+  process.env.COMPOSE_PROJECT_NAME = `kaq-progress-${process.pid}-${randomUUID().slice(0, 8)}`;
 const compose = ['compose', '-f', `${dataRoot}/test/data/compose.yml`];
 const logFile = 'test-results/progress/integration.log';
 function run(command: string, args: string[], capture = false) {
@@ -121,7 +124,6 @@ async function waitForGateway() {
   }
   throw new Error('Progress gateway did not become ready.');
 }
-
 if (process.argv[2] === 'gateway') {
   const server = serveProgressGateway();
   console.log(`progress integration gateway listening on ${server.url}`);
@@ -148,6 +150,6 @@ if (process.argv[2] === 'gateway') {
     gateway?.kill('SIGTERM');
     const logs = spawnSync('docker', [...compose, 'logs', '--no-color'], { encoding: 'utf8' });
     appendFileSync(logFile, `${logs.stdout ?? ''}${logs.stderr ?? ''}`);
-    run('docker', [...compose, 'down', '--volumes'], true);
+    run('docker', [...compose, 'down', '--volumes', '--remove-orphans'], true);
   }
 }

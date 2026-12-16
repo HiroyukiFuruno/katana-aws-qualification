@@ -10,10 +10,15 @@ const bank = (path: string, ids: readonly string[]): InventoryBank => ({
   questions: ids.map((id, index) => ({ id, revision: index + 1 })),
 });
 
-const ledger = (course: string, path: string, entries: AuditLedger['entries']): AuditLedger => ({
+const ledger = (
+  course: string,
+  path: string,
+  entries: AuditLedger['entries'],
+  locale: 'ja' | 'en' = 'ja',
+): AuditLedger => ({
   course,
   bank: 'mock-2026-11',
-  assets: { ja: { path: `public/${path}`, sha256: 'fixture' } },
+  assets: { [locale]: { path: `public/${path}`, sha256: 'fixture' } },
   entries,
 });
 
@@ -80,38 +85,15 @@ test('fails closed for missing, ambiguous, malformed, and mismatched ledger data
     bank('courses/dva-c03/mock-2026-11.json', ['q']),
   ];
   const base = { rawBanks, catalogActivePaths: [], catalogArchivePaths: [] };
-  assertThrows(
-    {
-      ...base,
-      ledgers: [
-        ledger('dva-c02', 'courses/dva-c02/mock-2026-11.json', [{ id: 'missing', status: 'reviewed' }]),
-      ],
-    },
-    'missing',
-  );
-  assertThrows({
-    ...base,
-    ledgers: [ledger('dva-c02', 'courses/dva-c02/mock-2026-11.json', [{ id: 'q', status: 'reviewed' }])],
-  });
-  assertThrows(
-    {
-      ...base,
-      ledgers: [
-        ledger('dva-c03', 'courses/dva-c02/mock-2026-11.json', [
-          { id: 'q', revision: 1, status: 'reviewed' },
-        ]),
-      ],
-    },
-    'mismatch',
-  );
-  assertThrows({
-    ...base,
-    ledgers: [
-      ledger('dva-c02', 'courses/dva-c02/mock-2026-11.json', [
-        { id: 'q', revision: 0, status: 'reviewed' },
-      ]),
-    ],
-  });
+  const check = (course: string, entries: AuditLedger['entries'], message?: string) =>
+    assertThrows(
+      { ...base, ledgers: [ledger(course, 'courses/dva-c02/mock-2026-11.json', entries)] },
+      message,
+    );
+  check('dva-c02', [{ id: 'missing', status: 'reviewed' }], 'missing');
+  check('dva-c02', [{ id: 'q', status: 'reviewed' }]);
+  check('dva-c03', [{ id: 'q', revision: 1, status: 'reviewed' }], 'mismatch');
+  check('dva-c02', [{ id: 'q', revision: 0, status: 'reviewed' }]);
   assertThrows(
     {
       ...base,
@@ -119,16 +101,12 @@ test('fails closed for missing, ambiguous, malformed, and mismatched ledger data
     },
     'asset',
   );
-  assertThrows(
-    {
-      ...base,
-      ledgers: [
-        ledger('dva-c02', 'courses/dva-c02/mock-2026-11.json', [
-          { id: 'q', revision: 1, status: 'pending' },
-          { id: 'q', revision: 1, status: 'pending' },
-        ]),
-      ],
-    },
+  check(
+    'dva-c02',
+    [
+      { id: 'q', revision: 1, status: 'pending' },
+      { id: 'q', revision: 1, status: 'pending' },
+    ],
     'duplicate ledger entry',
   );
 });
@@ -147,4 +125,21 @@ test('computes reviewed and pending without treating semantic metadata as review
   expect(result.ledgers).toEqual([
     { course: 'clf-c02', bank: 'mock-2026-11', expected: 2, reviewed: 1, pending: 1 },
   ]);
+  const path = 'courses/mla-c02/mock-2026-11.json';
+  const english = buildQualificationInventory({
+    rawBanks: [bank(path, ['mla-1'])],
+    catalogActivePaths: [path],
+    catalogArchivePaths: [],
+    ledgers: [ledger('mla-c02', path, [{ id: 'mla-1', revision: 1, status: 'reviewed' }], 'en')],
+  });
+  expect(english.ledgers[0]).toMatchObject({ course: 'mla-c02', reviewed: 1, pending: 0 });
+  assertThrows(
+    {
+      rawBanks: [bank(path, ['mla-1'])],
+      catalogActivePaths: [path],
+      catalogArchivePaths: [],
+      ledgers: [ledger('mla-c02', path, [], 'ja')],
+    },
+    'no en asset',
+  );
 });

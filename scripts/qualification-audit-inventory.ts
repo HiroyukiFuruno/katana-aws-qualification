@@ -1,3 +1,5 @@
+import { sourceLocaleOf } from '../src/questionSourceLocale';
+
 export type InventoryQuestion = { id: string; revision: number };
 export type InventoryBank = {
   path: string;
@@ -70,9 +72,14 @@ export function buildQualificationInventory(input: InventoryInput) {
   );
   const duplicatePaths = [...new Set([...active].filter((questionKey) => archive.has(questionKey)))];
   const ledgerResults = (input.ledgers ?? []).map((ledger) => {
-    const assetPath = ledger.assets?.ja?.path?.replace(/^public\//, '');
-    assert(assetPath, `ledger ${ledger.course}/${ledger.bank} has no ja asset`);
-    assert(ledger.assets?.ja?.sha256, `ledger ${ledger.course}/${ledger.bank} has no ja asset hash`);
+    const sourceLocale = sourceLocaleOf(`courses/${ledger.course}/${ledger.bank}.json`);
+    const sourceAsset = ledger.assets?.[sourceLocale];
+    const assetPath = sourceAsset?.path?.replace(/^public\//, '');
+    assert(assetPath, `ledger ${ledger.course}/${ledger.bank} has no ${sourceLocale} asset`);
+    assert(
+      sourceAsset?.sha256,
+      `ledger ${ledger.course}/${ledger.bank} has no ${sourceLocale} asset hash`,
+    );
     const bank = banks.get(assetPath);
     assert(bank, `ledger asset is not in inventory: ${assetPath}`);
     assert(

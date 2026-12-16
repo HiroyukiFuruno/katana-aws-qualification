@@ -4,8 +4,17 @@ import { appendFileSync } from 'node:fs';
 export function cleanupProgress(gateway: ChildProcess | undefined, compose: string[], logFile: string) {
   let failed = false;
   gateway?.kill('SIGTERM');
-  const logs = spawnSync('docker', [...compose, 'logs', '--no-color'], { encoding: 'utf8' });
-  appendFileSync(logFile, `${logs.stdout ?? ''}${logs.stderr ?? ''}`);
+  try {
+    const logs = spawnSync('docker', [...compose, 'logs', '--no-color'], { encoding: 'utf8' });
+    if (logs.error || logs.status !== 0) {
+      failed = true;
+      console.error(logs.error ?? `log collection failed: ${logs.status}`);
+    }
+    appendFileSync(logFile, `${logs.stdout ?? ''}${logs.stderr ?? ''}`);
+  } catch (error) {
+    failed = true;
+    console.error(error);
+  }
   const result = spawnSync('docker', [...compose, 'down', '--volumes', '--remove-orphans'], {
     encoding: 'utf8',
   });

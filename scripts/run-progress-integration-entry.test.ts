@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createServer } from 'node:net';
-import { allocateFreePort, createDockerBindFailureTracker } from './run-progress-integration-entry';
+import { isRetryableInitialDockerBindFailure, retryableDockerBindExitCode } from './progress-bind';
+import { allocateFreePort } from './run-progress-integration-entry';
 
 test('allocates a real loopback port distinct from an occupied listener', async () => {
   const holder = createServer();
@@ -18,20 +19,11 @@ test('allocates a real loopback port distinct from an occupied listener', async 
   }
 });
 
-test('retains an initial Docker bind failure after later cleanup output', () => {
-  const tracker = createDockerBindFailureTracker();
-  tracker.push(
-    'Error response from daemon: failed to set up container networking: Bind for 0.0.0.0:54430 failed: port is already allocated',
-  );
-  expect(tracker.matched).toBe(true);
-  tracker.push('x'.repeat(4096));
-  expect(tracker.matched).toBe(true);
-});
-
-test('detects a Docker bind error split across output chunks', () => {
-  const tracker = createDockerBindFailureTracker();
-  tracker.push('Error response from daemon: failed to set up container net');
-  expect(tracker.matched).toBe(false);
-  tracker.push('working: Bind for 0.0.0.0:54430 failed: port is already allocated');
-  expect(tracker.matched).toBe(true);
+test('retries only an initial database/auth compose bind failure', () => {
+  const args = ['compose', '-f', 'test/data/compose.yml', 'up', '-d', '--wait', 'database', 'auth'];
+  const output = 'Bind for 0.0.0.0:54430 failed: port is already allocated';
+  expect(isRetryableInitialDockerBindFailure('docker', args, output)).toBe(true);
+  expect(retryableDockerBindExitCode).toBe(75);
+  expect(isRetryableInitialDockerBindFailure('bunx', ['playwright', 'test'], output)).toBe(false);
+  expect(isRetryableInitialDockerBindFailure('docker', ['compose', 'logs'], output)).toBe(false);
 });

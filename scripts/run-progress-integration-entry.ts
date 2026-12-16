@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
+import { retryableDockerBindExitCode } from './progress-bind';
 
 export async function allocateFreePort(host = '127.0.0.1'): Promise<number> {
   const server = createServer();
@@ -69,24 +70,6 @@ export async function prepareProgressEnvironment(forceFresh = false) {
   };
 }
 
-export function createDockerBindFailureTracker() {
-  let outputTail = '';
-  let matched = false;
-  return {
-    push(chunk: string) {
-      const combined = `${outputTail}${chunk}`;
-      matched ||=
-        /(?:Bind for [^\r\n]+ failed: port is already allocated|failed to bind host port[\s\S]*address already in use)/i.test(
-          combined,
-        );
-      outputTail = combined.slice(-2048);
-    },
-    get matched() {
-      return matched;
-    },
-  };
-}
-
 if (import.meta.main) {
   let environment = await prepareProgressEnvironment();
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -94,11 +77,9 @@ if (import.meta.main) {
       env: environment,
       stdio: ['inherit', 'pipe', 'pipe'],
     });
-    const bindFailureTracker = createDockerBindFailureTracker();
     const forward = (chunk: Buffer) => {
       const text = chunk.toString();
       process.stdout.write(text);
-      bindFailureTracker.push(text);
     };
     child.stdout?.on('data', forward);
     child.stderr?.on('data', forward);
@@ -107,7 +88,7 @@ if (import.meta.main) {
       child.once('close', (code) => resolve(code ?? 1));
     });
     if (status === 0) process.exit(0);
-    if (!bindFailureTracker.matched || attempt === 2) process.exit(status);
+    if (status !== retryableDockerBindExitCode || attempt === 2) process.exit(status);
     environment = await prepareProgressEnvironment(true);
   }
 }

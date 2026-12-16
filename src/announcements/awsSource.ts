@@ -14,7 +14,7 @@ const awsLocales = {
 } satisfies Record<Locale, [string, string]>;
 
 const origin = 'https://aws.amazon.com';
-export const awsAnnouncementPageSize = 20;
+export const awsAnnouncementPageSize = 25;
 export const firstAwsAnnouncementYear = 2004;
 
 export function awsAnnouncementLocale(value: string | null): Locale {

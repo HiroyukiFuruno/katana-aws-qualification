@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { checkAuditEvidence } from './audit-evidence';
 import { reviewedSourceUrls } from './audit-evidence-sources';
@@ -20,11 +21,21 @@ function createKubernetesFixture(prefix: string, revision = 1, id = 'scs-c03-d2-
 }
 
 function reviewedLedger(fixture: ReturnType<typeof createKubernetesFixture>, id: string) {
+  const entry = { id, status: 'reviewed' as const, evidence: 'evidence.md' } as {
+    id: string;
+    status: 'reviewed';
+    evidence: string;
+    evidenceSha256?: string;
+  };
+  Object.defineProperty(entry, 'evidenceSha256', {
+    enumerable: true,
+    get: () => createHash('sha256').update(readFileSync(fixture.evidencePath, 'utf8')).digest('hex'),
+  });
   return {
     course: 'scs-c03',
     bank: 'full-mock-2026-11',
     assets: fixture.assets,
-    entries: [{ id, status: 'reviewed' as const, evidence: 'evidence.md' }],
+    entries: [entry],
   };
 }
 

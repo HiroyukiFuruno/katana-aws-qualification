@@ -7,9 +7,13 @@ import { hasRequiredAuditSources } from './audit-evidence-source-policy';
 import { assertNoHeldReviewedQuestions, loadAuditHolds } from './scs-audit-holds';
 
 export const auditLocales = locales;
-
 type Asset = { path: string; sha256: string };
-type Entry = { id: string; status: 'reviewed' | 'pending' | 'partial'; evidence?: string };
+type Entry = {
+  id: string;
+  status: 'reviewed' | 'pending' | 'partial';
+  evidence?: string;
+  evidenceSha256?: string;
+};
 export type Ledger = { course: string; bank: string; assets: Record<string, Asset>; entries: Entry[] };
 type Question = { id: string; revision: number; correct: string };
 export function readInside(root: string, path: string): string {
@@ -48,7 +52,6 @@ function idsFromAsset(content: string, locale: string): Question[] {
     throw new Error(`${locale}: duplicate question ID`);
   return ids;
 }
-
 export function checkAuditEvidence(root: string, ledger: Ledger) {
   const idsByLocale = new Map<string, Question[]>();
   if (!/^[a-z0-9-]+$/.test(ledger.course) || !/^[a-z0-9-]+$/.test(ledger.bank)) {
@@ -100,6 +103,10 @@ export function checkAuditEvidence(root: string, ledger: Ledger) {
     if (entry.status !== 'reviewed' || !entry.evidence)
       throw new Error(`${entry.id}: invalid status or evidence`);
     const text = readInside(root, entry.evidence);
+    if (!entry.evidenceSha256 || !/^[a-f0-9]{64}$/.test(entry.evidenceSha256))
+      throw new Error(`${entry.id}: missing evidence SHA-256`);
+    if (createHash('sha256').update(text).digest('hex') !== entry.evidenceSha256)
+      throw new Error(`${entry.id}: evidence changed`);
     for (const locale of auditLocales) {
       if (!text.split('\n').includes(`- ${locale} SHA-256: ${ledger.assets[locale].sha256}`)) {
         throw new Error(`${entry.id}: evidence is not bound to ${locale} asset`);

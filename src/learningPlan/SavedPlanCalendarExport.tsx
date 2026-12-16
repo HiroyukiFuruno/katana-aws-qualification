@@ -1,15 +1,14 @@
 import { useCallback, useState } from 'react';
 import { usePreferences } from '../preferences';
 import { CalendarImportHelp } from './CalendarImportHelp';
-import { CalendarProviderConnections, connectedCalendarsEnabled } from './CalendarProviderConnections';
-import { CalendarRegistration } from './CalendarRegistration';
-import { safeRememberCalendarAuthorizationReturn } from './calendarAuthorizationReturn';
-import { sessionStorageOrUndefined } from './calendarAuthorizationStorage';
+import { connectedCalendarsEnabled } from './CalendarProviderConnections';
+import { CalendarUnavailableButton } from './CalendarUnavailableButton';
 import type { CalendarMode } from './calendarExport';
 import { messagesByError } from './calendarExportMessages';
 import { PlanCalendarActivityPicker } from './PlanCalendarActivityPicker';
 import { PlanCalendarTiming } from './PlanCalendarTiming';
 import type { PlannedActivity } from './planSchedule';
+import { SavedPlanCalendarConnections } from './SavedPlanCalendarConnections';
 import { useCalendarFileDownload } from './useCalendarFileDownload';
 import { useCalendarLoginProvider } from './useCalendarLoginProvider';
 import { useRestoreCalendarAuthorizationReturn } from './useRestoreCalendarAuthorizationReturn';
@@ -110,42 +109,25 @@ export function SavedPlanCalendarExport({
           <p role="status">{t('accountLoading')}</p>
         )}
         {opened && connectedCalendarsEnabled && loginState.status === 'ready' && (
-          <CalendarProviderConnections
-            key={accountId}
+          <SavedPlanCalendarConnections
             accountId={accountId}
-            disabled={busy}
+            certificationId={certificationId}
+            revision={revision}
+            items={items}
+            selected={selected}
+            mode={mode}
+            locale={locale}
+            busy={busy}
             loginProvider={resolvedLoginProvider}
-            preferredProvider={restoredProvider}
-            beforeAuthorize={(provider) =>
-              safeRememberCalendarAuthorizationReturn(sessionStorageOrUndefined(), {
-                accountId,
-                certificationId,
-                revision,
-                selected: [...selected],
-                mode,
-                locale,
-                provider,
-              })
-            }
-            confirmation={({ client, provider, connection, calendar, onRegistered }) => (
-              <CalendarRegistration
-                key={JSON.stringify([provider, connection, calendar.id, [...selected], mode, locale])}
-                client={client}
-                disabled={busy}
-                onBusy={setRegistering}
-                onRegistered={onRegistered}
-                destination={calendar.name}
-                request={{
-                  provider,
-                  connection,
-                  certificationId,
-                  learningPlanRevision: revision,
-                  calendarId: calendar.id,
-                  mode,
-                }}
-                input={{ items, selected, mode }}
-              />
-            )}
+            restoredProvider={restoredProvider}
+            onBusy={setRegistering}
+          />
+        )}
+        {!connectedCalendarsEnabled && (
+          <CalendarUnavailableButton
+            label={t('learningPlanCalendarConnect', { provider: t('learningPlanCalendarGoogle') })}
+            message={t('learningPlanCalendarGoogleReview')}
+            statusId="google-calendar-review-status"
           />
         )}
         <button

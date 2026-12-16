@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { acceptTermsIfNeeded, answerCurrentQuestion, startStudy } from './course';
 import { createSessions, setRealSession } from './sessions';
-import { fixtureKey, gatewayOrigin } from './settings';
+import { appOrigin, fixtureKey, gatewayOrigin } from './settings';
 
 const profileKey = 'katana.certification-profile.v1';
 
@@ -111,7 +111,7 @@ test('unresolved legacy cookie remains on the device after a rejected import', a
       {
         name: 'saa_study_incorrect_v1',
         value: 'missing-question-id',
-        url: 'http://127.0.0.1:5273/',
+        url: `${appOrigin}/`,
       },
     ]);
     await page.goto('/ja/study/saa-c03/');

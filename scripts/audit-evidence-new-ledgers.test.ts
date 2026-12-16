@@ -23,6 +23,21 @@ const ledgers = [
     course: 'aif-c01',
     bank: 'mock-2026-11',
   },
+  {
+    path: 'docs/reviews/20261216-dea-c01-first10-gate/ledger.json',
+    course: 'dea-c01',
+    bank: 'mock-2026-11',
+  },
+  {
+    path: 'docs/reviews/20261216-dop-c02-first10-gate/ledger.json',
+    course: 'dop-c02',
+    bank: 'mock-2026-11',
+  },
+  {
+    path: 'docs/reviews/20261216-ans-c01-first10-gate/ledger.json',
+    course: 'ans-c01',
+    bank: 'mock-2026-11',
+  },
 ] as const;
 
 test('new audit ledgers remain valid without freezing their totals', () => {

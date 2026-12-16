@@ -6,7 +6,7 @@ const webServerCommand =
   process.env.KAQ_PROGRESS_FIXTURE === 'archived-index-missing' ||
   process.env.KAQ_PROGRESS_FIXTURE === 'archived-record-corrupt'
     ? 'bunx vite --config test/progress/vite.archived-index-missing.config.ts'
-    : 'bun run dev --host 127.0.0.1 --port 5273';
+    : `bun run dev --host 127.0.0.1 --port ${process.env.KAQ_PROGRESS_APP_PORT ?? '5273'}`;
 
 export default defineConfig({
   outputDir: 'test-results/progress/artifacts',

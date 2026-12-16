@@ -16,7 +16,7 @@ export default defineConfig((context) => {
     server: {
       ...(base.server ?? {}),
       host: '127.0.0.1',
-      port: 5273,
+      port: Number(process.env.KAQ_PROGRESS_APP_PORT ?? '5273'),
     },
     optimizeDeps: {
       ...(base.optimizeDeps ?? {}),

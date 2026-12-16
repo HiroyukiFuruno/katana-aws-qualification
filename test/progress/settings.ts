@@ -1,9 +1,12 @@
 import { createHmac } from 'node:crypto';
 
-export const appOrigin = 'http://127.0.0.1:5273';
-export const gatewayOrigin = 'http://127.0.0.1:54432';
-export const authOrigin = 'http://127.0.0.1:54430';
-export const restOrigin = 'http://127.0.0.1:54431';
+const loopbackOrigin = (name: string, fallback: string) =>
+  `http://127.0.0.1:${process.env[name] ?? fallback}`;
+
+export const appOrigin = loopbackOrigin('KAQ_PROGRESS_APP_PORT', '5273');
+export const gatewayOrigin = loopbackOrigin('KAQ_PROGRESS_GATEWAY_PORT', '54432');
+export const authOrigin = loopbackOrigin('KAQ_DATA_AUTH_PORT', '54430');
+export const restOrigin = loopbackOrigin('KAQ_DATA_REST_PORT', '54431');
 
 const jwtSecret = 'kaq-data-integration-jwt-secret-not-for-production';
 

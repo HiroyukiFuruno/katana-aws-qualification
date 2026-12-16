@@ -58,8 +58,9 @@ export class GoogleCalendarProvider implements CalendarProviderAdapter {
       code_challenge_method: 'S256',
       access_type: 'offline',
       nonce: input.nonce,
+      // オフライン更新に必要なrefresh_tokenを既存許可済みアカウントでも再発行させる。
+      prompt: 'consent',
     });
-    if (input.forceConsent) parameters.set('prompt', 'consent');
     return `${authorizationEndpoint}?${parameters}`;
   }
 

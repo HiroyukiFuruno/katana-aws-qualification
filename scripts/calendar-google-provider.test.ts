@@ -21,14 +21,14 @@ function provider(responses: Response[]) {
   return { adapter: new GoogleCalendarProvider(config, fetcher), calls };
 }
 
-test('authorization URL uses PKCE, offline access, explicit consent, and Google-only scopes', () => {
+test('authorization URL always requests consent for the offline refresh token', () => {
   const { adapter } = provider([]);
   const url = new URL(
     adapter.authorizationUrl({
       state: 'opaque-state',
       codeChallenge: 'challenge',
       nonce: 'opaque-nonce',
-      forceConsent: true,
+      forceConsent: false,
     }),
   );
   expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
@@ -43,6 +43,15 @@ test('authorization URL uses PKCE, offline access, explicit consent, and Google-
   expect(url.searchParams.get('scope')).toBe(
     'openid https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events.owned',
   );
+  const forced = new URL(
+    adapter.authorizationUrl({
+      state: 'opaque-state',
+      codeChallenge: 'challenge',
+      nonce: 'opaque-nonce',
+      forceConsent: true,
+    }),
+  );
+  expect(forced.searchParams.get('prompt')).toBe('consent');
 });
 
 test('lists only owner calendars and preserves the provider identifier', async () => {

@@ -4,16 +4,26 @@
 - repository: `/Users/hiroyuki_furuno/works/private/katana-aws-qualification/output/kaq-issues-20261215`
 - branch/HEAD: `release/clf-dva-audit-20261216` / `70302253559efd1d770e7e17b9901f72a20c35ea`
 - revision: all 10 questions are revision 2. Japanese and 9 translations were read for prompt, all choices/explanations, learning and answer.
-- ja SHA-256: d8c3db31cd4100ae420a04263ce82dc814816ca6494c1fa60fd263e751b74139
-- en SHA-256: 84b955411540ed0e35f49e929120e2887143b7eb99289261b1abf98af9cbc720
-- de SHA-256: 3fbf19c31cee187e00b52ec34474d2fadbc6e5cc1ff546085fe155646b6e0241
-- es SHA-256: 9990c959b6e8bdbb0baa4ab698628aa2e73baee941adb6e4638059a519000714
-- fr SHA-256: 449c2357f64f705eae10699a8b7eabe143e29d02e1e6aea93ea257cbbb06b0a7
-- it SHA-256: 3a044c7f153ff3f88ff0b77345778afaa1f03b7b532d21304043dc0cd1961dea
-- ko SHA-256: 98b8930df9fac25f5009cb2f0eea08abc568081dd52318294f2e8a0537b132bf
-- pt SHA-256: 4542af0f5d784648d3d0de42e8c04b7c0a41e11763dbbb6bf8cb608f0731cdcb
-- zh-CN SHA-256: 977668e13caaeb96dbcae34f1527ac73697deefb3ab514059e13629cfa1c9344
-- zh-TW SHA-256: 1f5e880acee28603f054767e1c40b621952a9cc39209f4358859fcb657af9844
+- ja SHA-256: ac796ab878be11301d7bee9d78cf72c737fbee9ee3c3cc2ce73a5353f2ff1ef5
+- en SHA-256: a366ce8ccd11df196b31e972397bf257e562768f917da07f44c63a5a62cdb9ac
+- de SHA-256: 02e8b57970d79d165a9456ca24a4648f1cc2ff9b091ad149cad1501687e3edac
+- es SHA-256: 90f58ff71f8f71e446ad3fde6424027fc0d1ce30d4181ff1afb71b663520b2f5
+- fr SHA-256: 2d805af785360856624fb2e0208e08cc9ed4d9945010141496d2ef7004f9d89e
+- it SHA-256: fd75b84ec2a6aa4a8e53ad9e52b044ee82057ac32c45dc4de6f3756938bdccf4
+- ko SHA-256: 7dbd44f2f55bbfadfd9db9f0f05fb7d9fba206d5ff3e1962dd5b00353d41d7c8
+- pt SHA-256: 6133f19e4773e39706c0d147c2e2162b847572905edda86de46a7bab1c170099
+- zh-CN SHA-256: a78ac1615365d347361feac943b2a2fe0964328b363f5393345cf022292ac6ca
+- zh-TW SHA-256: d52018fbc28da7a22ccb7cf76ce1af238f3b70dd2d3fbb74ea075818139aff77
+
+## 2026-12-19 改訂後の再確認
+
+05〜14の各問で、下記の判断条件と正答を改訂後の日本語に照らして確認した。9言語について、この10問の設問文・選択肢・理由・解説・正答が前回の検査対象と同一であることを照合し、変更された見出しを確認した。上のファイル識別値は改訂後の配信内容に対応する。
+
+- 05・06　転送距離と再送単位は別の要件で、BとEが必要。集計の読み取り負荷はリーダーに分け、Aで台数も調整する。
+- 07・08　キャッシュ障害時にもDBを読めるDと、検知処理の帯域を独立させるA。保持期間を延ばしても読み取り帯域は分かれない。
+- 09・10　初期化済み環境を時間指定で確保するAと、準備に8分かかるため販売前に増設するDを区別する。
+- 11・12　列と日付の両方で読み取りを減らすCとD、固定IPでリージョンを切り替えるB。DNSのTTL短縮だけでは固定IPを提供できない。
+- 13・14　Windows ACLとAZ障害時の復旧を両立するC、並列I/OとS3連携を両立するD。バックアップだけでは自動切り替えを満たさない。
 
 ## mock-performance-05
 - revision: 2 / 正答: B,E

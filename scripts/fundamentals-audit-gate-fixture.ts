@@ -34,17 +34,10 @@ const learningByLocale = Object.fromEntries(
   }),
 ) as Record<(typeof LOCALES)[number], Map<string, { concept: string; reason: string }>>;
 function localizedQuestion(
-  baseRoot: string,
+  asset: Asset,
   locale: (typeof LOCALES)[number],
   question: Asset['finalQuestions'][number],
 ) {
-  const prefix =
-    locale === 'ja'
-      ? 'public/fundamentals/delivery'
-      : `public/translations/${locale}/fundamentals/delivery`;
-  const asset = read<Asset>(
-    join(baseRoot, `${prefix}/${question.unitId.replace('fundamentals.', '')}.json`),
-  );
   return {
     ...(asset.checkpoints.concat(asset.finalQuestions).find(({ id }) => id === question.id) ?? question),
     learning: learningByLocale[locale].get(question.id),
@@ -76,6 +69,9 @@ export const ledger = (baseRoot = root): AuditLedger => {
   for (const unit of index.units) {
     const asset = read<Pick<Asset, 'checkpoints' | 'finalQuestions'>>(
       join(baseRoot, `public/fundamentals/delivery/${unit.unitId.replace('fundamentals.', '')}.json`),
+    );
+    const localized = Object.fromEntries(
+      LOCALES.map((l) => [l, read<Asset>(join(baseRoot, assets[l].units[unit.unitId].path))]),
     );
     for (const question of [...asset.checkpoints, ...asset.finalQuestions])
       entries[question.id] = {
@@ -120,7 +116,7 @@ export const ledger = (baseRoot = root): AuditLedger => {
               explanation: '確認済み',
               answer: '確認済み',
               learning: learningByLocale[locale].has(question.id) ? '確認済み' : 'not_applicable',
-              questionSha256: questionSha(localizedQuestion(baseRoot, locale, question)),
+              questionSha256: questionSha(localizedQuestion(localized[locale], locale, question)),
             },
           ]),
         ),

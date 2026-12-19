@@ -11,16 +11,16 @@
 
 ## Asset SHA-256
 
-- ja SHA-256: ca7fb7453eb3a79a42788690adfdfc0bf020791c22c783cdb533e2dc5d6ec6f8
-- en SHA-256: 9148f831b5106c15d3efa04f1bc3b89e231e2b4bfe9bae4d19e5a66184512e1e
-- de SHA-256: 4af5ecd193f67ae851cfcfcded11c9d024f3417f15997538c73bdddb24b237bb
-- es SHA-256: ac216aa3095a8e125bfe405b16d78beff96aedbb7d6c7fbf6c75f87fdf008ce1
-- fr SHA-256: bf97204b98d11cf33a847030133e900e0bdcf9ea86ba43cc914c37a07400a07d
-- it SHA-256: c2f928d86d176254e0b0ee090e38afc539279cc0308db6b1fdbe69e529c6aa03
-- ko SHA-256: a534f12462fc533bf5211860530be316b5acc2ef60b9cb3bd266177dfe8f3d85
-- pt SHA-256: 9f850b5cd2d337ca3b8da7fd6224761a236fa6540e31135a273b0de4dfb61b3c
-- zh-CN SHA-256: 3759eeb0660b88258421edb8fb1a0e21e832794af8c7d0a12999cc8c83ab71f1
-- zh-TW SHA-256: 16b629f0ae8637ad4790b8e7603432513960ac65a43b7f7955fb51e0ac46c3d9
+- ja SHA-256: 8b5501c0045f9e60625bc099cc293fa35c1e11e6d0f95f59d4a41da3f45cd4e2
+- en SHA-256: 56c854688624d7c3370fe6e67420d08491a5bb10562204d6e34232f69e4d8cc2
+- de SHA-256: 606023cfbe574c5f0cf3bcee1a70f8d5b4cd2ef124ee1545dfefdf05559d6925
+- es SHA-256: aa5af4ba221b641dac669dcd7e149919eca3c852783cedcd4b9e7f7c010d0c78
+- fr SHA-256: b33905e5f39b48bda7f23f6692e3d54121407464517925e594c3abeeb7a063cb
+- it SHA-256: 789cc7220e70a7792cb3e07fef8594d8ac49bda879ea61821f732fdbcf514e2d
+- ko SHA-256: a22ad393c37696ff65bb6b50977058ace23a249548da200d4317e5d7383f1d6a
+- pt SHA-256: 069bb4dcc1eb64939c8b9300f31c87eddc924edfb9b214ad1fe1f469f2e74936
+- zh-CN SHA-256: 8e0aa5122eb8e138200aa578194642c52ceeb29d7b39e83a211a7a7ac5400769
+- zh-TW SHA-256: 2065cb151c24128f697e5a0ca18ae3696a0c0a70c58f91399634ea8966693570
 
 |locale|prompt|choices|explanation|answer|learning|判定|
 |---|---|---|---|---|---|---|
@@ -164,3 +164,7 @@
 |pt|確認済み|確認済み|確認済み|B|確認済み|PASS|
 |zh-CN|確認済み|確認済み|確認済み|B|確認済み|PASS|
 |zh-TW|確認済み|確認済み|確認済み|B|確認済み|PASS|
+
+### 2026-12-19 の再照合
+
+許容できるデータ損失は最大15分、復旧時間は2時間。問うのは前者のRPOで、正答Cを維持した。 対象は clf-c02-concept01-008。 設問ID、版、選択肢、正答、理由、解説は改訂前と一致。ファイル識別値は改訂後の問題集に対応する。

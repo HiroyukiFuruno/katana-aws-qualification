@@ -8,6 +8,7 @@ export type Skill = keyof typeof skills;
 
 export type ExamBlueprint = {
   minutes: number;
+  questionIds?: readonly string[];
   distribution: Record<string, number>;
 };
 

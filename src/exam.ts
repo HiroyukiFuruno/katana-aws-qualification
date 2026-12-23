@@ -55,6 +55,12 @@ export function examDurationMinutes(blueprint: ExamBlueprint, count: number) {
   return Math.ceil((blueprint.minutes * count) / examLength(blueprint));
 }
 
+export function examQuestionPool(questions: Question[], blueprint: ExamBlueprint) {
+  if (!blueprint.questionIds) return questions;
+  const allowed = new Set(blueprint.questionIds);
+  return questions.filter((question) => allowed.has(question.id));
+}
+
 export function selectExamQuestions(
   questions: Question[],
   blueprint: ExamBlueprint,
@@ -62,7 +68,7 @@ export function selectExamQuestions(
 ) {
   const fullLength = examLength(blueprint);
   if (!Number.isInteger(count) || count < 1 || count > fullLength) return [];
-  const distinct = uniqueExamQuestions(questions);
+  const distinct = uniqueExamQuestions(examQuestionPool(questions, blueprint));
   const quotas = Object.entries(blueprint.distribution).map(([category, target]) => ({
     category,
     count: Math.floor((count * target) / fullLength),

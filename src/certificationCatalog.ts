@@ -2,6 +2,7 @@ import { cloudOpsCourse, developerCourse } from './certificationCourses.ts';
 import type { Certification } from './certificationTypes';
 import { cloudPractitionerCourse } from './cloudPractitionerCourse.ts';
 import sourceContent from './content/ja.json' with { type: 'json' };
+import { saaExamQuestionIds } from './saaExamQuestionIds.ts';
 
 export const catalog: Certification[] = [
   {
@@ -52,6 +53,7 @@ export const catalog: Certification[] = [
       archives: ['courses/saa-c03/mock-questions-v1.json', 'courses/saa-c03/archive-2026-11-21.json'],
       exam: {
         minutes: 130,
+        questionIds: saaExamQuestionIds,
         distribution: { セキュリティ: 19, レジリエンス: 17, パフォーマンス: 16, コスト最適化: 13 },
       },
       reviewedMock: true,

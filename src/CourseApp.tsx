@@ -5,7 +5,7 @@ import { CoursePractice } from './CoursePractice';
 import { CourseSettings } from './CourseSettings';
 import type { Course } from './certifications';
 import { ExamMode } from './ExamMode';
-import { selectExamQuestions } from './exam';
+import { examQuestionPool, selectExamQuestions } from './exam';
 import { examKeyFor } from './history';
 import { PageIntro } from './PageIntro';
 import { usePreferences } from './preferences';
@@ -75,17 +75,29 @@ export function CourseApp({ id, name, course }: { id: string; name: string; cour
     }
     if (!questions.length) return <p role="status">{t('loadingQuestions')}</p>;
 
-    const sets =
-      course.fixedExamFromBlueprint && !progress.session && page === 'study'
-        ? [{ label: t('saaFull'), questions: selectExamQuestions(mockBank, course.exam) }]
-        : questionSets;
+    let sets = questionSets;
+    let studyBank = randomBank;
+    if (course.exam.questionIds && !progress.session && page === 'study') {
+      const standard = examQuestionPool(mockBank, course.exam);
+      const allowed = new Set(standard.map(({ id }) => id));
+      const mockIds = new Set(mockBank.map(({ id }) => id));
+      const advanced = mockBank.filter(({ id }) => !allowed.has(id));
+      studyBank = randomBank.filter(({ id }) => !mockIds.has(id) || allowed.has(id));
+      sets = [
+        { label: t('saaFull'), questions: selectExamQuestions(mockBank, course.exam) },
+        ...questionSets.slice(1),
+        { label: t('saaAdvancedPractice'), questions: advanced },
+      ].filter((set) => set.questions.length > 0);
+    } else if (course.fixedExamFromBlueprint && !progress.session && page === 'study') {
+      sets = [{ label: t('saaFull'), questions: selectExamQuestions(mockBank, course.exam) }];
+    }
     return (
       <CoursePractice
         mode={page}
         session={progress.session}
         question={progress.question}
         review={review}
-        randomBank={randomBank}
+        randomBank={studyBank}
         sets={sets}
         start={progress.start}
         next={progress.next}

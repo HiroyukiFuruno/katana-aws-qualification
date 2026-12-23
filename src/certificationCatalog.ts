@@ -50,7 +50,11 @@ export const catalog: Certification[] = [
         { path: 'courses/saa-c03/extra-questions.json', label: 'saaShort' },
       ],
       mock: 'courses/saa-c03/mock-questions.json',
-      archives: ['courses/saa-c03/mock-questions-v1.json', 'courses/saa-c03/archive-2026-11-21.json'],
+      archives: [
+        'courses/saa-c03/mock-questions-v1.json',
+        'courses/saa-c03/archive-2026-11-21.json',
+        'courses/saa-c03/archive-2026-12-23-content.json',
+      ],
       exam: {
         minutes: 130,
         questionIds: saaExamQuestionIds,

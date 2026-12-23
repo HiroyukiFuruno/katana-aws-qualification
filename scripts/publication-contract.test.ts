@@ -37,6 +37,7 @@ const fullJobs = Array.from({ length: 44 }, (_, index) => ({
   sourceLocale: (index === 41 ? 'en' : 'ja') as Locale,
   sourceHash: hash(['a', 'b', 'c', 'd', 'e', 'f'][index % 6]),
 }));
+const fullPaths = fullJobs.map(({ path }) => path);
 const fullContract = (): PublicationContract => ({
   schemaVersion: 1,
   banks: Object.fromEntries(
@@ -80,37 +81,48 @@ test('full validation cannot be narrowed by a publication contract', async () =>
   );
 });
 
-test('full publication scope accepts exactly 44 banks with every target locale', () => {
-  expect(() => assertFullPublicationScope(fullContract(), targets)).not.toThrow();
+test('full publication scope accepts all declared banks with every target locale', () => {
+  expect(() => assertFullPublicationScope(fullContract(), fullPaths, targets)).not.toThrow();
 });
 
-test('full publication scope rejects the former 26/16 partial split and wrong bank counts', () => {
+test('full publication scope rejects the former 26/16 partial split and missing, extra, or substituted banks', () => {
   const partial = fullContract();
   const paths = Object.keys(partial.banks);
   for (const path of paths.slice(26)) partial.banks[path].translations = {};
-  expect(() => assertFullPublicationScope(partial, targets)).toThrow('every target locale');
+  expect(() => assertFullPublicationScope(partial, fullPaths, targets)).toThrow('every target locale');
 
   const missingBank = fullContract();
   delete missingBank.banks[paths[42]];
-  expect(() => assertFullPublicationScope(missingBank, targets)).toThrow('exactly 44 banks');
+  expect(() => assertFullPublicationScope(missingBank, fullPaths, targets)).toThrow(
+    'declared question banks',
+  );
 
   const extraBank = fullContract();
   extraBank.banks['courses/full-extra.json'] = extraBank.banks[paths[0]];
-  expect(() => assertFullPublicationScope(extraBank, targets)).toThrow('exactly 44 banks');
+  expect(() => assertFullPublicationScope(extraBank, fullPaths, targets)).toThrow(
+    'declared question banks',
+  );
+
+  const substituted = fullContract();
+  substituted.banks['courses/full-extra.json'] = substituted.banks[paths[0]];
+  delete substituted.banks[paths[0]];
+  expect(() => assertFullPublicationScope(substituted, fullPaths, targets)).toThrow(
+    'declared question banks',
+  );
 });
 
 test('full publication scope rejects a missing locale, a missing Japanese target for English source, and an invalid locale', () => {
   const missing = fullContract();
   delete missing.banks[fullJobs[0].path].translations.de;
-  expect(() => assertFullPublicationScope(missing, targets)).toThrow('every target locale');
+  expect(() => assertFullPublicationScope(missing, fullPaths, targets)).toThrow('every target locale');
 
   const english = fullContract();
   delete english.banks[fullJobs[41].path].translations.ja;
-  expect(() => assertFullPublicationScope(english, targets)).toThrow('every target locale');
+  expect(() => assertFullPublicationScope(english, fullPaths, targets)).toThrow('every target locale');
 
   const wrongLocale = fullContract();
   wrongLocale.banks[fullJobs[0].path].translations.ja = { payloadHash: hash('c') };
-  expect(() => assertFullPublicationScope(wrongLocale, targets)).toThrow();
+  expect(() => assertFullPublicationScope(wrongLocale, fullPaths, targets)).toThrow();
 });
 
 test('normal lint requires both full and published content gates', () => {

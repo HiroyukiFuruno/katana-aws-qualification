@@ -11,6 +11,7 @@ export type AuditLedger = {
   bank: string;
   assets?: Record<string, { path: string; sha256: string }>;
   entries: readonly { id: string; revision?: number; status: string }[];
+  validatedSnapshot?: readonly InventoryQuestion[];
 };
 
 export type InventoryInput = {
@@ -90,8 +91,9 @@ export function buildQualificationInventory(input: InventoryInput) {
       assetPath.replace(/^courses\/[^/]+\//, '').replace(/\.json$/, '') === ledger.bank,
       `ledger bank/path mismatch: ${ledger.bank}/${assetPath}`,
     );
+    const auditedQuestions = ledger.validatedSnapshot ?? bank.questions;
     const byId = new Map<string, InventoryQuestion[]>();
-    for (const question of bank.questions)
+    for (const question of auditedQuestions)
       byId.set(question.id, [...(byId.get(question.id) ?? []), question]);
     const reviewed = new Set<string>();
     const entries = new Set<string>();
@@ -114,13 +116,14 @@ export function buildQualificationInventory(input: InventoryInput) {
       );
       reviewed.add(key(candidates[0]));
     }
-    const expected = new Set(bank.questions.map(key));
+    const expected = new Set(auditedQuestions.map(key));
     return {
       course: ledger.course,
       bank: ledger.bank,
       expected: expected.size,
       reviewed: reviewed.size,
       pending: expected.size - reviewed.size,
+      ...(ledger.validatedSnapshot ? { historical: true } : {}),
     };
   });
   return {

@@ -52,7 +52,7 @@ export async function checkContentTranslations(
       locales.filter((locale) => locale !== sourceLocale),
     );
     if (mode === 'published')
-      assertFullPublicationScope(contract, (sourceLocale) =>
+      assertFullPublicationScope(contract, Object.keys(sourceLocales), (sourceLocale) =>
         locales.filter((locale) => locale !== sourceLocale),
       );
   }

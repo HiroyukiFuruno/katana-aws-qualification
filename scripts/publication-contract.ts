@@ -67,9 +67,14 @@ export function assertPublicationContract(
 
 export function assertFullPublicationScope(
   contract: PublicationContract,
+  expectedPaths: readonly string[],
   targetsFor: (sourceLocale: Locale) => readonly Locale[],
 ) {
-  assert.equal(Object.keys(contract.banks).length, 44, 'Full publication must contain exactly 44 banks');
+  assert.deepEqual(
+    Object.keys(contract.banks).sort(),
+    [...expectedPaths].sort(),
+    'Full publication must match the declared question banks',
+  );
   for (const [path, bank] of Object.entries(contract.banks)) {
     const targetLocales = targetsFor(bank.sourceLocale);
     const locales = publishedLocales(bank, targetLocales);

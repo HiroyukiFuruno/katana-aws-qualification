@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
 import { locales } from '../src/locales';
-import { sourceLocaleOf } from '../src/questionSourceLocale';
+import { readAuditAssets, readInside } from './audit-evidence-assets';
 import { hasRequiredAuditSources } from './audit-evidence-source-policy';
 import { assertNoHeldReviewedQuestions, loadAuditHolds } from './scs-audit-holds';
 
+export { readInside } from './audit-evidence-assets';
 export const auditLocales = locales;
 type Asset = { path: string; sha256: string };
 type Entry = {
@@ -14,69 +13,18 @@ type Entry = {
   evidence?: string;
   evidenceSha256?: string;
 };
-export type Ledger = { course: string; bank: string; assets: Record<string, Asset>; entries: Entry[] };
-type Question = { id: string; revision: number; correct: string };
-export function readInside(root: string, path: string): string {
-  const absolute = realpathSync(resolve(root, path));
-  const rel = relative(realpathSync(root), absolute);
-  if (isAbsolute(path) || rel.startsWith('..') || isAbsolute(rel))
-    throw new Error(`Invalid path: ${path}`);
-  return readFileSync(absolute, 'utf8');
-}
-
-function idsFromAsset(content: string, locale: string): Question[] {
-  const data: unknown = JSON.parse(content);
-  if (!Array.isArray(data)) throw new Error(`${locale}: expected an array`);
-  const ids = data.map((item: unknown) => {
-    if (
-      !item ||
-      typeof item !== 'object' ||
-      !('id' in item) ||
-      typeof item.id !== 'string' ||
-      !('revision' in item) ||
-      typeof item.revision !== 'number' ||
-      !Number.isInteger(item.revision) ||
-      !('correct' in item) ||
-      !Array.isArray(item.correct) ||
-      !item.correct.length ||
-      item.correct.some(
-        (answer: unknown) => typeof answer !== 'string' || !answer || answer.includes(','),
-      ) ||
-      new Set(item.correct).size !== item.correct.length
-    ) {
-      throw new Error(`${locale}: invalid question ID`);
-    }
-    return { id: item.id, revision: item.revision, correct: [...item.correct].sort().join(',') };
-  });
-  if (new Set(ids.map((item) => item.id)).size !== ids.length)
-    throw new Error(`${locale}: duplicate question ID`);
-  return ids;
-}
+export type Ledger = {
+  course: string;
+  bank: string;
+  assets: Record<string, Asset>;
+  entries: Entry[];
+  historicalAssets?: string;
+};
 export function checkAuditEvidence(root: string, ledger: Ledger) {
-  const idsByLocale = new Map<string, Question[]>();
   if (!/^[a-z0-9-]+$/.test(ledger.course) || !/^[a-z0-9-]+$/.test(ledger.bank)) {
     throw new Error('Invalid course or bank');
   }
-  const sourceLocale = sourceLocaleOf(`courses/${ledger.course}/${ledger.bank}.json`);
-  if (Object.keys(ledger.assets).length !== auditLocales.length)
-    throw new Error('Expected ten locale assets');
-  const paths = new Set<string>();
-  for (const locale of auditLocales) {
-    const asset = ledger.assets[locale];
-    if (!asset || !/^[a-f0-9]{64}$/.test(asset.sha256))
-      throw new Error(`${locale}: missing asset or SHA-256`);
-    if (paths.has(asset.path)) throw new Error(`${locale}: duplicate asset path`);
-    const prefix = locale === sourceLocale ? 'public' : `public/translations/${locale}`;
-    if (asset.path !== `${prefix}/courses/${ledger.course}/${ledger.bank}.json`) {
-      throw new Error(`${locale}: asset path does not match course, bank and locale`);
-    }
-    paths.add(asset.path);
-    const content = readInside(root, asset.path);
-    if (createHash('sha256').update(content).digest('hex') !== asset.sha256)
-      throw new Error(`${locale}: asset changed`);
-    idsByLocale.set(locale, idsFromAsset(content, locale));
-  }
-  const sourceIds = idsByLocale.get(sourceLocale) as Question[];
+  const { idsByLocale, sourceIds } = readAuditAssets(root, ledger);
   if (sourceIds.length === 0) throw new Error('Source question bank is empty');
   const expected = new Map(sourceIds.map((item) => [item.id, item]));
   assertNoHeldReviewedQuestions(ledger, expected, loadAuditHolds(root, ledger, readInside));
@@ -146,5 +94,10 @@ export function checkAuditEvidence(root: string, ledger: Ledger) {
     }
     reviewed += 1;
   }
-  return { total: sourceIds.length, reviewed, pending: sourceIds.length - reviewed };
+  return {
+    total: sourceIds.length,
+    reviewed,
+    pending: sourceIds.length - reviewed,
+    ...(ledger.historicalAssets === undefined ? {} : { snapshotQuestions: sourceIds }),
+  };
 }

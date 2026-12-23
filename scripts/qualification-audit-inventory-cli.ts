@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { studyCourses } from '../src/certifications.ts';
-import { checkAuditEvidence } from './audit-evidence';
+import { checkAuditEvidence, type Ledger } from './audit-evidence';
 import {
   type AuditLedger,
   buildQualificationInventory,
@@ -98,7 +98,7 @@ export function loadQualificationInventory(root: string) {
   const catalogArchivePaths = [...new Set(courses.flatMap((course) => course.archives))];
   const ledgers: AuditLedger[] = listJson(root, 'docs/reviews').flatMap((path) => {
     if (!path.endsWith('ledger.json')) return [];
-    const value = JSON.parse(readFileSync(join(root, path), 'utf8')) as Partial<AuditLedger>;
+    const value = JSON.parse(readFileSync(join(root, path), 'utf8')) as Partial<Ledger>;
     if (path.includes('fundamentals-audit')) return [];
     if (
       typeof value.course !== 'string' ||
@@ -107,8 +107,8 @@ export function loadQualificationInventory(root: string) {
     ) {
       throw new Error(`invalid ledger shape: ${path}`);
     }
-    checkAuditEvidence(root, value);
-    return [value as AuditLedger];
+    const { snapshotQuestions } = checkAuditEvidence(root, value as Ledger);
+    return [{ ...(value as Ledger), validatedSnapshot: snapshotQuestions } satisfies AuditLedger];
   });
   const result = buildQualificationInventory({
     rawBanks,

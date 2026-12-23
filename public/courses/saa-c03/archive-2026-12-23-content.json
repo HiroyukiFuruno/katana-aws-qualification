@@ -1,0 +1,5072 @@
+[
+  {
+    "id": "mock-secure-01",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "組織全体のS3アクセス制限",
+    "prompt": "AWS Organizationsで管理する同一組織の各アカウントから、/audit/ReadOnly ロールを使ってS3バケット内のログを読み取る。ロールのIDポリシーは配布済みで、変更できるのはバケットポリシーだけだ。アカウントの加入や脱退のたびにIDの一覧を更新することなく、組織外の同名ロールも除外するには、どう設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "aws:PrincipalOrgIDで組織を指定し、aws:PrincipalArnで監査ロールのARNパターンとの一致も求める",
+        "explanation": "組織への所属と、ロールのパス・名前を同時に検証できる。"
+      },
+      {
+        "id": "B",
+        "text": "aws:PrincipalOrgIDで組織を指定し、監査ログのプレフィックスだけ許可する",
+        "explanation": "データ範囲は絞れるが、同じ組織の監査ロール以外の主体も許可範囲に入る。"
+      },
+      {
+        "id": "C",
+        "text": "aws:SourceOrgIDとロールパターンを照合する",
+        "explanation": "SourceOrgIDは、対応するAWSサービスが別のサービスを呼び出す際の条件だ。ロールが直接アクセスした場合の所属組織は確認できない。"
+      },
+      {
+        "id": "D",
+        "text": "aws:PrincipalArnで /audit/ReadOnly ロールのARNパターンを許可する",
+        "explanation": "アカウント部分をワイルドカードにすると、組織外の同名ロールも条件に合う。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "AWS公式資料 · PrincipalOrgIDとPrincipalArn",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+    },
+    "learning": {
+      "reason": "アカウントの増減に追従する条件と、ロールの職務を特定する条件を両方使う。どちらか一方だけでは許可範囲が広すぎる。",
+      "concept": "PrincipalOrgIDは主体の組織所属、PrincipalArnは主体のARNを評価する。ロールセッションからのリクエストでPrincipalArnが指すのは元のIAMロールのARN。",
+      "check": {
+        "prompt": "組織内の同名ロールが別パスにも作られる場合、どこを絞る？",
+        "answer": "PrincipalArnのパターンに監査用のロールパスまで含める。"
+      }
+    }
+  },
+  {
+    "id": "mock-secure-04",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "ECSの権限境界",
+    "prompt": "ECS Fargateで受付APIと注文ワーカーを別々のタスク定義で動かしている。特定のSQSキューから注文を処理できるのは、注文ワーカーだけにしたい。どちらのタスクも、イメージの取得とawslogsへのログ転送にはECSの標準機能を使う。権限をどう分けるか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ワーカーのタスクロールにECRとログの権限を付け、ワーカーの実行ロールに注文キューを許可する",
+        "explanation": "役割が逆で、コンテナのSDKとECS基盤がそれぞれ必要な権限を得られない。"
+      },
+      {
+        "id": "B",
+        "text": "両タスクに共通のタスクロールを設定し、注文キューの権限を付与する",
+        "explanation": "注文処理は動くが、受付APIも同じ認証情報で注文キューを操作できる。"
+      },
+      {
+        "id": "C",
+        "text": "ワーカーのタスク実行ロールにSQS・ECR・CloudWatch Logsの権限を付与し、タスクロールは指定しない",
+        "explanation": "コンテナ内SDKが実行ロールの認証情報を通常利用する構成ではない。"
+      },
+      {
+        "id": "D",
+        "text": "タスクロールに対象SQSの読み取り権限、タスク実行ロールにECRとログの権限を付与する",
+        "explanation": "アプリとECS基盤のAPI操作を別々に制限できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "AWS APIを呼ぶのがアプリのコードか、コンテナ起動を担当するECS基盤かを見分ける。",
+      "concept": "アプリSDKが使う資格情報はタスクロールから取得する。Fargateのイメージ取得やawslogsドライバーの操作には実行ロールが使われる。",
+      "check": {
+        "prompt": "アプリ自身がS3へ書き込むようになった。どちらに権限を追加する？",
+        "answer": "該当タスク定義のタスクロールに、対象バケットへの必要な書き込み権限を追加する。"
+      }
+    }
+  },
+  {
+    "id": "mock-secure-05",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "CloudFrontのキャッシュと個人情報",
+    "prompt": "ECサイトは、静的ファイルと注文API（ /api/orders/* ）を同じCloudFrontドメインで配信している。注文APIはBearerトークンで本人を確認する。同じ利用者からのリクエストでも、注文状況は毎回オリジンから取得する必要がある。静的ファイルの既存キャッシュを維持するには、どの構成が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "注文用ビヘイビアに、キャッシュポリシーCachingDisabledと、Authorizationを転送するオリジンリクエストポリシーAllViewerを適用する",
+        "explanation": "静的キャッシュに影響を与えず、注文APIは毎回トークンを受け取って現在の状態を返せる。"
+      },
+      {
+        "id": "B",
+        "text": "全パスのキャッシュキーにURLパスだけを使い、Authorizationを転送する",
+        "explanation": "トークンがオリジンに届いてもキャッシュヒットでは別利用者に同じ応答を返し得る。"
+      },
+      {
+        "id": "C",
+        "text": "注文用ビヘイビアだけキャッシュを無効にし、Authorizationを除外するオリジンリクエストポリシーを使う",
+        "explanation": "都度オリジンへ届くが、注文APIで利用者を認証できない。"
+      },
+      {
+        "id": "D",
+        "text": "注文用ビヘイビアでAuthorizationをキャッシュキーに含め、正のTTLを設定する",
+        "explanation": "トークン間の分離はできるが、同じトークンで再取得すると古い注文状態を返し得る。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html",
+      "label": "AWS公式資料 · Authorizationヘッダーの転送"
+    },
+    "learning": {
+      "reason": "利用者ごとにキャッシュを分けても、同じ利用者の注文状態が古いまま返る可能性がある。注文APIはキャッシュを無効化し、認証情報も渡す。",
+      "concept": "キャッシュポリシーは保存とキーを制御し、オリジンリクエストポリシーは追加で何を転送するかを制御する。パスに応じたビヘイビアで静的アセットと分離できる。",
+      "check": {
+        "prompt": "CachingDisabledだけを設定して認証エラーが出たら？",
+        "answer": "Authorizationがオリジンへ転送されるポリシーを確認する。キャッシュの無効化だけで認証ヘッダーが転送されるわけではない。"
+      }
+    }
+  },
+  {
+    "id": "mock-secure-06",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "EKSのポッド別権限",
+    "prompt": "EKSの同じEC2ワーカーノードで、決済Podと別チームのPodが動いている。Secrets Managerの特定のシークレットへのアクセスを許可するのは、payments名前空間のServiceAccount「settlement」だけとする。既存のOIDCプロバイダーを利用し、ノードにエージェントは追加しない。何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ワーカーノードのIAMロールにシークレット取得権限を付ける",
+        "explanation": "同じノード上のワークロードへの権限分離にならない。"
+      },
+      {
+        "id": "B",
+        "text": "IRSAを使用し、ロールの信頼ポリシーではOIDCプロバイダーだけを指定する",
+        "explanation": "主体のsub条件がなければ、同じ発行元の他のServiceAccountを信頼範囲から除外できない。"
+      },
+      {
+        "id": "C",
+        "text": "対象のServiceAccountにIRSAを設定し、信頼ポリシーで名前空間とServiceAccountを限定する",
+        "explanation": "既存のOIDCフェデレーションを使い、認証情報をPodの主体に絞れる。"
+      },
+      {
+        "id": "D",
+        "text": "EKS Pod Identityに切り替え、エージェントは追加しない",
+        "explanation": "一般的なEC2ワーカーノードではPod Identity Agentが必要。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "追加エージェントを導入できない条件と、決済Podだけに権限を与える条件を両方満たす。",
+      "concept": "IRSAはクラスタのOIDC発行元と連携する。IAMロールの信頼ポリシーでaudとServiceAccountのsubを限定し、権限ポリシーでシークレットを限定する。",
+      "check": {
+        "prompt": "ロールの権限ポリシーで対象シークレットを絞れば、他のPodもロールを引き受けられる状態で問題ない？",
+        "answer": "問題がある。アクセス対象の絞り込みと、誰がその権限を使えるかの絞り込みは別々に必要。"
+      }
+    }
+  },
+  {
+    "id": "mock-secure-09",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "本番OUでS3の公開アクセスを防ぐ",
+    "prompt": "本番OUでは、新しく作るAWSアカウントも含め、アカウントレベルのS3 Block Public Accessを必須にする。メンバーアカウントの管理者やrootユーザーでも解除できないようにする。ただし、指定したセキュリティ運用ロールだけは設定を変更できる。どの対策が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "AWS Configの非準拠イベントを受け、Systems Manager Automationで設定を自動復旧する",
+        "explanation": "設定解除から修復までの間は非準拠が生じる。"
+      },
+      {
+        "id": "B",
+        "text": "メンバーの管理者ロールにパーミッションバウンダリーを配布する",
+        "explanation": "適用済みロールには効くが、メンバーのrootや制約のない別ロールへ一律に適用されない。"
+      },
+      {
+        "id": "C",
+        "text": "OrganizationsのSCPで対象の操作を明示的に拒否し、承認ロールを条件で除外する",
+        "explanation": "OUのSCPでアカウントのS3 Block Public Accessを変更する操作を制限し、対象ロールのARNを例外にする。メンバーのrootにもSCPが適用される。"
+      },
+      {
+        "id": "D",
+        "text": "AWS Configの管理ルールで非準拠を記録する",
+        "explanation": "事後検出であり、解除のAPI呼び出しを阻止しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "変更が成立したあとに検知する方式では、解除できる時間が残る。APIの実行そのものをOUで止める。",
+      "concept": "SCPはメンバーアカウントの権限の上限を制限し、当該アカウントのrootにも適用される。例外ロールが実際に操作するには別途IAMの許可が必要。",
+      "check": {
+        "prompt": "SCPのDenyからロールを除外した時点で、そのロールは操作できる？",
+        "answer": "除外はSCPによる拒否を取り除くだけ。ロールに必要な許可があることも確認する。"
+      }
+    }
+  },
+  {
+    "id": "mock-secure-10",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "Private API Gateway",
+    "prompt": "社内サービスは、IAMで署名したリクエストを使ってAPI GatewayのREST APIを呼び出す。公開エンドポイントは設けない。社内VPCには複数のexecute-apiエンドポイントがあるが、承認済みのIDを持つエンドポイント経由の呼び出しだけを許可する。未承認のエンドポイントを経由した場合は、IAMの認証が有効でも拒否する。必要な設定を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "APIのリソースポリシーで送信元のaws:SourceVpcだけを照合する",
+        "explanation": "同じVPCの複数のVPCエンドポイントを識別できない。"
+      },
+      {
+        "id": "B",
+        "text": "IAM認証を設定し、実行ロールとAPI ARNを限定する",
+        "explanation": "主体とリソースは絞れるが、署名済みリクエストの経由先を判定しない。"
+      },
+      {
+        "id": "C",
+        "text": "許可されたVPCエンドポイントのエンドポイントポリシーで、このAPIだけを許可する",
+        "explanation": "そのエンドポイントの利用先は制限できるが、別のエンドポイントからこのAPIに到達した場合の拒否をAPI側で強制できない。"
+      },
+      {
+        "id": "D",
+        "text": "APIのリソースポリシーでaws:SourceVpceが許可リスト外の場合に明示拒否する",
+        "explanation": "IAMで許可されても、意図しないエンドポイントからのアクセスを拒否できる。"
+      },
+      {
+        "id": "E",
+        "text": "REST APIをプライベートエンドポイントタイプにし、execute-api用インターフェイスエンドポイントを使う",
+        "explanation": "公開経路を使わずAPIへ到達できる。"
+      }
+    ],
+    "correct": [
+      "D",
+      "E"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "プライベートAPIへの到達経路と、API側で許容するエンドポイントIDを組み合わせる。",
+      "concept": "インターフェイスエンドポイントは通信経路を作る。APIのリソースポリシーでaws:SourceVpceを照合すると、同じVPC内の別エンドポイントを除外できる。",
+      "check": {
+        "prompt": "許可・不許可のエンドポイントが同じVPCにある場合、SourceVpcだけで識別できる？",
+        "answer": "できない。両者でVPC IDが同じため、SourceVpceを使う。"
+      }
+    }
+  },
+  {
+    "id": "mock-secure-15",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "クロスアカウントS3アップロード",
+    "prompt": "外部AWSアカウントの取引先ロールが、受領用S3バケットの incoming/vendor-a/ にPutObjectで直接アップロードする。取引先はACLヘッダーを送信しない。受領側が全オブジェクトを自動で所有し、取引先には指定プレフィックスへのアップロードだけを許可したい。どの設定が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "オブジェクトライター設定のままバケットACLで読み取りを許可する",
+        "explanation": "通常は書き込んだ側がオブジェクトを所有し、ACL依存も残る。"
+      },
+      {
+        "id": "B",
+        "text": "バケット所有者優先を使い、ACLヘッダーは任意にする",
+        "explanation": "bucket-owner-full-controlが付かないオブジェクトの所有を保証できない。"
+      },
+      {
+        "id": "C",
+        "text": "取引先へ受領用S3の読み書きアクセスポイントを付与する",
+        "explanation": "納品だけという制約に対して読み取りまで許可する。"
+      },
+      {
+        "id": "D",
+        "text": "バケット所有者強制を選び、特定プレフィックスへのPutObjectだけを取引先ロールに許可する",
+        "explanation": "ACLを無効にしてバケット所有側が所有し、権限を必要操作に絞れる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "受け取ったオブジェクトの所有者と、取引先が実行できるAPI操作を個別に制御する。",
+      "concept": "Bucket owner enforcedではACLが無効で、バケット所有アカウントがオブジェクトを所有する。PutObjectのAllowはバケット内の特定プレフィックスに絞れる。",
+      "check": {
+        "prompt": "同じ取引先に一覧を認めるにはPutObjectだけでよい？",
+        "answer": "一覧には別のs3:ListBucketの許可が必要。今回の納品専用ロールには付与しない。"
+      }
+    }
+  },
+  {
+    "id": "mock-secure-16",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "KMSキーの利用経路を制限する",
+    "prompt": "あるIAMロールは、S3のSSE-KMS処理で使うキーを、SDKからKMS APIを直接呼び出して使うこともできる。既存のS3処理は維持したまま、このロールがキーを使えるのは、指定リージョンのS3がロールの代理でKMSを呼び出す場合に限る。どのIAM条件を使うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "aws:SourceVpceでアプリのKMSインターフェイスエンドポイントを指定する",
+        "explanation": "当該エンドポイントから直接KMSを呼ぶ経路と、S3が代理でKMSを呼ぶ経路は異なる。"
+      },
+      {
+        "id": "B",
+        "text": "kms:CallerAccountでアプリのアカウントだけを指定する",
+        "explanation": "アカウント内の同じロールから直接呼び出す操作も条件に合う。"
+      },
+      {
+        "id": "C",
+        "text": "aws:PrincipalServiceNameにS3だけを指定する",
+        "explanation": "サービスが利用者の代理で実行するKMS操作の識別にはViaServiceを使う。"
+      },
+      {
+        "id": "D",
+        "text": "kms:ViaServiceに対象リージョンのS3サービス名を指定する",
+        "explanation": "対応サービスを経由するリクエストに限定できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "要求はKMSキーへのアクセス元IPではなく、指定リージョンのS3が主体に代わってキーを使う経路の制限。",
+      "concept": "kms:ViaServiceは対応サービスが主体の代理でKMSを使う条件。S3以外のサービスやKMSへの直接リクエストには、S3向け条件のAllowは適用されない。",
+      "check": {
+        "prompt": "ViaServiceの条件付きAllowを追加したが、別のポリシーでKMSへの直接呼び出しも許可していた。何を見直す？",
+        "answer": "両方の適用を評価し、無条件の直接アクセス許可を取り除く。条件付きAllowは他のAllowを打ち消さない。"
+      }
+    }
+  },
+  {
+    "id": "mock-resilience-01",
+    "revision": 2,
+    "category": "レジリエンス",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "S3イベントの重複と順序",
+    "prompt": "商品画像をS3で上書きするたびに、ObjectCreated通知を受け取ったワーカーが索引の行を更新する。同じキーの通知は重複したり、更新順とは逆に届いたりする。ワーカーは並行に動作し、索引はバージョンに基づく条件付き更新に対応している。古い通知で索引の最新データを上書きしない方法はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "S3 VersionIdを文字列で比較し、新しそうなものを採用する",
+        "explanation": "VersionIdは辞書順の時系列を保証しない。"
+      },
+      {
+        "id": "B",
+        "text": "通知をFIFOキューへ入れ、オブジェクトキーをMessageGroupIdにする",
+        "explanation": "FIFOが保存するのはキューへの投入順であり、既に逆順になった通知を元の順序には戻せない。"
+      },
+      {
+        "id": "C",
+        "text": "S3イベントのeventTimeを比較し、同一時刻は受信順を採用する",
+        "explanation": "受信順は書き込み順を保証しないため、同じ時刻の通知を確実に順序付けられない。"
+      },
+      {
+        "id": "D",
+        "text": "同じキーのsequencerを左側にゼロを補って比較する。索引のデータと保存済みのsequencerは、1回の条件付き更新でまとめて更新する",
+        "explanation": "同じキーの通知がどちらの更新に対応するか、順序を判定できる。比較と索引の更新を1回の条件付き更新で行うため、その間に別のワーカーが書き込む競合も防げる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS公式資料 · S3イベントのsequencer",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-content-structure.html"
+    },
+    "learning": {
+      "reason": "通知の到着順は、S3で更新が起きた順とは限らない。順序の比較と索引の更新は、1つの不可分な操作で行う。",
+      "concept": "S3通知のsequencerは同じオブジェクトキー内だけで比較できる。長さが異なる場合は短い値を左ゼロ埋めして比較する。",
+      "check": {
+        "prompt": "キーの異なる二つのイベントをsequencerの大小で比較できる？",
+        "answer": "できない。キーをまたいだ順序の判断には別の仕組みが必要。"
+      }
+    }
+  },
+  {
+    "id": "mock-resilience-05",
+    "revision": 2,
+    "category": "レジリエンス",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "SQSバッチの部分失敗",
+    "prompt": "LambdaはSQS標準キューのメッセージを10件ずつ受け取る。1件が一時的なエラーで失敗すると、処理に成功した9件まで毎回再配信されている。レコードごとの処理はそのままに、成功したメッセージは削除し、一時エラーのメッセージだけを再試行するには何を変更するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Visibility Timeoutを短くし、バッチ全体を例外で終了する",
+        "explanation": "一部だけでなく全件が再試行される。"
+      },
+      {
+        "id": "B",
+        "text": "処理前に受け取った10件をすべて削除する",
+        "explanation": "失敗分をキューから再処理できなくなる。"
+      },
+      {
+        "id": "C",
+        "text": "イベントソースマッピングでReportBatchItemFailuresを有効にする。成功分の処理は続け、失敗したメッセージのmessageIdだけを返す",
+        "explanation": "当該バッチの成功分は削除され、失敗分だけが再試行対象になる。標準キューの通常の重複配信に対する冪等性は別途必要。"
+      },
+      {
+        "id": "D",
+        "text": "関数例外を捕捉し、常に空のレスポンスを返す",
+        "explanation": "全件成功扱いになり、失敗分も削除され得る。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS公式資料 · SQSバッチの部分失敗",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html"
+    },
+    "learning": {
+      "reason": "Lambdaの呼び出し結果をバッチ全体の失敗にすると、成功分まで再試行される。失敗IDだけを返す。",
+      "concept": "SQSイベントソースマッピングの部分バッチ応答を使う。SQS標準キューは少なくとも1回の配信なので、部分失敗を扱っても冪等性は必要。",
+      "check": {
+        "prompt": "関数が例外を外まで投げた場合、バッチの成功分はどうなる？",
+        "answer": "バッチ全体が失敗扱いになる。レコードごとに例外を処理し、失敗IDの一覧を返す。"
+      }
+    }
+  },
+  {
+    "id": "mock-resilience-07",
+    "revision": 2,
+    "category": "レジリエンス",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "ECSの安全な展開",
+    "prompt": "ECSのローリング更新では、新しいタスクがプロセス起動後60秒間はHTTPリクエストを処理できない。旧タスクを外すときは、処理中のリクエストが完了するまでの猶予を設けたい。また、新しいタスクの起動やヘルスチェックが繰り返し失敗した場合は、カスタムアラームを作らず、直前に完了したデプロイへ自動で戻したい。必要な設定を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ECSデプロイサーキットブレーカーのロールバックを有効にする",
+        "explanation": "安定状態へ到達しない展開を検出し、直前の成功した展開へ戻せる。"
+      },
+      {
+        "id": "B",
+        "text": "新しいタスクの準備が整った場合だけ、ALBのヘルスチェックに成功を返すようにする。登録解除の遅延を調整し、ECSのヘルスチェック猶予期間を起動時間に合わせる。",
+        "explanation": "準備済みタスクへルーティングし、登録解除したタスクの処理中リクエストに完了猶予を与える。"
+      },
+      {
+        "id": "C",
+        "text": "最低ヘルシー率を0%にする",
+        "explanation": "すべての旧タスクを先に停止できるため、接続を維持しにくい。"
+      },
+      {
+        "id": "D",
+        "text": "成功・失敗に関わらずヘルスチェックの猶予を0にする",
+        "explanation": "初期化中のタスクが不健全として早期に入れ替えられ、準備に必要な時間が確保できない。"
+      },
+      {
+        "id": "E",
+        "text": "ALBのスティッキーセッションを有効にする",
+        "explanation": "同じターゲットの再選択には役立つが、展開失敗の判定やロールバックはしない。"
+      }
+    ],
+    "correct": [
+      "A",
+      "B"
+    ],
+    "source": {
+      "label": "AWS公式資料 · ECSデプロイ失敗の検出",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-failure-detection.html"
+    },
+    "learning": {
+      "reason": "準備ができたタスクへ送る制御、旧タスクをドレインする制御、失敗版を戻す制御を分ける。",
+      "concept": "ALBのヘルスチェックと登録解除遅延はトラフィックを扱う。ECSのサーキットブレーカーはデプロイ失敗の判定と完了済み版への復帰を扱う。",
+      "check": {
+        "prompt": "プロセス起動直後にHTTP 200を返すチェックで十分？",
+        "answer": "業務処理の準備がまだなら不十分。準備完了を反映するヘルスチェックが必要。"
+      }
+    }
+  },
+  {
+    "id": "mock-resilience-13",
+    "revision": 2,
+    "category": "レジリエンス",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "Kinesisのデータ再生",
+    "prompt": "イベントはKinesis Data Streamsに書き込まれ、検知アプリは独自のチェックポイントで読み取り位置を管理している。今後は、直近7日間の記録を新しい集計ロジックで再処理したい。プロデューサーを変更せず、通常処理の読み取り位置も戻さない方法はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "保持期間を7日以上に延長し、既存コンシューマーのチェックポイントだけを削除して読み直す",
+        "explanation": "対象レコードを読めるが、通常コンシューマーの進捗が失われる。"
+      },
+      {
+        "id": "B",
+        "text": "Kinesisの保持時間を24時間のままとし、開始位置だけTRIM_HORIZONにする",
+        "explanation": "保持期間外のデータまでは戻れない。"
+      },
+      {
+        "id": "C",
+        "text": "保持期間を変えず、集計コンシューマーをEnhanced Fan-Outに登録する",
+        "explanation": "専用の読み取り容量は得られるが、保持期間外のデータは読めない。"
+      },
+      {
+        "id": "D",
+        "text": "Kinesis Data Streamsの保持を7日以上にし、再処理用の別コンシューマーで時刻から読み直す",
+        "explanation": "保持されたデータを既存コンシューマーの進捗と独立して再生できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "記録を保持する期間と、どこまで読んだかを示すチェックポイントは別。再処理用に読み取り位置を分ける。",
+      "concept": "Kinesis Data Streamsは保持期間内のレコードをコンシューマーが再読できる。既存の保持期間を過ぎたデータは後から延長しても復元できない。",
+      "check": {
+        "prompt": "昨日までの24時間保持を今日7日に延ばせば、先週のデータも読める？",
+        "answer": "既に期限切れになった分は読めない。必要な保持期間は前もって設定する。"
+      }
+    }
+  },
+  {
+    "id": "mock-resilience-17",
+    "revision": 2,
+    "category": "レジリエンス",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "リージョン切替時の静的配信",
+    "prompt": "CloudFrontでは、別々のリージョンにある2つのS3 RESTオリジンに同じ静的ファイルを置いている。通常はプライマリを使う。GETリクエストがキャッシュにヒットせず、プライマリが503を返した場合は、クライアントをリダイレクトせず、そのリクエストを待機オリジンへ送りたい。どの設定を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "CloudFrontに両オリジンを登録し、URLパスによって別ビヘイビアへ振り分ける",
+        "explanation": "パスが同じGETを503に応じて動的に切り替える設定ではない。"
+      },
+      {
+        "id": "B",
+        "text": "S3のクロスリージョンレプリケーションを有効化する",
+        "explanation": "待機側のデータ準備には有効だが、CloudFrontのキャッシュミスを別オリジンへ経路変更しない。"
+      },
+      {
+        "id": "C",
+        "text": "CloudFrontオリジングループを作成し、5xxをフェイルオーバー条件にする",
+        "explanation": "同じディストリビューションで対象メソッドの失敗をセカンダリオリジンへ切り替えられる。"
+      },
+      {
+        "id": "D",
+        "text": "CloudFrontのカスタムエラーレスポンスで503を200に変換する",
+        "explanation": "応答コードは変更できるが、同じパスのファイルを待機オリジンへ取り直すフェイルオーバーではない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS公式資料 · オリジンフェイルオーバー",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html"
+    },
+    "learning": {
+      "reason": "ファイルの複製だけでは読取先は変わらない。CloudFrontでHTTP応答コードに応じたオリジン切替を設定する。",
+      "concept": "オリジングループのフェイルオーバーは条件に設定したエラー時に働く。対象メソッドはGET、HEAD、OPTIONSで、任意の書き込みに使える仕組みではない。",
+      "check": {
+        "prompt": "同じグループでPOSTの書き込み先も自動で切り替わる？",
+        "answer": "切り替わらない。書き込み系のフェイルオーバーは別に設計する。"
+      }
+    }
+  },
+  {
+    "id": "mock-performance-09",
+    "revision": 2,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "Lambdaの起動遅延",
+    "prompt": "JavaのLambdaを使う公開APIは、平日の9時から30分間だけ負荷が高くなる。既存のエイリアスを変えずに、この時間帯のために初期化済みの実行環境を200個確保する。それ以外の時間帯は、事前確保分の料金をかけたくない。何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ピークの直前からエイリアスのProvisioned Concurrencyをスケジュールする",
+        "explanation": "予定時刻までに指定数の初期化済み環境を用意できる。"
+      },
+      {
+        "id": "B",
+        "text": "Reserved Concurrencyだけを設定する",
+        "explanation": "同時実行枠を確保・制限するが、実行環境の初期化は保証しない。"
+      },
+      {
+        "id": "C",
+        "text": "API Gatewayのスロットリングを200リクエスト毎秒に設定する",
+        "explanation": "入口のリクエストレート制御であり、Lambda実行環境の事前確保にならない。"
+      },
+      {
+        "id": "D",
+        "text": "公開済みバージョンにLambda SnapStartを適用する",
+        "explanation": "復元によって起動を高速化できるが、指定時間帯に200の初期化済み同時実行環境を予約する設定ではない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "同時実行数の枠を確保するだけでなく、開始時点で環境の初期化が済んでいることが要件。",
+      "concept": "Reserved Concurrencyは同時実行枠を確保・制限する。Provisioned Concurrencyは特定バージョンやエイリアス向けに初期化済み環境を確保し、使用しなくても確保中は費用がかかる。",
+      "check": {
+        "prompt": "Reserved Concurrencyを200にすると、コールドスタートもなくなる？",
+        "answer": "枠を確保するだけなので、初期化済みであることは保証しない。"
+      }
+    }
+  },
+  {
+    "id": "mock-performance-13",
+    "revision": 2,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "SMBの互換性",
+    "prompt": "Windowsの業務アプリは、UNCパスでファイル共有にアクセスする。アプリを変更せずに、ADグループと既存のWindows ACLを引き継ぐ。AZ障害が発生したときは、ファイル共有を自動で復旧させたい。利用チームは自前のファイルサーバークラスターを運用できない。どの構成を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "FSx for Windows File ServerのSingle-AZ構成を使い、バックアップを他AZで復元する",
+        "explanation": "SMB互換性は維持できるが、バックアップ復元による手動の切替が必要。"
+      },
+      {
+        "id": "B",
+        "text": "1台のWindows EC2上でSMBを公開し、EBSのスナップショットだけを複製する",
+        "explanation": "障害時にマネージドなMulti-AZ切替がない。"
+      },
+      {
+        "id": "C",
+        "text": "Amazon FSx for Windows File ServerのMulti-AZ構成をADへ参加させる",
+        "explanation": "SMBとWindows ACLを使いながら、AZをまたいでサービスを維持できる。"
+      },
+      {
+        "id": "D",
+        "text": "Amazon EFS Regionalを直接WindowsクライアントのSMB共有にする",
+        "explanation": "EFSはNFSサービスで既存のSMBとWindows ACLの要件に一致しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "SMBとADの互換性に加えて、AZ障害時の手動復元を不要にする。",
+      "concept": "FSx for Windows File ServerはWindows ACLを扱える。Multi-AZ構成では別AZの待機ファイルサーバーへフェイルオーバーする。",
+      "check": {
+        "prompt": "Single-AZのバックアップで同じものが得られる？",
+        "answer": "データ復元には使えるが、自動フェイルオーバーとは異なり、新しい環境への復元が必要。"
+      }
+    }
+  },
+  {
+    "id": "mock-cost-03",
+    "revision": 2,
+    "category": "コスト最適化",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "スポットで安全にバッチを回す",
+    "prompt": "AWS Batchの夜間処理では、Spotで中断されても、S3上のチェックポイントを使って別のインスタンスで処理を再開できる。締切までに余裕があるため、余剰容量を使って費用を抑えたい。ただし、容量の調達先はインスタンスタイプとAZの両方で分散したい。必要な構成を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "SPOT_PRICE_CAPACITY_OPTIMIZEDのSpot配分戦略を用い、中断時は永続チェックポイントから再開する",
+        "explanation": "中断リスクを低減しつつ、異なるインスタンスでも処理を再開できる。"
+      },
+      {
+        "id": "B",
+        "text": "複数のインスタンスファミリーと複数のAZをSpotの調達候補に設定する",
+        "explanation": "利用できるSpotプールが増え、特定プールの不足への依存を減らす。"
+      },
+      {
+        "id": "C",
+        "text": "多数のSpotインスタンスタイプを候補に入れるが、すべて同一のAZに限定する",
+        "explanation": "タイプの分散はできるが、AZごとの余剰容量の偏りを活用できない。"
+      },
+      {
+        "id": "D",
+        "text": "料金が最安のSpotプールに固定し、チェックポイントはS3へ書く",
+        "explanation": "中断後の再開は可能だが、指定プールに容量がない場合は起動先を確保できない。"
+      },
+      {
+        "id": "E",
+        "text": "EC2 Instance Savings Plansを購入してSpot料金へ適用する",
+        "explanation": "Savings PlansはSpot利用料金に適用されない。"
+      }
+    ],
+    "correct": [
+      "A",
+      "B"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ja_jp/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html",
+      "label": "AWS公式試験ガイド（出題範囲）"
+    },
+    "learning": {
+      "reason": "安い容量を使いながら、特定のAZやインスタンスタイプへの集中を避ける。",
+      "concept": "SpotプールはインスタンスタイプとAZの組み合わせ。価格だけでなく容量も考慮した配分と代替候補を使う。チェックポイントで中断後の再開に備える。",
+      "check": {
+        "prompt": "永続チェックポイントでSpot中断そのものを防げる？",
+        "answer": "防げない。中断後に別の容量で失った作業を抑えて再開するための対策。"
+      }
+    }
+  },
+  {
+    "id": "mock-cost-08",
+    "revision": 2,
+    "category": "コスト最適化",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "ログをすぐ検索できる期間と保管する期間を分ける",
+    "prompt": "サービスはCloudWatch Logsにログを送り、現在は無期限で保持している。直近14日分はLogs Insightsですぐに検索できるようにしたい。規制上、検索対象から外れたログも含めて365日間の保持が必要である。ログ送信元は変更できない。既存ログを失わず、長期保管費を下げるために必要な変更を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Glacierの復元だけでCloudWatch Logsの14日間の即時検索を置き換える",
+        "explanation": "復元が必要なため日常の即時検索要件を満たさない。"
+      },
+      {
+        "id": "B",
+        "text": "CloudWatch Logsのサブスクリプションで新規ログをFirehoseからS3へ継続配信し、S3で365日の保管ライフサイクルを設定する",
+        "explanation": "既存の収集側を変えず、長期保管をS3へ移せる。サブスクリプションだけでは既存ログは移らない。"
+      },
+      {
+        "id": "C",
+        "text": "既存ログのS3エクスポートを一度行い、今後はCloudWatch Logsの保持期限だけ14日にする",
+        "explanation": "保存済みログは移せるが、新規ログが14日を超えた場合に長期保管されない。"
+      },
+      {
+        "id": "D",
+        "text": "対象期間の既存ログをS3へ移す。新規ログの転送と合わせて欠落がないことを確認してから、CloudWatch Logsの保持期間を14日に変更する",
+        "explanation": "既存分を先に保全してから期限を変えれば、監査対象期間に欠落を作らず検索側の保管費を減らせる。"
+      },
+      {
+        "id": "E",
+        "text": "CloudWatch Logsの保持期限だけ14日にする",
+        "explanation": "別のアーカイブがなければ規制上必要な過去データも失う。"
+      }
+    ],
+    "correct": [
+      "B",
+      "D"
+    ],
+    "source": {
+      "label": "AWS公式資料 · 既存ログのエクスポート",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/S3Export.html"
+    },
+    "learning": {
+      "reason": "直近の検索用ストアと長期保存先を分ける。既存分を確認する前に保持期間を短縮すると欠落する。",
+      "concept": "サブスクリプションは新しいログの継続配信に使い、S3エクスポートは既存ログの移行に使える。切替時の重複や抜けを検証してから保持設定を変える。",
+      "check": {
+        "prompt": "今からサブスクリプションを作れば半年前のログも移る？",
+        "answer": "移らない。既存ログを移す手順は別に計画する。"
+      }
+    }
+  },
+  {
+    "id": "mock-cost-11",
+    "revision": 2,
+    "category": "コスト最適化",
+    "version": "SAA-C03 mock / 2026-11 v2",
+    "title": "イメージの世代管理",
+    "prompt": "ECRの各イメージには、ci-またはrelease-で始まるタグが一つだけ付く。すべてのリリース用イメージはプッシュ後90日間残す。CI用イメージは、プッシュからの日数に関係なく新しい10件を残す。外部に削除用ジョブを作らずに運用するにはどうすればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "CIを10日、リリースを90日で削除するタグ別ルールを作る",
+        "explanation": "CIが1日に多数作られた場合も10日分残るため、件数では制御できない。"
+      },
+      {
+        "id": "B",
+        "text": "リポジトリ全体でイメージ10件を超えたら削除する",
+        "explanation": "本番リリースの90日保持を意図せず破る。"
+      },
+      {
+        "id": "C",
+        "text": "用途別のタグプレフィックスでルールを分け、ci-は件数が10を超えた分、release-はプッシュから90日を超えた分を削除する",
+        "explanation": "用途ごとに件数と経過日数の異なる保持基準を表現できる。"
+      },
+      {
+        "id": "D",
+        "text": "ECRのスキャン時に古いイメージを自動削除する",
+        "explanation": "イメージスキャンは脆弱性の検出機能で、保存世代は管理しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS公式資料 · ECRライフサイクルポリシー",
+      "url": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/lifecycle_policy_parameters.html"
+    },
+    "learning": {
+      "reason": "CIは新しい件数、リリースはプッシュ後の日数で管理し、それぞれ対象タグを絞る。",
+      "concept": "ECRライフサイクルポリシーではタグ条件と件数または経過日数を組み合わせる。ルールはイメージを対象にするため複数タグがある構成では評価結果も確認する。",
+      "check": {
+        "prompt": "CIタグとリリースタグが同じイメージに付く構成へ変えたら？",
+        "answer": "今の前提が崩れる。リリースが対象に入らないか、優先順位とプレビューを再確認する。"
+      }
+    }
+  },
+  {
+    "id": "saa-c03-cost01-005",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "EFSバックアップのウォーム保持と低頻度保管を両立する",
+    "prompt": "AWS Backupで、コールドストレージへの移行に対応するEFSのバックアップを保持する。作成から30日間はウォームストレージで保持し、その後はコールドストレージに移したい。監査チームの指定により、バックアッププランの有効期限は作成から120日後とする。コールドストレージへの移行と有効期限をどう設定すればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "作成から90日後に移行し、120日後に失効させる。",
+        "explanation": "コールド期間が30日しかなく、最低90日を満たせない。"
+      },
+      {
+        "id": "B",
+        "text": "作成から30日後に移行し、120日後に失効させる。",
+        "explanation": "最初の30日間はウォームで、残り90日間はコールドになる。"
+      },
+      {
+        "id": "C",
+        "text": "作成から30日後に移行し、90日後に失効させる。",
+        "explanation": "合計保持が90日で監査要件より短い。コールド期間も60日と不足する。"
+      },
+      {
+        "id": "D",
+        "text": "作成直後に移行し、120日後に失効させる。",
+        "explanation": "コールド期間だけを満たしても最初の30日間をウォームにする要件を満たさない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS Backup — バックアッププランの保持設定",
+      "url": "https://docs.aws.amazon.com/aws-backup/latest/devguide/plan-options-and-configuration.html"
+    },
+    "learning": {
+      "reason": "30日後に移行して作成から120日後に失効させれば、ウォーム30日と最低90日のコールド保管を確保できる。",
+      "concept": "AWS Backupでコールドストレージへの移行を設定するときは、作成から有効期限までの期間を、作成から移行までの日数より少なくとも90日長くする。"
+    },
+    "similarityGroup": "aws-backup-efs-cold-transition-minimum-and-expiration"
+  },
+  {
+    "id": "saa-c03-cost01-006",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "CPUだけでは分からないEC2のメモリ余力を調べる",
+    "prompt": "LinuxのEC2で画像を変換しており、CPU使用率は低い。試しに小さいインスタンスへ変更すると、昼間の処理でメモリが不足した。Compute Optimizerにはオプトイン済みだが、現在は標準のEC2メトリクスしか取得していない。外部の監視を追加せず、インスタンスごとの実測メモリ使用量を適正サイズの推奨に反映するために必要な対策を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "EC2にCloudWatchエージェントを入れ、CWAgent名前空間へmem_used_percentを発行する。",
+        "explanation": "LinuxでCompute Optimizerが解析するゲストOSのメモリ指標を取得できる。"
+      },
+      {
+        "id": "B",
+        "text": "EC2詳細モニタリングを有効にするだけで、AWS/EC2にゲストOSのメモリ使用率を送らせる。",
+        "explanation": "詳細モニタリングは既定メトリクスの頻度を変える。ゲストOSのメモリ使用率を新たに取得しない。"
+      },
+      {
+        "id": "C",
+        "text": "ホストグループ全体にまとめたメモリの平均値を、チーム名だけをディメンションとして発行する。",
+        "explanation": "グループ平均を個々のEC2インスタンスのメモリ使用率に対応付けられない。"
+      },
+      {
+        "id": "D",
+        "text": "発行するメモリ指標にInstanceIdディメンションを含める。",
+        "explanation": "Compute Optimizerが発行されたメトリクスを個別のEC2と対応付けるにはInstanceIdが必要である。"
+      },
+      {
+        "id": "E",
+        "text": "アプリで処理時間をログに残し、ロググループをCompute OptimizerのEC2メモリ入力に指定する。",
+        "explanation": "アプリの処理時間はメモリ使用率を表さず、ロググループを指定するだけでは対応する指標にならない。"
+      }
+    ],
+    "correct": [
+      "A",
+      "D"
+    ],
+    "source": {
+      "label": "AWS Compute Optimizer — EC2のメモリ使用率",
+      "url": "https://docs.aws.amazon.com/compute-optimizer/latest/ug/ec2-metrics-analyzed.html"
+    },
+    "learning": {
+      "reason": "CloudWatchエージェントでLinuxのmem_used_percentをCWAgentへ送り、InstanceIdディメンションでインスタンスを識別できるようにする。",
+      "concept": "CPU利用率が低くてもメモリに余裕があるとは限らない。Compute Optimizerが認識できる形式で実測値を送る。"
+    },
+    "similarityGroup": "ec2-compute-optimizer-supported-instance-memory-metrics"
+  },
+  {
+    "id": "saa-c03-cost01-007",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "更新頻度が違うオブジェクトで古い版の費用を抑える",
+    "prompt": "バージョニングが有効なS3バケットのassets/配下に、配信用ファイルがある。現在のバージョンは変更しない。過去のバージョンは、非現行になってから30日間は保持し、更新頻度に関係なく新しい3世代も残す。両方の保持条件から外れた版だけを、手作業で一覧を処理せずに削除する構成はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "assets/に現在版の失効を設定し、作成から30日が経過した版を削除する。",
+        "explanation": "現在版の失効は現在版に作用し、非現行からの日数と新しい非現行版の数を比較しない。"
+      },
+      {
+        "id": "B",
+        "text": "assets/の非現行版を30日後に失効させ、世代数の指定は省略する。",
+        "explanation": "日数だけで失効するため、更新が少ないキーの3世代も消える可能性がある。"
+      },
+      {
+        "id": "C",
+        "text": "assets/の新しい過去版3世代を自動でアーカイブし、30日の失効は現在版に設定する。",
+        "explanation": "現在版を維持する要件と合わず、超過した過去版の削除を制御できない。"
+      },
+      {
+        "id": "D",
+        "text": "assets/プレフィックスを対象に、非現行になってから30日間の保持と最新の非現行版3世代の保持を、同じ非現行版の失効アクションで指定する。",
+        "explanation": "両方の条件を満たす過去版だけを失効させ、現在版は維持できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon S3 — ライフサイクルの非現行版の失効",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html"
+    },
+    "learning": {
+      "reason": "assets/のフィルターを持つ非現行版の失効ルールで、非現行からの日数と保持する新しい版数を両方指定する。",
+      "concept": "非現行版の失効ルールでは、非現行になってからの日数と、残す新しい版の数を組み合わせられる。指定した数の新しい版を残し、指定の日数も経過した版を削除する。"
+    },
+    "similarityGroup": "s3-noncurrent-expiration-age-and-number-protection"
+  },
+  {
+    "id": "saa-c03-cost01-008",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "研究データの保管とダウンロード料金を別の組織へ配分する",
+    "prompt": "研究所は、大容量の計測データをS3の汎用バケットで共有する。別のAWSアカウントを持つ参加機関は、ネットワーク経由で認証済みのS3 APIリクエストを送り、ダウンロードする。研究所は保管料金を負担し続け、成功したダウンロードのリクエスト料金と転送料は、各参加機関のアカウントへ直接請求されるようにしたい。既存バケットを維持し、組織間の経費精算を新設せずに行える対策を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "各機関が研究所のAWSアカウントのロールを引き受け、その認証情報でRequester Paysの取得を行う。",
+        "explanation": "引き受けたロールが属するアカウントが課金先になる。研究所のロールを使うと各参加機関への直接課金にならない。"
+      },
+      {
+        "id": "B",
+        "text": "共有元のS3バケットをRequester Paysに設定する。",
+        "explanation": "S3がダウンロードの要求者に対象コストを課金する機能を有効にできる。"
+      },
+      {
+        "id": "C",
+        "text": "機関ごとにS3アクセスポイントだけを作り、支払者の設定は変更しない。",
+        "explanation": "アクセスポイントはアクセスを管理する機能であり、既定のバケット費用の負担先を切り替える機能ではない。"
+      },
+      {
+        "id": "D",
+        "text": "バケットのリソースタグを参加機関ごとに変え、タグによるコスト配分だけで機関側のAWS請求へ転送する。",
+        "explanation": "コスト配分タグは費用を分析するラベルである。別アカウントへの直接課金を設定しない。"
+      },
+      {
+        "id": "E",
+        "text": "各機関が自分のアカウントの許可済み認証情報を使い、S3のダウンロード要求にRequester Paysの課金同意を含める。",
+        "explanation": "要求者のアカウントを特定して課金できる。バケット所有者の保管料は継続する。"
+      }
+    ],
+    "correct": [
+      "B",
+      "E"
+    ],
+    "source": {
+      "label": "Amazon S3 — Requester Paysの課金",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html"
+    },
+    "learning": {
+      "reason": "バケットでRequester Paysを有効化し、各機関が自分のアカウントの権限で、課金を受け入れるパラメーターを付けて取得する。",
+      "concept": "Requester Paysは認証済みリクエストに適用される。成功したGETのリクエストと転送は要求者が負担し、ストレージは所有者が負担する。"
+    },
+    "similarityGroup": "s3-requester-pays-cross-account-download-and-request"
+  },
+  {
+    "id": "saa-c03-cost01-011",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "既存ログを変えずに、新規監査ログの取り込み料金を下げる",
+    "prompt": "CloudWatch LogsのStandardロググループに、毎月数TBのアプリログを取り込んでいる。調査には今後もCloudWatch Logs Insights QLを使うが、メトリクスフィルター、Live Tail、サブスクリプションなど、Standard専用の機能は使わない。収集済みのログとその保持期間を変えずに、新規ログの取り込み単価を下げる構成はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "現在のロググループのクラスをEssentialsに変更し、これまでと同じ宛先へ送る。",
+        "explanation": "ロググループのクラスは作成後に変更できない。"
+      },
+      {
+        "id": "B",
+        "text": "新規ログをLambda向けのDeliveryクラスへ切り替え、同じ期間保持しながらLogs Insights QLで検索する。",
+        "explanation": "DeliveryのCloudWatch側保持は2日で固定され、Logs Insightsによるクエリも提供しない。"
+      },
+      {
+        "id": "C",
+        "text": "現在のStandardクラスを使い続け、保持期間だけを短縮する。",
+        "explanation": "保管容量の費用には影響するが取り込み単価は変わらず、保持期間を維持する要件にも合わない。"
+      },
+      {
+        "id": "D",
+        "text": "Essentialsクラスの新しいロググループを作成して新規ログを送る。現在のグループと既存の保持設定は維持する。",
+        "explanation": "新規取り込みの料金を抑えられ、Logs Insights QLで検索できる。現在のログも元の保持期間で利用できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon CloudWatch Logs — ログクラスと機能",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html"
+    },
+    "learning": {
+      "reason": "新しいEssentialsのロググループを作成して、新規ログの送信先を切り替える。既存ログは現在のグループで残す。",
+      "concept": "ログクラスは作成時に指定する。Essentials（旧Infrequent Access）は取り込み単価を抑えつつLogs Insights QLを利用できる。"
+    },
+    "similarityGroup": "cloudwatch-logs-essentials-new-log-group-ingestion-price"
+  },
+  {
+    "id": "saa-c03-res01-002",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "新しいAZへ振り分けるときも既存の稼働容量を維持する",
+    "prompt": "ALB配下のEC2 Auto Scalingグループに新しいAZを追加した。追加するまでは、正常なインスタンスは元のAZにしかなかった。グループの希望容量と最大容量は同じである。再配置にあたり、サービス要件上、既存の容量を先に減らしたくない。Spotインスタンスは使っておらず、AZ間で均等に配置したい。どの動作を利用するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "AZRebalanceを停止し、ターゲット追跡のCPUしきい値だけを下げて各AZに同じ台数を配置する。",
+        "explanation": "ターゲット追跡は負荷に応じて希望容量を調整する。再均衡を無効にするとAZ追加時の既存容量の分布を直接修正しない。"
+      },
+      {
+        "id": "B",
+        "text": "元のAZのインスタンスを先に手動で終了し、新規インスタンスの追加で容量を戻す。",
+        "explanation": "不足を作ってから起動を待つため、既存容量を先に減らさない条件に合わない。"
+      },
+      {
+        "id": "C",
+        "text": "AZRebalanceを利用し、新しいAZへの先行起動と既存AZからの段階的な終了を任せる。",
+        "explanation": "最大枠に近い場合も一定の一時超過が許され、先に起動して不均衡を修正できる。"
+      },
+      {
+        "id": "D",
+        "text": "Spot用のCapacity Rebalancingを有効にし、そのイベント用の終了を待ってから新しいAZに起動する。",
+        "explanation": "Spotの中断リスク対応と、オンデマンドのAZ間の再均衡は用途が異なる。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon EC2 Auto Scaling — AZ間の再均衡",
+      "url": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-benefits.html"
+    },
+    "learning": {
+      "reason": "Auto ScalingのAZ再均衡では、台数が少ないAZで先に起動し、その後に多いAZのインスタンスを終了する。必要に応じて最大容量を一時的に超える余地がある。",
+      "concept": "AZRebalanceはAZ間の不均衡を修正するプロセスである。SpotのCapacity Rebalancingは中断リスクの高いSpot容量を入れ替える機能である。"
+    },
+    "similarityGroup": "asg-az-rebalance-capacity"
+  },
+  {
+    "id": "saa-c03-res01-004",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "別リージョンへの複製に時間のSLAと超過通知を付ける",
+    "prompt": "同じアカウントの2つのリージョンにあるS3汎用バケット間で、レプリケーションを構成済みである。月ごとの請求期間を通じて、対象の新規監査オブジェクトの99.9％以上を15分以内に複製するSLAが必要になった。15分を超えた場合は、オブジェクトごとに通知も受けたい。所定の条件とサービス上限の範囲で運用する場合、どの変更を行うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "S3 RTCを有効化し、複製しきい値の超過イベントを通知先へ送る。",
+        "explanation": "SLAのある複製モードと、対象オブジェクトを把握する通知を組み合わせられる。"
+      },
+      {
+        "id": "B",
+        "text": "通常のCRRで複製メトリクスだけを有効にし、15分のSLAが自動で追加されたものとする。",
+        "explanation": "状態を監視できても、メトリクスだけでは複製時間にSLAは追加されない。"
+      },
+      {
+        "id": "C",
+        "text": "S3 Batch Replicationを15分ごとの相当処理として実行し、ジョブ完了レポートを出す。",
+        "explanation": "既存または未複製オブジェクトの再処理には利用できるが、新規オブジェクトごとの15分のSLAを構成しない。"
+      },
+      {
+        "id": "D",
+        "text": "ソースのS3イベント通知でPutObjectの発生を受け取り、複製が完了したとみなす。",
+        "explanation": "ソースへの書き込みイベントは宛先の複製完了や時間の超過を示さない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon S3 — Replication Time Control",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-time-control.html"
+    },
+    "learning": {
+      "reason": "レプリケーションルールでS3 RTCを有効にし、15分を超えたときのレプリケーションイベントを通知する。",
+      "concept": "S3 RTCは新規オブジェクトの複製時間をSLAで扱う。複製メトリクスを単独で有効にしてもSLAは加わらない。"
+    },
+    "similarityGroup": "s3-replication-time-control"
+  },
+  {
+    "id": "saa-c03-res01-007",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "カスタムイベントの入口をリージョン障害に備える",
+    "prompt": "2つのリージョンのEventBridgeカスタムイベントバスに、同じ業務を処理するルールとターゲットを配置済みである。外部の送信アプリは対応するAWS SDKを使用し、受信側はイベントの再処理に対応している。プライマリの異常を検知したら、送信アプリが個別にリージョンを切り替えなくても、その後のカスタムイベントをセカンダリへ送れるようにしたい。どの構成を使うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "プライマリのイベントルールのターゲットにリトライ設定を追加し、送信側はプライマリのリージョンAPIを使い続ける。",
+        "explanation": "ターゲットへの再試行はリージョンAPI自体の投入先を切り替えない。"
+      },
+      {
+        "id": "B",
+        "text": "プライマリのターゲットにセカンダリのDLQを指定し、イベント投入が失敗したときもDLQに届くとみなす。",
+        "explanation": "ターゲット処理の失敗用DLQは、バス投入前のAPI障害を処理しない。"
+      },
+      {
+        "id": "C",
+        "text": "プライマリとセカンダリに同名のカスタムバスを作るだけで、同じ名前を指定したPutEventsが自動で別リージョンへ送られるようにする。",
+        "explanation": "同名バスを用意しても、リージョン固定のAPI呼び出しには切り替えの動作が加わらない。"
+      },
+      {
+        "id": "D",
+        "text": "グローバルエンドポイントとRoute 53のヘルスチェックを構成し、送信アプリのPutEventsでそのエンドポイントIDを指定する。",
+        "explanation": "送信アプリの投入先を抽象化し、プライマリの異常時にセカンダリのバスへイベントを送れる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon EventBridge — グローバルエンドポイント",
+      "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-global-endpoints.html"
+    },
+    "learning": {
+      "reason": "EventBridgeのグローバルエンドポイントに2つのリージョンのバスとRoute 53ヘルスチェックを関連付ける。送信側はPutEventsでそのエンドポイントを利用する。",
+      "concept": "グローバルエンドポイントはカスタムイベントの投入先を切り替える。下流の処理ルールとターゲットは各リージョンで運用する。"
+    },
+    "similarityGroup": "eventbridge-global-endpoint-regional-custom-event-ingress-failover"
+  },
+  {
+    "id": "saa-c03-sec01-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "既存のPostgreSQLでアプリのTLS接続を必須にする",
+    "prompt": "古いメジャーバージョンから移行中のRDS for PostgreSQLインスタンスで、カスタムパラメーターのrds.force_sslは現在0だ。フロントエンドのHTTPSとは別に、VPC内のアプリからDBの既存ポートへの接続をTLSに限定したい。設定を誤って平文で接続する新しいクライアントも、DB側で拒否できる方式はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "正規のアプリだけをTLS検証設定に変更し、DB側では現在のrds.force_ssl=0を維持する。",
+        "explanation": "正規のアプリはTLSを使えるが、誤設定したクライアントをDB側で拒否しない。"
+      },
+      {
+        "id": "B",
+        "text": "カスタムDBパラメーターグループのrds.force_sslを1にし、適用に必要な再起動を計画する。アプリは適切なCAで証明書を検証するよう設定する。",
+        "explanation": "DBに平文接続を拒否させつつ、クライアントで接続先の証明書を確認できる。"
+      },
+      {
+        "id": "C",
+        "text": "DBのパラメーターは維持し、データベースのセキュリティグループにTLS用としてTCP 443だけを追加する。",
+        "explanation": "PostgreSQLは既存のDBポートでTLSを使う。443の追加でそのポートのTLSを必須にできない。"
+      },
+      {
+        "id": "D",
+        "text": "DBへの経路だけプライベートサブネットに限定し、DBパラメーターは変えない。",
+        "explanation": "経路を限定しても、認可済みの経路を通るアプリが平文接続を開始できる。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon RDS — PostgreSQLでのSSL/TLS",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html"
+    },
+    "learning": {
+      "reason": "RDSのDBパラメーターグループでTLSを必須にし、既存ポートに対するアプリ接続も証明書を検証する設定へ移す。",
+      "concept": "PostgreSQLのTLSは通常のDBポートでネゴシエーションする。ポートへのネットワーク許可とTLSの強制は別の制御である。"
+    },
+    "similarityGroup": "saa-sec01-rds-force-ssl"
+  },
+  {
+    "id": "saa-c03-sec01-006",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "企業ディレクトリのグループごとにS3を部分公開する",
+    "prompt": "複数部署のアナリストのIDは、既存の企業IdPからIAM Identity Centerに同期されている。アクセスに使うアプリは、信頼されたID伝播に対応している。アナリストは一時認証情報を使う。S3データレイクで読み取れるのは、所属部署に許可されたプレフィックスだけとする。異動でグループが変わったときも許可を追従させる。バケットポリシーに個人名を列挙せずに実現するには、どの構成を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "S3 Access GrantsインスタンスをIdentity Centerに関連付け、S3の登録ロケーションで部署グループごとの許可プレフィックスを設定する。",
+        "explanation": "同期されたグループの所属情報と登録済みのS3ロケーションを照合し、許可された範囲の一時認証情報を発行できる。"
+      },
+      {
+        "id": "B",
+        "text": "全社員が同じIAMロールを引き受け、そのロールに全プレフィックスのGetObjectを付ける。",
+        "explanation": "共有ロールの許可だけでは社員の部署によるアクセス範囲を制限できない。"
+      },
+      {
+        "id": "C",
+        "text": "部署ごとのS3アクセスポイントを作るが、どの部署もすべてのアクセスポイントを使える同じロールを共有する。",
+        "explanation": "アクセスポイントを分けるだけでは、所属に基づくアクセス許可が成立しない。"
+      },
+      {
+        "id": "D",
+        "text": "Identity Centerの同期を維持し、S3バケットポリシーのPrincipalに企業ディレクトリのグループ名を直接指定する。",
+        "explanation": "バケットポリシーのPrincipalとしてディレクトリのグループ名を直接指定する方式ではない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon S3 — Access Grantsと企業ディレクトリID",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-grants-directory-ids.html"
+    },
+    "learning": {
+      "reason": "S3 Access GrantsをIAM Identity Centerと連携し、登録したS3ロケーション内の許可プレフィックスを部署グループへ付与する。",
+      "concept": "企業ディレクトリの主体は連携されたIdentity CenterのIDで参照する。Access Grantsは許可された範囲の一時アクセスを発行する。"
+    },
+    "similarityGroup": "saa-sec01-s3-access-grants"
+  },
+  {
+    "id": "saa-c03-sec01x-002",
+    "revision": 2,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "リスクに応じて組み込みの認証対策を適用する",
+    "prompt": "CognitoユーザープールのPlusプランで、ユーザー名とパスワードによるサインインを提供している。MFAは任意で、対象ユーザーはまだ有効にしていない。低リスク時は手順を追加せず、Cognitoが検出したリスクに応じてMFAを求めるか、サインインを拒否したい。対応するサインインフローとクライアント情報は利用できる。独自のリスク判定を実装せずに実現するにはどうするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ユーザープールのMFAを条件に応じて使える構成とし、Threat protectionの適応認証を適用してリスクに応じたMFAやブロックを設定する。",
+        "explanation": "サインイン時に組み込みのリスク評価を行い、リスクに応じて設定された対応を実行できる。"
+      },
+      {
+        "id": "B",
+        "text": "Threat protectionは監査モードのままとし、検出結果をログへ出すだけにする。",
+        "explanation": "監査モードだけでは記録はできるが、ログイン時に追加認証やブロックを適用しない。"
+      },
+      {
+        "id": "C",
+        "text": "ユーザープール全体で毎回MFAを必須にし、リスク別の設定は行わない。",
+        "explanation": "通常のサインインにも一律に追加手順がかかり、高リスク時だけ強める要件と異なる。"
+      },
+      {
+        "id": "D",
+        "text": "Cognito IDプール側でリスクごとにIAMロールを選び、ユーザープールの認証は変更しない。",
+        "explanation": "IDプールのロール選択はAWSの一時資格情報に関する処理で、ユーザープールのログインでMFAや拒否を適用しない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon Cognito — 適応認証",
+      "url": "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pool-settings-adaptive-authentication.html"
+    },
+    "learning": {
+      "reason": "MFAを任意にしたユーザープールで、Threat protectionの適応認証を適用モードにし、リスク水準ごとのアクションを設定する。",
+      "concept": "リスクに応じたMFA要求やブロックは、適応認証のアクションで設定する。Require MFAではMFA手段を未設定のユーザーはブロックされる。ユーザーにMFAを有効化すると、適応認証のリスク設定にかかわらずMFAチャレンジが要求される。"
+    },
+    "similarityGroup": "saa-sec01x-cognito-adaptive-auth"
+  },
+  {
+    "id": "saa-c03-sec01x-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "新規監査ログだけを指定のKMSキーで保護する",
+    "prompt": "機微な情報を扱うCloudWatch Logsのロググループを新規作成する。既定のAWS所有キーによる暗号化では、監査規定の自社管理キー要件を満たさない。操作担当ロールにはログの操作を許可するが、KMSを利用できるのはCloudWatch Logsがそのロールに代わって呼び出す場合に限る。どの構成が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ロググループにはキーを関連付けず、操作担当ロールがKMSキーを直接使えるようにする。",
+        "explanation": "利用者にキー権限を与えただけでは、CloudWatch Logsの保存時暗号化にそのキーは使われない。"
+      },
+      {
+        "id": "B",
+        "text": "キーをロググループへ関連付け、担当ロールには同じキーの直接呼び出しを無条件で許可する。",
+        "explanation": "自社キーの選択には対応するが、担当ロールのKMS利用をLogs経由に限る条件を満たさない。"
+      },
+      {
+        "id": "C",
+        "text": "ロググループにKMSキーを関連付け、CloudWatch Logsに必要なキーポリシーを設定する。担当ロールに付与するこのキーのKMS権限は、kms:ViaServiceで同じリージョンのCloudWatch Logs経由に限定する。",
+        "explanation": "保存用キーを指定し、サービスの代理呼び出しと担当ロールの直接呼び出しを認可条件で区別できる。"
+      },
+      {
+        "id": "D",
+        "text": "ログ送信の通信だけをTLSにし、CloudWatch Logsのキー関連付けは行わない。",
+        "explanation": "転送中の保護はできるが、保存時に自社管理キーを使う条件は満たさない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon CloudWatch Logs — KMSによる暗号化",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html"
+    },
+    "learning": {
+      "reason": "カスタマーマネージドKMSキーをロググループに関連付け、サービスに必要なキー権限を付与する。担当ロールのKMS許可にはサービス経由の条件を付ける。",
+      "concept": "CloudWatch Logsの既定の暗号化と利用者が選んだKMSキーは区別する。kms:ViaServiceは対応するサービスからの代理呼び出しを条件にできる。"
+    },
+    "similarityGroup": "saa-sec01x-cloudwatch-logs-kms"
+  },
+  {
+    "id": "saa-c03-sec01x-004",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "DBパスワードを配布せずアプリロールで認証する",
+    "prompt": "ECS上のアプリは、対応するRDS for PostgreSQLに接続し、各タスクのタスクロールで認可する。業務上、アプリにDBパスワードを保存したり、配布したりすることはできない。新規接続は少ない。接続はTLSで行い、認証には接続時だけ有効な短期トークンを使いたい。既存のDBユーザーのSQL権限は、必要最小限のまま維持する。どの設定が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Secrets ManagerのローテーションでDBパスワードを管理し、タスクが起動時にパスワードを取得する。",
+        "explanation": "固定パスワードの配布を減らせるが、アプリがDBパスワードを取得して認証する構成である。"
+      },
+      {
+        "id": "B",
+        "text": "KMSキーをRDSインスタンスに関連付け、タスクロールへkms:Decryptを許可する。",
+        "explanation": "データの暗号化と復号の権限は、PostgreSQLへログインする権限とは別である。"
+      },
+      {
+        "id": "C",
+        "text": "タスク実行ロールへrds:DescribeDBInstancesを許可し、現在のDB認証方式を維持する。",
+        "explanation": "インスタンス情報を参照する権限であり、アプリのタスクがDBユーザーとして認証される設定にならない。"
+      },
+      {
+        "id": "D",
+        "text": "IAM DB認証を有効化し、DBユーザーにrds_iam、タスクロールにそのユーザーのrds-db:connectを設定する。タスクは短期トークンでTLS接続する。",
+        "explanation": "長期パスワードをアプリに配らず、特定のDBユーザーへ接続する許可をタスクロールに限定できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon RDS — IAMデータベース認証",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html"
+    },
+    "learning": {
+      "reason": "IAM DB認証を有効にしてPostgreSQLユーザーへrds_iamを付ける。タスクロールにそのユーザーのrds-db:connectを許可し、短期トークンを使ってTLS接続する。",
+      "concept": "IAM認証トークンの有効期間は15分。トークンは接続時に検証され、接続後のSQL権限はDBユーザーの権限で決まる。"
+    },
+    "similarityGroup": "saa-sec01x-rds-iam-auth"
+  },
+  {
+    "id": "saa-c03-cost02-003",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "対応したブラウザーだけに圧縮した静的ファイルを配信する",
+    "prompt": "CloudFront経由で、圧縮対象のサイズとMIMEタイプを満たすJavaScriptとCSSをS3から配信している。S3の元ファイルやバージョン付きURLは変更できない。次回公開する新しいURLでは、対応ブラウザーへの転送量を減らし、非対応ブラウザーには未圧縮の内容を配信したい。どちらもキャッシュを使う。必要な設定を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ビューワーの対応状況にかかわらず、レスポンスヘッダーポリシーで常にContent-Encodingをbrと宣言する。",
+        "explanation": "ヘッダーの宣言だけでは元ファイルを圧縮しない。非対応ブラウザーや元のデータにも誤った形式を示す。"
+      },
+      {
+        "id": "B",
+        "text": "対象のキャッシュビヘイビアで圧縮を有効化する。",
+        "explanation": "CloudFrontによる、自動圧縮の対象パスを設定できる。"
+      },
+      {
+        "id": "C",
+        "text": "キャッシュポリシーで圧縮の設定を外し、Accept-Encodingの全値をオリジンへ渡してS3に自動圧縮させる。",
+        "explanation": "S3はアップロードされた非圧縮ファイルをリクエストごとに自動圧縮しない。"
+      },
+      {
+        "id": "D",
+        "text": "キャッシュを無効にし、オリジンの圧縮設定だけに依存する。",
+        "explanation": "キャッシュを維持する条件を満たさない。今回はS3上の元ファイルも変更できない。"
+      },
+      {
+        "id": "E",
+        "text": "対象のキャッシュポリシーで、GzipとBrotliの圧縮形式に対応するキャッシュ設定を有効にする。",
+        "explanation": "CloudFrontが対応するエンコーディングをリクエストに応じて選び、形式を適切に扱ってキャッシュする。"
+      }
+    ],
+    "correct": [
+      "B",
+      "E"
+    ],
+    "source": {
+      "label": "Amazon CloudFront — 圧縮済みファイルの配信",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html"
+    },
+    "learning": {
+      "reason": "対象ビヘイビアの自動圧縮とキャッシュポリシーの圧縮形式設定を組み合わせる。CloudFrontがブラウザーの対応形式で配信する。",
+      "concept": "CloudFrontはAccept-Encodingを基に圧縮形式を選ぶ。ブラウザーが対応する圧縮形式によって、キャッシュも区別する設定が必要である。"
+    },
+    "similarityGroup": "cloudfront-automatic-compression-versioned-compatible-viewers"
+  },
+  {
+    "id": "saa-c03-cost02-005",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "中断不可のFargateサービスをARMの単価で運用する",
+    "prompt": "ECSのLinuxサービスは、x86_64の通常のFargateで稼働している。Spotによる中断は許容できない。ステージングでは、同じCPU、メモリ、実行時間でArm64版を試し、対象リージョンの通常のFargateではArm64の方が安いことを確認した。対応するFargateプラットフォームを使う。本番をこの料金構成に移行するために必要な変更を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "通常FargateからFargate Spotへ変更し、x86_64のまま実行する。",
+        "explanation": "費用は下がり得るが、Spotの中断を許さない要件に反する。"
+      },
+      {
+        "id": "B",
+        "text": "ECSにArm64のサブネットタグを付け、イメージとタスク定義はx86_64のままにする。",
+        "explanation": "サブネットのタグでタスクのCPUアーキテクチャは変わらない。"
+      },
+      {
+        "id": "C",
+        "text": "Arm64対応イメージまたはArm64バリアントを含む複数アーキテクチャのイメージをレジストリへ発行する。",
+        "explanation": "Arm64実行環境で動くバイナリと依存関係を提供する必要がある。"
+      },
+      {
+        "id": "D",
+        "text": "タスク定義のruntimePlatformでLINUXとARM64を指定し、通常Fargateで新しい改訂へ置き換える。",
+        "explanation": "実行CPUの指定が変わり、対応する料金構成の通常Fargateで起動する。"
+      },
+      {
+        "id": "E",
+        "text": "タスクのCPU設定に異なる値を指定して、CPUアーキテクチャはx86_64のまま料金だけをArm64にする。",
+        "explanation": "CPU量とアーキテクチャは別の設定である。CPU量の変更でArm64計算にはならない。"
+      }
+    ],
+    "correct": [
+      "C",
+      "D"
+    ],
+    "source": {
+      "label": "Amazon ECS — 64ビットARMのタスク定義",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-arm64.html"
+    },
+    "learning": {
+      "reason": "Arm64バイナリを含む互換イメージを公開し、タスク定義もArm64を指定する。通常Fargateの容量で置き換える。",
+      "concept": "Fargateの料金はCPUアーキテクチャで異なる。タスクの実行方式とコンテナイメージのアーキテクチャを一致させる。"
+    },
+    "similarityGroup": "ecs-fargate-arm64-image-and-runtime-platform-cost"
+  },
+  {
+    "id": "saa-c03-cost02-007",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "組織のS3保管量と未完了アップロードの内訳を調べる",
+    "prompt": "AWS Organizationsの複数アカウントに、数百のS3バケットがある。費用を調査するため、組織全体のストレージ使用量の推移、容量の大きい主要プレフィックスごとの内訳、未完了のマルチパートアップロードが占める容量をS3のダッシュボードで比較したい。独自の収集・集計ジョブを運用せずに実現できる構成はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "各S3バケットにInventoryを有効にして、独自集計なしで未完了パートを含む組織の推移を表示する。",
+        "explanation": "Inventoryはオブジェクトを一覧にする機能で、未完了のパートを含む組織の集計ダッシュボードを提供しない。"
+      },
+      {
+        "id": "B",
+        "text": "組織のS3 Storage Lensダッシュボードを構成して、高度なメトリクスとプレフィックス集計で主要範囲を比較する。",
+        "explanation": "組織の利用状況を集約でき、主要プレフィックスでの保管量と最適化指標を確認できる。"
+      },
+      {
+        "id": "C",
+        "text": "バケットのアクセスログを有効にするだけで、ログ形式を変えずに容量推移のダッシュボードが生成されるとみなす。",
+        "explanation": "アクセスログはリクエストの記録であり、容量と未完了のパートの集計そのものではない。"
+      },
+      {
+        "id": "D",
+        "text": "Cost ExplorerでS3全体のサービス料金を表示し、バケット内の任意のプレフィックス単位で未完了パート容量まで読み取る。",
+        "explanation": "サービス費用の分析と、S3内部のプレフィックス単位の保管指標は粒度が異なる。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon S3 — Storage Lensの組織およびプレフィックスの分析",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage_lens.html"
+    },
+    "learning": {
+      "reason": "組織向けのS3 Storage Lensで必要な高度なメトリクスとプレフィックス集計を選ぶと、一元的に保管状況を比較できる。",
+      "concept": "Storage Lensは保管と活動指標を複数アカウントから集約する。S3 Inventoryはオブジェクトごとの一覧を出力する別機能である。"
+    },
+    "similarityGroup": "s3-storage-lens-organization-prefix-cost-analysis"
+  },
+  {
+    "id": "saa-c03-perf02-004",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "既存のEC2配置でTCPのテールレイテンシーを下げる",
+    "prompt": "同じサブネット内の対応EC2同士で、長時間にわたるTCPストリームをやり取りする。平均の遅延は許容範囲だが、混雑時は99パーセンタイルの遅延が大きくなる。インスタンスタイプ、配置、アプリのTCPプロトコルは変えない。両端で対応バージョンのネットワークドライバーを使っている。どの機能を両端で有効にするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "両端のネットワークインターフェイスでENA Expressを有効にする。",
+        "explanation": "対応フローでSRDを使い、輻輳時のテールレイテンシーを抑えやすくなる。"
+      },
+      {
+        "id": "B",
+        "text": "EC2を別のクラスタープレイスメントグループに再配置する。",
+        "explanation": "近接化の対策は可能だが、既存の配置を維持して対応フローを改善する要件と異なる。"
+      },
+      {
+        "id": "C",
+        "text": "アプリケーションの通信をEFAのOSバイパスに対応する高性能通信ライブラリへ変更する。",
+        "explanation": "高性能計算に有用だが、既存アプリのTCP通信を変えない条件に反する。"
+      },
+      {
+        "id": "D",
+        "text": "2台のTCP通信をGlobal Acceleratorの公開入口へ中継し、同じサブネット内の通信もエッジ経由にする。",
+        "explanation": "Global Acceleratorは分散クライアントのための入口を提供する。同じサブネットの直接通信を改善する手段ではない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon EC2 — ENA Express",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ena-express.html"
+    },
+    "learning": {
+      "reason": "対応するネットワークインターフェイスでENA Expressを有効にする。両端で対応したTCP通信にSRDを利用できる。",
+      "concept": "ENA Expressは対応するEC2間で通信を扱う仕組みであり、インスタンスの近接配置やTCPをMPIへ変更することとは異なる。"
+    },
+    "similarityGroup": "ec2-ena-express-same-az-latency"
+  },
+  {
+    "id": "saa-c03-perf02-extra-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "Aurora MySQLの大きなスキャンをストレージ側へ分散する",
+    "prompt": "対応バージョンと対応インスタンスタイプのAurora MySQLクラスターで、1つの分析クエリが多くのページをスキャンし、その大半をWHERE条件で除外する。このクエリは、検討している最適化の対象になる。接続数と同時実行数は問題ではない。データを別サービスに移さずに、ストレージからDBノードに送る中間データを減らすにはどの機能を使うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Aurora MySQLのパラレルクエリを有効にし、対象クエリでストレージ側の行の取得と条件判定を利用する。",
+        "explanation": "該当するスキャン・フィルター処理を分散でき、DBノードが扱う中間データを抑えられる。"
+      },
+      {
+        "id": "B",
+        "text": "同じクエリを複数のAuroraレプリカで同時に実行し、最後に完了した単独の結果を使う。",
+        "explanation": "レプリカは読み取り先を増やせるが、個々のスキャンは分散ストレージへ押し下げる構成にはならない。"
+      },
+      {
+        "id": "C",
+        "text": "RDS Proxyを追加して、対象クエリに複数のプール接続を割り当てる。",
+        "explanation": "プロキシはDB接続を管理する機能であり、単一SQL文のストレージ実行計画を変更しない。"
+      },
+      {
+        "id": "D",
+        "text": "リージョンをまたいだAuroraの書き込み先を増やし、分析クエリは現行クラスターで実行する。",
+        "explanation": "書き込み側の構成は対象の読み取り処理をストレージへ押し下げない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon Aurora — Aurora MySQLのパラレルクエリ",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-mysql-parallel-query.html"
+    },
+    "learning": {
+      "reason": "Auroraのパラレルクエリは、対応する大きなクエリの行の取得と条件判定の一部を分散ストレージのノードへ移す。",
+      "concept": "複数のインスタンスで同じクエリを同時に実行することと、1つのクエリの処理をストレージ層に任せることは別の対策である。"
+    },
+    "similarityGroup": "aurora-parallel-query-large-scan"
+  },
+  {
+    "id": "saa-c03-res02-002",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "インスタンスを20％置き換えた時点でエラー率を15分間確認する",
+    "prompt": "EC2 Auto ScalingグループのAMIを、インスタンスリフレッシュで更新する。インスタンスの置き換えが20％に達したら通知し、運用チームが15分間エラー率を確認したい。問題が見つかれば更新をキャンセルし、なければ承認操作なしで残りの置き換えに進む。どの設定が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "インスタンスごとのウォームアップを15分にして、更新全体が20％に達した時点で止まるものとする。",
+        "explanation": "ウォームアップは新しいインスタンスごとの待機であり、全体の置き換え割合のチェックポイントではない。"
+      },
+      {
+        "id": "B",
+        "text": "最小正常率の設定を20％に下げ、監視期間中だけ希望容量も20％へ変更する。",
+        "explanation": "正常台数を定める設定で、希望容量を落とす必要もなく、進捗の通知と固定時間停止にならない。"
+      },
+      {
+        "id": "C",
+        "text": "インスタンスリフレッシュの進捗割合に20％と100％を指定する。チェックポイントの待機時間を15分に設定し、チェックポイントへ到達したら通知する。",
+        "explanation": "20％で確認の時間を取れ、異常時のキャンセルと、時間経過後の自動続行を両立できる。"
+      },
+      {
+        "id": "D",
+        "text": "起動テンプレートのAMIの更新だけを行い、タスクにチェックポイントの判定を任せる。",
+        "explanation": "AMIの変更だけでは既存のインスタンスの段階置き換えと観察時間を設定しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon EC2 Auto Scaling — インスタンスリフレッシュのチェックポイント",
+      "url": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-adding-checkpoints-instance-refresh.html"
+    },
+    "learning": {
+      "reason": "20％のチェックポイントを置き、置き換えの最終割合は100％にする。チェックポイントの待機時間を15分にする。到達イベントを通知し、異常があれば継続前にキャンセルする。",
+      "concept": "チェックポイントは置換全体の進捗を一定時間止める。待機時間が経過すると自動で次の段階へ進む。"
+    },
+    "similarityGroup": "asg-refresh-checkpoint"
+  },
+  {
+    "id": "saa-c03-res02-009",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "災害対策リージョンに既存のコンテナイメージも用意する",
+    "prompt": "稼働中のECSサービス用に、過去の特定バージョンのイメージをプライベートECRに保存している。同じアカウントの災害対策リージョンでも、リリース済みの既存イメージと今後追加するイメージを取得できるようにしたい。既存イメージは再ビルドせず、利用可能なマネージド機能を使う。必要な対策を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "宛先リージョンで同じ名前のリポジトリを作るだけで、ソースのレイヤーとタグが自動共有されるとみなす。",
+        "explanation": "ECRリポジトリのデータは別リージョンへ自動共有されない。"
+      },
+      {
+        "id": "B",
+        "text": "ソースのECRレジストリに対象リポジトリと災害対策リージョンの複製ルールを設定する。",
+        "explanation": "今後の対象イメージのプッシュなどを宛先へ複製できる。"
+      },
+      {
+        "id": "C",
+        "text": "ソースのイメージスキャンを強化して、スキャンの完了結果から宛先にイメージを生成する。",
+        "explanation": "スキャン結果は脆弱性の評価であり、コンテナイメージのレイヤーを他リージョンへコピーしない。"
+      },
+      {
+        "id": "D",
+        "text": "ソースのECRライフサイクルを設定し、指定タグのイメージが自動的に宛先へ移るとみなす。",
+        "explanation": "ライフサイクルは元のリポジトリでの保持や有効期限を設定するもので、別リージョンへの複製ルールではない。"
+      },
+      {
+        "id": "E",
+        "text": "レプリケーションバックフィルを使い、新たにプッシュしない既存イメージも複製先へコピーする。",
+        "explanation": "既存バージョンのレイヤーとタグを宛先に用意でき、イメージのビルドをやり直す必要がない。"
+      }
+    ],
+    "correct": [
+      "B",
+      "E"
+    ],
+    "source": {
+      "label": "Amazon ECR — 複製と既存イメージのバックフィル",
+      "url": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html"
+    },
+    "learning": {
+      "reason": "今後のプッシュ用のリージョン間複製と、既存内容用のレプリケーションバックフィルを使う。",
+      "concept": "ECRの通常の複製は有効化後のプッシュや復元を対象とする。すでに保存された内容を移すには、既存イメージが対象になるバックフィルも使う。"
+    },
+    "similarityGroup": "ecr-replication-backfill-and-new-image-rules"
+  },
+  {
+    "id": "saa-c03-sec02-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "開発チームへIAMロールの作成を委任しつつ上限を固定する",
+    "prompt": "共有アカウントの開発チームに、指定されたパス配下でIAMロールを作成する権限を与える。チームは用途に応じて異なるIDベースの許可ポリシーをロールに付ける。ただし、作成するロールの権限はS3の読み取りとCloudWatch Logsへの書き込みを超えてはならない。対象外の既存ロールには上限を適用せず、対象ロールのセッションにリソースポリシーで直接許可する設計も採用しない。どの構成が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "同じ許可を持つカスタマー管理ポリシーを、委任対象の各ロールに通常の許可ポリシーとして付けるだけにする。",
+        "explanation": "通常の許可ポリシーは別のポリシーの許可と合算されるため、権限の上限にはならない。"
+      },
+      {
+        "id": "B",
+        "text": "開発チームが今使うロールだけに境界を設定し、新たに作るロールには境界を求めない。",
+        "explanation": "作成者自身の境界は別のIAMロールへ自動的に継承されない。"
+      },
+      {
+        "id": "C",
+        "text": "アカウント全体のSCPでS3の読み取りとLogsの書き込み以外を拒否する。",
+        "explanation": "許可範囲は限定できるが、対象外の既存ロールにも影響し、このアカウントで必要な分離に適さない。"
+      },
+      {
+        "id": "D",
+        "text": "作成できるロールのパスを絞り、指定のアクセス許可境界の付与を作成条件にする。開発チームによる境界の付け替え・解除や、境界に使う管理ポリシーの編集も制限する。",
+        "explanation": "個々のロールには必要な許可だけを与えつつ、委任範囲の最大権限を共通に管理できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS IAM — アクセス許可境界",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html"
+    },
+    "learning": {
+      "reason": "上限の管理ポリシーをアクセス許可境界として要求し、開発チームが境界を変えられないようにする。ロールごとの許可は別のポリシーで選べる。",
+      "concept": "アクセス許可境界は対象のIDに対して、IDベースのポリシーから得られる許可の上限を設ける。境界自体は権限を付与しない。"
+    },
+    "similarityGroup": "saa-sec02-iam-permissions-boundary-delegation"
+  },
+  {
+    "id": "saa-c03-sec02-004",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "中央S3へのログ配信を承認済みのCloudTrail証跡に限定する",
+    "prompt": "中央のS3バケットは、ある送信元アカウントにある複数のCloudTrail証跡のうち、承認済みの特定の証跡からだけログを受け取りたい。S3のキー範囲とサービスプリンシパルの許可は設定済みだ。同じ送信元アカウントにある未承認の証跡からの配信を除外するには、どの条件を追加するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "aws:SourceArnに承認済みのCloudTrail証跡の正確なARNを指定する。",
+        "explanation": "配信の起点となったリソースを、証跡単位で照合できる。"
+      },
+      {
+        "id": "B",
+        "text": "aws:SourceAccountに承認済みの証跡を持つアカウントIDだけを指定する。",
+        "explanation": "送信元アカウントは絞れるが、同じアカウントにある未承認の証跡は区別できない。"
+      },
+      {
+        "id": "C",
+        "text": "aws:PrincipalOrgIDに対象の組織IDを指定するだけにする。",
+        "explanation": "この許可の主体はCloudTrailのサービスプリンシパルであり、送信元の証跡リソースを照合する条件にはならない。"
+      },
+      {
+        "id": "D",
+        "text": "aws:SourceArnにログ保管先のS3バケットARNを指定する。",
+        "explanation": "この場合の送信元はCloudTrail証跡で、保存先のS3バケットではない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "AWS CloudTrail — S3バケットポリシーでの証跡指定",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-s3-bucket-policy-for-cloudtrail.html"
+    },
+    "learning": {
+      "reason": "サービスプリンシパルへの許可で、送信元を承認済みのCloudTrail証跡のARNに限定する。",
+      "concept": "aws:SourceArnはサービス間の呼び出しを起こしたソースリソースを照合する。送信元アカウントだけでは、同じアカウントの証跡を区別できない。"
+    },
+    "similarityGroup": "cloudtrail-s3-writes-exact-source-trail-arn"
+  },
+  {
+    "id": "saa-c03-sec02-006",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "複数リージョンのCSPM標準をOU単位でそろえる",
+    "prompt": "AWS Organizationsの本番OUと開発OUに、それぞれ異なるSecurity Hub CSPMの標準とコントロールを適用する。対象は東京と大阪の2リージョンだ。各OUに新しいアカウントを追加したときも、対応する設定を適用したい。検出結果を集めるだけでなく、中央チームで設定も管理する。どの方法が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "クロスリージョン集約で検出結果だけを中央に集め、標準は今後もメンバーアカウントごとに設定する。",
+        "explanation": "中央で検出結果を見られるが、OUごとに標準を継承し、新規アカウントに同じ設定を適用する要件は満たさない。"
+      },
+      {
+        "id": "B",
+        "text": "中央設定のホームリージョンだけを指定し、大阪はリンクせずに同じ設定が継承されるとみなす。",
+        "explanation": "中央ポリシーの適用範囲はホームリージョンとリンクリージョンである。対象リージョンを適切にリンクする必要がある。"
+      },
+      {
+        "id": "C",
+        "text": "委任管理者を用意し、ホームリージョンを指定してもう一方をリンクする。中央設定ポリシーで本番・開発それぞれのOUに必要な標準とコントロールを関連付ける。",
+        "explanation": "設定を中央で一元化し、対象OU内の新規アカウントにも同じポリシーを継承できる。"
+      },
+      {
+        "id": "D",
+        "text": "各アカウントで同じ作業手順を自動実行するが、標準の有効化をアカウント管理者が上書きできるローカル管理にする。",
+        "explanation": "作業は自動化できるが、中央で標準を管理しメンバー側では変更できない条件を満たさない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS Security Hub CSPM — 中央設定",
+      "url": "https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html"
+    },
+    "learning": {
+      "reason": "委任された管理者がホームリージョンとリンクリージョンを指定し、標準とコントロールの設定ポリシーをOUへ関連付ける。",
+      "concept": "集約リージョンの設定だけでは各アカウントの標準まで一元管理しない。中央設定ポリシーはホームとリンクリージョンに適用される。"
+    },
+    "similarityGroup": "saa-sec02-security-hub-central-configuration"
+  },
+  {
+    "id": "saa-c03-cost03-002",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "一時作業用のEBSだけをインスタンス終了時に削除する",
+    "prompt": "バッチごとにEC2を起動し、一時作業用と終了後に監査担当が読むデータ用の計2つのEBSボリュームを起動時に接続する。現在はインスタンスの終了後も両方のボリュームが残り、一時作業用のボリュームが費用を増やしている。今後起動するEC2で、一時作業用のボリュームだけをインスタンスの終了と同時に削除するには、起動テンプレートをどう変更すればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "EC2終了時にすべてのEBSを削除する設定にして、監査用も終了後そのまま接続する。",
+        "explanation": "監査用ボリュームまで削除するため、終了後に元のデータ用ボリュームを読み取れなくなる。"
+      },
+      {
+        "id": "B",
+        "text": "起動テンプレートで作業用のDeleteOnTerminationをtrue、監査用をfalseにする。",
+        "explanation": "用途別に終了時の動作を指定でき、作業用だけが終了とともに削除される。"
+      },
+      {
+        "id": "C",
+        "text": "EC2起動時に作業用へ一時データのタグを付ければ、終了時の削除属性も切り替わるとみなす。",
+        "explanation": "タグだけではブロックデバイスの削除設定を変えない。"
+      },
+      {
+        "id": "D",
+        "text": "終了前に両方のEBSをデタッチし、デタッチ済みの作業用EBSの課金は止まるとみなす。",
+        "explanation": "デタッチ済みでもボリュームが残る限り利用料金が発生する。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon EC2 — 終了時にEBSボリュームを保持する設定",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/preserving-volumes-on-termination.html"
+    },
+    "learning": {
+      "reason": "起動テンプレートのブロックデバイスごとにDeleteOnTerminationを指定し、一時作業用を削除、監査用を保持とする。",
+      "concept": "EC2の終了時のEBS削除設定はデバイスごとに異なる。デタッチしただけではボリュームの料金は止まらない。"
+    },
+    "similarityGroup": "ec2-ebs-delete-on-termination-per-device-retention"
+  },
+  {
+    "id": "saa-c03-cost03-003",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "四半期に一度程度使う資料を復元待ちなしで取得する",
+    "prompt": "S3に置く数MB以上の監査資料は、1年以上保管し、おおむね四半期に一度参照する。担当者が使う既存のGetObjectでは、事前に復元を開始して完了を待つ手順を追加できない。アクセス料金を含む試算では、要件を満たすGlacierクラスの方がStandard-IAより安い。どのクラスを使えばよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "S3 Glacier Instant Retrievalに保管する。",
+        "explanation": "低頻度の長期保管用途で、オブジェクトの事前復元を要求しない。"
+      },
+      {
+        "id": "B",
+        "text": "S3 Glacier Flexible Retrievalを使い、必要時に迅速取り出しを依頼する。",
+        "explanation": "迅速取り出しにも先に復元リクエストと待ち時間が必要である。"
+      },
+      {
+        "id": "C",
+        "text": "S3 Glacier Deep Archiveを使い、最初のGetObjectで自動的に同期復元する。",
+        "explanation": "GetObjectに先立ちアーカイブを復元する必要があり、即時取得には適さない。"
+      },
+      {
+        "id": "D",
+        "text": "S3 Standard-IAを使う。",
+        "explanation": "即時取得には対応するが、提示された試算では即時取得に対応するGlacierクラスより費用が高い。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon S3 — Glacierのストレージクラス",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/glacier-storage-classes.html"
+    },
+    "learning": {
+      "reason": "S3 Glacier Instant Retrievalは低頻度参照向けで、そのままGetObjectで取得できる。",
+      "concept": "Glacierの各クラスでは取り出しの方法が異なる。Instant Retrievalはミリ秒で取り出せる。Flexible RetrievalとDeep Archiveは先に復元が必要である。"
+    },
+    "similarityGroup": "s3-glacier-instant-retrieval-no-restore-large-rarely-read"
+  },
+  {
+    "id": "saa-c03-cost03-005",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "AZへの均等配置を保ちながらECSタスクを少ないホストにまとめる",
+    "prompt": "EC2起動タイプのECSサービスでは、複数AZにタスクを均等に配置する必要がある。現在は同じAZ内でも全ホストに均等に分散するため、低負荷時にもタスクがないホストができにくい。AZ間の可用性方針は維持したい。一方、同じAZ内では、配置後の空きメモリが少なくなるホストを優先し、既存の縮小処理が空いたホストを減らせるようにしたい。どの順序で配置すればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "AZでspreadした後、インスタンスIDでもspreadする。",
+        "explanation": "AZ間と同じAZ内の両方で均等配置するため、AZ内のホスト集約にはならない。"
+      },
+      {
+        "id": "B",
+        "text": "メモリのbinpackを最初にし、その後にAZでspreadする。",
+        "explanation": "ホストの詰め込みが先に適用され、AZごとの均等配置を優先する要件を満たさない場合がある。"
+      },
+      {
+        "id": "C",
+        "text": "配置はランダムにし、各コンテナのメモリ枠を同じ値にする。",
+        "explanation": "メモリ枠はタスクの必要量であり、AZ分散や空きの少ないホストを選ぶルールにはならない。"
+      },
+      {
+        "id": "D",
+        "text": "AZでspreadしてから、同じAZ内でメモリのbinpackを適用する。",
+        "explanation": "AZ分散を先に評価し、次に同じAZで空きメモリの少ない適合ホストへまとめられる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon ECS — タスク配置戦略",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
+    },
+    "learning": {
+      "reason": "先にAZでspreadし、次にメモリでbinpackする。AZ分散を優先し、その範囲内で利用ホストを集約する。",
+      "concept": "配置戦略の順序は優先順位である。binpackは既存ホストの空きを使いやすくするが、不要ホストの終了は別の処理で行う。"
+    },
+    "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts"
+  },
+  {
+    "id": "saa-c03-cost03-006",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "まれに再利用するECRイメージをアーカイブする",
+    "prompt": "ECRには、監査や過去のバージョンの再現に使うイメージがある。稼働中のサービスはすべて新しいイメージを使っている。過去のイメージのタグとダイジェストは残す必要があるが、再利用時に事前の復元を待つことは許容できる。対応するプライベートリポジトリで、現行イメージを引き続きプルできるようにしながら保管料金を減らすにはどうすればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "過去版をライフサイクルで期限切れにして、同じダイジェストを後からプルする。",
+        "explanation": "期限切れで削除されたイメージを、既存のリポジトリから同じようにプルすることはできない。"
+      },
+      {
+        "id": "B",
+        "text": "過去版をECR Archiveへ移し、必要時にStandardへ復元してからプルする。",
+        "explanation": "タグとダイジェストを保持し、頻繁に使う現行版はStandardのままにできる。"
+      },
+      {
+        "id": "C",
+        "text": "現行版も過去版もArchiveに移し、現行サービスは復元なしで毎回イメージをプルする。",
+        "explanation": "アーカイブしたイメージをそのままプルできないため、新しいタスクの起動が影響を受ける。"
+      },
+      {
+        "id": "D",
+        "text": "過去版のタグ名を別のプレフィックスに変更するだけで、ECRの保管階層が変更されるとみなす。",
+        "explanation": "タグ名の変更だけでは、イメージをArchiveへ移さない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon ECR — イメージのアーカイブと復元",
+      "url": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/archive_restore_image.html"
+    },
+    "learning": {
+      "reason": "過去版をECR Archiveへ移す。再利用するときはECR Standardに戻してからプルする。",
+      "concept": "ECRの期限切れはイメージの削除である。アーカイブは必要なイメージを保持するが、プルにはStandardへの復元を要する。"
+    },
+    "similarityGroup": "ecr-archive-rare-images-restore-before-pull"
+  },
+  {
+    "id": "saa-c03-cost03-007",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "接続がなくなる時間だけAurora Serverlessのコンピューティングを休止する",
+    "prompt": "Aurora Serverless v2の開発クラスターを断続的に利用する。営業時間外に開いた接続はなく、エンジンは自動一時停止に対応している。アプリは起動時の再接続と、クラスターが再開するまでの待ち時間を許容し、ストレージは保持する必要がある。停止と開始を毎回スケジュールせず、接続がない時間帯のコンピューティング料金を抑える方法はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "最小容量を1 ACUに維持し、最大容量だけを減らす。",
+        "explanation": "最大容量を下げても無接続時に0 ACUへ一時停止しない。"
+      },
+      {
+        "id": "B",
+        "text": "すべてのセッションを維持するためRDS Proxyを追加し、最小容量は0 ACUにする。",
+        "explanation": "RDS Proxyが接続を維持するクラスターでは、無接続での自動一時停止を妨げる。"
+      },
+      {
+        "id": "C",
+        "text": "最小容量を0 ACUにして無接続時間を設定し、接続時の再開をアプリが待てるようにする。",
+        "explanation": "無接続の時間に対応DBインスタンスを一時停止でき、外部スケジュールが不要になる。"
+      },
+      {
+        "id": "D",
+        "text": "最大容量を0 ACUにし、最小容量は現在のままにする。",
+        "explanation": "一時停止は最小容量で指定する動作であり、最大容量を0にして動作時間の上限を設けるものではない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon Aurora — Aurora Serverless v2の自動一時停止",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html"
+    },
+    "learning": {
+      "reason": "キャパシティ範囲の最小を0 ACUにし、必要な無接続時間を指定する。接続の再開時にインスタンスを復帰させる。",
+      "concept": "0 ACUは対応するAurora Serverless v2で一時停止を有効にする設定である。一時停止中もストレージなどコンピューティング以外の料金は別に扱われる。"
+    },
+    "similarityGroup": "aurora-serverless-v2-auto-pause-zero-acu-idle"
+  },
+  {
+    "id": "saa-c03-cost03-009",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "不要なイベントが処理用SQSへ届く前に絞り込む",
+    "prompt": "標準SNSトピックから、SQSを経由して複数のチームにイベントを配信する。請求チームに必要なのは、JSON本文のeventTypeがInvoiceIssuedのイベントだけである。発行元はメッセージ属性を追加できない。他の購読者には引き続きすべてを配信し、請求チームで不要なSQS受信や後続処理を減らす設定はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "発行元に属性を追加せず、請求チームの購読でeventTypeをメッセージ属性として評価する。",
+        "explanation": "eventTypeはJSON本文にしかなく、メッセージ属性の条件では一致させられない。"
+      },
+      {
+        "id": "B",
+        "text": "すべてのメッセージをキューに送り、請求処理の関数が起動した後で本文を検査して捨てる。",
+        "explanation": "判定はできるが、不要分のキューへの配信・受信と処理の開始を減らせない。"
+      },
+      {
+        "id": "C",
+        "text": "発行元のSNSトピックでInvoiceIssuedだけを残し、他のイベントも同じトピックから取れるとみなす。",
+        "explanation": "トピックから他のイベントを外すと、全件必要とする他の購読者が受け取れなくなる。"
+      },
+      {
+        "id": "D",
+        "text": "請求チームのSNS購読だけにMessageBodyのフィルターポリシーを設定し、eventTypeが一致する場合に配信する。",
+        "explanation": "発行元を変えずに対象キューの不要な受信を抑え、別購読者への配信は維持できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon SNS — メッセージのフィルタリング",
+      "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html"
+    },
+    "learning": {
+      "reason": "請求チームの購読だけにフィルターポリシーを適用し、本文を評価する。SNSが一致したイベントだけを対象キューへ送る。",
+      "concept": "SNSのフィルターは購読単位に設定する。JSON本文とメッセージ属性では評価範囲が異なる。"
+    },
+    "similarityGroup": "sns-body-filtering-subscription-before-sqs-lambda-billing"
+  },
+  {
+    "id": "saa-c03-perf03-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "API Gatewayの既定ではキャッシュされない参照メソッドを個別に有効化する",
+    "prompt": "API GatewayのREST APIに、読み取り専用のPOST /catalog/queryがある。このメソッドはリクエスト本文を使わず、クエリパラメーターregionとcategoryの値に基づいて公開用の集計結果を返す。他のPOSTはデータを更新する。GETの既存のステージキャッシュはそのままにして、この読み取り専用のPOSTだけをキャッシュの対象に追加する。クエリ条件が違う場合は結果を区別する必要がある。どの設定が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ステージキャッシュ容量だけを増やし、POSTは既定設定のままにする。",
+        "explanation": "容量を増やしてもPOSTのキャッシュをメソッド単位で有効にしない限り、対象の要求は既定でキャッシュされない。"
+      },
+      {
+        "id": "B",
+        "text": "対象のPOSTだけキャッシュを有効にする。regionとcategoryはバックエンドにだけ渡し、キャッシュキーには含めない。",
+        "explanation": "そのPOSTをキャッシュ対象にできても、結果が異なるクエリパラメーターの組み合わせを区別できない。"
+      },
+      {
+        "id": "C",
+        "text": "対象POSTのメソッド設定を上書きしてキャッシュを有効にし、regionとcategoryをキャッシュキーに入れる。",
+        "explanation": "参照専用メソッドだけを追加でキャッシュし、結果に影響する値ごとにキャッシュを分けられる。"
+      },
+      {
+        "id": "D",
+        "text": "対象POSTのキャッシュ設定は変えず、統合の前にレスポンスのCache-Controlだけを設定する。",
+        "explanation": "クライアント側のキャッシュ指示は、API GatewayのステージキャッシュでPOSTを有効にする代わりにならない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon API Gateway — REST APIのキャッシュキー",
+      "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html"
+    },
+    "learning": {
+      "reason": "対象POSTのメソッド設定を上書きしてキャッシュを有効にし、応答に影響するクエリパラメーターをキーに指定する。",
+      "concept": "REST APIのステージキャッシュは既定ではGETを対象とする。他のメソッドのキャッシュを明示的に選択できる。更新系メソッドは対象にしない。"
+    },
+    "similarityGroup": "api-gateway-rest-cache-post-method-opt-in-and-query-key"
+  },
+  {
+    "id": "saa-c03-perf03-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "巨大なS3のバイナリを区間ごとに並行処理する",
+    "prompt": "分析ワーカーが、同じリージョンのS3にある数十GBのバイナリファイルを処理する。ファイル形式は変更できないが、索引があるため、独立した複数のバイト範囲を別々のワーカーで処理できる。S3との接続には十分な帯域がある。ファイルを複製せず、必要な範囲のデータだけを並行して取得するにはどうするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "各ワーカーが同じオブジェクト全体をダウンロードし、不要な部分をローカルで捨てる。",
+        "explanation": "並列にできるが、同じ大量のデータを複数回取得し、必要な範囲だけを転送する条件を満たさない。"
+      },
+      {
+        "id": "B",
+        "text": "オブジェクトの生成方式を変えず、S3 Lifecycleによって区間別の別オブジェクトを作る。",
+        "explanation": "ライフサイクルはストレージの移行や失効を扱う。バイト区間へ分割する機能ではない。"
+      },
+      {
+        "id": "C",
+        "text": "S3 Transfer Accelerationへ変更し、各ワーカーが同じリージョンでオブジェクト全体を取得する。",
+        "explanation": "既存の接続経路を調整しても、不要なバイトを絞って並行取得する構成にはならない。"
+      },
+      {
+        "id": "D",
+        "text": "GetObjectで各ワーカーが必要なバイト範囲を指定し、別々の要求として並列に取得する。",
+        "explanation": "オブジェクトを変えず、必要な区間の転送と処理を分散できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon S3 — バイト範囲を用いた読み取り",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance-guidelines.html"
+    },
+    "learning": {
+      "reason": "必要なバイト範囲を指定したGetObjectを複数並行で発行して、それぞれの区間を取得する。",
+      "concept": "S3のGETは範囲指定で一部を返せる。範囲を別の要求に分ければ、特定の区間だけ取得や再試行ができる。"
+    },
+    "similarityGroup": "s3-byte-range-parallel-download"
+  },
+  {
+    "id": "saa-c03-perf03-core-004",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "小さいSQS送信をまとめてAPI呼び出しを減らす",
+    "prompt": "送信元は、少量のJSONイベントを短い間隔で標準SQSキューに送る。複数件をまとめてもSQSのサイズ制限は超えない。後続のワーカーでは引き続きイベントを1件ずつ処理できるようにしつつ、送信APIの呼び出し回数を減らす。一部の送信が失敗した場合は、失敗が明示された分だけを再送する。何を変更するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "最大10件を1つのJSON配列としてSendMessageで送り、既存ワーカーが要素ごとにSQSから受信するものとする。",
+        "explanation": "API呼び出しは減るが、1つのSQSメッセージになる。既存の個別受信契約を維持できない。"
+      },
+      {
+        "id": "B",
+        "text": "ReceiveMessageのロングポーリングだけを設定し、送信側は引き続き1件ずつ送る。",
+        "explanation": "空の受信は減らせるが、送信側の呼び出し回数は変わらない。"
+      },
+      {
+        "id": "C",
+        "text": "複数の独立したエントリをSendMessageBatchで送信し、応答で失敗したエントリだけを再送する。",
+        "explanation": "送信APIを減らしつつ、キュー内では各イベントを別メッセージとして保持できる。"
+      },
+      {
+        "id": "D",
+        "text": "SendMessageBatchを使うが、HTTP成功をもってすべてのエントリが成功したとみなす。",
+        "explanation": "同じ応答に個別の失敗が含まれ得るため、取りこぼしが起きる。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon SQS — バッチアクション",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-batch-api-actions.html"
+    },
+    "learning": {
+      "reason": "SendMessageBatchの各エントリに1件を入れて送る。応答内の失敗エントリを判定して再送する。",
+      "concept": "SendMessageBatchは最大10件を独立したメッセージとして送れる。HTTPレベルで成功しても個別のエントリに失敗がないか確認する。"
+    },
+    "similarityGroup": "sqs-send-message-batch-handle-per-entry-failure"
+  },
+  {
+    "id": "saa-c03-res03-core-003",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "Auroraの自動昇格で書き込みに適したリーダーを優先する",
+    "prompt": "Auroraクラスターには、現在のライターとは別のAZに、必要な書き込み容量を担えるリーダーAがある。リーダーBとCは小さい分析用のインスタンスである。自動切り替え時にAが正常であれば、Aを最優先の昇格候補にしたい。今すぐ切り替えは行わず、アプリは既存のクラスターエンドポイントを使い続ける。何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Aを昇格優先順位0にし、BとCには0より大きい値を指定する。",
+        "explanation": "フェイルオーバー時にAが昇格できる状態であれば、分析用のリーダーより先に候補に選ばれる。"
+      },
+      {
+        "id": "B",
+        "text": "Aの優先順位を15、BとCを0にする。",
+        "explanation": "0の方が優先されるので希望する順序と逆になる。"
+      },
+      {
+        "id": "C",
+        "text": "既存のライターのパラメーターだけを更新し、AとBとCの優先順位をすべて同じにする。",
+        "explanation": "ライターのパラメーターではAを候補として優先できない。同じ順位では他の条件も選択に影響する。"
+      },
+      {
+        "id": "D",
+        "text": "アプリの書き込み接続先を現在のAのインスタンスエンドポイントに変え、その指定でAの昇格を有効にする。",
+        "explanation": "アプリの接続先を変えても昇格優先順位は設定されない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon Aurora — 高可用性と昇格の優先順位",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html"
+    },
+    "learning": {
+      "reason": "Aに最も高い昇格優先順位を付け、BとCはより低くする。",
+      "concept": "Auroraの昇格優先順位は0が最も高く、15が最も低い。同じ優先順位ならインスタンスサイズなどで選択される。優先順位の変更自体では切り替わらない。"
+    },
+    "similarityGroup": "aurora-promotion-tier-capable-reader-across-az"
+  },
+  {
+    "id": "saa-c03-res03-extra-002",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "FargateのAZ再均衡で追加タスクを起動できるようにする",
+    "prompt": "ECSのFargateサービスは、REPLICA方式で3つのAZのサブネットとALBを使用している。希望タスク数は12である。障害から復旧したAZにも、タスクが自動で均等に配置されるようにしたい。現在のデプロイ設定では、最小正常率と最大率がともに100％である。追加タスクを起動できる余裕はあるが、稼働中のタスクを先に止めないことが条件である。どの変更が必要か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "最小正常率を50％に下げ、最大率は100％のまま再均衡を有効にする。",
+        "explanation": "最大率が100％の制約は残り、先行起動の枠をつくれない。"
+      },
+      {
+        "id": "B",
+        "text": "最小正常率を維持し、最大率を200％に上げたうえでサービスのAZ再均衡を有効にする。",
+        "explanation": "一時的な起動枠を確保し、希望タスク数を変えずに不足AZで先に起動できる。"
+      },
+      {
+        "id": "C",
+        "text": "最大率は100％のまま希望タスク数だけを一時的に増やし、AZ再均衡を有効にする。",
+        "explanation": "希望タスク数を変更しても、最大率100％のサービスが再均衡の対象外である点は変わらない。"
+      },
+      {
+        "id": "D",
+        "text": "最大率を変更せず、ALBのクロスゾーン負荷分散を有効にする。",
+        "explanation": "すでにあるタスクへの負荷配分を調整する機能で、ECSに先行起動の枠を与えない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon ECS — AZの再均衡",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html"
+    },
+    "learning": {
+      "reason": "AZ再均衡は空いているAZで新しいタスクの起動を先に行う。最大率を100％より上に設定してから再均衡を有効にする。",
+      "concept": "ECSのAZ再均衡は、最大率が100％のサービスでは使えない。希望タスク数を維持したまま追加タスクを起動し、正常になるまで待てるだけの一時的な枠が必要である。"
+    },
+    "similarityGroup": "ecs-fargate-az-rebalancing-maximum-percent-capacity"
+  },
+  {
+    "id": "saa-c03-sec03-006",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "既存・新規アカウントでGuardDutyを自動で有効にする",
+    "prompt": "AWS Organizationsの既存メンバーアカウントの一部で、GuardDutyが未設定だ。東京と大阪の両リージョンで、既存のメンバーと今後追加するメンバーの両方に、GuardDutyの基本機能を自動で有効にしたい。中央セキュリティアカウントは、両リージョンで組織のGuardDuty委任管理者に指定済みだ。どの設定を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "両リージョンでNEWを指定する。",
+        "explanation": "新しいメンバーを対象にできるが、既存の未設定のメンバーを対象にする要件に足りない。"
+      },
+      {
+        "id": "B",
+        "text": "東京だけALLにし、大阪では別の設定を行わない。",
+        "explanation": "GuardDutyの自動有効化設定はリージョン単位なので、東京の設定は大阪の有効化を保証しない。"
+      },
+      {
+        "id": "C",
+        "text": "委任管理者から東京と大阪それぞれで組織のGuardDuty自動有効化をALLにする。",
+        "explanation": "対象両リージョンで既存・新規メンバーを有効化の範囲に含められる。"
+      },
+      {
+        "id": "D",
+        "text": "東京と大阪ともにNONEを選び、組織証跡を有効にすればGuardDutyも自動で開始されるとみなす。",
+        "explanation": "CloudTrailの組織証跡はGuardDutyの組織自動有効化の代わりにならない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon GuardDuty — 組織の自動有効化設定",
+      "url": "https://docs.aws.amazon.com/guardduty/latest/ug/set-guardduty-auto-enable-preferences.html"
+    },
+    "learning": {
+      "reason": "各対象リージョンで委任管理者が組織の自動有効化をALLにする。",
+      "concept": "GuardDutyの組織設定はリージョン単位である。ALLは現在と新規のアカウントを対象にし、NEWは今後参加するものが対象になる。"
+    },
+    "similarityGroup": "saa-sec03-guardduty-delegated-admin"
+  },
+  {
+    "id": "saa-c03-sec03-008",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "EC2のメタデータを有効にしたままIMDSv2を必須にする",
+    "prompt": "新バージョンのEC2環境はIMDSv2に対応しており、既存のインスタンスプロファイルを使い続ける。起動時にセキュリティ設定を固定し、IMDSへのリクエストは、トークンがない場合だけ拒否したい。他の環境のアカウント既定値は変更できない。起動テンプレートに何を指定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "HttpEndpointをenabled、HttpTokensをrequiredにする。",
+        "explanation": "対応アプリはトークンを使い続け、トークンを使わない方式は拒否される。"
+      },
+      {
+        "id": "B",
+        "text": "HttpEndpointをdisabledにし、トークン付きの要求だけ許可されるものとする。",
+        "explanation": "エンドポイントを停止すると、トークンを使うアプリもメタデータにアクセスできない。"
+      },
+      {
+        "id": "C",
+        "text": "HttpTokensをoptionalにし、アプリがIMDSv2を選ぶことだけに任せる。",
+        "explanation": "対応アプリは利用できるが、EC2側でトークンなしの要求までは拒否しない。"
+      },
+      {
+        "id": "D",
+        "text": "HttpTokensをoptionalのままにし、HttpPutResponseHopLimitの値を小さくする。",
+        "explanation": "ホップ制限はトークン応答の経路に関する別設定で、トークン使用を必須にしない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon EC2 — インスタンスメタデータのオプション",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html"
+    },
+    "learning": {
+      "reason": "メタデータエンドポイントを有効に維持し、HttpTokensをrequiredにする。",
+      "concept": "エンドポイントの有効化と、IMDSv2トークンを要求する設定は別である。起動時に指定した値で対象インスタンスの方針を適用できる。"
+    },
+    "similarityGroup": "saa-sec03-imdsv2-required"
+  },
+  {
+    "id": "saa-c03-sec03x-001",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "関連するKMSキーでも利用者をリージョンごとに分ける",
+    "prompt": "東京のKMSマルチリージョンプライマリキーと、大阪の関連レプリカキーを使っている。大阪のアプリは、東京で暗号化されたデータを、同じキーIDを持つ大阪のレプリカで扱う。新しい復旧ロールには大阪だけで復号を許可し、東京では許可しない。キー素材とIDを変えずに実現するには、どう設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "東京のプライマリのキーポリシーだけにロールを追加し、大阪のレプリカへ自動で同期されるものとする。",
+        "explanation": "キーポリシーはリージョンの関連キーへ複製されず、大阪の利用許可を付与できない。"
+      },
+      {
+        "id": "B",
+        "text": "大阪のレプリカのキーポリシーで当該ロールの復号を許可し、東京では権限を追加しない。",
+        "explanation": "キー素材の互換性を維持し、復号の許可をキーごとに設定できる。"
+      },
+      {
+        "id": "C",
+        "text": "大阪のキーを独立したシングルリージョンキーに置き換え、再暗号化せず既存データを復号する。",
+        "explanation": "異なるキー素材では、互換性を前提とした既存の暗号文をそのまま復号できない。"
+      },
+      {
+        "id": "D",
+        "text": "大阪のレプリカへロールのグラントを作成し、グラントが東京と大阪の両方へ同期されるものとして両方で権限を与える。",
+        "explanation": "グラントは指定したキーだけの設定であり、東京へ自動同期しない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS KMS — マルチリージョンキーの共有と独立",
+      "url": "https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html"
+    },
+    "learning": {
+      "reason": "大阪のレプリカのキーポリシーで新ロールを許可する。東京のキーポリシーは別に管理する。",
+      "concept": "関連するマルチリージョンキーでキー素材とキーIDは共有される。キーポリシーやグラントはキーごとの独立したプロパティである。"
+    },
+    "similarityGroup": "saa-sec03x-kms-mrk-policy-independence"
+  },
+  {
+    "id": "saa-c03-cost04-002",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "X-Rayの高頻度パスを代表サンプルで追跡する",
+    "prompt": "サービスは、X-Rayの中央サンプリングルールに対応したトレーシングを使っている。頻繁に呼ばれるヘルスチェック用のパスで、トレース費用が増えた。そのパスでもリクエストがある間は、毎秒おおむね1件の代表トレースを収集し、それを超えるリクエストは低い固定割合で抽出したい。他のパスのルールは変更しない。何を設定すればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "該当パスのサンプリングを100％にして、個々のトレースの保存期間だけを短くする。",
+        "explanation": "収集量を下げない。要求比率に基づく抽出にもならない。"
+      },
+      {
+        "id": "B",
+        "text": "既定ルールの固定レートだけを下げて、パス別のルールを作らない。",
+        "explanation": "他のパスの収集にも影響し、該当パス専用の毎秒の基本数を構成しない。"
+      },
+      {
+        "id": "C",
+        "text": "各ホストが独自に毎秒1件を残し、X-Ray側には共通ルールを作らない。",
+        "explanation": "台数が増えると基本の対象数がホスト数に比例する。サービス全体の基準を持てない。"
+      },
+      {
+        "id": "D",
+        "text": "対象パスに一致する中央サンプリングルールを優先し、リザーバーを1、固定レートを低い値に設定する。",
+        "explanation": "対象パスに必要な範囲で収集し、高頻度の追加要求を低い比率で追える。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS X-Ray — サンプリングルール",
+      "url": "https://docs.aws.amazon.com/xray/latest/devguide/xray-console-sampling.html"
+    },
+    "learning": {
+      "reason": "該当パスに優先順位の高い中央ルールを作る。リザーバーと固定レートをそれぞれ設定する。",
+      "concept": "リザーバーは、ルールに一致するリクエストから毎秒確保する基本サンプル数である。中央サンプリングでは、この枠を同じルールを使うインスタンス間で配分する。枠を超えたリクエストには固定レートを適用する。"
+    },
+    "similarityGroup": "xray-central-reservoir-fixed-rate-cost-for-high-volume-route"
+  },
+  {
+    "id": "saa-c03-cost04-004",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "再生成できる中間成果物だけを低価格の単一AZクラスへ移す",
+    "prompt": "画像変換の中間成果物をS3に3か月以上保管する。アクセスは月に1回程度だが、現在の処理ではGetObjectですぐに取得できる必要がある。原本は別に冗長保存しているため、AZを失っても中間成果物は再生成できる。現在のアクセス料金を含む試算ではOne Zone-IAの方がStandard-IAより安い。要件を満たす保管先はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "中間成果物だけをS3 Glacier Flexible Retrievalへ移し、復元を行わずに読む。",
+        "explanation": "低頻度に適するが、GetObjectでの即時取得には事前の復元が必要である。"
+      },
+      {
+        "id": "B",
+        "text": "原本の保管は維持し、中間成果物だけをS3 One Zone-IAへ移す。",
+        "explanation": "再生成可能なデータを単一AZへ置き、即時取得を維持しながら試算上の費用を抑える。"
+      },
+      {
+        "id": "C",
+        "text": "中間成果物をS3 Standard-IAに移す。",
+        "explanation": "即時アクセスの要件は満たすが、単一AZの損失を許容する今回の試算ではOne Zone-IAより高い。"
+      },
+      {
+        "id": "D",
+        "text": "原本と中間成果物を両方S3 Glacier Deep Archiveへ移し、通常の読み取りを変えない。",
+        "explanation": "既存クライアントが中間成果物を復元待ちなしに読む要件に合わない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon S3 — ストレージクラスの選択",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html"
+    },
+    "learning": {
+      "reason": "中間成果物をS3 One Zone-IAへ移す。アクセスは即時で、単一AZに保管するための条件も満たす。",
+      "concept": "S3 One Zone-IAは、アクセス頻度が低く再生成できるデータに向く。失ってはいけないデータの唯一のコピーを、同じように単一AZだけに置かない。"
+    },
+    "similarityGroup": "s3-one-zone-ia-recreatable-az-loss-accepted-direct-access"
+  },
+  {
+    "id": "saa-c03-cost04-006",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "移行後のデータベースにも共通の割引を適用する",
+    "prompt": "今後1年は、割引対象となるAWSデータベースの利用額に安定した下限がある。現在は割引対象のRDS構成を使っている。契約期間中にその一部を別リージョンのAuroraと、割引対象となるDynamoDBの利用へ移す予定で、エンジンや台数は固定できない。試算した対象利用分に対し、複数年契約を新たに結ばずに、移行先にも適用できる1年の割引はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "現在のRDSのリージョンとエンジンのリザーブドDBインスタンスを購入し、移行後のDynamoDBにもその割引が移るとみなす。",
+        "explanation": "現在のRDS向け割引を、別サービスのDynamoDB利用へ移せない。"
+      },
+      {
+        "id": "B",
+        "text": "現在利用していないDynamoDBのプロビジョンド容量だけを予約し、現行RDSも同じ契約で割り引く。",
+        "explanation": "DynamoDBの予約容量は対応するDynamoDB使用向けで、RDSへ共通の割引を適用しない。"
+      },
+      {
+        "id": "C",
+        "text": "対象のデータベース利用をDatabase Savings Plansでまとめ、安定して見込める最低利用額を1年間の時間あたりのコミットメントとして設定する。",
+        "explanation": "対象のサービス間やリージョン間の移行があっても、適用範囲内の利用へ充当できる。"
+      },
+      {
+        "id": "D",
+        "text": "Compute Savings Plansを購入し、移行前後のマネージドデータベース料金をその割引へ含める。",
+        "explanation": "Compute Savings PlansはEC2、FargateやLambdaなどの対象コンピューティング向けである。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS Savings Plans — データベース向けのSavings Plans",
+      "url": "https://docs.aws.amazon.com/savingsplans/latest/userguide/plan-types.html"
+    },
+    "learning": {
+      "reason": "対象の利用額の下限分をDatabase Savings Plansでコミットする。対象のサービス、エンジン、リージョンが変わっても適用範囲内なら割引が追従する。",
+      "concept": "Database Savings Plansは対応データベースの利用に対する時間あたりのコミットメントである。特定エンジンや容量を予約する契約とは適用範囲が異なる。"
+    },
+    "similarityGroup": "database-savings-plan-supported-engine-and-region-migration"
+  },
+  {
+    "id": "saa-c03-cost04-007",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "物理ソケットへの割り当てを確認できるEC2を選ぶ",
+    "prompt": "既存のソフトウェア契約では、許可された構成の範囲内で、ライセンスを物理ソケットとコアに関連付けて使う。契約担当者には、ライセンスをAWSへ持ち込めることを確認済みで、ライセンス込みのインスタンス料金を新たに選ぶ必要はない。専用サーバー上での配置と物理コア数を把握しながらEC2を管理するにはどうすればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "EC2 Dedicated Instancesだけを使い、利用者が任意の物理ホストIDとソケット配置を管理する。",
+        "explanation": "Dedicated InstancesではDedicated Hostと同等のホスト可視性や配置制御を得られない。"
+      },
+      {
+        "id": "B",
+        "text": "EC2 Dedicated Hostに対象のインスタンスを配置し、ホストの物理ソケットとコアの情報を契約上の記録に使う。",
+        "explanation": "物理ホストと配置を把握し、前提で認められている持ち込み条件を管理できる。"
+      },
+      {
+        "id": "C",
+        "text": "共有テナンシーのEC2でリザーブドインスタンスを購入し、同じ割引の購入IDを物理サーバーのIDとして使う。",
+        "explanation": "料金の予約は、占有する物理ホストやソケットの可視性を提供しない。"
+      },
+      {
+        "id": "D",
+        "text": "クラスタープレイスメントグループを作り、グループ名から物理ソケットを確定する。",
+        "explanation": "近接配置の機能であり、ライセンスに必要な専用ホストの情報を提供しない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon EC2 — Dedicated Hostsとライセンス",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/dedicated-hosts-overview.html"
+    },
+    "learning": {
+      "reason": "EC2 Dedicated Hostを使い、対象ホストのソケット・コアやインスタンス配置を確認して契約条件に従う。",
+      "concept": "Dedicated HostとDedicated Instanceはどちらも専用のハードウェアを使える。物理ホストの情報と配置を利用者が管理する用途では、Dedicated Hostを選ぶ。"
+    },
+    "similarityGroup": "ec2-dedicated-host-required-socket-core-byol"
+  },
+  {
+    "id": "saa-c03-perf04-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "DynamoDBの絞り込みで空ページがあっても次のデータを探す",
+    "prompt": "DynamoDBのQueryで、同じパーティションキーを持つ項目を古い順に読む。変更できない非キー属性に対してFilterExpressionを適用している。Limit=20で実行したところ、応答のCountは0だったが、LastEvaluatedKeyは返された。1回の操作で読み取る項目数の上限を維持しながら、後続の一致項目を取りこぼさないために、クライアントでは何を行うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "同じ条件を維持し、LastEvaluatedKeyを次のExclusiveStartKeyに指定してQueryを続ける。",
+        "explanation": "読み取り上限を保ったまま評価済みの範囲の後から進められ、空のページの後も確認できる。"
+      },
+      {
+        "id": "B",
+        "text": "Countが0のため、他に一致し得る項目はないとみなして終了する。",
+        "explanation": "フィルターで全件が除外されたページの次にも、未評価の項目が残る場合がある。"
+      },
+      {
+        "id": "C",
+        "text": "Limitを20にしたことで必ず20件の一致が返るまで、同じ開始位置でQueryを繰り返す。",
+        "explanation": "Limitはフィルター前の評価に作用し、同じ位置から繰り返しても先のページへ進めない。"
+      },
+      {
+        "id": "D",
+        "text": "ProjectionExpressionだけを設定し直し、同じ開始位置の評価結果からキーの継続要否を推測する。",
+        "explanation": "返す属性を変えても、どこまで評価したかを示す継続キーの代わりにはならない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon DynamoDB — Queryのページ処理",
+      "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html"
+    },
+    "learning": {
+      "reason": "応答のLastEvaluatedKeyを次のQueryのExclusiveStartKeyに渡す。Countが0でも次ページの読み取りを継続する。",
+      "concept": "Limitが制限するのは1回の処理で評価する項目数であり、フィルターを適用したあとの一致件数ではない。続きの検索が必要かどうかは、応答に返る次のキーで判断する。"
+    },
+    "similarityGroup": "dynamodb-query-filter-limit-evaluated-items"
+  },
+  {
+    "id": "saa-c03-perf04-core-004",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "CloudFrontのエッジで更新可能なURL対応表を使う",
+    "prompt": "CloudFrontで、多数の旧URLを新しいパスに振り分ける。キャッシュを確認する前に、リクエストのURIを変更する。対応表は頻繁に変わるため、関数コードをそのたびに再デプロイしたくない。リクエスト本文も外部ネットワークへの問い合わせも使わない。CloudFront内のマネージドな低遅延のキーバリュー機能を組み合わせるには、どの構成を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "オリジンのALBでパスのルールを書き換え、CloudFrontのキャッシュ確認後に処理する。",
+        "explanation": "CloudFrontのエッジでキャッシュ前に処理する要件に合わない。"
+      },
+      {
+        "id": "B",
+        "text": "CloudFront Functionsに対応表をハードコードし、追加するたびに関数コードを発行し直す。",
+        "explanation": "エッジでは処理できるが、対応表を関数とは別に更新できない。"
+      },
+      {
+        "id": "C",
+        "text": "Lambda@Edgeのオリジンリクエストでのみ処理し、毎回外部のデータベースを参照する。",
+        "explanation": "キャッシュヒット時に処理せず、外部照会を避ける要件にも合わない。"
+      },
+      {
+        "id": "D",
+        "text": "CloudFront FunctionsのビューワーリクエストでKeyValueStoreの対応表を参照してURIを変える。",
+        "explanation": "必要なパス処理をキャッシュ前に行え、関数と対応表を別に更新できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon CloudFront — CloudFront KeyValueStore",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/kvs-with-functions.html"
+    },
+    "learning": {
+      "reason": "CloudFront FunctionsのJavaScriptランタイム2.0をビューワーリクエストで実行し、関連付けたKeyValueStoreの値でURIを書き換える。",
+      "concept": "CloudFront KeyValueStoreは関数コードと設定データを分けられる。ビューワーリクエストの関数はキャッシュ確認前の要求を変更できる。"
+    },
+    "similarityGroup": "cloudfront-functions-kvs-viewer-uri-static-map"
+  },
+  {
+    "id": "saa-c03-perf04-extra-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "CloudFrontからWebSocketの接続をオリジンへ渡す",
+    "prompt": "ブラウザーはCloudFront経由で、WebSocketに対応したHTTPSのカスタムオリジンに接続する。CloudFront経由の通常のGETリクエストは成功する。しかし対象のキャッシュビヘイビアでは、オリジンリクエストポリシーがWebSocketハンドシェイクに必要なSec-WebSocket-KeyとSec-WebSocket-Versionを転送していない。オリジンとアプリを変えずにどう直すか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "WebSocketのハンドシェイクをファイル配信用のS3オリジンへ転送し、同じ接続を維持する。",
+        "explanation": "S3の静的ファイル配信は、対象アプリの双方向接続を終端しない。"
+      },
+      {
+        "id": "B",
+        "text": "必要ヘッダーを転送しないまま、該当ビヘイビアのキャッシュTTLだけを0にする。",
+        "explanation": "キャッシュの有無を変えても、オリジンへ渡すヘッダーは変わらない。"
+      },
+      {
+        "id": "C",
+        "text": "対象ビヘイビアのオリジンリクエストポリシーで、Sec-WebSocket-KeyとSec-WebSocket-Versionを転送する。",
+        "explanation": "CloudFrontを通過した後も必要なアップグレード情報をオリジンに渡せる。"
+      },
+      {
+        "id": "D",
+        "text": "ビューワー側のCloudFront設定でHTTP/3を有効にするだけにする。",
+        "explanation": "ビューワー向けのプロトコル設定では、オリジンリクエストで不足するヘッダーを補えない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon CloudFront — WebSocketの利用",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/distribution-working-with.websockets.html"
+    },
+    "learning": {
+      "reason": "WebSocket用のビヘイビアで、ハンドシェイクに必要な2つのヘッダーがオリジンへ送られるポリシーを設定する。",
+      "concept": "WebSocketはHTTPのアップグレードで接続を始める。CloudFrontを使う場合も、必要なリクエストヘッダーがオリジンへ届かなければならない。"
+    },
+    "similarityGroup": "cloudfront-websocket-long-lived-connection"
+  },
+  {
+    "id": "saa-c03-perf04-extra-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "Kinesisのバッチが一部失敗したときの再試行範囲を判断する",
+    "prompt": "LambdaのKinesisイベントソースマッピングでは、ReportBatchItemFailuresが有効である。1つのシャードのシーケンス番号100〜104を同じバッチで処理したところ、101と103が失敗した。Lambda関数は正常終了し、失敗した両方のIDを応答に含めた。バッチ分割は使わない。繰り返し処理しても結果が変わらないように設計する場合、どの範囲が再試行の対象になり得るか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "101と103だけが再試行され、成功した102と104は同じバッチで絶対に再配信されない。",
+        "explanation": "Kinesisは最も小さい失敗位置から進み直すので、後にある成功済みレコードも再処理され得る。"
+      },
+      {
+        "id": "B",
+        "text": "最後に失敗した103から再試行し、101の失敗は次のシャードへ送られる。",
+        "explanation": "最も後の失敗ではなく、最も先の失敗シーケンスを使う。"
+      },
+      {
+        "id": "C",
+        "text": "一部が失敗した場合、最初の100から常に全件を再試行する。",
+        "explanation": "部分バッチ失敗の応答が認識されているため、最初の失敗より前を必ず再試行する方式ではない。"
+      },
+      {
+        "id": "D",
+        "text": "101をチェックポイントにして101以降を再試行する。後続の成功済みデータの再処理も考慮する。",
+        "explanation": "最も小さい失敗位置に戻るため、102以降への副作用も冪等にする必要がある。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS Lambda — Kinesisの部分バッチ応答",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/services-kinesis-batchfailurereporting.html"
+    },
+    "learning": {
+      "reason": "最も小さい失敗シーケンス101がチェックポイントになる。101以降のレコードは再試行の対象になり得る。",
+      "concept": "Kinesisの部分バッチ応答では、失敗した項目だけが個別に再配信されるわけではない。最も早く失敗した位置を、ストリームのチェックポイントとして使う。"
+    },
+    "similarityGroup": "lambda-kinesis-lowest-failed-sequence-replay-high-successes"
+  },
+  {
+    "id": "saa-c03-res04-core-003",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "通常用のALBが両方とも異常なときだけ待機先を使う",
+    "prompt": "3つのALBを同じRoute 53のDNS名で公開している。通常は東西のALBに約8対2で振り分け、3つ目は待機先とする。東西のどちらかが正常な間は、DNS応答に待機先を返さない。東西が両方とも異常で、待機先が正常なときだけ待機先を返したい。3つのAliasレコードすべてでターゲットの正常性を評価する。単一のレコードグループにどう設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "東西を80と20、待機先を1にする。",
+        "explanation": "平常時から待機先が非ゼロの候補になるため、東西が正常な間は選ばれない条件を満たさない。"
+      },
+      {
+        "id": "B",
+        "text": "東西を0、待機先を100にする。",
+        "explanation": "待機先が通常優先されるため、平常時の東西の振り分けが逆になる。"
+      },
+      {
+        "id": "C",
+        "text": "3つを等しい重みとし、待機先を選ぶのはキャッシュが無効のときだけとする。",
+        "explanation": "同じ重みでは待機先も平常時から含まれる。DNSのキャッシュ有無は待機条件を表さない。"
+      },
+      {
+        "id": "D",
+        "text": "重みを東80、西20、待機先0とし、3つとも正常性を評価する。",
+        "explanation": "正常な非ゼロレコードがあればそこへ分け、両方が異常のときに正常な待機先を候補にできる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon Route 53 — 重み付きルーティングとヘルスチェック",
+      "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-weighted.html"
+    },
+    "learning": {
+      "reason": "東西を重み80と20、待機先を0に設定する。正常性評価ではまず非ゼロのレコードが対象となる。",
+      "concept": "同じ重み付きグループの非ゼロレコードがすべて異常で、各レコードのヘルスを評価する設定では、Route 53は重み0の正常なレコードも考慮する。"
+    },
+    "similarityGroup": "route53-weighted-zero-fallback-only-nonzero-unhealthy"
+  },
+  {
+    "id": "saa-c03-res04-extra-001",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "S3のレプリカに付けた監査タグを元のバケットにも反映する",
+    "prompt": "S3バケットAから別リージョンのバケットBにオブジェクトを複製している。AからB、BからAへのレプリケーションルールはどちらも有効である。災害対策先のBで既存のレプリカに付けた監査タグを、Aにも反映したい。新規オブジェクトを複製する通常の設定に加え、どの設定を確認するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "両方のバケットのレプリケーションルールでレプリカ変更の同期を有効にし、通常の双方向ルールを維持する。",
+        "explanation": "両方向のルールに必要な設定を加え、Bのレプリカで行ったタグの変更をAへ戻せる。"
+      },
+      {
+        "id": "B",
+        "text": "AからBへのルールだけでレプリカ変更を同期し、BからAの設定は変えない。",
+        "explanation": "両方のバケット側の設定が必要である。AからBのみではBで行った変更を元へ戻せない。"
+      },
+      {
+        "id": "C",
+        "text": "Bのバージョニングを無効化し、同じタグをAと共有する。",
+        "explanation": "レプリケーションの前提を損ない、逆方向のメタデータ同期を有効にしない。"
+      },
+      {
+        "id": "D",
+        "text": "Bで同じ名前のタグをライフサイクルのフィルターに追加して、Aへタグを送信する。",
+        "explanation": "ライフサイクルのフィルターは対象オブジェクトの選択に使う。別バケットへのタグの同期機能ではない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon S3 — レプリカ変更の同期",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-for-metadata-changes.html"
+    },
+    "learning": {
+      "reason": "A→BとB→Aの両方でレプリカ変更の同期を有効にする。Bで行ったタグの変更はBからAへのルールで反映できる。",
+      "concept": "レプリカへのメタデータ変更を同期するには、通常の双方向レプリケーションに加えて、両バケットのルールでレプリカ変更同期を有効にする。"
+    },
+    "similarityGroup": "s3-replica-modification-sync"
+  },
+  {
+    "id": "saa-c03-sec04-001",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "外部ディレクトリの所属変更を複数のAWSアカウントの権限に反映する",
+    "prompt": "企業はSAMLに対応したIdPで社員のログインを管理している。開発グループと監査グループがあり、異動で所属が変わったら、次にAWSにログインするときの権限にも反映したい。利用者をAWSアカウントごとに登録せず、各アカウントで使える権限を一元的に割り当てたい。何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "各アカウントでIAMユーザーを作成し、外部グループとの対応を個別に更新する。",
+        "explanation": "対応関係を作ることはできるが、個人ごとの設定を作成・更新する必要がある。"
+      },
+      {
+        "id": "B",
+        "text": "外部IdPとのSAML接続だけで、Identity Centerの利用者とグループも自動的に登録されるとみなす。",
+        "explanation": "認証を連携するだけでは登録されない。ユーザーとグループの情報は別途Identity Centerに連携する必要がある。"
+      },
+      {
+        "id": "C",
+        "text": "IAM Identity Centerでフェデレーション認証とSCIM同期を構成し、アカウントごとに同期済みグループへ許可セットを割り当てる。",
+        "explanation": "中央でグループを同期して、対象アカウントへのAWSアクセスを個別のIAMユーザーに頼らず管理できる。"
+      },
+      {
+        "id": "D",
+        "text": "外部IdPのグループをIAM Identity Centerに同期し、全グループへ1つの共通アカウントの同じ許可セットだけを割り当てる。",
+        "explanation": "同期はできるが、対象アカウントと必要権限による区別がない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS IAM Identity Center — 外部IdPの自動プロビジョニング",
+      "url": "https://docs.aws.amazon.com/singlesignon/latest/userguide/provision-automatically.html"
+    },
+    "learning": {
+      "reason": "IdPをIAM Identity Centerに接続してユーザーとグループをSCIMで同期し、同期したグループと対象アカウントに許可セットを割り当てる。",
+      "concept": "SAMLのフェデレーションはログインに使用し、SCIMは外部IdPのユーザーとグループをプロビジョニングする。アカウントの権限は許可セットで管理する。"
+    },
+    "similarityGroup": "saa-sec04-identity-center-external-idp-groups"
+  },
+  {
+    "id": "saa-c03-sec04-004",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "VPC起点のS3アクセスポイントだけを分析アプリに使わせる",
+    "prompt": "分析アプリに、既存のS3汎用バケットの特定のプレフィックスだけを読み取らせたい。バケットポリシーで直接アクセスを拒否しつつ、権限の設定をアプリ用のアクセスポイントに委任できる。アクセスポイントに到達できるのは指定のVPCだけとする。利用するエンドポイントは構成済みである。どう設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "指定VPCをネットワークオリジンとするアクセスポイントに、分析ロールとプレフィックスを限定したアクセス許可を設定する。",
+        "explanation": "ネットワークを指定VPCに制限した上で、ロールとデータ範囲を絞れる。"
+      },
+      {
+        "id": "B",
+        "text": "ネットワークオリジンをインターネットにし、ロールとプレフィックスだけを指定する。",
+        "explanation": "IDと範囲は制限できるが、同じロールがVPC外から使うことまでは防がない。"
+      },
+      {
+        "id": "C",
+        "text": "バケットへの直接アクセスを拒否する既存設定を解除し、VPCからはバケットの公開エンドポイントへ直接接続する。",
+        "explanation": "アクセスポイントだけを許可する前提を失う。"
+      },
+      {
+        "id": "D",
+        "text": "インターネットオリジンのアクセスポイントに対し、アプリの配備先のサブネット名だけをタグに記録する。",
+        "explanation": "タグでネットワークオリジンがVPCへ変更されることはない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon S3 — VPCに制限したアクセスポイント",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-points-vpc.html"
+    },
+    "learning": {
+      "reason": "アクセスポイントのネットワークオリジンを指定VPCとし、アクセスポイントポリシーで対象ロールとプレフィックスを許可する。",
+      "concept": "バケットの委任とアクセスポイント側の許可は連携する。VPCオリジンの制限は、アクセスポイントへ要求を送れるネットワークを絞る。"
+    },
+    "similarityGroup": "saa-sec04-s3-access-point-vpc-origin"
+  },
+  {
+    "id": "saa-c03-sec04-005",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "予定されたECSタスクの起動に必要な権限を分ける",
+    "prompt": "EventBridgeルールからECSのRunTaskを実行する。アプリのタスクロールとECSタスク実行ロールは指定済みである。EventBridgeのターゲット用IAMロールには、対象タスク定義へのecs:RunTaskしか許可されていない。指定した2つのロールを渡す権限がないため、起動に失敗した。どの権限設定が必要か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "アプリのタスクロールに、EventBridgeのターゲットロールを引き受ける権限を付ける。",
+        "explanation": "アプリのタスクはまだ起動していない。RunTaskを要求する主体に必要な許可を追加する必要がある。"
+      },
+      {
+        "id": "B",
+        "text": "タスク実行ロールにecs:RunTaskを付け、ターゲットロールは現在の許可を維持する。",
+        "explanation": "実際に起動を要求するEventBridgeのロールに、他のロールを渡す許可が不足したままである。"
+      },
+      {
+        "id": "C",
+        "text": "EventBridgeのターゲット用ロールに、対象タスクロールとタスク実行ロールだけへのiam:PassRoleを追加する。",
+        "explanation": "ターゲット用ロールが、承認された両ロールをECSへ渡してタスクを起動できる。"
+      },
+      {
+        "id": "D",
+        "text": "EventBridgeターゲット用ロールへiam:ListRolesだけを追加し、対象のロール名を取得できれば起動できるものとする。",
+        "explanation": "ロール一覧の参照許可は、ECSへロールを渡す許可ではない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon ECS — EventBridgeのIAMロール",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/CWE_IAM_role.html"
+    },
+    "learning": {
+      "reason": "EventBridgeのターゲット用ロールへ、対象のタスクロールとタスク実行ロールについてiam:PassRoleを許可する。",
+      "concept": "EventBridgeのターゲット用ロールはAWS APIを呼ぶ。起動時に別のIAMロールをタスクへ渡す場合は、対象ロールに限定したPassRoleが必要になる。"
+    },
+    "similarityGroup": "eventbridge-target-ecs-passrole-task-and-execution"
+  },
+  {
+    "id": "saa-c03-sec04x-002",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "インターネット経路のないFargateがプライベートECRを使う",
+    "prompt": "標準のFargateプラットフォーム1.4.0以降を使い、インターネットへの経路がないプライベートサブネットでタスクを起動する。イメージは同じリージョンのプライベートECRに登録済みである。プルスルーキャッシュは使わず、タスク実行ロールに必要な許可は設定済みである。イメージの取得に必要な接続を2つ選べ。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "ecr.dkrだけを設定し、1.4.0以降でもECR APIへの経路は不要とみなす。",
+        "explanation": "対象のプラットフォームではECR API用とDocker用の両エンドポイントが必要である。"
+      },
+      {
+        "id": "B",
+        "text": "ecr.apiとecr.dkrのインターフェイスエンドポイントを作成し、DNSとセキュリティグループでタスクから使えるようにする。",
+        "explanation": "ECRのAPIとプライベートレジストリへ、インターネットを通さず接続できる。"
+      },
+      {
+        "id": "C",
+        "text": "ECS制御プレーンのエンドポイントだけを作り、イメージレイヤーもその経路から取得する。",
+        "explanation": "ECSの管理APIの経路は、ECRとS3に接続する経路の代わりにはならない。"
+      },
+      {
+        "id": "D",
+        "text": "必要なS3ゲートウェイエンドポイントを作成し、タスクが使うルートテーブルへ関連付ける。",
+        "explanation": "イメージレイヤーを保管するS3へインターネットなしに接続できる。"
+      },
+      {
+        "id": "E",
+        "text": "CloudWatch Logsのインターフェイスエンドポイントで、ECRとS3の要求をまとめて転送する。",
+        "explanation": "ログ用のエンドポイントではECRとS3のイメージを取得できない。"
+      }
+    ],
+    "correct": [
+      "B",
+      "D"
+    ],
+    "source": {
+      "label": "Amazon ECR — インターフェイスVPCエンドポイント",
+      "url": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html"
+    },
+    "learning": {
+      "reason": "ECRのAPIとDockerレジストリへのインターフェイスエンドポイントに加え、イメージレイヤーを取得するS3へのエンドポイントを設ける。",
+      "concept": "プライベートイメージの取得にはECRへの認証・レジストリ接続と、S3上のイメージレイヤーへの接続が関わる。"
+    },
+    "similarityGroup": "saa-sec04x-ecr-private-endpoints-s3"
+  },
+  {
+    "id": "saa-c03-sec04x-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "アクセス範囲の広すぎるシークレットポリシーの適用を防ぐ",
+    "prompt": "運用パイプラインは、Secrets Managerのシークレットごとに、承認済みロールを指定したリソースポリシーを適用する。アクセス範囲が広すぎるポリシーを送信した場合は、後から検出するのではなく、その場で適用を止めたい。現在のKMSキーと正しい個別ポリシーは変更しない。パイプラインで何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "PutResourcePolicyの呼び出しでBlockPublicPolicyを有効にする。",
+        "explanation": "Secrets Managerが対象のポリシーを評価し、広いアクセスを与えるポリシーは適用されない。"
+      },
+      {
+        "id": "B",
+        "text": "リソースポリシーはそのまま適用し、次の日のCloudTrail検索で広い許可を探す。",
+        "explanation": "後から調査できるが、誤って広いアクセスを許可するポリシーを適用する前に止めない。"
+      },
+      {
+        "id": "C",
+        "text": "秘密値のローテーション周期だけを短くする。",
+        "explanation": "秘密値を変えても、現在の値を取得できる権限の範囲を評価しない。"
+      },
+      {
+        "id": "D",
+        "text": "同じポリシーをAWS管理キーに関連付け、そのキーがシークレットの方針も自動検証するとみなす。",
+        "explanation": "KMSによる暗号化と、Secrets Managerのリソースポリシーの適用前検証は別の制御である。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "AWS Secrets Manager — リソースベースのポリシー検証",
+      "url": "https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_resource-policies.html"
+    },
+    "learning": {
+      "reason": "PutResourcePolicyでBlockPublicPolicyを有効にし、広いアクセスを与えるリソースポリシーが付与されるのを防ぐ。",
+      "concept": "Secrets Managerはシークレットのリソースポリシーを評価できる。保存済みのポリシーを監査するだけでは、適用前に防げない。"
+    },
+    "similarityGroup": "secrets-manager-put-resource-policy-block-public-validation"
+  },
+  {
+    "id": "saa-c03-cost05-002",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "共有アカウントの請求を個々のリソースまで集計する",
+    "prompt": "財務担当者は、複数チームが共用するAWSアカウントについて、リソースIDが使えるサービスの請求データをS3からSQLで毎日集計する。現在のCUR 2.0では、サービス単位でしか集計できない。サービスの使い方を変えず、今後は対応する利用明細の行を、個々のEC2などのリソースIDにひも付けたい。何を設定すればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "コスト配分タグだけを有効にし、個々のAWSリソースIDもサービス集計に自動的に含まれるとみなす。",
+        "explanation": "チームの区分を付けられても、出力の利用明細をリソース単位へ切り替える設定ではない。"
+      },
+      {
+        "id": "B",
+        "text": "CUR 2.0を月次だけに変更し、今までと同じサービス単位の列を出力する。",
+        "explanation": "期間を変えても、利用明細にリソースIDは追加されない。"
+      },
+      {
+        "id": "C",
+        "text": "AWS Budgetsの実績通知にサービスの集計を付け、SQLでリソースIDを推測する。",
+        "explanation": "サービス全体の集計から費用を発生させたAWSリソースのIDを確定できない。"
+      },
+      {
+        "id": "D",
+        "text": "CUR 2.0のINCLUDE_RESOURCESを有効にして、利用明細とline_item_resource_idをS3へ出力する。",
+        "explanation": "対応する利用のリソースIDを直接参照し、SQLで個々の費用を集計できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS Data Exports — CUR 2.0",
+      "url": "https://docs.aws.amazon.com/cur/latest/userguide/table-dictionary-cur2.html"
+    },
+    "learning": {
+      "reason": "CUR 2.0のINCLUDE_RESOURCESを有効にし、リソースIDの列をエクスポートに含める。",
+      "concept": "リソース粒度を指定すると対応する利用明細をリソース単位で出力できる。集計だけの場合に比べるとエクスポートは大きくなり得る。"
+    },
+    "similarityGroup": "cur2-data-export-resource-id-granularity"
+  },
+  {
+    "id": "saa-c03-perf05-001",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "RDS Proxyの共有接続で共通の初期化を一度だけ行う",
+    "prompt": "RDS for MySQLには、すでにRDS Proxy経由で接続している。プロファイルを見ると、各クライアントが接続を取得するたびに、同じ複数のSET文を実行している。そのうち特定の設定が、接続のピン留めを引き起こしている。設定値は全クライアントで必要で、バックエンド接続の既定値とは異なる。アプリ側のクライアントを変更できる場合、接続を多重化しながら、必要な初期設定を維持するにはどうするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "初期化クエリに共通SETを登録する。アプリ側のSETは既存のまま残し、プロキシが重複を取り除くようにする。",
+        "explanation": "プロキシはアプリから来るSETを削除しないので、同じ文が送られ、ピン留めの原因も残る。"
+      },
+      {
+        "id": "B",
+        "text": "クライアント側のSETを維持し、バックエンド接続を借りる待ち時間のみを短くする。",
+        "explanation": "待ち時間を変更しても不要なSETは減らず、再利用できる接続の割合を改善しない。"
+      },
+      {
+        "id": "C",
+        "text": "必要なSETをRDS Proxyの初期化クエリに登録し、同じSETの送信をアプリの接続処理から削除する。",
+        "explanation": "一貫した初期値を提供しながら、クライアント単位の初期化文が再利用を妨げる要因を取り除く。"
+      },
+      {
+        "id": "D",
+        "text": "初期化クエリを使わずピン留めフィルターだけを付け、同時にクライアントのSETを削除する。",
+        "explanation": "フィルターはピン留めの条件に作用する。必要な設定値を各バックエンド接続に設定しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon RDS — RDS Proxyの初期化クエリとピン留めフィルター",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy-best-practices.configuration.html"
+    },
+    "learning": {
+      "reason": "共通のSETをプロキシの初期化クエリに移し、アプリから削除する。新しいバックエンド接続を開いたときに一度実行され、クライアント接続ごとのSETに起因するピン留めを抑えられる。",
+      "concept": "初期化クエリはクライアントから届いたSETを除去しない。ピン留めフィルターでネットワーク越しのSET自体がなくなるわけでもない。設定値を全利用者で共有できる場合に初期化クエリに移す。"
+    },
+    "similarityGroup": "rds-proxy-move-shared-init-query"
+  },
+  {
+    "id": "saa-c03-perf05-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "AWS Batchで対応する入力の変換が終わるたびに集計を始める",
+    "prompt": "AWS Batchで、2,000個の入力それぞれを変換し、変換結果を集計する。例えば入力27の集計は、入力27の変換が成功してから始める。他の入力の変換が終わるのは待たない。両段階の子ジョブには共通のジョブ定義を使い、投入する親ジョブは段階ごとに1つに抑える。どのように構成するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "二つの配列ジョブを用意し、集計は変換の親ジョブ全体の成功を依存条件とする。",
+        "explanation": "入力ごとの整合性は保てるが、最も遅い変換の終了まで集計が始まらない。"
+      },
+      {
+        "id": "B",
+        "text": "二つの配列ジョブでそれぞれSEQUENTIALを指定する。",
+        "explanation": "各段階内の子ジョブを直列化する指定であり、段階をまたいで同じ番号の成功を待つ構成にならない。"
+      },
+      {
+        "id": "C",
+        "text": "4,000個の通常ジョブを個別に投入し、集計ジョブごとに変換ジョブのIDを指定する。",
+        "explanation": "依存の対応は作れるが、段階ごとに親ジョブ一つを投入する要件を満たさない。"
+      },
+      {
+        "id": "D",
+        "text": "変換と集計を、それぞれ2,000要素の配列ジョブとして投入する。集計側には変換へのN_TO_N依存関係を設定する。",
+        "explanation": "各集計は、対応する番号の変換が成功した時点で実行可能になり、他の入力の終了を待たない。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS Batch — 配列ジョブとN_TO_N依存関係",
+      "url": "https://docs.aws.amazon.com/batch/latest/userguide/array_jobs.html"
+    },
+    "learning": {
+      "reason": "二つの配列ジョブで同じサイズと入力の対応を使う。集計の配列ジョブに変換の配列ジョブへのN_TO_N依存関係を指定すると、集計の子ジョブは対応する変換の子ジョブの成功を待つ。",
+      "concept": "各コンテナはAWS_BATCH_JOB_ARRAY_INDEXで0始まりの自分の番号を知る。N_TO_Nは配列間で同じ番号を結び付け、SEQUENTIALは一つの配列内の実行を順にする。"
+    },
+    "similarityGroup": "aws-batch-array-index-dependencies"
+  },
+  {
+    "id": "saa-c03-perf05-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "EMRの新規クラスタでSpotを一定時間だけ待ち起動を継続する",
+    "prompt": "夜間のSpark処理のたびに、Amazon EMR on EC2クラスターを新しく作る。タスクノードには、互換性のある複数のインスタンスタイプを使える。通常はSpotで起動する。15分以内にSpot容量を確保できなければ、オンデマンドで不足分を確保して起動を続ける。外部のリトライ処理を追加しない場合、どの設定が要件を満たすか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "インスタンスフリートのSpot候補を増やし、起動時のタイムアウトアクションをクラスタ終了に設定する。",
+        "explanation": "候補の分散は有効だが、15分を超えるとクラスタが終了するため、オンデマンドで起動を継続できない。"
+      },
+      {
+        "id": "B",
+        "text": "タスク用インスタンスフリートのSpot候補を複数にし、起動時の調達タイムアウトを15分、アクションをSWITCH_TO_ON_DEMANDにする。",
+        "explanation": "新規クラスタの起動時にSpotを優先し、所定時間で不足する分の調達をオンデマンドへ切り替えられる。"
+      },
+      {
+        "id": "C",
+        "text": "Spotのみのインスタンスフリートを指定し、クラスタ起動後に適用するマネージドスケーリングの最大容量を増やす。",
+        "explanation": "起動後のクラスタの伸縮を設定しても、起動時にSpotが不足した場合の購入オプションは変わらない。"
+      },
+      {
+        "id": "D",
+        "text": "タスク用インスタンスフリートに必要な容量のすべてをオンデマンド目標として指定し、Spot目標は0とする。",
+        "explanation": "起動は可能だが、容量を得られる通常時にSpotを優先する要件を満たさない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon EMR — クラスタ起動時のプロビジョニングタイムアウト",
+      "url": "https://docs.aws.amazon.com/emr/latest/ManagementGuide/emr-provisioning-timeout-launch.html"
+    },
+    "learning": {
+      "reason": "タスク用インスタンスフリートで複数の候補タイプとSpot目標容量を指定し、起動時のSpot調達タイムアウトとオンデマンドへの切替を設定する。",
+      "concept": "起動時に使うSpot調達タイムアウトの切り替え設定は、新規クラスタのプロビジョニングに適用される。同じ仕組みがクラスタのリサイズ時にもオンデマンドへの切り替えを行うとは限らない。"
+    },
+    "similarityGroup": "emr-initial-fleet-spot-timeout-on-demand"
+  },
+  {
+    "id": "saa-c03-perf05-extra-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "Glue Sparkの各ワーカーのCPU数を維持しメモリを増やす",
+    "prompt": "対応リージョンで、AWS Glue 5.0のSparkバッチを実行している。現在はG.1Xのワーカーを使っている。ステージの並列度とCPUは十分だが、大きな結合を行うとエグゼキューターのメモリが不足する。ワーカー数と、ワーカー1台あたり4 vCPUは維持する。そのうえで、各ワーカーのメモリを32 GBに増やすにはどの設定を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "G.2Xに変更し、ワーカー数は維持する。",
+        "explanation": "32 GBになるが、ワーカー当たり8 vCPUになり要件から外れる。"
+      },
+      {
+        "id": "B",
+        "text": "R.1Xに変更し、ワーカー数は維持する。",
+        "explanation": "4 vCPUのままメモリを32 GBに増やせる。"
+      },
+      {
+        "id": "C",
+        "text": "G.1Xのままワーカー数を2倍にする。",
+        "explanation": "グループ全体のメモリは増える。各ワーカーのメモリは16 GBのままで、ワーカー数維持の要件も満たさない。"
+      },
+      {
+        "id": "D",
+        "text": "R.2Xに変更し、クラスタ全体のvCPU数が同じになるようワーカー数を減らす。",
+        "explanation": "ワーカー数とワーカー当たりのCPU数は維持されない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS Glue — ワーカータイプのCPUとメモリ",
+      "url": "https://docs.aws.amazon.com/glue/latest/dg/worker-types.html"
+    },
+    "learning": {
+      "reason": "R.1Xは4 vCPUで32 GBのメモリを提供する。G.1Xと同じワーカー数・vCPU数のまま、ワーカー当たりのメモリを増やせる。",
+      "concept": "Gタイプは汎用、Rタイプはメモリ最適化。ワーカーごとのCPUとメモリを比較し、対象リージョンとGlueバージョンで選べるタイプか確認する。"
+    },
+    "similarityGroup": "glue-r-worker-same-cores-memory"
+  },
+  {
+    "id": "saa-c03-res05-003",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "S3のアーカイブ原本を残し、監査期間だけ読み取れるようにする",
+    "prompt": "請求書をS3 Glacier Flexible Retrievalに保存している。今月の監査で、対象の請求書を一週間だけ読めるようにしたい。一時コピーは期間が過ぎると自動で利用できなくなり、アーカイブ原本は同じキーと保管クラスで残す。対象を削除するライフサイクルルールはない。どの操作が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "バケットのライフサイクルで対象のオブジェクトを7日後に失効させる。",
+        "explanation": "オブジェクトの有効期限を変更する設定で、原本を残したまま一時コピーだけを取り出す操作ではない。"
+      },
+      {
+        "id": "B",
+        "text": "対象オブジェクトにRestoreObjectを実行するとき、Daysを7にする。復元が完了してから元のキーで読み取る。",
+        "explanation": "復元済みの一時コピーを期限付きで読み取れ、元のアーカイブのキーと保管クラスは維持される。"
+      },
+      {
+        "id": "C",
+        "text": "復元するときの取得オプションをBulkにし、復元期間は指定しない。",
+        "explanation": "Bulkは復元に使う取得オプションであり、読み出せる期間を7日にする指定ではない。"
+      },
+      {
+        "id": "D",
+        "text": "復元してから同じキーをS3 Standardへ上書きし、S3 Standardオブジェクトを7日後に削除する。",
+        "explanation": "元のアーカイブを同じキーと保管クラスで維持できない構成で、一時コピーの期限付きアクセスの仕組みも使わない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon S3 — RestoreObjectの復元期間",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html"
+    },
+    "learning": {
+      "reason": "RestoreObjectでDaysに7を指定し、復元が完了して利用可能になってから同じキーで読む。元のアーカイブとは別に用意される一時コピーには指定した利用期間が設定される。",
+      "concept": "復元の所要時間を決める取得オプションと、復元済みコピーの有効期間は別の設定。長くオンラインで読める別コピーが必要なら、復元後にオンラインの保管クラスへコピーする。"
+    },
+    "similarityGroup": "s3-restore-temporary-copy-days"
+  },
+  {
+    "id": "saa-c03-res05-core-003",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "複数のEBSにまたがるデータを一緒に復旧できるようにする",
+    "prompt": "1台のEC2上で動くDBは、データとログを複数のEBSボリュームに分けて保存している。ボリュームの状態が同じクラッシュ時点でそろっていれば、DBはログを使って復旧できる。ボリュームごとに時点がずれると問題が起きる。アプリの書き込みを止めずに、指定したEBSボリュームを同じクラッシュ整合点で保護するには、どの操作を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "データ用とログ用のスナップショットを順に取り、同じタグを付ける。",
+        "explanation": "タグでまとめても、個別スナップショットでデータを捉えた時点は揃わない。"
+      },
+      {
+        "id": "B",
+        "text": "対象EC2から選択した複数データボリュームのスナップショットを、同じマルチボリューム操作で作成する。",
+        "explanation": "複数のボリュームをクラッシュ整合のあるセットとして保護できる。"
+      },
+      {
+        "id": "C",
+        "text": "データ用EBSだけをスナップショットにして、ログは復旧時点の現在のログ用EBSを使う。",
+        "explanation": "後から更新されたログと復旧するデータの時点が揃わない可能性がある。"
+      },
+      {
+        "id": "D",
+        "text": "別のEC2から同じEBSにMulti-Attachし、接続台数が増えれば各バックアップの時点が揃うとみなす。",
+        "explanation": "接続方法は変わっても、複数ボリュームのバックアップを同じ時点にそろえる機能ではない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon EBS — マルチボリュームスナップショット",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateSnapshots.html"
+    },
+    "learning": {
+      "reason": "EC2インスタンスを指定して、必要なボリューム群のマルチボリュームスナップショットを一度に作成する。",
+      "concept": "マルチボリュームスナップショットでは、グループのクラッシュ整合点を揃えられる。アプリケーションレベルの整合性が別途必要かは設計による。"
+    },
+    "similarityGroup": "ebs-create-snapshots-crash-consistent-multiple-db-volumes-together"
+  },
+  {
+    "id": "saa-c03-res05-core-006",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "異常のあるAZへ新しいALBトラフィックを送らない",
+    "prompt": "ALBを3つのAZで稼働させており、クロスゾーン負荷分散は無効にしている。1つのAZで外部の依存先に問題が起きた。ほかのAZには処理を引き受ける余力があり、対象のALBではARCのゾーンシフトが有効になっている。設定を作り直さず、問題のAZに新しいトラフィックを一時的に送らないようにするには、何を行うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "リージョン全体のALBのDNSレコードを削除する。",
+        "explanation": "正常な他AZへも到達できなくなるため、特定AZだけの退避にならない。"
+      },
+      {
+        "id": "B",
+        "text": "問題のAZで稼働している全ターゲットを直ちに終了する。",
+        "explanation": "一時的なトラフィック退避のために実行環境を削除してしまう。"
+      },
+      {
+        "id": "C",
+        "text": "ALBのアイドルタイムアウトだけを短くする。",
+        "explanation": "接続の時間は変わるが、新しいトラフィックを特定AZから外さない。"
+      },
+      {
+        "id": "D",
+        "text": "対象ALBで異常AZからのARCゾーンシフトを開始する。",
+        "explanation": "一時的に新しい要求を異常AZから外し、対応後に復帰できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Elastic Load Balancing — ALBのゾーンシフト",
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/zonal-shift.html"
+    },
+    "learning": {
+      "reason": "対象ALBと異常AZについてARCのゾーンシフトを開始し、期限付きで新しいトラフィックを残りのAZへ向ける。",
+      "concept": "ゾーンシフトは対象サービスのAZ単位で新しいトラフィックを退避できる。進行中の接続が終了するタイミングは別に考慮する。"
+    },
+    "similarityGroup": "arc-zonal-shift-alb-temporarily-stop-new-traffic-to-zone"
+  },
+  {
+    "id": "saa-c03-res05-core-008",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "単一プロデューサーの送信順をKinesisに保持する",
+    "prompt": "1台の注文プロデューサーが、同じ注文の状態遷移をAmazon Kinesis Data Streamsに書き込む。同じ注文には常に同じパーティションキーを使う。イベントの発生頻度は低く、次のイベントを追加する前に書き込み順を確定させたい。受信側では業務用の通し番号を使って並べ替えない。どのAPIの使い方が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "同じパーティションキーを指定してPutRecordsへ発生順にまとめ、失敗したレコードだけ後で再試行する。",
+        "explanation": "同じキーを指定しても、PutRecordsの一部成功や再試行でバッチ内の格納順は保証されない。"
+      },
+      {
+        "id": "B",
+        "text": "各イベントをPutRecordで並行送信し、レスポンスをイベント生成順にまとめる。",
+        "explanation": "レスポンスを手元で並べても、並行送信した書き込みがKinesisに追加された順は変えられない。"
+      },
+      {
+        "id": "C",
+        "text": "PutRecordでイベントごとに異なるパーティションキーを指定し、送信先を複数のシャードへ分散する。",
+        "explanation": "異なるキーが複数のシャードに分散すると、同じ注文のイベントの順序をシャードをまたいで保証できない。"
+      },
+      {
+        "id": "D",
+        "text": "同じキーでPutRecordを直列実行し、2件目以降では直前に成功した応答のシーケンス番号をSequenceNumberForOrderingに渡す。",
+        "explanation": "同一キーの同一プロデューサーによる連続したAPI呼び出しに対して、シーケンス番号の厳密な増加を指定できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon Kinesis Data Streams — PutRecordとPutRecords",
+      "url": "https://docs.aws.amazon.com/streams/latest/dev/developing-producers-with-sdk.html"
+    },
+    "learning": {
+      "reason": "同じプロデューサーから同じパーティションキーに送る場合、直前に成功したPutRecordが返すシーケンス番号を次のSequenceNumberForOrderingに指定すると、シーケンス番号を厳密に増加させられる。",
+      "concept": "PutRecordsはバッチ中の一部だけ失敗することがあり、書き込みの順序を保証しない。この方式の順序の範囲はプロデューサーとパーティションキーであり、別のプロデューサーやキーをまたぐ全順序を意味しない。"
+    },
+    "similarityGroup": "kinesis-putrecord-ordered-single-producer"
+  },
+  {
+    "id": "saa-c03-res05-core-011",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "注文の作成と在庫の引き当てを同時に確定する",
+    "prompt": "同じAWSアカウントの同じリージョンに、DynamoDBの注文テーブルと在庫テーブルがある。同じ商品に複数の注文が同時に入る。注文に必要な在庫がある場合だけ、注文レコードの作成と在庫の減算を両方とも確定したい。どちらかに失敗したとき、一方だけが書き込まれた状態が外部から見えてはならない。どの方法が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "先にGetItemの強整合読み取りで在庫を確認し、十分ならBatchWriteItemで注文と在庫の項目を置き換える。",
+        "explanation": "強整合読み取りの後に他の注文が在庫を更新できる。BatchWriteItemはバッチ全体の原子性も個別の条件式も提供しない。"
+      },
+      {
+        "id": "B",
+        "text": "TransactWriteItemsに注文項目の条件付きPutと、十分な在庫を条件にした在庫項目のUpdateを指定する。",
+        "explanation": "どちらかの書き込みや条件評価が失敗した場合は、注文と在庫の変更がまとめて取り消される。"
+      },
+      {
+        "id": "C",
+        "text": "先に注文項目を条件付きでPutItemし、在庫のUpdateItemが失敗したときだけ注文を削除する。",
+        "explanation": "補償削除までに他の読み手が作成済み注文を取得できる。途中状態を公開できない要件を満たさない。"
+      },
+      {
+        "id": "D",
+        "text": "在庫のUpdateItemを条件付きで実行し、DynamoDB Streamsのイベントを処理したLambdaで注文項目を作る。",
+        "explanation": "ストリームによる更新は非同期であり、在庫だけが先に引き当てられた状態が観測される。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon DynamoDB — トランザクションの仕組み",
+      "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html"
+    },
+    "learning": {
+      "reason": "TransactWriteItemsに注文項目の条件付きPutと、在庫が足りる場合にだけ減算する条件付きUpdateを含める。同じアカウントとリージョンの異なる項目を、テーブルをまたいで原子的に変更できる。",
+      "concept": "条件は在庫項目のUpdateに直接含める。同じトランザクションで一つの在庫項目へConditionCheckとUpdateを別々に指定することはできない。"
+    },
+    "similarityGroup": "dynamodb-inventory-transaction-conditional-order"
+  },
+  {
+    "id": "saa-c03-sec05-002",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "既存のEC2ノードでEKS Pod Identityを構成する",
+    "prompt": "EKSのEC2マネージドノードグループで、発注アプリだけに指定のS3バケットの読み取りを許可したい。クラスターごとにIAM OIDCプロバイダーを追加せず、EKSのAPIを使って、指定の名前空間とKubernetesサービスアカウントにIAMロールを関連付ける。クラスターではEKS Auto Modeを使っていない。どの構成が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "IAMロールを作成して、既存ノードロールの信頼ポリシーにアプリのサービスアカウント名だけを追加する。",
+        "explanation": "AWS IAMは通常のノードロールの信頼ポリシーだけでKubernetesのワークロードを識別しない。"
+      },
+      {
+        "id": "B",
+        "text": "サービスアカウントにロールARNをアノテーションとして指定する。IAM OIDCプロバイダーとPod Identity Agentはいずれも使わない。",
+        "explanation": "このIRSA用のアノテーション単体ではOIDCによる信頼を設定できず、Pod Identityの関連付けにもならない。"
+      },
+      {
+        "id": "C",
+        "text": "Pod Identity Agentを導入する。pods.eks.amazonaws.comを信頼する専用ロールを作成し、Pod Identity Associationで対象の名前空間とサービスアカウントに関連付ける。",
+        "explanation": "EKSの関連付けによりワークロードが専用ロールを利用でき、ロール引き受けにクラスターごとのIAM OIDCプロバイダーは不要。"
+      },
+      {
+        "id": "D",
+        "text": "EKS Pod Identity Associationでサービスアカウントを専用ロールへ関連付ける。通常のEC2ノードでもエージェントは不要なので追加しない。",
+        "explanation": "指定の通常のEC2ノードでは、Pod Identityの資格情報をPodに提供するためのエージェントが必要。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon EKS — EKS Pod Identityの構成要素",
+      "url": "https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html"
+    },
+    "learning": {
+      "reason": "EKS Pod Identity AgentをEC2ノードへ導入し、Pod Identity Associationで名前空間とサービスアカウントを専用ロールに結び付ける。ロールはEKSのPod Identityサービスプリンシパルを信頼する。",
+      "concept": "Pod IdentityとIRSAはいずれもPodに一時資格情報を提供できる。一般的なEC2ノードでのPod IdentityはエージェントとEKSの関連付けを使い、IRSAはクラスターのIAM OIDCプロバイダーとサービスアカウントのアノテーションを使う。"
+    },
+    "similarityGroup": "eks-pod-identity-agent-association"
+  },
+  {
+    "id": "saa-c03-sec05-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "GitHub ActionsのOIDCによるロール引き受けを特定のリポジトリとブランチに限定する",
+    "prompt": "GitHub ActionsからAWSへデプロイする。本番ロールの引き受けに長期キーは使わない。引き受けを許可するのは、既定のsubject形式を使う特定のリポジトリのmainブランチだけである。GitHub Environmentsは使わない。OIDCプロバイダーは構成済みで、audienceはsts.amazonaws.comを使う。信頼ポリシーをどの条件で制限するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "GitHubのOIDCプロバイダーを指定し、audを固定する。subは同じ組織内の任意のリポジトリとブランチに一致させる。",
+        "explanation": "組織には制限できるが、他のリポジトリやブランチも対象になる。"
+      },
+      {
+        "id": "B",
+        "text": "GitHubのOIDCプロバイダーを指定し、audを固定する。subは対象リポジトリ内の任意のrefに一致させる。",
+        "explanation": "同じリポジトリの別ブランチやタグを排除できない。"
+      },
+      {
+        "id": "C",
+        "text": "GitHubのOIDCプロバイダーを指定し、audをsts.amazonaws.com、subを対象リポジトリのrepo:OWNER/REPO:ref:refs/heads/mainに固定する。",
+        "explanation": "OIDCトークンのsub条件をリポジトリとブランチへ限定し、引受対象を絞れる。"
+      },
+      {
+        "id": "D",
+        "text": "GitHubのOIDCプロバイダーを指定し、audに対象リポジトリとブランチの文字列を入れる。subは条件に含めない。",
+        "explanation": "リポジトリとブランチの情報はこのトークンのsubで検証する。audの変更は指定されたトークンとも一致しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS IAM — GitHub ActionsのOIDC信頼条件",
+      "url": "https://aws.amazon.com/blogs/security/use-iam-roles-to-connect-github-actions-to-actions-in-aws/"
+    },
+    "learning": {
+      "reason": "OIDCロールの信頼ポリシーでsubクレームを限定すると、外部CIの引受境界を特定リポジトリ・ブランチへ絞れる。",
+      "concept": "issuer、audience、subクレームを検証し、長期アクセスキーをCIに保存しない。"
+    },
+    "similarityGroup": "saa-sec05-github-oidc-trust-conditions"
+  },
+  {
+    "id": "saa-c03-sec05-004",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "使われたAWS操作から最小権限ポリシーのたたき台を作る",
+    "prompt": "移行ジョブのIAMロールには広い権限がある。同じアカウントのCloudTrail証跡には、検証運用中の60日分のEC2管理イベントが記録されている。ジョブは、インスタンスを起動するときに承認済みの特定のIAMロールを渡す。AWSの機能を使って利用実績から許可ポリシーの案を作り、起動に必要な権限を失わないよう適用前にレビューするには、どうすればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "組織を信頼ゾーンとする外部アクセス分析器の検出項目から、使用したすべてのEC2操作とiam:PassRoleを出力する。",
+        "explanation": "外部アクセス分析は信頼ゾーンの外へのアクセス経路を検出する。対象ロールの利用履歴から許可ポリシーを生成する機能とは異なる。"
+      },
+      {
+        "id": "B",
+        "text": "IAMのサービス最終アクセスの一覧を直接ポリシーへ変換し、EC2での操作履歴を確認せずec2:*を許可する。",
+        "explanation": "サービス単位の利用有無では、許可を必要なEC2アクションへ制限できない。"
+      },
+      {
+        "id": "C",
+        "text": "Access Analyzerで利用実績に基づくポリシーを生成し、そのまま置き換える。RunInstancesの記録があれば、生成したポリシーにはiam:PassRoleも必ず含まれる。",
+        "explanation": "IAMのPassRoleアクションはCloudTrailに独立したイベントとして記録されず、生成したポリシーに含まれない。"
+      },
+      {
+        "id": "D",
+        "text": "Access Analyzerのポリシー生成で証跡の60日分を使う。候補をレビューし、承認済みのロールに限るiam:PassRoleを補ってから適用する。",
+        "explanation": "実績のある操作をもとに許可を絞り、生成結果に含まれない既知の起動要件を手動で満たせる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS IAM — Access Analyzerのポリシー生成",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html"
+    },
+    "learning": {
+      "reason": "Access Analyzerのポリシー生成で対象ロールのCloudTrailアクティビティを使用し、結果のアクションやリソースを点検する。iam:PassRoleはログに独立したアクションとして記録されないため、必要な許可を承認済みロールに絞って追加する。",
+      "concept": "ポリシー生成は指定期間の履歴に基づく候補で、未実施の運用や全アクションを判断できない。S3などのデータイベントのアクション単位の把握やiam:PassRoleは生成結果に依存できない。"
+    },
+    "similarityGroup": "iam-policy-generation-review-passrole"
+  },
+  {
+    "id": "saa-c03-sec05m-001",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "API Gatewayのすべての入口にクライアント証明書の検証を適用する",
+    "prompt": "API GatewayのリージョンREST APIを、相互TLSを有効にしたカスタムドメインで取引先に公開する。既存のAPIステージの認証方式とバックエンドは変更できない。取引先がアクセスできる入口を、証明書を検証するカスタムドメインだけに絞るには、何を変更するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "相互TLSの信頼ストアをカスタムドメインに設定した状態で、デフォルトのexecute-apiエンドポイントを引き続き有効にする。",
+        "explanation": "カスタムドメインの相互TLSはデフォルトのエンドポイントに継承されない。"
+      },
+      {
+        "id": "B",
+        "text": "既定のexecute-apiエンドポイントは有効なまま、カスタムドメインのTLSセキュリティポリシーでTLS 1.2を必須にする。",
+        "explanation": "TLSのバージョンを制限しても、クライアント証明書は必須にならず、APIにアクセスできる入口も限定されない。"
+      },
+      {
+        "id": "C",
+        "text": "REST APIのデフォルトのexecute-apiエンドポイントを無効にして設定を反映し、相互TLSのカスタムドメインを接続先とする。",
+        "explanation": "デフォルトエンドポイントへの呼び出しは拒否され、相互TLSを設定した入口を使う構成になる。"
+      },
+      {
+        "id": "D",
+        "text": "デフォルトのexecute-apiエンドポイントは有効なまま、カスタムドメインに割り当てるサーバー証明書を更新する。",
+        "explanation": "サーバー証明書の更新だけでは、別の入口への接続もクライアント証明書の検証も制御しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon API Gateway — REST APIの相互TLS",
+      "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/rest-api-mutual-tls.html"
+    },
+    "learning": {
+      "reason": "デフォルトのexecute-apiエンドポイントを無効にし、既存ステージへ設定を反映する。取引先はクライアント証明書を検証するカスタムドメインから接続する。",
+      "concept": "相互TLSは設定したカスタムドメインで有効になる。複数のカスタムドメインをAPIに割り当てる場合は、許可対象の入口をすべて管理する。"
+    },
+    "similarityGroup": "api-gateway-rest-disable-default-mtls"
+  },
+  {
+    "id": "saa-c03-sec05x-004",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "変更後のVPCで意図しない到達可能性を検出する",
+    "prompt": "機密システムのEC2を保護したい。構成変更によって、インターネットゲートウェイからタグ付きの機密サブネットに到達できる経路が生じないかを検査する。テスト通信は送らず、EC2を1台ずつ列挙しない。許可済みの公開経路は検査の例外とする。構成を変更するたびに、同じ条件で分析するには何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "VPC Reachability Analyzerで単一の送信元・宛先間の到達可能性を一度だけ解析する",
+        "explanation": "特定の送信元と宛先間の経路を調べる機能で、個別の宛先を列挙せずスコープのルールと例外で検出する条件を満たさない。"
+      },
+      {
+        "id": "B",
+        "text": "Network Access Analyzerで一致条件と例外条件を含むアクセススコープを定義し、変更後に分析を実行する。",
+        "explanation": "スコープに基づいて構成上の経路を抽出し、意図して許可した経路は除外できる。"
+      },
+      {
+        "id": "C",
+        "text": "IAM Access AnalyzerでVPCルートテーブルを解析する",
+        "explanation": "IAM Access AnalyzerはIAMやリソースポリシーのアクセスを対象とし、VPCネットワークパスを分析しない。"
+      },
+      {
+        "id": "D",
+        "text": "VPC Flow Logsだけを保存し、ログから将来の設定変更による経路を予測する",
+        "explanation": "Flow Logsは実際に観測した通信を記録する。テスト通信なしで設定上許される経路を列挙する機能ではない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/vpc/latest/network-access-analyzer/what-is-network-access-analyzer.html",
+      "label": "Amazon VPC: Network Access Analyzer"
+    },
+    "learning": {
+      "reason": "Network Access Analyzerはアクセススコープを使って、ネットワーク構成上の意図しない到達可能性を検出する。",
+      "concept": "Network Access AnalyzerではMatchPathsで抽出し、ExcludePathsで承認済みの経路を除外する。変更後の検査は分析を再実行して行う。"
+    },
+    "similarityGroup": "saa-sec05x-vpc-network-access-analyzer"
+  },
+  {
+    "id": "saa-c03-cost06-003",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "DMSの同期を止めずに平時と繁忙時の容量を分ける",
+    "prompt": "データベース移行の準備期間中は、AWS DMSで変更データキャプチャーを続ける。初回ロードは完了しており、エンドポイントはDMS Serverlessに対応している。日中は書き込みが少ないが、大量更新が発生する時間帯もある。切り替え日までは処理を止めず、データを最新に保ちながら、更新の少ない時間帯の処理容量を減らしたい。どの設定が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "最小DCUと最大DCUの両方を繁忙時に必要な値にそろえて運用する。",
+        "explanation": "ピークには対応できるが、平時に割り当てを小さくできない。"
+      },
+      {
+        "id": "B",
+        "text": "低負荷の時間帯にレプリケーションを停止し、繁忙時に再開する。",
+        "explanation": "停止中は継続同期を維持できず、遅延やソースログ保持に依存する。"
+      },
+      {
+        "id": "C",
+        "text": "最小DCUと最大DCUを平時の容量でそろえ、繁忙時も同じ上限にする。",
+        "explanation": "負荷が増えたときに必要な処理容量まで拡大できない。"
+      },
+      {
+        "id": "D",
+        "text": "最小DCUを通常時に必要な容量にし、最大DCUを繁忙時の負荷を処理できる上限にして稼働させる。",
+        "explanation": "容量を固定したままにする必要がなく、継続レプリケーションと負荷に応じた容量調整を両立できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS DMS — Serverlessのキャパシティ設定",
+      "url": "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Serverless.Components.html"
+    },
+    "learning": {
+      "reason": "DMS Serverlessの最小DCUを平時に必要な小さい容量へ、最大DCUを測定した繁忙時に十分な容量へ設定する。変更レプリケーションを続けながら、負荷に応じて容量が増減する。",
+      "concept": "最小DCUは自動縮小できる下限で、最大DCUは増加できる上限。フルロード中は自動で縮小できないため、この設問では初回ロードを完了済みとした。"
+    },
+    "similarityGroup": "dms-serverless-cdc-scale-down-min-dcu"
+  },
+  {
+    "id": "saa-c03-cost06-004",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "待ち時間に余裕のあるBedrock推論をまとめて実行する",
+    "prompt": "夜間に数万件の記事を、既存のAmazon Bedrockの基盤モデルで分類する。入力は互いに独立しており、外部ツールの呼び出しも対話も行わない。翌日の処理が始まるまでに、結果が一括でそろえばよい。モデルとリージョンはバッチ推論と割引に対応しており、予定する処理時間も検証済みである。モデルを変えず、オンデマンドの同期呼び出しより費用を抑えるにはどうすればよいか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "JSONLの入力をS3に置き、同じ基盤モデルでバッチ推論を実行して結果をS3に保存する。",
+        "explanation": "非同期の処理にまとめ、対象モデルのバッチ推論料金を利用できる。"
+      },
+      {
+        "id": "B",
+        "text": "同じオンデマンドAPIを複数のワーカーから呼び出し、入力を並列に分配する。",
+        "explanation": "所要時間を短縮できる場合はあるが、各呼び出しには依然として同じオンデマンド料金が適用される。"
+      },
+      {
+        "id": "C",
+        "text": "記事ごとに異なる本文を無条件にキャッシュ対象にし、同じ同期APIのままで全件がキャッシュヒットすると見込む。",
+        "explanation": "異なる入力本文がすべて同じキャッシュ済み入力として再利用される根拠がなく、想定した費用削減にならない。"
+      },
+      {
+        "id": "D",
+        "text": "対話ができるように推論クライアントをストリーミングAPIへ変更する。",
+        "explanation": "出力の受け取り方の変更であり、バッチ推論の料金で処理される構成ではない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon Bedrock — 容量、パフォーマンス、推論コスト",
+      "url": "https://docs.aws.amazon.com/bedrock/latest/userguide/capacity-limits-cost-optimization.html"
+    },
+    "learning": {
+      "reason": "入力をS3のJSONLにまとめてバッチ推論ジョブを作る。同期応答を必要としない独立入力を処理し、割引対象のバッチ料金を使って結果をS3へ出力できる。",
+      "concept": "バッチ推論の可否と料金はモデルやリージョンによる。呼び出しごとの結果は出力に対応付けられるが、会話の往復を前提にした処理には適さない。"
+    },
+    "similarityGroup": "bedrock-async-batch-discount-supported-model"
+  },
+  {
+    "id": "saa-c03-cost06-005",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "共通基盤の費用を決められた比率で部門へ按分する",
+    "prompt": "AWS請求のコストカテゴリで、開発部門、販売部門、共通基盤の費用を区別している。財務部門は月次の確認画面で、共通基盤の費用を両部門に70%と30%で配賦し、配賦前後の金額を比較したい。AWS CURなどの元の明細データは変更せずに保存する。追加の集計処理を運用しない方法はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "両部門の費用に比例する分割方式を使い、毎月の部門費用の変化に応じて比率を決める。",
+        "explanation": "部門費用に合わせて比率が変動し、指定の固定比率を保てない。"
+      },
+      {
+        "id": "B",
+        "text": "共通基盤をソースとする固定分割ルールを作り、開発部門と販売部門を70対30の配賦先にする。",
+        "explanation": "指定した固定比率で按分し、元の料金データを変えず詳細画面で比較できる。"
+      },
+      {
+        "id": "C",
+        "text": "両部門のコストカテゴリへ同じ共通基盤の全額を通常の分類ルールで登録する。",
+        "explanation": "通常の分類は費用を比率で分配し、差分表示する機能ではない。"
+      },
+      {
+        "id": "D",
+        "text": "コスト配分タグの値を70と30に変更し、タグの数字だけでAWSに共通費を再配分させる。",
+        "explanation": "タグ値には分類の用途があるが、数値の文字列を指定しても固定分割を実行しない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS Billing — コストカテゴリの分割ルール",
+      "url": "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/splitcharge-cost-categories.html"
+    },
+    "learning": {
+      "reason": "共通基盤をソース、部門をターゲットにし、コストカテゴリで固定比率の分割ルールを設定する。コストカテゴリの詳細画面で按分前後の金額を確認できる。",
+      "concept": "分割ルールで計算する金額は詳細ページに表示される。CURやCost Explorerの元データを書き換える機能ではない。"
+    },
+    "similarityGroup": "cost-category-fixed-split-details-only"
+  },
+  {
+    "id": "saa-c03-cost06-006",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "共有EC2キャパシティ予約の未使用分だけを負担先へ移す",
+    "prompt": "Organizationsの同じ一括請求の下で、基盤アカウントがEC2キャパシティ予約を所有し、その予約を分析アカウントと共有している。リソースの管理権限は基盤側に残し、未使用容量の料金は分析側が負担することに合意した。使用中のインスタンスは、従来どおり、そのインスタンスを実行するアカウントへ請求する。AWSでの請求先をこの方針に合わせて変更する操作はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "予約をAWS RAMで共有した時点で、未使用分も自動で共有先へ均等に配分される。",
+        "explanation": "共有だけの場合、未使用容量は予約の所有者へ請求される。"
+      },
+      {
+        "id": "B",
+        "text": "コスト配分タグを分析チームの値に変更し、AWSの請求先アカウントを切り替える。",
+        "explanation": "タグはレポート上の分類に使えるが、予約の未使用分が請求されるアカウントは変更できない。"
+      },
+      {
+        "id": "C",
+        "text": "基盤側から分析側へ未使用容量の課金割り当てを申請し、分析側が承諾する。",
+        "explanation": "条件を満たす共有アカウントへ未使用分だけを割り当てられ、リソース所有権と既存インスタンスの課金は維持される。"
+      },
+      {
+        "id": "D",
+        "text": "基盤アカウントの予約を削除し、分析アカウントが新しい予約を作って基盤側へ共有する。",
+        "explanation": "予約の管理主体と予約自体が変わり、基盤側が既存予約を所有する条件に合わない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon EC2 — 共有キャパシティ予約の未使用分の課金割り当て",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/assign-billing.html"
+    },
+    "learning": {
+      "reason": "予約所有者から共有先の分析アカウントへ未使用分の課金割り当てを申請し、分析側で承諾する。未使用分だけが分析側へ移り、予約のリソース所有者は基盤側に残る。",
+      "concept": "予約の利用者は実行したインスタンスの料金を払い続ける。未使用分の割り当て先は一つで、予約の変更や取り消しの権限は付与されない。"
+    },
+    "similarityGroup": "ec2-capacity-reservation-billing-assignment-unused"
+  },
+  {
+    "id": "saa-c03-perf06-001",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "RDSのログ書き込みをデータI/Oから分ける",
+    "prompt": "RDS for PostgreSQLは、対応するDBクラスとio2 Provisioned IOPSストレージを使っている。書き込みが増えると、データページのI/Oとトランザクションログの書き込みが同じボリュームで競合する。既存のDBクラスとデータ用ボリュームは変えず、ログを物理的に別のストレージに置くには、どの機能を使うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "データ用ボリュームに対するプロビジョンドIOPSを増やす。",
+        "explanation": "追加性能で競合を軽減できる場合はあるが、ログを書き込むストレージは分離されない。"
+      },
+      {
+        "id": "B",
+        "text": "読み取り要求をリードレプリカへ移し、プライマリ側のストレージ設定は維持する。",
+        "explanation": "読み取りの負荷を分散しても、同じプライマリでデータと書き込みログが同じボリュームを使う構成は変わらない。"
+      },
+      {
+        "id": "C",
+        "text": "RDSの専用ログボリュームを有効にする。",
+        "explanation": "データ用ボリュームとは別のストレージにトランザクションログを配置できる。"
+      },
+      {
+        "id": "D",
+        "text": "Multi-AZを有効にし、スタンバイのログ用領域をプライマリの専用ボリュームとして使う。",
+        "explanation": "スタンバイを追加しても、プライマリのデータとトランザクションログを別ボリュームへ分離する設定にはならない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon RDS — DBインスタンスのストレージと専用ログボリューム",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Storage.html"
+    },
+    "learning": {
+      "reason": "専用ログボリュームを使うと、対応するRDS構成でトランザクションログをデータ用ストレージから分けられる。",
+      "concept": "容量とIOPSを単に増やす設定と、ログ書き込みのI/O経路を分ける専用ログボリュームは目的が異なる。"
+    },
+    "similarityGroup": "rds-dedicated-log-volume-write-latency"
+  },
+  {
+    "id": "saa-c03-perf06-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "低トラフィックSQSのLambda開始遅延を抑える",
+    "prompt": "標準SQSキューからLambdaを起動している。関数の初期化と下流サービスには余裕がある。大きな負荷がかかる時刻は事前に分かっているが、負荷が増えた直後、標準のイベントソースマッピングで取り込み容量が増えるまでに、キューで待ち時間が発生した。ポーリングに必要な最低容量を事前に確保しつつ、マッピングが拡大する上限も管理するには、何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Lambdaのプロビジョンド同時実行数だけを増やし、イベントソースマッピングは標準のままにする。",
+        "explanation": "関数の実行環境を事前確保する設定で、SQS取り込み用ポーラーの最小数は変わらない。"
+      },
+      {
+        "id": "B",
+        "text": "イベントソースマッピングの最大同時実行数だけを引き上げ、専用ポーラーは設定しない。",
+        "explanation": "マッピングから実行できる関数の上限を変えるが、ポーラーを事前確保しない。"
+      },
+      {
+        "id": "C",
+        "text": "SQSの可視性タイムアウトとLambdaの関数タイムアウトをともに延ばす。",
+        "explanation": "長時間処理や再配信に関する調整であり、負荷の開始時に用意するポーラーの容量を増やさない。"
+      },
+      {
+        "id": "D",
+        "text": "イベントソースマッピングでプロビジョンドモードを有効にし、ポーラー数の下限と上限を指定する。",
+        "explanation": "受信に使う専用ポーラーを事前確保し、最小と最大の間で拡大を制御できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS Lambda — SQSイベントソースマッピングのスケーリング設定",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html"
+    },
+    "learning": {
+      "reason": "イベントソースマッピングのプロビジョンドモードでSQS用の専用ポーラーを用意する。",
+      "concept": "同じイベントソースマッピングで、プロビジョンドモードと最大同時実行数の設定は併用できない。プロビジョンドモードでは、ポーラー数の上限を設定する。"
+    },
+    "similarityGroup": "lambda-sqs-provisioned-pollers-low-latency"
+  },
+  {
+    "id": "saa-c03-perf06-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "ALBでクライアントからターゲットまでgRPCを扱う",
+    "prompt": "HTTPSリスナーを持つALBで、EC2上のgRPCサービスを公開する。サービスのメソッドを使ってヘルスチェックを行い、gRPCステータスコードで成功を判定する必要がある。双方向ストリームも使用する。どのターゲットグループ設定を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "プロトコルバージョンをHTTP/2にし、通常のHTTPヘルスチェックで200を指定する。",
+        "explanation": "HTTP/2対応ターゲットへgRPCを渡せる場合はあるが、指定されたgRPCの成功コードでのヘルスチェック構成ではない。"
+      },
+      {
+        "id": "B",
+        "text": "プロトコルバージョンをgRPCにし、gRPCのメソッドパスと成功ステータスコードをヘルスチェックに設定する。",
+        "explanation": "ALBのgRPC用ルーティング、双方向ストリーム、ステータスコードによるヘルスチェックを使える。"
+      },
+      {
+        "id": "C",
+        "text": "リスナーのHTTPSは維持し、ターゲットグループではHTTP/1.1を使う。",
+        "explanation": "クライアント側のHTTPSを維持しても、gRPCの要求をHTTP/1.1設定のターゲットには転送できない。"
+      },
+      {
+        "id": "D",
+        "text": "ターゲットのgRPCポートをTCPのNLBで公開し、ポートに接続できることだけをヘルスチェックにする。",
+        "explanation": "TCPの接続可否だけでは、gRPCのメソッドが正常なことを指定のステータスで確認できない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+      "label": "ALB target group protocol version"
+    },
+    "learning": {
+      "reason": "HTTPSリスナーからgRPCバージョンのターゲットグループに転送する。ヘルスチェックにはパッケージ・サービス・メソッドと期待するgRPCコードを指定する。",
+      "concept": "ALBのビューワー側のHTTP/2と、ターゲット側のプロトコルバージョンは別々の設定である。"
+    },
+    "similarityGroup": "alb-http2-grpc-protocol-version"
+  },
+  {
+    "id": "saa-c03-perf06-core-001",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "閉域のワーカーにLambdaの大きな応答を逐次返す",
+    "prompt": "プライベートVPCのワーカーからLambdaを同期呼び出しし、最大30 MBの生成データを受け取る。ワーカーは、データの生成がすべて終わる前に、最初に生成された部分から処理を始める必要がある。インターネットには接続せず、中間保存先も増やさない。ストリーミングに対応したLambdaランタイムとAWS SDKを利用できる。どの構成が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Lambda用のインターフェイスVPCエンドポイントを作り、通常の同期Invokeのまま関数メモリを増やす。",
+        "explanation": "メモリを増やしても通常の同期応答のサイズ上限や一括返却の挙動は変わらない。"
+      },
+      {
+        "id": "B",
+        "text": "Lambda用のインターフェイスVPCエンドポイントを作り、SDKからInvokeWithResponseStreamでストリーミング対応関数を呼び出す。",
+        "explanation": "閉域のLambda API経路を維持し、大きな応答の到着した部分から処理できる。"
+      },
+      {
+        "id": "C",
+        "text": "VPC内からLambda関数URLを直接開き、関数URLのRESPONSE_STREAMをLambda APIのインターフェイスエンドポイントで解決する。",
+        "explanation": "Lambda APIのVPCエンドポイントは関数URLの閉域ストリーミング経路にならない。VPC内ではSDKのストリーミングAPIを使う。"
+      },
+      {
+        "id": "D",
+        "text": "Lambdaを非同期Invokeし、呼び出し元の同じ接続へ関数の出力が順次返るのを待つ。",
+        "explanation": "非同期呼び出しで即時に返るのは受理結果で、関数出力のストリームではない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS Lambda — ストリーミング応答とVPCからの呼び出し",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html"
+    },
+    "learning": {
+      "reason": "Lambda用インターフェイスVPCエンドポイントを用意し、AWS SDKのInvokeWithResponseStreamでストリーミング対応関数を呼び出す。全体の生成を待たずに応答の一部から消費できる。",
+      "concept": "通常のバッファー応答にはサイズ上限がある。ストリーミングは上限を広げるが、最初の6 MBを超えた後は帯域上限があるため、時間要件は実測する。"
+    },
+    "similarityGroup": "lambda-vpc-invoke-with-response-stream"
+  },
+  {
+    "id": "saa-c03-perf06-core-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "NLBで接続変換用の送信元ポート枯渇を緩和する",
+    "prompt": "サービスは、NLBのTCPターゲットグループに、バックエンドのIPアドレスとポートを1組登録している。クライアントIPの保持は無効のままにする。イベント時に短時間の新規接続が集中し、バックエンドのCPUと帯域には余裕がある一方、NLBのPortAllocationErrorCountは増加する。対応する別のバックエンドを用意できるが、クライアント側は変えられない。何を変更するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "クライアントIPの保持を無効のままにし、既存バックエンドのインスタンスを大きいサイズへ変更する。",
+        "explanation": "同じ宛先IPとポートに対するNLBの送信元ポート割り当ての枠は増えない。"
+      },
+      {
+        "id": "B",
+        "text": "現行のバックエンド一つのまま、ターゲットの登録解除遅延時間を増やす。",
+        "explanation": "削除対象の既存接続を処理する猶予であり、接続確立時のポート割り当てを増やさない。"
+      },
+      {
+        "id": "C",
+        "text": "クライアントIPを取得するためにProxy Protocol v2を有効化する。",
+        "explanation": "メタデータの送信を変える機能で、同じ宛先へのポートの枠は増えない。"
+      },
+      {
+        "id": "D",
+        "text": "別のIPで同じサービスを提供するバックエンドをターゲットグループへ追加する。",
+        "explanation": "新しい接続が複数の宛先へ分散され、一つの宛先への変換ポートの偏りを減らせる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Elastic Load Balancing — NLBターゲットグループとポート割り当て",
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html"
+    },
+    "learning": {
+      "reason": "別のバックエンドIPとポートの組み合わせを追加し、NLBが新規接続を分散できるようにする。NLBのIPと宛先からなる一組当たりのポート利用が分散される。",
+      "concept": "クライアントIPの保持を無効にすると、NLBが送信元ポートを割り当てる。PortAllocationErrorCountの増加は、変換に使うポートが不足していることを示す。ターゲットのCPU不足とは対処法が異なる。"
+    },
+    "similarityGroup": "nlb-port-allocation-extra-target-tuples"
+  },
+  {
+    "id": "saa-c03-perf06-extra-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "Kinesisの特定のシャードに集中する書き込みを分散する",
+    "prompt": "プロビジョンドのKinesisデータストリームで、1つのシャードの書き込みが上限に達した。他のシャードとコンシューマーには余裕がある。書き込みが多い複数のパーティションキーが同じシャードにあり、これらのキーを2つの子シャードに振り分けられるハッシュ境界が分かっている。各デバイスのパーティションキーを変えずに書き込みを分散するには、どの操作を行うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "対象のシャードと隣接するシャードを結合する。",
+        "explanation": "結合ではシャード数が減る。今のシャード内に集中したキーを二つの書き込み枠に分けられない。"
+      },
+      {
+        "id": "B",
+        "text": "同じシャード構成でコンシューマーに拡張ファンアウトを使う。",
+        "explanation": "コンシューマーの読み取り帯域を分離する機能で、書き込み先のハッシュ範囲は変わらない。"
+      },
+      {
+        "id": "C",
+        "text": "複数デバイスが同じパーティションキーを使うように統合する。",
+        "explanation": "キー単位の分散を失い、同じ書き込み先への集中を強める。"
+      },
+      {
+        "id": "D",
+        "text": "対象のシャードを求めたハッシュ境界で分割する。",
+        "explanation": "活発なパーティションキーが分割後に別々の子シャードへマッピングされる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/streams/latest/dev/kinesis-using-sdk-java-resharding-split.html",
+      "label": "Kinesis resharding"
+    },
+    "learning": {
+      "reason": "過負荷のシャードのハッシュ範囲を境界で分割し、多数のキーが複数の書き込み先に分かれるようにする。",
+      "concept": "一つのパーティションキー自体は分割後も一つの子シャードへ割り当てられる。リシャーディング時はコンシューマーが親シャードを先に処理するようにする。"
+    },
+    "similarityGroup": "kinesis-reshard-hot-partition-key"
+  },
+  {
+    "id": "saa-c03-perf06-extra-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "DynamoDBのオンデマンドテーブルで予告済みの負荷増加に備える",
+    "prompt": "販促の開始と同時に、現在のウォームスループットを超える書き込みがDynamoDBのオンデマンドテーブルに集中する。負荷テストでは、書き込みが複数のパーティションに均等に分散した。また、現在のテーブルと必要なGSIのサービスクォータ、設定済みの上限は、どちらも目標量を上回っている。オンデマンドモードを維持し、販促開始前に必要な処理容量を確実に準備するには何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "テーブルの設定済みの最大オンデマンド書き込み量だけをさらに上げる。",
+        "explanation": "最大値は制限であり、既に十分な上限を引き上げても開始時点で使えるウォームスループットは増えない。"
+      },
+      {
+        "id": "B",
+        "text": "テーブルと書き込みが増えるGSIのウォームスループットを事前に引き上げ、完了を確認する。",
+        "explanation": "設定した水準まで即時に処理できる容量を増やせる。オンデマンドという課金モードは維持できる。"
+      },
+      {
+        "id": "C",
+        "text": "オンデマンドのままAuto Scalingの最小プロビジョンド書き込み容量を追加する。",
+        "explanation": "プロビジョンド容量のAuto Scalingは別の容量モードに属し、指定された課金モードを維持したまま使う設定ではない。"
+      },
+      {
+        "id": "D",
+        "text": "販促開始後にオンデマンドが負荷を認識するまで待ち、事前の容量設定はしない。",
+        "explanation": "負荷に応じて拡大する仕組みはあるが、急増直後に必要な容量を事前確保できない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon DynamoDB — ウォームスループット",
+      "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/warm-throughput.html"
+    },
+    "learning": {
+      "reason": "テーブルおよび関連GSIのウォームスループットは、オンデマンドのまま事前に引き上げられる。",
+      "concept": "設定済みの最大値やクォータ、パーティションごとの偏りは別の制約になる。事前の引き上げには料金がかかる。"
+    },
+    "similarityGroup": "dynamodb-on-demand-warm-throughput-prewarm"
+  },
+  {
+    "id": "saa-c03-res06-001",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "オリジナル模試 2026-11",
+    "title": "リージョンの切り替え中に両方が停止するのを防ぐ",
+    "prompt": "ARCのルーティングコントロールで、プライマリとセカンダリのDNSフェイルオーバーを操作する。切り替え中に二つともOnになるのは問題ない。ただし、通常の更新操作で二つともOffになる変更は拒否したい。変更を監査するだけでなく、ARCでこの状態への遷移を防ぐにはどうするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "全コントロールを単一のゲーティングルールで保護し、担当者が操作中だけゲートをOnにする。",
+        "explanation": "更新権限の開閉はできるが、ゲートが開いた後に二つともOffになる結果を検査する条件ではない。"
+      },
+      {
+        "id": "B",
+        "text": "両方のDNSレコードのTTLを下げ、異常があればCloudTrailの検出をきっかけに復旧する。",
+        "explanation": "伝播や監査には作用するが、問題のある更新を適用前には拒否しない。"
+      },
+      {
+        "id": "C",
+        "text": "一つだけがOnになっていることを要求するルールを使い、切り替えの途中も同じ条件を課す。",
+        "explanation": "同時に二つをOnにできる条件を満たさない。"
+      },
+      {
+        "id": "D",
+        "text": "二つのルーティングコントロールを対象に、少なくとも一つがOnであることを要求するアサーションルールを作成する。",
+        "explanation": "更新後の状態に条件を課し、どちらもOffになる遷移を通常の更新操作では拒否できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/r53recovery/latest/dg/routing-control.safety-rules.html",
+      "label": "ARC routing control safety rules"
+    },
+    "learning": {
+      "reason": "アサーションルールは更新結果の条件を検証し、少なくとも一つがOnという安全条件を保つ。",
+      "concept": "ゲーティングルールは更新を許可する状態を制御する。アサーションルールは適用後に許容するルーティング状態を検査する。"
+    },
+    "similarityGroup": "arc-routing-control-safety-rule"
+  },
+  {
+    "id": "saa-c03-res06-core-002",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "正常なECSタスク3つを維持したまま置き換える",
+    "prompt": "Fargate上のECSサービスは標準のローリング更新を使う。希望タスク数は3で、すべて正常である。更新中も常に正常なタスクが3つ必要で、起動できるのは一時的にも合計4つまでとする。現在は最小ヘルシー率100%、最大割合125%で、ローリング更新を開始しても最初の置き換えが進まない。最小ヘルシー率を変えずに、何を変更するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "最大割合を130%へ変更する。",
+        "explanation": "3×1.30を切り捨てると3なので、新しいタスクを開始する枠がない。"
+      },
+      {
+        "id": "B",
+        "text": "最大割合を133%へ変更する。",
+        "explanation": "3×1.33は3.99で、切り捨てると3のままになる。"
+      },
+      {
+        "id": "C",
+        "text": "最大割合を134%へ変更する。",
+        "explanation": "上限が4になるため、既存の正常なタスク3つを残したまま、新しいタスクを1つ起動できる。"
+      },
+      {
+        "id": "D",
+        "text": "最大割合を200%へ変更する。",
+        "explanation": "上限は6となり、一時的にも4までに制限する条件を満たさない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon ECS — ローリングデプロイ時の置き換え",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html"
+    },
+    "learning": {
+      "reason": "最大割合を134%へ変更すると、希望数3に掛けた4.02を切り捨てた上限は4になる。旧タスクを先に停止せず、新しいタスクを一つ起動する余地ができる。",
+      "concept": "ローリングデプロイの最大割合は切り捨て、最小ヘルシー率は切り上げで評価される。希望数が少ない場合は割合の差があっても、開始または停止のための整数枠が生まれないことがある。"
+    },
+    "similarityGroup": "ecs-rolling-percent-integer-progress"
+  },
+  {
+    "id": "saa-c03-res06-core-005",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "DBのパスワード切り替え中にも新しい接続を成功させる",
+    "prompt": "アプリがDBへの接続に使う情報はSecrets Managerに保存している。対応するRDSエンジンのユーザー認証情報を、Lambdaで定期的に更新する。更新の途中でアプリがシークレットを取得しても、その情報で新しく接続できるようにしたい。同じ権限を持つログインを二つ使うことは許容するが、アプリには管理者権限を与えない。どの設定を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "単一ユーザー方式を採用し、同じユーザーのパスワード変更とシークレットの版更新の間も古いパスワードが有効だと見込む。",
+        "explanation": "同じDBユーザーのパスワード更新後、新しい接続では以前のパスワードで認証できない場合がある。"
+      },
+      {
+        "id": "B",
+        "text": "交互のユーザー方式を採用し、ユーザーを複製・更新できる資格情報をローテーション関数だけに持たせる。",
+        "explanation": "一方のログインを更新中も他方が使用でき、アプリに管理者権限は不要である。"
+      },
+      {
+        "id": "C",
+        "text": "シークレットの値を別リージョンへ複製し、単一DBユーザーの方式で古いパスワードを順次使う。",
+        "explanation": "シークレットの複製は、同じDB内で古いパスワードの有効性を確保しない。"
+      },
+      {
+        "id": "D",
+        "text": "アプリにDBの管理者資格情報を配布し、通常のユーザーがつながらない場合に管理者として接続する。",
+        "explanation": "アプリに管理者権限を与えない条件に反する。通常のアプリ用ログインの継続性も設けていない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS Secrets Manager — Lambdaによるローテーション方式",
+      "url": "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html"
+    },
+    "learning": {
+      "reason": "交互のユーザーによるローテーションを設定し、ローテーション関数には別シークレットでユーザー管理用の資格情報を与える。使用していないログインを更新してからアプリ用シークレットを切り替える。",
+      "concept": "単一ユーザーの方式ではDB側の更新とシークレット切り替えの間に、古い資格情報での新規接続が失敗する場合がある。交互方式の管理用資格情報は、アプリ用資格情報と分離する。"
+    },
+    "similarityGroup": "secrets-manager-db-rotation-alternating-users"
+  },
+  {
+    "id": "saa-c03-sec06-001",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "KMSグラントを特定の暗号化コンテキストへ制限する",
+    "prompt": "複数のテナントのデータを1つの対称KMSキーで暗号化している。暗号化コンテキストには必ずtenant-idが含まれ、それ以外の項目はデータの種類によって異なる。承認済みの担当者が復旧ロールにグラントを作成し、このグラントで復号できるのを指定したテナントのデータだけにしたい。復旧ロールには、ほかに復号の許可がない。グラントの作成時に何を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Decryptのみを許可し、EncryptionContextEqualsにtenant-id一つだけを設定する。",
+        "explanation": "復号時のコンテキスト全体の完全一致が必要になり、他のペアを含む正当なデータを復号できない。"
+      },
+      {
+        "id": "B",
+        "text": "暗号化コンテキスト制約を設けず、復旧ロールに対して同じキーのDecryptを許可する。",
+        "explanation": "グラントがテナントを区別せず、他テナントのための復号にも使われ得る。"
+      },
+      {
+        "id": "C",
+        "text": "Decryptのみを許可し、EncryptionContextSubsetに指定テナントのtenant-idを設定する。",
+        "explanation": "暗号化コンテキストに指定のペアが含まれていれば復号を許可できる。ほかのペアは、データの種類に応じて変えられる。"
+      },
+      {
+        "id": "D",
+        "text": "復旧ロールにGenerateDataKeyだけを許可し、EncryptionContextSubsetを設定する。",
+        "explanation": "適用範囲は絞れるが、既存データの復号に必要なDecryptを許可していない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS KMS — グラントの暗号化コンテキスト制約",
+      "url": "https://docs.aws.amazon.com/kms/latest/APIReference/API_GrantConstraints.html"
+    },
+    "learning": {
+      "reason": "対象テナントのペアがあることを条件にし、他にもペアがあるコンテキストを許可するにはEncryptionContextSubsetを使う。",
+      "concept": "グラントは追加の許可であり、同じロールの他の許可を制限しない。EncryptionContextEqualsでは復号要求の全ペアが制約と一致する必要がある。"
+    },
+    "similarityGroup": "saa-sec06-kms-grant-encryption-context"
+  },
+  {
+    "id": "saa-c03-sec06-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "複数の関連ドメインでWAFトークンを共有する",
+    "prompt": "同じ組織が管理する複数の関連Webドメインで、AWS WAFのトークン機能を使う。利用者が正規に取得したトークンを、許可した関連ドメイン間でだけ使えるようにしたい。無関係なドメインでは使えないようにするには、何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Web ACLを全リージョンへ複製する",
+        "explanation": "リージョン複製はドメイン間のトークン共有範囲を定義しない。"
+      },
+      {
+        "id": "B",
+        "text": "CloudFrontのTTLを長くする",
+        "explanation": "キャッシュTTLはWAFトークンの有効ドメインを制御しない。"
+      },
+      {
+        "id": "C",
+        "text": "全ドメインのCNAMEを同じ値へ変更する",
+        "explanation": "DNS設定はWAFトークンのドメイン許可リストを設定しない。"
+      },
+      {
+        "id": "D",
+        "text": "Web ACLのtoken domainsに許可する関連ドメインだけを追加する",
+        "explanation": "token domainsはWeb ACLのトークンを共有できる関連ドメインを明示的に定義する。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/waf/latest/developerguide/waf-tokens-domains.html",
+      "label": "AWS WAF: token domains"
+    },
+    "learning": {
+      "reason": "WAF token domainsでトークンを受け入れる関連ドメインを限定できる。",
+      "concept": "トークン共有を必要なドメインだけに絞り、Web ACLの他の検査ルールと組み合わせる。"
+    },
+    "similarityGroup": "saa-sec06-waf-token-domain-sharing"
+  },
+  {
+    "id": "saa-c03-sec06-core-001",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "取引先からのS3アクセスにも暗号化通信を求める",
+    "prompt": "Organizationsの監査OUに属する複数のメンバーアカウントにS3バケットがある。一部のバケットは、組織外の取引先のIAMロールにアクセスを許可している。許可済みの取引先には、引き続きHTTPSでアクセスさせたい。バケットごとの設定に頼らず、このOU内のS3リソースに対するIAMロールからの暗号化されていない通信を、組織側で拒否するには何を使うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "監査OUにSCPだけを適用し、そのOU内のバケットへアクセスする外部IAMロールにも拒否が適用されると見込む。",
+        "explanation": "SCPは対象メンバーのプリンシパルを制御する。別組織のプリンシパルが直接バケットへアクセスするときの権限は制限しない。"
+      },
+      {
+        "id": "B",
+        "text": "監査OUへ、対象S3リソースに対する暗号化されていない通信を拒否するRCPを適用する。",
+        "explanation": "S3リソース側の条件として適用でき、外部ロールであっても拒否条件の対象になる。"
+      },
+      {
+        "id": "C",
+        "text": "IAM Access Analyzerで外部の許可を可視化し、HTTPS以外の要求を分析結果が自動拒否すると見込む。",
+        "explanation": "可視化の機能であり、アクセスの認可時にその要求を拒否するポリシーは別に必要になる。"
+      },
+      {
+        "id": "D",
+        "text": "組織の各アカウントの内部担当ロールへアクセス許可境界を付け、取引先の外部ロールに適用されるものとする。",
+        "explanation": "許可境界は付けたIAMエンティティを制御する。自組織外のロールには引き継がれない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS Organizations — SCPとRCPで制御できる対象",
+      "url": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_authorization_policies.html"
+    },
+    "learning": {
+      "reason": "監査OUに、対象のS3操作で暗号化されていない通信を拒否するRCPを適用する。リソース側の権限に上限を設けるため、既存の許可がある組織外のロールにも、この拒否条件が適用される。",
+      "concept": "SCPは組織内の対象アカウントのプリンシパルを制御する。RCPは対応サービスのリソース側のアクセス条件を制御する。RCP単体はアクセスを許可しないため、HTTPSでの接続にも適切な既存の許可が必要になる。"
+    },
+    "similarityGroup": "org-rcp-s3-transport-resource-guardrail"
+  },
+  {
+    "id": "saa-c03-sec06-core-002",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "ルートごとのLambda認可結果を分けて再利用する",
+    "prompt": "API Gateway HTTP APIの複数のルートで、同じLambdaオーソライザーを使っている。オーソライザーは受け取ったトークンと対象ルートを検証し、許可か拒否かをシンプルレスポンスで返す。同じトークンでも、許可されるかどうかは操作によって異なる。トークンの認証方式とシンプルレスポンスは変更せず、キャッシュを使いながら判定をルートごとに分けるには、何を変更するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "AuthorizationヘッダーだけをIDソースにし、キャッシュの有効期間を短くする。",
+        "explanation": "再利用する時間は短くなるが、その間は同じトークンの別ルートにも同じ結果が使われ得る。"
+      },
+      {
+        "id": "B",
+        "text": "Authorizationヘッダーを削除し、$context.routeKeyだけをIDソースにする。",
+        "explanation": "ルートは分かれるが、同じルートを使う異なる認証トークンをキャッシュで区別できない。"
+      },
+      {
+        "id": "C",
+        "text": "オーソライザーのキャッシュを無効化し、毎回判定する。",
+        "explanation": "各要求を個別に検証できるが、有効な結果をキャッシュで再利用する要件を満たさない。"
+      },
+      {
+        "id": "D",
+        "text": "既存のAuthorizationヘッダーと$context.routeKeyの両方をオーソライザーのIDソースに設定する。",
+        "explanation": "結果の再利用範囲を同じトークンと同じルートに限定できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon API Gateway — HTTP APIのLambda認可とキャッシュ",
+      "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-lambda-authorizer.html"
+    },
+    "learning": {
+      "reason": "既存のAuthorizationヘッダーに加え、オーソライザーのIDソースに$context.routeKeyを指定する。トークンとルートの両方が同じ要求でだけキャッシュ上の認可結果を再利用できる。",
+      "concept": "シンプルレスポンスはキャッシュキーが同じ要求に同じ判定を返す。IDソースは認可キャッシュのキーを決め、HTTP統合やCDNのキャッシュ条件とは独立している。"
+    },
+    "similarityGroup": "apigateway-http-lambda-authorizer-per-route-cache"
+  },
+  {
+    "id": "saa-c03-sec06x-001",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "CloudFront経由だけでLambda Function URLへ到達させる",
+    "prompt": "一般利用者がLambda関数URLに送れるのは、特定のCloudFrontディストリビューションを経由するGETリクエストだけとしたい。利用者にはAWSの認証情報を配布せず、関数URLへの直接アクセスも許可しない。新規の関数URLとCloudFrontのオリジンをどう設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "関数URLをNONEにし、OACでオリジンリクエストへの署名だけを有効にする。",
+        "explanation": "認証なしの関数URL設定ではIAMによるアクセス元の限定ができず、OACの前提も満たさない。"
+      },
+      {
+        "id": "B",
+        "text": "関数URLをAWS_IAMにし、署名を行わない設定のOACを使う。一般利用者の要求をそのまま転送する。",
+        "explanation": "AWS資格情報を持たない一般利用者からの要求を、オリジンに対して署名しない構成ではIAM認証を満たせない。"
+      },
+      {
+        "id": "C",
+        "text": "関数URLをAWS_IAMにし、CloudFrontのOACで常に署名する。関数のポリシーでは対象ディストリビューションにCloudFrontの呼び出し許可を限定する。",
+        "explanation": "ビューワーに資格情報を持たせずに、CloudFrontからオリジンへの要求をIAMで認証・認可できる。"
+      },
+      {
+        "id": "D",
+        "text": "関数URLをAWS_IAMにしてOACで署名するが、CloudFrontへの許可をディストリビューションによらず付与する。",
+        "explanation": "指定したディストリビューションへの限定が実施されていない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html",
+      "label": "CloudFront: OAC for Lambda Function URLs"
+    },
+    "learning": {
+      "reason": "関数URLはAWS_IAM、OACは常に署名、関数側はCloudFrontのサービスプリンシパルと対象ディストリビューションのARNでスコープを限定する。",
+      "concept": "新規の関数URLではCloudFrontへlambda:InvokeFunctionUrlとlambda:InvokeFunctionの両方の許可が必要になる。"
+    },
+    "similarityGroup": "saa-sec06x-cloudfront-oac-lambda-url"
+  },
+  {
+    "id": "saa-c03-sec06x-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "ECRでリリースタグの上書きを禁止し、開発タグだけ更新できるようにする",
+    "prompt": "ECRでは、release-で始まるタグの上書きを禁止する。繰り返しビルドしたときに更新できるのは、dev-で始まるタグだけとしたい。どのリポジトリ設定が最も適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "全タグをMUTABLEにする",
+        "explanation": "releaseタグも上書きできる。"
+      },
+      {
+        "id": "B",
+        "text": "全タグをIMMUTABLEにする",
+        "explanation": "devタグの反復更新もできなくなる。"
+      },
+      {
+        "id": "C",
+        "text": "タグ不変性をIMMUTABLE_WITH_EXCLUSIONにし、dev-*を除外フィルターにする",
+        "explanation": "除外フィルター以外のタグを不変に保ち、devタグだけ更新可能にできる。"
+      },
+      {
+        "id": "D",
+        "text": "ライフサイクルポリシーだけを設定する",
+        "explanation": "保持・削除の設定でありタグ上書きを制御しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html",
+      "label": "Amazon ECR: tag mutability"
+    },
+    "learning": {
+      "reason": "IMMUTABLE_WITH_EXCLUSIONは除外タグだけ可変にできる。",
+      "concept": "リリースタグの上書きを防ぎながら、開発用のタグはビルドのたびに更新できるようにする。"
+    },
+    "similarityGroup": "saa-sec06x-ecr-tag-immutability-exclusion"
+  },
+  {
+    "id": "saa-c03-perf07-001",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "Valkeyの固定された読み取り接続をレプリカへ分散する",
+    "prompt": "ElastiCache for Valkeyはクラスターモードが無効で、プライマリと3台のリードレプリカがある。サービスは短時間なら古いキャッシュ値を許容し、読み取りにはリーダーエンドポイントを使う。ただし、アプリ全体で1本の永続TCP接続を共有しているため、1台のレプリカに読み取りが集中する。キーやクラスターモードを変更せず、読み取り負荷を複数のレプリカに分散するにはどうするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "リーダーエンドポイントに対して複数の読み取り接続を開き、DNSを適切に再解決する接続プールで負荷を分散する。",
+        "explanation": "DNSによって新規接続が異なるレプリカを使える構成にし、単一TCP接続への固定を解消できる。"
+      },
+      {
+        "id": "B",
+        "text": "レプリカを追加するが、同じ読み取りTCP接続を固定して使い続ける。",
+        "explanation": "追加したレプリカは新規の名前解決や接続には使えるが、既存のTCP接続をレプリカ間に再分配しない。"
+      },
+      {
+        "id": "C",
+        "text": "読み取り接続をプライマリエンドポイントへ向け、同時にレプリカを増やす。",
+        "explanation": "プライマリへ接続するため、増設したリードレプリカへの負荷分散にならない。"
+      },
+      {
+        "id": "D",
+        "text": "リーダーエンドポイントを維持し、同じTCP接続上のコマンドのパイプラインだけを増やす。",
+        "explanation": "通信往復はまとめられるが、一つの接続先に負荷が集中する状況は変わらない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon ElastiCache — クラスターモード無効のエンドポイント",
+      "url": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Endpoints.html"
+    },
+    "learning": {
+      "reason": "リーダーエンドポイントはレプリカのIPをDNSで返す。単一の接続は確立先のレプリカに留まるため、名前解決と接続を複数に分ける。",
+      "concept": "DNSリーダーエンドポイントはコマンドごとに振り分けるロードバランサーではない。実際の配分はDNSキャッシュと接続の再利用にも依存する。"
+    },
+    "similarityGroup": "valkey-read-from-replicas-eventual-consistency"
+  },
+  {
+    "id": "saa-c03-perf07-core-001",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "Fargateで測定済みのCPUとメモリ要件に合うサイズを選ぶ",
+    "prompt": "LinuxのFargateタスクに2つのコンテナを配置する。計測の結果、タスク全体で少なくとも1.5 vCPUと9 GiBのメモリが必要だと分かった。Fargateが対応する組み合わせの中から、必要以上のCPUとメモリを確保しない構成を選ぶ。どのタスク定義が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "タスクを1 vCPUと9 GiBにする。",
+        "explanation": "1 vCPUは要件を下回り、このCPUサイズで9 GiBのメモリも選べない。"
+      },
+      {
+        "id": "B",
+        "text": "タスクを1.5 vCPUと9 GiBにする。",
+        "explanation": "必要値は表せるが、Fargateタスクとして1.5 vCPUを指定できない。"
+      },
+      {
+        "id": "C",
+        "text": "タスクを2 vCPUと9 GiBにする。",
+        "explanation": "CPUとメモリの要件を満たし、Fargateの設定で許される最小の組み合わせである。"
+      },
+      {
+        "id": "D",
+        "text": "タスクを4 vCPUと9 GiBにする。",
+        "explanation": "組み合わせ自体は有効だが、2 vCPUで要件を満たすため余分なCPUを確保する。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon ECS — Fargateタスクの有効なCPUとメモリの組み合わせ",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-cpu-memory-error.html"
+    },
+    "learning": {
+      "reason": "FargateのCPUサイズは離散的で、1.5 vCPU以上の最小の対応値は2 vCPU。2 vCPUでは4〜16 GiBを1 GiB刻みで設定できるので9 GiBを選べる。",
+      "concept": "Fargateではタスク全体のCPUとメモリに対応する設定を選ぶ。コンテナ単位の設定だけで、非対応のタスクサイズが登録できるようにはならない。"
+    },
+    "similarityGroup": "ecs-fargate-resource-matrix-minimal-cpu-and-memory"
+  },
+  {
+    "id": "saa-c03-perf07-core-002",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "Kinesisのシャード数を保ってLambdaのバッチ処理を並列化する",
+    "prompt": "KinesisのレコードをLambdaで処理する。シャードの読み書きの帯域と、Lambdaの同時実行枠には余裕がある。現在、各シャードではバッチを1つずつ処理しており、IteratorAgeが増加している。各シャードには複数のパーティションキーがあり、レコードは集約されていない。ストリームを分割せず、同じキーの処理順を保ちながら、異なるキーの処理を並行させるにはどうするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "イベントソースマッピングでは並列度を変えず、関数の予約済み同時実行数だけを増やす。",
+        "explanation": "利用可能な関数の同時実行枠は増えるが、シャード内のバッチ並列度の設定は変わらない。"
+      },
+      {
+        "id": "B",
+        "text": "拡張ファンアウトを有効にするが、ParallelizationFactorは1に固定する。",
+        "explanation": "読み取り帯域を別に確保できても、一つのシャードから同時に処理するバッチ数は増えない。"
+      },
+      {
+        "id": "C",
+        "text": "最大バッチ処理時間枠を長くして、各シャードのバッチをより長くためる。",
+        "explanation": "レコードの蓄積条件の変更であり、同じシャード内でバッチを並行処理する指定ではない。"
+      },
+      {
+        "id": "D",
+        "text": "イベントソースマッピングのParallelizationFactorを増やし、IteratorAgeを監視する。",
+        "explanation": "既存のシャード内で処理を並列化し、パーティションキーごとの順序を維持できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS Lambda — Kinesisのシャード内のバッチ処理",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/with-kinesis.html"
+    },
+    "learning": {
+      "reason": "イベントソースマッピングのParallelizationFactorを1より大きくする。シャード内で複数のバッチを並列で処理し、パーティションキーごとの順序を維持する。",
+      "concept": "書き込みを分散するシャード分割や、コンシューマー用の読み取り帯域を分離する拡張ファンアウトは別の対策。この設問の制約はバッチ処理の並列度にある。"
+    },
+    "similarityGroup": "lambda-kinesis-increase-concurrent-batches-per-shard"
+  },
+  {
+    "id": "saa-c03-perf07-core-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "各ワーカーの実測をまとめてCloudWatchで全体のp99を求める",
+    "prompt": "複数のワーカーが、同じAPIの処理時間をミリ秒単位で測定する。すべての測定値は0以上で、ワーカー1台が1分間に記録する異なる値は150種類以内である。呼び出し元を区別するディメンションは不要である。各ワーカーが測定値をまとめて送信し、CloudWatchの同じメトリクスで全測定値のp99を表示する。どの送信形式が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "各ワーカーが1分間の最小、最大、合計、観測数だけをStatisticValuesで送信する。",
+        "explanation": "値が一般に異なるサンプルでは分布が失われ、全体のp99は計算できない。"
+      },
+      {
+        "id": "B",
+        "text": "同じメトリクスと期間で、実測値と各出現数をValuesとCountsで送信し、CloudWatchでp99を表示する。",
+        "explanation": "各値が何回出たかの情報を維持するため、ワーカーをまたいだ同一メトリクスのパーセンタイルを計算できる。"
+      },
+      {
+        "id": "C",
+        "text": "各ワーカーが計算したp99を単一値として送信し、その平均を全体のp99とする。",
+        "explanation": "個々のp99を平均しても、元の観測値を合わせた分布の順位を表さない。"
+      },
+      {
+        "id": "D",
+        "text": "各ワーカーが平均と観測数を送信し、すべての平均を観測数で重み付けする。",
+        "explanation": "全体の平均は求められるが、平均値だけでは上位1%の境界は復元できない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "Amazon CloudWatch — PutMetricDataとパーセンタイル",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricData.html"
+    },
+    "learning": {
+      "reason": "その時間帯に実際に観測した各値をValues、対応する発生回数をCountsに指定する。同じメトリクスのまま分布の情報を保持し、CloudWatchにp99を計算させられる。",
+      "concept": "最小値・最大値・合計・観測回数だけでは、一般に元の分布を復元できない。ValuesとCountsを使うと、観測値の種類が限られている場合に、分布を保ちながら送信量を減らせる。"
+    },
+    "similarityGroup": "cloudwatch-percentile-array-observed-values-and-counts"
+  },
+  {
+    "id": "saa-c03-res07-001",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "オリジナル模試 2026-11",
+    "title": "NLBの不健全判定後に既存TCP接続をドレインする",
+    "prompt": "TCPを使うNLBに複数の正常なターゲットがある。そのうち一つが一時的にヘルスチェックに失敗した場合、そのターゲットへの新規接続は止めたい。ただし、既存のTCP接続には60秒のドレイン期間を設ける。ターゲットは登録したままにし、期間中にヘルスチェックが正常に戻ることも許容する。どう設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "不健全時の接続終了を有効のままにし、登録解除の遅延を60秒にする。",
+        "explanation": "登録解除が行われていない。不健全と判定された場合の既存接続は、有効のままの即時終了設定に従う。"
+      },
+      {
+        "id": "B",
+        "text": "不健全時の接続終了を無効にし、不健全ターゲットのドレイン間隔を60秒にする。",
+        "explanation": "不健全なターゲットへの新規接続を停止し、指定のドレイン時間中は既存接続を保持できる。"
+      },
+      {
+        "id": "C",
+        "text": "不健全時の接続終了を無効にする一方で、登録解除の遅延だけを60秒に設定する。",
+        "explanation": "接続の即時終了は止められるが、不健全時に60秒のドレイン状態を設定する属性が異なる。"
+      },
+      {
+        "id": "D",
+        "text": "ヘルスチェックの失敗回数を増やし、60秒が経過するまで対象を健全とみなす。",
+        "explanation": "判定までの間に新規接続が対象へ送られ得る。不健全になった後の既存接続のドレイン設定でもない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html",
+      "label": "Network Load Balancer target group attributes"
+    },
+    "learning": {
+      "reason": "不健全ターゲットの接続終了を無効にしてから、不健全時のドレイン間隔を設定する。",
+      "concept": "登録解除時のドレインは、不健全時のドレインとは別の操作で始まる。不健全と判定されてドレインしている間にヘルスチェックが正常に戻れば、ターゲットは健全な状態に戻れる。"
+    },
+    "similarityGroup": "nlb-unhealthy-target-connection-termination"
+  },
+  {
+    "id": "saa-c03-res07-core-003",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "SQS FIFOで別の顧客の同じ注文番号を重複扱いしない",
+    "prompt": "SQS FIFOでは、顧客ごとに異なるMessageGroupIdを使い、注文番号をMessageDeduplicationIdに設定する。注文番号は顧客ごとに採番するため、別の顧客の注文番号が同じになることがある。送信側が使う注文番号と、顧客ごとの順序は変えられない。重複排除の対象期間内でも、別の顧客の同じ注文番号をそれぞれ受け付けるにはどうするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "重複排除スコープをキュー全体のままにし、受信の可視性タイムアウトを短縮する。",
+        "explanation": "可視性は受信後の再取得に影響する。送信時に同じ重複IDが評価される範囲は変わらない。"
+      },
+      {
+        "id": "B",
+        "text": "すべての顧客で同じMessageGroupIdを使い、重複排除のスコープをグループ単位にする。",
+        "explanation": "全メッセージが同じグループに入るため、同じ注文番号を持つ別顧客を重複排除から分離できない。"
+      },
+      {
+        "id": "C",
+        "text": "重複排除スコープは変更せず、コンテンツベースの重複排除を追加して明示的な注文番号を送り続ける。",
+        "explanation": "明示的な重複排除IDが優先されるため、スコープを変えずに別顧客の同じ番号を区別できない。"
+      },
+      {
+        "id": "D",
+        "text": "顧客ごとのMessageGroupIdを維持し、キューの重複排除スコープをメッセージグループにする。",
+        "explanation": "顧客ごとの順序を保ち、重複と評価する範囲も同じ顧客のグループに限定できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "Amazon SQS — FIFOの重複排除スコープ",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/enable-high-throughput-fifo.html"
+    },
+    "learning": {
+      "reason": "キューの重複排除スコープをメッセージグループ単位にする。顧客を表すグループ内では同じ注文番号の再送を抑え、別グループでは同じ番号を独立した通知として扱える。",
+      "concept": "重複排除をキュー全体で行うかグループ単位にするかは、同じIDを評価する範囲を決める。グループIDによる順序付けや、各処理の副作用を冪等にする責務とは別である。"
+    },
+    "similarityGroup": "sqs-fifo-dedup-scope-per-customer-group"
+  },
+  {
+    "id": "saa-c03-res07-core-004",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "重要な単独EC2の誤停止をAPI設定で防ぐ",
+    "prompt": "EBSをルートボリュームに使う重要な単独EC2インスタンスを運用している。承認済みの担当者はEC2を変更できるが、コンソールやAPIで誤って通常の停止操作をしても停止しないようにしたい。計画停止のときは、先に明示的に保護を解除する。OS内部からのシャットダウンは別に管理する。どの機能を有効にするか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "DisableApiStopを有効にし、必要な計画停止の前に承認済み手順で無効化する。",
+        "explanation": "通常のEC2操作による誤停止を防ぎ、保護を外した後は計画停止を実行できる。"
+      },
+      {
+        "id": "B",
+        "text": "DisableApiTerminationだけを有効にし、それで停止要求も拒否する。",
+        "explanation": "終了保護だけでは、通常の停止要求を拒否しない。"
+      },
+      {
+        "id": "C",
+        "text": "InstanceInitiatedShutdownBehaviorをstopへ変更する。",
+        "explanation": "OS内部からシャットダウンした場合の動作を選ぶ設定で、EC2 APIからの停止後の状態を制御しない。"
+      },
+      {
+        "id": "D",
+        "text": "ルートEBSでDeleteOnTerminationを無効にする。",
+        "explanation": "終了時にボリュームを残す設定で、インスタンス自体の停止は防がない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon EC2 — APIによる停止の保護",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-stop-protection.html"
+    },
+    "learning": {
+      "reason": "停止保護を有効にし、DisableApiStopを設定する。EC2コンソール、CLI、APIの通常の停止操作から保護できる。",
+      "concept": "終了保護と停止保護は対象が異なる。APIによる停止保護はOS内部から起動したシャットダウンには適用されない。"
+    },
+    "similarityGroup": "ec2-api-stop-protection-versus-termination"
+  },
+  {
+    "id": "saa-c03-res07-core-006",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "実行前に期限切れになったLambdaイベントを調査用に記録する",
+    "prompt": "あるシステムが非同期のInvokeでLambdaを直接呼び出す。混雑時は、イベントが関数の実行前に内部キューで待つ。Lambdaが受理して10分を過ぎたイベントは、業務上処理する意味がない。受理後に期限切れになったイベントと、処理が失敗し続けたイベントは、調査用の別のSQSキューに記録したい。どの構成が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "関数のタイムアウトを600秒に設定し、非同期呼び出しの最大イベント経過時間は既定とする。",
+        "explanation": "実行開始後の処理時間を制限するだけで、内部キューで10分を超えたイベントを除外しない。"
+      },
+      {
+        "id": "B",
+        "text": "非同期呼び出しの最大イベント経過時間を600秒とし、失敗時の送信先としてSQS標準キューを設定する。",
+        "explanation": "内部キューで有効期限を超えたイベントと、再試行で失敗した呼び出しの記録を指定先へ送れる。"
+      },
+      {
+        "id": "C",
+        "text": "最大再試行回数だけを0にし、失敗時の送信先は設定しない。",
+        "explanation": "関数エラー後の再実行は抑制できるが、初回起動前の待機期限や調査記録を設定していない。"
+      },
+      {
+        "id": "D",
+        "text": "送信側のHTTPタイムアウトを600秒にし、Lambda側の非同期設定は維持する。",
+        "explanation": "非同期には受理応答が返る。クライアントの接続待ち時間で受理後のキューの期限を制御できない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "label": "AWS Lambda — 非同期呼び出しのエラー処理とイベントの期限",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-configuring.html"
+    },
+    "learning": {
+      "reason": "非同期設定で最大イベント経過時間を600秒にし、失敗時の送信先を調査用のSQS標準キューにする。期限切れまたは再試行を使い切った呼び出しの記録を保持できる。",
+      "concept": "関数のタイムアウトは実行を開始してからの制限。非同期内部キューで待機しているイベントの有効期間は、非同期呼び出しの最大イベント経過時間で設定する。厳密な業務時刻制約は関数側でも確認する。"
+    },
+    "similarityGroup": "lambda-async-queue-age-on-failure-expired"
+  },
+  {
+    "id": "saa-c03-res07-core-007",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "Global Acceleratorでリージョンの既存接続を維持して保守に入る",
+    "prompt": "Global Acceleratorの一つの標準アクセラレーターに、二つのリージョンの正常なエンドポイントグループがある。リージョンAを保守するため、Aへの新規接続を止めてBに振り分ける。一方、Aに残っているTCP接続は、各クライアントの処理が終わるまで切断しない。公開の固定IPとヘルスチェックも維持する。どの設定が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "リスナーを削除し、Aの既存接続が終わってからBだけで同じリスナーを作り直す。",
+        "explanation": "Aだけの新規接続を止めず、アクセラレーター全体の受付や既存利用にも影響する。"
+      },
+      {
+        "id": "B",
+        "text": "リージョンAのヘルスチェックを意図的に失敗させ、通常の監視も保守終了まで停止する。",
+        "explanation": "ヘルスチェックを変更しない条件に反する。設定で保守対象の新規接続だけを抑える目的にはダイヤルを使える。"
+      },
+      {
+        "id": "C",
+        "text": "Aのトラフィックダイヤルを50に設定し、既存接続は維持する。",
+        "explanation": "既存接続は維持されるが、Aを新規接続先の候補から外せない。"
+      },
+      {
+        "id": "D",
+        "text": "既存アクセラレーターのAのトラフィックダイヤルを0にし、Bは健全なまま維持する。",
+        "explanation": "新規接続を別リージョンに回し、進行中の接続をこの設定変更で切断しない。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS Global Accelerator — リージョンへのトラフィックダイヤル",
+      "url": "https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoint-groups-traffic-dial.html"
+    },
+    "learning": {
+      "reason": "リージョンAのエンドポイントグループのトラフィックダイヤルを0にし、健全なBを維持する。変更は新規接続に適用され、既存接続とヘルスチェックは維持される。",
+      "concept": "ダイヤルはリージョンのグループに向かう接続に適用される。グループ内で複数のエンドポイントへの割合を調整する重みとは作用点が異なる。"
+    },
+    "similarityGroup": "global-accelerator-traffic-dial-new-connections-only"
+  },
+  {
+    "id": "saa-c03-sec07-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "S3アクセスポイントのポリシーにアカウントの公開ブロックを適用する",
+    "prompt": "同一AWSアカウントに、S3バケットとインターネットから接続できるアクセスポイントがある。アクセスポイントの個別の公開ブロックは、作成時に明示的に無効にした。BlockPublicPolicyは、バケットでは無効だが、アカウントでは有効である。組織ポリシーとIAM権限による追加の制限は考慮しない。誰でも読み取れる新しいアクセスポイントポリシーを保存しようとすると、どうなるか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "アクセスポイント固有の設定が最優先なので、アカウントのBlockPublicPolicyは無視され、保存できる。",
+        "explanation": "リソース側で無効にしてもアカウント側の制限を緩和できない。"
+      },
+      {
+        "id": "B",
+        "text": "ポリシーは保存時に拒否される。アカウントレベルのBlockPublicPolicyがアクセスポイント側よりも制限的だからである。",
+        "explanation": "適用できる設定を組み合わせた最も制限的な状態が有効になるため、新規の公開ポリシーを保存できない。"
+      },
+      {
+        "id": "C",
+        "text": "ポリシー自体は保存されるが、BlockPublicPolicyによりアクセス時だけ無条件に拒否される。",
+        "explanation": "BlockPublicPolicyの役割は公開を許す新しいポリシーを設定しようとする操作の拒否である。"
+      },
+      {
+        "id": "D",
+        "text": "アカウントでBlockPublicAclsを追加した場合にだけ、アクセスポイントポリシーの保存が拒否される。",
+        "explanation": "ACLに対する制御と新しい公開ポリシーに対する制御は異なる。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html",
+      "label": "Amazon S3: Block Public Access"
+    },
+    "learning": {
+      "reason": "アカウント側のBlockPublicPolicyが有効なので、より緩い下位の設定で公開ポリシーを保存することはできない。",
+      "concept": "公開ポリシーの新規設定の拒否と、既存ポリシーや公開ACLに対する別の公開ブロック設定を区別する。"
+    },
+    "similarityGroup": "saa-sec07-s3-access-point-bpa-effective"
+  },
+  {
+    "id": "saa-c03-sec07-core-003",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "管理APIの失敗率が平常時から急に変化したことを検出する",
+    "prompt": "運用チームはAWSアカウントの管理APIを監査している。CloudTrailの証跡には、書き込み管理イベントを記録している。記録済みのイベントから、APIのエラー率が平常時と比べて異常だった時間帯を検出したい。APIエラー数の固定しきい値は設定せず、独自のモデルも運用しない。どの設定が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "CloudTrail InsightsのAPIコール率だけを有効にする。",
+        "explanation": "呼び出し件数の変化を検出する設定で、呼び出し件数が同じままエラー率だけが上がる場合の検査にはならない。"
+      },
+      {
+        "id": "B",
+        "text": "CloudTrailログファイル整合性検証を有効にし、ダイジェストからAPIエラーの平常時との差を求める。",
+        "explanation": "ダイジェストはログファイルの改変や欠落を検証する情報で、APIエラー率の異常を分析しない。"
+      },
+      {
+        "id": "C",
+        "text": "同じ証跡でS3のオブジェクト読み込みデータイベントだけを追加する。",
+        "explanation": "監査対象イベントを追加する設定で、管理APIのエラー率の異常検出は有効にならない。"
+      },
+      {
+        "id": "D",
+        "text": "証跡でCloudTrail InsightsのAPIエラー率の分析を有効にし、管理イベントに基づく検出結果を確認する。",
+        "explanation": "手動で固定しきい値を設けず、通常のAPIエラー率から外れる活動を検出できる。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "label": "AWS CloudTrail — InsightsとAPIエラー率",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html"
+    },
+    "learning": {
+      "reason": "証跡でCloudTrail InsightsのAPIエラー率を有効にする。アカウントの通常のAPIエラー率に対して異常が生じた場合にInsightsイベントを記録できる。",
+      "concept": "管理イベントの記録と異常を示すInsightsイベントは別。APIコール率の分析は呼び出し件数の変化、APIエラー率はエラーの挙動の変化を対象とする。"
+    },
+    "similarityGroup": "cloudtrail-insights-management-api-error-baseline"
+  },
+  {
+    "id": "saa-c03-sec07-core-004",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "調査対象のS3オブジェクトのバージョンだけを期限未定で保護する",
+    "prompt": "管理用バケットでバージョニングとS3 Object Lockを有効にしている。記録の現行版と旧版には、コンプライアンスモードの規定の保存期限が設定されている。調査対象のバージョンだけは、期限が過ぎても保護を続けたい。追加の保護を解除できるのは承認済みの担当者だけで、解除できる時点も調査の終了時に限る。既存の規定の保存期限は変更できない。何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "対象バージョンにリーガルホールドを設定し、設定と解除に必要な権限を承認済みの担当者へ限定する。",
+        "explanation": "規定の保存期限はそのままで、調査が終了するまで対象版の保護を続けられる。"
+      },
+      {
+        "id": "B",
+        "text": "対象版のコンプライアンスモードの保存期限を長い日付へ延長し、調査が早く終わったら期限を元に戻す。",
+        "explanation": "コンプライアンスモードの期限は短縮できない。元の保存期限を変更しない条件にも反する。"
+      },
+      {
+        "id": "C",
+        "text": "バケットの既定保持期間だけを長くし、対象の既存版も自動的に期限未定の保護へ移ると見込む。",
+        "explanation": "既定保持は対象の既存版に対する期限未定の追加ホールドにはならない。"
+      },
+      {
+        "id": "D",
+        "text": "対象キーに削除マーカーを追加し、版の一覧からも削除できなくなるものとする。",
+        "explanation": "削除マーカーは通常の取得でキーを見せなくする。対象バージョンの永続削除を制御する働きはない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "Amazon S3 — Object Lockのリーガルホールド",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html"
+    },
+    "learning": {
+      "reason": "調査対象バージョンにリーガルホールドを設定し、解除権限を承認済みの担当者に限定する。既存の固定期限と別に働くため、期限の満了後も保護できる。",
+      "concept": "リーガルホールドには固定の期限がない。既定の保存期限より前にホールドを解除しても、そのバージョンは期限までは引き続き保護される。"
+    },
+    "similarityGroup": "s3-object-lock-legal-hold-existing-fixed-retention"
+  },
+  {
+    "id": "saa-c03-sec07-core-005",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "後続のロールにプロジェクトの属性を引き継いで認可する",
+    "prompt": "デプロイ基盤は、最初のロールセッションを使って、別アカウントの作業ロールを続けて引き受ける。後続の作業ロールで操作を許可するのは、信頼できる起点で決めたProjectの値とタグが一致するリソースだけとする。複数のプロジェクトは同じ作業ロールを使う。ロールを引き受けるたびにプロジェクトを指定し直すことはしない。何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "起点ロールにProjectリソースタグを付ければ、引き受けチェーン中のすべてのロールへ自動でコピーされるとみなす。",
+        "explanation": "ロールに付けたリソースタグは後続ロールが継承するセッションタグにはならない。"
+      },
+      {
+        "id": "B",
+        "text": "起点の引き受けでProjectを通常のセッションタグとして渡し、継承属性は指定しない。",
+        "explanation": "最初のセッションでは評価できるが、既定では後続のセッションへ引き継がれない。"
+      },
+      {
+        "id": "C",
+        "text": "起点でProjectをセッションタグとして渡し、継承対象に指定する。正規の引き受け経路でタグの許可を設定し、後続側でプリンシパルタグを評価する。",
+        "explanation": "正規の値を複数のロールセッションへ引き継ぎ、共有ロールで属性ベースの認可を実施できる。"
+      },
+      {
+        "id": "D",
+        "text": "起点で使うExternal IDをプロジェクトごとに変え、後続のリソースポリシーでExternal IDをプリンシパルタグとして比較する。",
+        "explanation": "External IDはロール引き受けの条件であり、後続のリソース操作に用いるプリンシパルタグとして継承されない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "AWS IAM — 連鎖するロールとSTSセッションタグ",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html"
+    },
+    "learning": {
+      "reason": "起点の引き受けでProjectをセッションタグとして渡し、TransitiveTagKeysで継承対象とする。必要なロールのTagSessionを制御し、末端のアクセス許可でプリンシパルのProjectタグを評価する。",
+      "concept": "セッションタグの既定は後続のロールに引き継がれない。ロール自体のリソースタグと、引き受け時に渡す継承可能なセッション属性を区別する。"
+    },
+    "similarityGroup": "sts-transitive-project-tag-role-chain"
+  }
+]

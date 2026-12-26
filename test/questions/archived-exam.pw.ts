@@ -1,3 +1,4 @@
+import { allowGuestStorage } from '../progress/guest-exam.helpers';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { messages } from '../../src/messages';
@@ -11,7 +12,7 @@ test('an existing exam resumes the archived question revision and retains its or
   const key = JSON.stringify([question.id, question.revision]);
   await page.goto('/ja/study/sap-c03/');
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
-  await page.getByLabel('ゲストの学習記録をこの端末に保存する', { exact: true }).check();
+  await allowGuestStorage(page);
   await page.evaluate((questionKey) => {
     localStorage.setItem(
       'katana.certification-exam.v1.sap-c02',
@@ -24,13 +25,14 @@ test('an existing exam resumes the archived question revision and retains its or
       }),
     );
   }, key);
-  await page.reload();
-  await page.getByRole('button', { name: '模擬試験', exact: true }).click();
+  await page.goto('/ja/study/sap-c03/?mode=exam');
   await expect(page.locator('.prompt')).toHaveText(question.prompt);
   await expect(page.locator('.question-clarification')).toHaveText(
     messages.ja.archivedFirewallScopeClarification,
   );
-  await expect(page.locator('input[name="exam-answer"]').nth(2)).toBeChecked();
+  await expect(
+    page.locator('label.choice').filter({ hasText: question.choices[2].text }).getByRole('radio'),
+  ).toBeChecked();
   await page.getByRole('button', { name: '試験を提出する' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '提出する', exact: true }).click();
   await expect(page.locator('.exam-score')).toHaveText('1問中 1問正解');

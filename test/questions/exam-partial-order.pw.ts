@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { messages } from '../../src/messages';
 import type { Question } from '../../src/questions';
+import { acceptTermsIfNeeded } from '../progress/course';
 
 test('a partial saved exam choice order retains every option and explanation after submission', async ({
   page,
@@ -12,8 +13,9 @@ test('a partial saved exam choice order retains every option and explanation aft
     readFileSync('public/translations/en/courses/sap-c03/archive-2026-11-21.json', 'utf8'),
   ) as Question[];
   const key = JSON.stringify([question.id, question.revision]);
-  await page.goto('/study/sap-c03/');
+  await page.goto('/study/sap-c03/?mode=study');
   await page.getByRole('button', { name: messages.en.cookieNecessary, exact: true }).click();
+  await acceptTermsIfNeeded(page);
   await page.getByLabel(messages.en.progressStorageAllow, { exact: true }).check();
   await page.evaluate(
     ({ key, correct }) => {
@@ -31,8 +33,7 @@ test('a partial saved exam choice order retains every option and explanation aft
     },
     { key, correct: question.correct },
   );
-  await page.reload();
-  await page.getByRole('button', { name: messages.en.exam, exact: true }).click();
+  await page.goto('/study/sap-c03/?mode=exam');
   await expect(page.locator('.prompt')).toHaveText(question.prompt);
   const inputs = page.locator('input[name="exam-answer"]');
   await expect(inputs).toHaveCount(question.choices.length);

@@ -7,6 +7,7 @@ import type {
 import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { stepHref } from '../../src/fundamentals/delivery/planNavigation';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from '../progress/course';
 import {
   lessonAssets,
   lessonSlideCount,
@@ -48,6 +49,7 @@ test('failed lesson content displays a localized error and recovers over the rea
   await page.context().setOffline(true);
   const href = lessonPath({ locale: 'en', unitId: asset.unit.id, stage: 'resume' });
   await page.locator(`.lesson-catalog-card a[href="${href}"]`).click();
+  await acceptTermsIfNeeded(page);
   await expect(page.getByRole('alert')).toHaveText(messages.en.fundamentalsLoadError);
   await expect(page.locator('.lesson-reading')).not.toBeVisible();
   await page.context().setOffline(false);

@@ -4,6 +4,7 @@ import { lessonPath } from '../../src/fundamentals/delivery/navigation';
 import { stepHref } from '../../src/fundamentals/delivery/planNavigation';
 import type { Locale } from '../../src/locales';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from '../progress/course';
 import { acceptNecessaryCookies } from '../progress/fundamentals-mobile.helpers';
 
 export async function openLocalizedLessonCatalogFixture(page: Page, locale: Locale = 'ja') {
@@ -24,5 +25,6 @@ export async function openLocalizedLessonFixture(
   await openLocalizedLessonCatalogFixture(page, locale);
   const href = lessonPath({ locale, unitId: asset.unit.id, stage: 'resume' });
   await page.locator(`.lesson-catalog-card a[href="${href}"]`).click();
+  await acceptTermsIfNeeded(page);
   await expect(page).toHaveURL(new RegExp(`${stepHref(locale, first, asset)}$`));
 }

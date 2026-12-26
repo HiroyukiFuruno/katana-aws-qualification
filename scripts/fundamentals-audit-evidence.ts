@@ -38,50 +38,50 @@ export function questionSha(question: Question): string {
 }
 
 export function validateEvidenceFile(
-  root: string,
+  realRoot: string,
   evidence: Evidence,
   question: Question,
   locale: Locale,
 ): void {
   if (isAbsolute(evidence.evidencePath) || evidence.evidencePath.split('/').includes('..'))
     fail(`${question.id}/${locale}: invalid evidence path`);
-  const realRoot = realpathSync(root);
-  const realPath = realpathSync(join(root, evidence.evidencePath));
+  const realPath = realpathSync.native(join(realRoot, evidence.evidencePath));
   const rel = relative(realRoot, realPath);
   if (rel.startsWith('..') || isAbsolute(rel))
     fail(`${question.id}/${locale}: evidence path escapes root`);
-  const text = readFileSync(realPath, 'utf8');
+  const buffer = readFileSync(realPath);
+  const text = buffer.toString('utf8');
   if (text.trim().length === 0) fail(`${question.id}/${locale}: empty evidence file`);
   const sections = text.split(/^## /m).filter((part) => part.split('\n', 1)[0].trim() === question.id);
   if (sections.length > 1) fail(`${question.id}/${locale}: duplicate evidence section`);
   const section = sections[0];
   if (!section) fail(`${question.id}/${locale}: missing evidence section`);
-  if (
-    !new RegExp(`^- locale: ${locale}$`, 'm').test(section) ||
-    !new RegExp(`^- revision: ${question.revision}$`, 'm').test(section) ||
-    !new RegExp(`^- correct: ${question.correct.join(',')}$`, 'm').test(section) ||
-    !new RegExp(`^- asset SHA: ${escapeRegExp(evidence.assetSha256)}$`, 'm').test(section) ||
-    !new RegExp(`^- question SHA: ${escapeRegExp(evidence.questionSha256)}$`, 'm').test(section) ||
-    !new RegExp(`^- source URLs: ${escapeRegExp(evidence.sourceUrls.join('|'))}$`, 'm').test(section) ||
-    !new RegExp(`^- AWS URL: ${escapeRegExp(evidence.awsUrl)}$`, 'm').test(section) ||
-    !new RegExp(`^- display URL: ${escapeRegExp(evidence.displayUrl)}$`, 'm').test(section) ||
-    !new RegExp(
-      `^- display sources: ${escapeRegExp(evidence.displaySources.map((source) => `${source.originalUrl}=>${source.displayUrl}`).join('|'))}$`,
-      'm',
-    ).test(section) ||
-    !new RegExp(`^- support: ${escapeRegExp(evidence.support)}$`, 'm').test(section) ||
-    !new RegExp(`^- meaning: ${escapeRegExp(evidence.meaning)}$`, 'm').test(section) ||
-    !new RegExp(`^- prompt: ${escapeRegExp(evidence.prompt)}$`, 'm').test(section) ||
-    !new RegExp(`^- choices: ${escapeRegExp(evidence.choices)}$`, 'm').test(section) ||
-    !new RegExp(`^- explanation: ${escapeRegExp(evidence.explanation)}$`, 'm').test(section) ||
-    !new RegExp(`^- answer: ${escapeRegExp(evidence.answer)}$`, 'm').test(section) ||
-    !new RegExp(`^- learning: ${escapeRegExp(evidence.learning)}$`, 'm').test(section)
-  )
+  const lines = new Set(section.split(/\r\n|[\n\r\u2028\u2029]/));
+  const displaySources = evidence.displaySources
+    .map(({ originalUrl, displayUrl }) => `${originalUrl}=>${displayUrl}`)
+    .join('|');
+  const expected = [
+    `- locale: ${locale}`,
+    `- revision: ${question.revision}`,
+    `- correct: ${question.correct.join(',')}`,
+    `- asset SHA: ${evidence.assetSha256}`,
+    `- question SHA: ${evidence.questionSha256}`,
+    `- source URLs: ${evidence.sourceUrls.join('|')}`,
+    `- AWS URL: ${evidence.awsUrl}`,
+    `- display URL: ${evidence.displayUrl}`,
+    `- display sources: ${displaySources}`,
+    `- support: ${evidence.support}`,
+    `- meaning: ${evidence.meaning}`,
+    `- prompt: ${evidence.prompt}`,
+    `- choices: ${evidence.choices}`,
+    `- explanation: ${evidence.explanation}`,
+    `- answer: ${evidence.answer}`,
+    `- learning: ${evidence.learning}`,
+  ];
+  if (!expected.every((line) => lines.has(line)))
     fail(`${question.id}/${locale}: incomplete evidence section`);
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (createHash('sha256').update(buffer).digest('hex') !== evidence.evidenceSha256)
+    fail(`${question.id}/${locale} evidence: file SHA-256 mismatch`);
 }
 
 export function validateReviewedMetadata(

@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { questionAdditionalSources } from '../src/questionAdditionalSources';
 import { sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import {
@@ -8,7 +8,6 @@ import {
 } from './fundamentals-audit-evidence';
 import {
   type AuditLedger,
-  checkHash,
   fail,
   LOCALES,
   type Locale,
@@ -44,6 +43,7 @@ export function validateAuditEntries(
   localeQuestions: Map<Locale, Map<string, Question>>,
   finalQuestionIds: Set<string>,
 ): number {
+  const realRoot = realpathSync.native(root);
   let reviewed = 0;
   for (const [id, entry] of Object.entries(ledger.entries)) {
     const question = required(expected.get(id), `unknown question: ${id}`);
@@ -85,12 +85,7 @@ export function validateAuditEntries(
       if (evidence.status === 'reviewed') {
         if (evidence.evidencePath.length === 0 || /^\//.test(evidence.evidencePath))
           fail(`${id}/${locale}: missing evidence file`);
-        validateEvidenceFile(root, evidence, question, locale);
-        checkHash(
-          join(root, evidence.evidencePath),
-          evidence.evidenceSha256,
-          `${id}/${locale} evidence`,
-        );
+        validateEvidenceFile(realRoot, evidence, question, locale);
         if (evidence.questionSha256 !== questionSha(localizedQuestion))
           fail(`${id}/${locale}: question digest mismatch`);
       }

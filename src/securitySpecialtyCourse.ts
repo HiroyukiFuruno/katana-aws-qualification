@@ -9,6 +9,7 @@ export const securitySpecialtyCourse: Course = {
     'courses/scs-c03/questions.json',
     'courses/scs-c03/mock-2026-11.json',
     'courses/scs-c03/archive-2026-12-16.json',
+    'courses/scs-c03/archive-2026-12-26-depth.json',
   ],
   examStorageId: 'scs-c03',
   exam: {

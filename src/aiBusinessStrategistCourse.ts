@@ -9,6 +9,7 @@ export const aiBusinessStrategistCourse: Course = {
   archives: [
     'courses/ai-business-strategist/questions.json',
     'courses/ai-business-strategist/mock-2026-11.json',
+    'courses/ai-business-strategist/archive-2026-12-26-depth.json',
   ],
   examStorageId: 'ai-business-strategist',
   exam: {

@@ -6,7 +6,7 @@ import { isCorrectAnswer, questionKey, type Question } from '../src/questions';
 
 const readBank = (path: string) => JSON.parse(readFileSync(`public/${path}`, 'utf8')) as Question[];
 
-test('ANS-C01 starts full exams and retains both archived question banks for saved attempts', () => {
+test('ANS-C01 starts full exams and retains all archived question banks for saved attempts', () => {
   const course = certifications.find(({ id }) => id === 'ans-c01')?.course;
   if (!course) throw new Error('ANS-C01 course missing');
 
@@ -19,10 +19,11 @@ test('ANS-C01 starts full exams and retains both archived question banks for sav
   expect(course.archives).toEqual([
     'courses/ans-c01/questions.json',
     'courses/ans-c01/mock-2026-11.json',
+    'courses/ans-c01/archive-2026-12-26-depth.json',
   ]);
   expect(bank).toHaveLength(325);
   expect(draft.order).toHaveLength(65);
   expect(draft.deadline).toBe(170 * 60_000);
-  expect(new Set(archived.map(questionKey)).size).toBe(16);
+  expect(new Set(archived.map(questionKey)).size).toBe(21);
   expect(archived.every((question) => isCorrectAnswer(question, question.correct))).toBe(true);
 });

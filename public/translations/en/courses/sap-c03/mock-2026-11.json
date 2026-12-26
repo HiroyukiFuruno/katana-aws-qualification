@@ -5141,7 +5141,7 @@
   },
   {
     "id": "sap-c03-full-cost3-002",
-    "revision": 1,
+    "revision": 2,
     "category": "コスト最適化",
     "similarityGroup": "database-savings-plan-cross-engine",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -5160,8 +5160,8 @@
       },
       {
         "id": "C",
-        "text": "Reserve Aurora provisioned DB instances in Ohio and apply the reservation to RDS in Ireland and ACU usage at the destination.",
-        "explanation": "A reservation for provisioned instances in Ohio cannot cover usage in Ireland or Serverless v2 ACU usage."
+        "text": "After the migration is complete, purchase Database Savings Plans based on the eligible database usage in Ohio.",
+        "explanation": "The discount can be applied to post-migration usage, but the four months before migration receive no discount."
       },
       {
         "id": "D",
@@ -6701,7 +6701,7 @@
   },
   {
     "id": "sap-c03-full-res3-015",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -6710,23 +6710,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Manually add the same partition to the current Green and switch over immediately while replication is degraded.",
-        "explanation": "Adding the partition manually does not clear the deployment's degraded state, and normal synchronization and switchover are not guaranteed."
+        "text": "Manually create the missing partition in Green and retry the switchover in the same deployment.",
+        "explanation": "Creating the same structure on Green does not repair the logical replication degraded by unsupported DDL."
       },
       {
         "id": "B",
-        "text": "Only extend the switchover timeout and wait for degraded replication to recover.",
-        "explanation": "Adjusting the time limit does not fix DDL that is excluded from replication or the degraded state."
+        "text": "Keep the existing Blue and Green, extend the switchover timeout, and retry the switchover.",
+        "explanation": "This can address insufficient time when replication is healthy, but it cannot resolve degradation caused by unsupported DDL."
       },
       {
         "id": "C",
-        "text": "Delete the Blue/Green deployment, including the old Green, and recreate it from the latest Blue. Disallow unsupported DDL during synchronization and switch over after validation.",
+        "text": "Delete the old Green environment and deployment, recreate them from the latest Blue environment, and verify synchronization and operation.",
         "explanation": "This is a supported procedure for rebuilding the test environment from the source of truth, including the existing partitions."
       },
       {
         "id": "D",
-        "text": "Promote a Green read replica and use it as though it contained the same data as the original Blue.",
-        "explanation": "There is no guarantee that data written to Blue after replication degraded is present, so this does not meet the requirement to preserve the source of truth."
+        "text": "Restore Blue from a snapshot taken before the partition was created, and create a new Blue/Green deployment.",
+        "explanation": "Reverting to the state before creation loses the new partition and subsequent updates accepted in production."
       }
     ],
     "correct": [
@@ -16773,7 +16773,7 @@
   },
   {
     "id": "sap-c03-full-res14-02",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
     "version": "オリジナル模試 2026-11",
@@ -16782,23 +16782,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Create a clone volume from the snapshot, inspect its contents at a separate validation path, and then copy only the required files to production.",
+        "text": "Create a clone from the most recent snapshot, then, after validation, restore the target files to production.",
         "explanation": "This allows inspection without rolling back the entire current production volume or making a full copy."
       },
       {
         "id": "B",
-        "text": "Immediately restore the production volume from the snapshot and check at the current path whether the required data is present.",
-        "explanation": "This would also affect valid writes accepted after the deletion."
+        "text": "Create a new snapshot and clone from production after deletion, then verify the target files in the clone.",
+        "explanation": "The latest state of production can be preserved, but the snapshot taken after deletion does not contain the files to be recovered."
       },
       {
         "id": "C",
-        "text": "Restore the latest snapshot as a full copy, but assume that no full data copy occurs because only a separate volume is created.",
-        "explanation": "A full copy creates a complete replica that does not depend on the source snapshot."
+        "text": "Create a verification volume from the previous snapshot using a full-copy approach, then restore the target files after verification.",
+        "explanation": "This avoids rolling back production, but it copies all data when the verification volume is created."
       },
       {
         "id": "D",
-        "text": "Change the production volume to read-only and expose its current state through a separate mount.",
-        "explanation": "Files that are already missing cannot be inspected by mounting the current state again."
+        "text": "Examine the differences between the snapshot from before deletion and current production, overwrite-restore only the relevant paths to production, and then verify them.",
+        "explanation": "Even with a limited restoration scope, verification is not performed in an independent environment before writing the data back to production."
       }
     ],
     "correct": [

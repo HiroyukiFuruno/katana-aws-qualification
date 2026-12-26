@@ -2317,7 +2317,7 @@
   },
   {
     "id": "aip-c01-d3-006",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -2332,18 +2332,18 @@
       },
       {
         "id": "B",
-        "text": "PrincipalArn und ARN der gemeinsamen Rolle",
-        "explanation": "Die Rollen-ARN unterscheidet Mandanten nicht, da alle dieselbe Rolle verwenden."
+        "text": "PrincipalArn und die ARN der Rolle, der der Zugriff gewährt wurde",
+        "explanation": "Damit lässt sich eine dedizierte Rolle identifizieren, aber die Tenants von Sitzungen mit derselben Rolle lassen sich nicht unterscheiden."
       },
       {
         "id": "C",
-        "text": "ResourceTag tenant und eine Liste erlaubter Mandanten",
-        "explanation": "Damit könnte auf Daten eines anderen Mandanten der Liste zugegriffen werden."
+        "text": "ResourceTag tenant und eine Liste zulässiger Tenants",
+        "explanation": "Auch wenn das Ziel in der Liste enthalten ist, wird dadurch nicht geprüft, ob der Anforderer zu diesem Tenant gehört."
       },
       {
         "id": "D",
-        "text": "PrincipalTag tenant und eine Liste erlaubter Mandanten",
-        "explanation": "Der Benutzer wird geprüft, aber nicht mit dem Ressourceneigentümer verglichen."
+        "text": "PrincipalTag tenant und ein fester Tenant-Name",
+        "explanation": "Das kann für einen Bereich mit nur einem Tenant funktionieren. Wenn sich der Eigentümer je Ziel unterscheidet, muss der Wert jedoch mit dessen Tag verglichen werden."
       }
     ],
     "correct": [
@@ -3357,33 +3357,33 @@
   },
   {
     "id": "aip-c01-d5-004",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-large-invocation-payload-log-location",
     "title": "Fehlgeschlagene Aufrufe mit großen Eingaben untersuchen",
-    "prompt": "Generierte Ergebnisse weichen nur dann von den Erwartungen ab, wenn die Eingabe lang ist und Bilder enthält. Sie möchten das Problem später einschließlich des Aufrufinhalts untersuchen. CloudWatch Logs-Ereignisse können jedoch große Binärdaten oder JSON-Inhalte mit mehr als 100 KB nicht vollständig speichern. Welche Protokollierungskonfiguration ist am besten geeignet?",
+    "prompt": "Die Anwendung verwendet Amazon Bedrock InvokeModel. Nur bei langen Eingaben mit Bildern weichen die generierten Ergebnisse von den Erwartungen ab. Wie sollten die Aufrufe protokolliert werden, damit der betreffende Aufruf in CloudWatch Logs eingegrenzt und der Inhalt von Eingabe-JSON über 100 KB sowie der Bilder untersucht werden kann?",
     "choices": [
       {
         "id": "A",
-        "text": "Nur CloudWatch Logs verwenden und Inhalte mit mehr als 100 KB immer in dasselbe Ereignis einbetten.",
-        "explanation": "Große Inhalte und Binärdaten lassen sich nicht vollständig in einem CloudWatch Logs-Ereignis speichern; dafür ist eine Bereitstellung in S3 erforderlich."
+        "text": "Modellaufrufprotokolle an CloudWatch Logs liefern und die Aufbewahrungsdauer der Protokollgruppe verlängern.",
+        "explanation": "Eine längere Aufbewahrung macht große Nutzdaten, die Bedrock nicht in das Ereignis aufnimmt, nicht verfügbar."
       },
       {
         "id": "B",
-        "text": "CloudTrail aktivieren und alle Modelleingabebilder aus Verwaltungsereignissen rekonstruieren.",
-        "explanation": "CloudTrail ist nicht dafür vorgesehen, Modelleingabe- und -ausgabeinhalte zur Untersuchung zu speichern."
+        "text": "CloudTrail-Managementereignisse an CloudWatch Logs senden und die aufgezeichneten Ereignisse zusätzlich in S3 speichern.",
+        "explanation": "Damit lassen sich Aufrufer und Zeitpunkt untersuchen, aber Managementereignisse speichern nicht die vollständigen Eingabebilder."
       },
       {
         "id": "C",
-        "text": "Die Protokollierung deaktivieren und nur Bildschirmaufzeichnungen der Benutzer erfassen.",
-        "explanation": "Damit lassen sich die tatsächlichen Aufrufinhalte und Metadaten nicht systematisch vergleichen."
+        "text": "Modellaufrufprotokolle an CloudWatch Logs liefern und die Protokollgruppe regelmäßig nach S3 exportieren.",
+        "explanation": "Das Kopieren bereits gelieferter Ereignisse fügt keine Nutzdaten hinzu, die in den Ereignissen nicht enthalten waren."
       },
       {
         "id": "D",
-        "text": "Bei der Modellaufrufprotokollierung die Bereitstellung großer Datenmengen in Amazon S3 konfigurieren und CloudWatch Logs-Metadaten zusammen mit Verweisen auf die Inhalte in S3 verwenden.",
-        "explanation": "Große JSON-Inhalte und Binärdaten werden in S3 gespeichert, und der Protokolleintrag kann auf ihren Speicherort verweisen."
+        "text": "CloudWatch Logs als Ziel für Modellaufrufprotokolle und S3 als Ziel für große Daten festlegen.",
+        "explanation": "Der Aufruf kann anhand des Protokollereignisses identifiziert werden; die Nutzdaten und Bilder lassen sich über den darin referenzierten Speicherort abrufen."
       }
     ],
     "correct": [
@@ -3394,7 +3394,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Große JSON-Inhalte und Binärdaten werden als separate Objekte in S3 gespeichert; der Protokolleintrag enthält einen Verweis auf den jeweiligen Speicherort.",
+      "reason": "Bei Bedrock-Modellaufrufprotokollen werden JSON-Daten über 100 KB und Binärdaten separat an S3 geliefert. Dies ist von der Ereignisgrößenbegrenzung von CloudWatch Logs selbst zu unterscheiden.",
       "concept": "Nachverfolgbarkeit großer multimodaler Aufrufe"
     },
     "categoryLabel": "Tests, Verifizierung und Fehlerbehebung",
@@ -3798,7 +3798,7 @@
   },
   {
     "id": "aip-c01-d1-028",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -3808,23 +3808,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Den Platzhalter, der die Suchergebnisse an die benutzerdefinierte Vorlage übergibt, beibehalten und $output_format_instructions$ für Zitate in der Vorlagenkonfiguration wiederherstellen.",
-        "explanation": "So werden sowohl der abgerufene Kontext als auch die für das Zitierformat des Dienstes erforderlichen Anweisungen übergeben."
+        "text": "$search_results$ und die Anweisung für Aufzählungspunkte beibehalten und $output_format_instructions$ wiederherstellen.",
+        "explanation": "Die abgerufenen Ergebnisse werden übergeben und zugleich die für die Zitatgenerierung erforderlichen Anweisungen für das Ausgabeformat wieder eingebunden."
       },
       {
         "id": "B",
-        "text": "Die Anzahl der Suchergebnisse erhöhen und den Platzhalter für Zitate in der Vorlage weglassen.",
-        "explanation": "Mehr Suchergebnisse liefern nicht die fehlenden Anweisungen für die Zitierformatierung."
+        "text": "Die Anzahl der in $search_results$ abgerufenen Ergebnisse erhöhen und anweisen, jedem Aufzählungspunkt den Dokumentnamen hinzuzufügen.",
+        "explanation": "Die erforderlichen Dokumente wurden bereits abgerufen. Dokumentnamen im Text auszugeben stellt die integrierte Zitierfunktion nicht wieder her."
       },
       {
         "id": "C",
-        "text": "$search_results$ entfernen und den Prompttext lediglich anweisen, die gefundenen Dokumente zu zitieren.",
-        "explanation": "Dadurch entfällt der Teil des Prompts, der die abgerufenen Inhalte an das Modell übergibt."
+        "text": "$search_results$ beibehalten und dem Prompt ein Formatierungsbeispiel sowie eine Zuordnungstabelle zwischen Zitiernummern hinzufügen.",
+        "explanation": "Das Beispiel kann Nummern ausgeben, stellt aber die integrierte Funktion zur Zuordnung zu den abgerufenen Quellen nicht wieder her."
       },
       {
         "id": "D",
-        "text": "Die aktuelle Vorlage beibehalten, die maximale Modellausgabe erhöhen und nach der Generierung Zitierdaten in der Antwort anfordern.",
-        "explanation": "Eine höhere Ausgabelänge stellt die für die Zitatgenerierung erforderliche Vorlagenvariable nicht wieder her."
+        "text": "$search_results$ beibehalten und die maximale Tokenzahl erhöhen, damit nach den Aufzählungspunkten Referenzinformationen ausgegeben werden können.",
+        "explanation": "Dies hilft gegen ein vorzeitiges Ende wegen der Längenbegrenzung, ersetzt aber nicht die fehlenden Anweisungen für das Ausgabeformat."
       }
     ],
     "correct": [
@@ -3835,7 +3835,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Wenn Zitate nach einer Änderung der benutzerdefinierten Vorlage verschwinden, müssen die abgerufenen Dokumente und die integrierten Zitatanweisungen korrekt übergeben werden.",
+      "reason": "$search_results$ übergibt die abgerufenen Ergebnisse. Für die Zitatgenerierung muss der benutzerdefinierte Prompt außerdem $output_format_instructions$ enthalten.",
       "concept": "Bedrock Knowledge Bases benötigt $output_format_instructions$ für Quellenzitate."
     },
     "categoryLabel": "Integration von Basismodellen, Datenverwaltung und Compliance",
@@ -5902,33 +5902,33 @@
   },
   {
     "id": "aip-c01-d3-021",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "kms-grant-constraint",
     "title": "Temporäre Verschlüsselungsberechtigungen auf einen bestimmten Zweck begrenzen",
-    "prompt": "Eine externe Verarbeitungsrolle soll nur während eines Jobs mit einem bestimmten KMS-Schlüssel Datenschlüssel erzeugen. Wie wird diese Berechtigung ohne Schlüsselrichtlinienänderung am Jobende widerrufen?",
+    "prompt": "Sie möchten einer Verarbeitungsrolle in einem anderen AWS-Konto nur während der Ausführung eines Jobs erlauben, mit einem bestimmten KMS-Schlüssel Datenschlüssel zu generieren. Die erforderlichen IAM-Berechtigungen sind konfiguriert, und die bestehende Schlüsselrichtlinie kann nicht geändert werden. Wie lässt sich bei Jobende nur diese Berechtigung widerrufen?",
     "choices": [
       {
         "id": "A",
-        "text": "Automatische Schlüsselrotation je Job konfigurieren.",
-        "explanation": "Rotation ändert Schlüsselmaterial, nicht Rollenberechtigungen."
+        "text": "Der Verarbeitungsrolle einen GenerateDataKey-Grant gewähren und den Schlüssel bei Jobende rotieren.",
+        "explanation": "Auch wenn die Rotation das Schlüsselmaterial ändert, bleibt der Grant für den Schlüssel aktiv."
       },
       {
         "id": "B",
-        "text": "Job-spezifischen Alias erstellen und am Ende löschen.",
-        "explanation": "Ein Alias benennt einen Schlüssel; seine Erstellung erteilt keine Erzeugungsberechtigung."
+        "text": "Der Verarbeitungsrolle einen Decrypt-Grant gewähren und diesen Grant bei Jobende widerrufen.",
+        "explanation": "Ein Grant, der das Entschlüsseln erlaubt, erlaubt nicht die Generierung eines neuen Datenschlüssels."
       },
       {
         "id": "C",
-        "text": "Der Rolle die Berechtigung zum Beschreiben des Schlüssels geben.",
-        "explanation": "Damit können Informationen gelesen, aber keine Datenschlüssel erzeugt werden."
+        "text": "Der Verarbeitungsrolle einen GenerateDataKey-Grant gewähren und bei Jobende den Schlüsselalias löschen.",
+        "explanation": "Das Löschen des Alias widerruft keinen Grant, der auf den Schlüssel selbst zielt."
       },
       {
         "id": "D",
-        "text": "Einen Grant für Rolle und Erzeugungsoperation erstellen und am Ende widerrufen.",
-        "explanation": "Ein Grant begrenzt Empfänger und Operationen je Schlüssel und kann separat widerrufen werden."
+        "text": "Der Verarbeitungsrolle einen GenerateDataKey-Grant gewähren und diesen Grant bei Jobende widerrufen.",
+        "explanation": "Durch den Widerruf des konkreten gewährten Grants bleiben Berechtigungen für andere Vorgänge erhalten."
       }
     ],
     "correct": [
@@ -8952,7 +8952,7 @@
   },
   {
     "id": "aip-c01-d2-055",
-    "revision": 2,
+    "revision": 3,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -8962,23 +8962,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "SNS-Publish-Integration in einem Task-State verwenden.",
-        "explanation": "Mit Thema und Nachricht kann Step Functions direkt veröffentlichen."
+        "text": "Rufen Sie SNS Publish aus einem Task-Zustand auf und übergeben Sie die Fehlerinformationen in der Nachricht.",
+        "explanation": "Eine Service-Integration mit SNS kann eine Nachricht direkt im Thema veröffentlichen."
       },
       {
         "id": "B",
-        "text": "Themen-ARN in Cause eines Fail-State setzen.",
-        "explanation": "Cause speichert den Fehlergrund, nicht das Ziel."
+        "text": "Übergeben Sie die Fehlerursache über CausePath in einem Fail-Zustand und beenden Sie die Ausführung als fehlgeschlagen.",
+        "explanation": "Der Ausführungsverlauf zeigt den Fehlergrund an, aber der Fail-Zustand selbst benachrichtigt das Thema nicht."
       },
       {
         "id": "C",
-        "text": "Thema und Fehler in die Ausgabe eines Pass-State aufnehmen.",
-        "explanation": "Das erstellt nur Daten und ruft SNS nicht auf."
+        "text": "Die Task, die SNS Publish ausführt, nach der ursprünglichen Verarbeitung platzieren und bei erfolgreichem Abschluss mit Next zu dieser Task wechseln.",
+        "explanation": "Das normale Next gibt bei erfolgreicher Verarbeitung das Übergangsziel an; bei einem Fehler wird der mit Catch angegebene Zweig verwendet."
       },
       {
         "id": "D",
-        "text": "Mit einem Choice-State nach Fehlertyp verzweigen.",
-        "explanation": "Die Auswahl erfolgt, für die Veröffentlichung braucht es eine weitere Operation."
+        "text": "Rufen Sie EventBridge PutEvents aus einem Task-Zustand auf und übergeben Sie die ARN des Themas in den Ereignisdetails.",
+        "explanation": "Damit wird das Ereignis an einen Event-Bus gesendet; für die Weiterleitung an das Thema sind zusätzlich eine Regel und ein Ziel erforderlich."
       }
     ],
     "correct": [
@@ -9240,33 +9240,33 @@
   },
   {
     "id": "aip-c01-d3-031",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-tier-routing",
     "title": "Sicherheitsrichtlinien je Anwendungsfall auswählen",
-    "prompt": "Interne Suche und Kundenchat verwenden dasselbe Amazon-Bedrock-Modell. Verbotene Themen unterscheiden sich je Nutzung, und nur eine Richtlinie soll aktualisiert werden. Wie wird dies bei der Inferenz eingestellt?",
+    "prompt": "Die interne Suche und der Kundenchat rufen mit InvokeModel dasselbe Amazon-Bedrock-Modell auf. Verbotene Themen unterscheiden sich je nach Anwendungsfall. Beide Teams möchten ihre Konfiguration ändern, testen und veröffentlichen, ohne die laufenden Einstellungen oder veröffentlichten Richtlinien des jeweils anderen Teams zu beeinflussen. Wie sollte dies verwaltet werden?",
     "choices": [
       {
         "id": "A",
-        "text": "Je Nutzung eine Guardrail erstellen und Kennung und Version beim Aufruf angeben.",
-        "explanation": "Richtlinien und angewendete Versionen werden unabhängig verwaltet."
+        "text": "Erstellen Sie für jeden Anwendungsfall einen Guardrail und geben Sie bei jedem Aufruf dessen ID und veröffentlichte Version an.",
+        "explanation": "Sowohl Entwürfe als auch veröffentlichte Versionen können je Anwendungsfall getrennt verwaltet werden, sodass nur die geänderte Seite eine neue Version angeben muss."
       },
       {
         "id": "B",
-        "text": "Dieselbe Guardrail und Version nutzen und je Nutzung die Modellkennung ändern.",
-        "explanation": "Verbotene Themen stehen in der Guardrail; ein Modellwechsel ändert sie nicht."
+        "text": "Lassen Sie beide Teams den Entwurf eines gemeinsamen Guardrails bearbeiten und geben Sie je Anwendungsfall eine andere veröffentlichte Version an.",
+        "explanation": "Veröffentlichte Versionen können getrennt werden, aber der gemeinsame Entwurf wird geteilt, sodass sich Änderungen der Teams vermischen können."
       },
       {
         "id": "C",
-        "text": "Dieselbe Guardrail und Version nutzen und je Nutzung die Temperatur ändern.",
-        "explanation": "Temperatur steuert Ausgabevariabilität, nicht verbotene Themen."
+        "text": "Registrieren Sie die verbotenen Themen beider Anwendungsfälle in einem Guardrail und trennen Sie die aufrufenden IAM-Rollen.",
+        "explanation": "Durch die Trennung der Aufrufberechtigungen nach Rolle werden die verbotenen Themen innerhalb derselben Version nicht je Anwendungsfall umgeschaltet."
       },
       {
         "id": "D",
-        "text": "Gemeinsame Guardrail nutzen und je Nutzung das Ziel der Aufrufprotokolle ändern.",
-        "explanation": "Getrennte Protokolle ändern die Bewertungsregeln nicht."
+        "text": "Die verbotenen Themen beider Teams in gemeinsamen Guardrails registrieren und in den Systemanweisungen des Modells für jede Anwendung die anzuwendenden Guardrails festlegen.",
+        "explanation": "Mit den Systemanweisungen können die verbotenen Themen der beim Aufruf angegebenen Guardrails nicht einzeln umgeschaltet werden."
       }
     ],
     "correct": [
@@ -11056,7 +11056,7 @@
   },
   {
     "id": "aip-c01-d1-076",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -11066,23 +11066,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Verwenden Sie den Modus on_disk, um anhand komprimierter Vektoren Kandidaten auszuwählen, und bewerten Sie die endgültigen Kandidaten anschließend mit den Vektoren in voller Präzision auf dem Datenträger neu.",
-        "explanation": "Dadurch sinkt der Speicherbedarf bei der Kandidatenauswahl, während die ausgewählten Kandidaten in voller Präzision erneut bewertet werden können."
+        "text": "Mit on_disk Kandidaten aus dem komprimierten Index abrufen und sie mit den auf dem Datenträger gespeicherten Vektoren in voller Präzision erneut bewerten.",
+        "explanation": "Der für die Kandidatenfilterung benötigte Speicher wird reduziert, während die endgültige Rangfolge mit Distanzen in der ursprünglichen Präzision berechnet werden kann."
       },
       {
         "id": "B",
-        "text": "Behalten Sie den Modus in_memory bei und verlängern Sie die Intervalle zwischen S3-Snapshots.",
-        "explanation": "Eine geänderte Sicherungshäufigkeit wirkt sich nicht auf den Arbeitsspeicherbedarf der Vektoren bei der Suche aus."
+        "text": "Den Index in voller Präzision in in_memory behalten und die Zahl der pro Suche abgerufenen Kandidaten verringern.",
+        "explanation": "Weniger Kandidaten ändern nichts an der Belastung durch den im Speicher gehaltenen Index in voller Präzision."
       },
       {
         "id": "C",
-        "text": "Legen Sie im Modus on_disk die endgültige Rangfolge ausschließlich anhand komprimierter Distanzen fest und verzichten Sie auf ein Rescoring in voller Präzision.",
-        "explanation": "Das kann den Speicherbedarf senken, erfüllt aber nicht die Anforderung, die Rangfolge in voller Präzision neu zu bewerten."
+        "text": "Die Zahl der mit on_disk abgerufenen Kandidaten erhöhen und die endgültige Rangfolge anhand der Distanzen komprimierter Vektoren bestimmen.",
+        "explanation": "Dadurch können zwar weniger Kandidaten übersehen werden, die durch die Komprimierung verlorene Präzision wird dadurch allein jedoch nicht wiederhergestellt."
       },
       {
         "id": "D",
-        "text": "Durchlaufen Sie alle Kandidaten mit einem Skript und vergleichen Sie bei jeder Abfrage alle unkomprimierten Vektoren.",
-        "explanation": "Anders als bei einem Verfahren, das nur die durch die ungefähre Suche eingegrenzten Kandidaten neu bewertet, erhöht dies den Rechenaufwand, weil alle Elemente gelesen werden."
+        "text": "Den Vektorindex in voller Präzision auf mehrere Datennodes verteilen und die Suchergebnisse der einzelnen Nodes zusammenführen.",
+        "explanation": "Die Last wird auf Nodes verteilt, insgesamt bleibt jedoch der Aufwand bestehen, den Index in voller Präzision im Speicher zu halten."
       }
     ],
     "correct": [
@@ -12361,33 +12361,33 @@
   },
   {
     "id": "aip-c01-d2-071",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "transcribe-bedrock-transcript-s3",
     "title": "Transcribe-Ausgabe an einen Foundation-Model-Workflow übergeben",
-    "prompt": "Transkribieren Sie eine Audioaufnahme mit Transcribe und übergeben Sie das fertige JSON-Transkript anschließend an einen Foundation-Model-Workflow zur Zusammenfassung. Welche Architektur stellt sicher, dass die Zusammenfassung erst nach Abschluss der Audioverarbeitung beginnt?",
+    "prompt": "In einem Amazon-Transcribe-Batchprozess werden aus Aufzeichnungen erstellte JSON-Transkripte in S3 ausgegeben. Die Zusammenfassung soll nur für erfolgreiche Jobs gestartet werden, ohne regelmäßig abzufragen. Welches Ereignis soll sie auslösen?",
     "choices": [
       {
         "id": "A",
-        "text": "Den Namen der Audiodatei an den Prompt übergeben und zusammenfassen",
-        "explanation": "Dabei werden die Transkriptionsergebnisse nicht verwendet."
+        "text": "Eine EventBridge-Benachrichtigung empfangen, dass der Job abgeschlossen oder fehlgeschlagen ist, und die Zusammenfassung starten.",
+        "explanation": "Dies eignet sich, wenn auch Fehler erfasst werden sollen; Jobs ohne erzeugtes Transkript werden jedoch ebenfalls zur Zusammenfassung weitergeleitet."
       },
       {
         "id": "B",
-        "text": "Einen S3-Ausgabeort für den Transcribe-Job angeben und den Zusammenfassungsworkflow beim Abschlussereignis starten",
-        "explanation": "So kann das fertige Transkript an die nächste Stufe übergeben werden."
+        "text": "Eine EventBridge-Benachrichtigung empfangen, dass der Jobstatus COMPLETED lautet, und die Zusammenfassung starten.",
+        "explanation": "Der betreffende Job kann anhand der Erfolgsbenachrichtigung bestimmt und seine Ausgabe aus S3 gelesen werden."
       },
       {
         "id": "C",
-        "text": "Den CloudTrail-Ereignisinhalt an das Modell übergeben",
-        "explanation": "Das ist nicht das Transkript."
+        "text": "Eine S3-Benachrichtigung empfangen, dass die Eingabeaufzeichnung erstellt wurde, und die Zusammenfassung starten.",
+        "explanation": "Dies kann verwendet werden, wenn die Aufzeichnung die Transkription auslöst, bestätigt aber nicht, dass die Ausgabe bereitsteht."
       },
       {
         "id": "D",
-        "text": "Die Zusammenfassung direkt nach dem Start von Transcribe aufrufen",
-        "explanation": "Die Ausgabe ist noch nicht fertig."
+        "text": "In CloudTrail einen erfolgreichen Aufruf von StartTranscriptionJob erkennen und die Zusammenfassung starten.",
+        "explanation": "Der Erfolg der Startanforderung zeigt, dass die Verarbeitung angenommen wurde, garantiert aber nicht den Abschluss der Transkription."
       }
     ],
     "correct": [
@@ -12398,8 +12398,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Die Transcribe-Ausgabe kann in S3 abgelegt und nach Abschluss des Jobs in einer Integration verwendet werden.",
-      "concept": "Transcribe-zu-Bedrock-Integration"
+      "reason": "Die Annahme der Startanforderung und der erfolgreiche Abschluss der asynchronen Verarbeitung sind unterschiedliche Zeitpunkte. Zustandsänderungsereignisse auf COMPLETED filtern und die entsprechende Ausgabe abrufen.",
+      "concept": "Bei asynchroner Verarbeitung sollte der Zustand, in dem das für den nachfolgenden Prozess erforderliche Artefakt verfügbar ist, als Auslöser dienen."
     },
     "categoryLabel": "Implementierung und Integration",
     "examDomainLabel": "Implementierung und Integration",
@@ -13454,33 +13454,33 @@
   },
   {
     "id": "aip-c01-d3-059",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "security-lake-ocsf-ai-custom-source",
     "title": "Auditereignisse einer generativen KI-Anwendung in einen Security Lake integrieren",
-    "prompt": "Eine interne generative KI-Anwendung zeichnet eigene Autorisierungs- und Auditereignisse als JSON auf. Sie möchten in Ihrem Amazon Security Lake der Organisation genauso wie nach anderen Ereignissen suchen. Ergänzen Sie auf der Seite, die die Ereignisse erzeugt, eine Vorverarbeitung für das erforderliche Format. Wie können die Ereignisse als benutzerdefinierte Quelle akzeptiert werden?",
+    "prompt": "Eine interne Anwendung sendet Protokolle zu zwei unterschiedlichen OCSF-Ereignisklassen an Amazon Security Lake. Die benutzerdefinierte Quelle und die klassenbezogenen Zielpfade sind bereits eingerichtet. Wie sollen die Protokolle umgewandelt und abgelegt werden?",
     "choices": [
       {
         "id": "A",
-        "text": "Das ursprüngliche JSON komprimieren und unter einem beliebigen S3-Präfix speichern.",
-        "explanation": "Durch die Komprimierung allein werden weder die Schema- und Parquet-Anforderungen noch die Partitionierungsvorgaben von Security Lake erfüllt."
+        "text": "Die Protokolle je Klasse in OCSF-konformes JSON umwandeln, komprimieren und nach Region, Konto und Datum ablegen.",
+        "explanation": "Auch OCSF-konformes komprimiertes JSON erfüllt nicht das erforderliche Parquet-Format."
       },
       {
         "id": "B",
-        "text": "Mit einem CloudWatch-Metrikfilter aus dem ursprünglichen JSON Ereigniszahlen erzeugen und nur die Metriken registrieren.",
-        "explanation": "Aggregierte Werte können für Alarme verwendet werden, aber damit lassen sich keine Ereignisprotokolle für Untersuchungen in Security Lake registrieren."
+        "text": "Die Protokolle in OCSF umwandeln und Datensätze mit derselben Region, demselben Konto und demselben Datum klassenübergreifend in einer Parquet-Datei zusammenfassen.",
+        "explanation": "Innerhalb einer Datei muss die OCSF-Ereignisklasse einheitlich sein; unterschiedliche Klassen dürfen daher nicht gemischt werden."
       },
       {
         "id": "C",
-        "text": "Die Ereignisse in die passenden OCSF-Klassen umwandeln, je Klasse getrennt in Parquet-Dateien zusammenfassen und mit den angegebenen Partitionen für Region, Konto und Datum bereitstellen.",
-        "explanation": "Damit können die Daten gemäß dem gemeinsamen Schema, dem Dateiformat und den Partitionierungsanforderungen für benutzerdefinierte Quellen bereitgestellt werden."
+        "text": "Die Protokolle in OCSF umwandeln, je Klasse Parquet-Dateien erstellen und sie nach Region, Konto und Datum in den angegebenen Zielpfaden ablegen.",
+        "explanation": "Damit bleibt die Ereignisklasse innerhalb jeder Datei einheitlich, und die Anforderungen an Format und Partitionierung werden erfüllt."
       },
       {
         "id": "D",
-        "text": "CloudTrail-Managementereignissen ein Tag mit dem Anwendungsnamen hinzufügen und sie statt der eigenen Auditdatensätze verwenden.",
-        "explanation": "Managementereignisse zeichnen AWS-API-Operationen auf. Sie enthalten nicht die einzelnen Werte der von der Anwendung selbst erzeugten Autorisierungsereignisse."
+        "text": "Je Klasse OCSF-konforme Parquet-Dateien erstellen und die Protokolle aller Konten in den angegebenen Zielpfaden nur nach Datum partitionieren.",
+        "explanation": "Zusätzlich zum Datum sind auch Region und Konto als Dimensionen erforderlich."
       }
     ],
     "correct": [
@@ -16463,7 +16463,7 @@
   },
   {
     "id": "aip-c01-d3-062",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -16473,23 +16473,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "IAM-Benutzer je Konto anlegen und Listen regelmäßig vergleichen.",
-        "explanation": "Das ändert keine Berechtigungen; einzelne Löschungen können fehlen."
+        "text": "Richten Sie Single Sign-On per SAML zwischen dem externen IdP und IAM Identity Center ein.",
+        "explanation": "Damit wird die Authentifizierung bei der Anmeldung verbunden; für die laufende Synchronisierung von Benutzer- und Gruppenänderungen ist ein separater Prozess erforderlich."
       },
       {
         "id": "B",
-        "text": "IAM Identity Center über SCIM mit dem externen IdP verbinden.",
-        "explanation": "Der IdP synchronisiert Benutzer und Gruppen; Deaktivierung und Löschung hängen vom IdP ab."
+        "text": "Konfigurieren Sie die automatische SCIM-Bereitstellung vom externen IdP zu IAM Identity Center.",
+        "explanation": "Änderungen an Benutzern und Gruppen im IdP werden mit IAM Identity Center synchronisiert, wodurch die kontoweise Verwaltung reduziert wird."
       },
       {
         "id": "C",
-        "text": "Sitzungsdauer einer gemeinsamen IAM-Rolle verkürzen.",
-        "explanation": "Das synchronisiert keine Gruppenänderungen."
+        "text": "Legen Sie für den Berechtigungssatz des KI-Betriebsteams in IAM Identity Center eine kurze Sitzungsdauer fest.",
+        "explanation": "Die Gültigkeitsdauer neuer Sitzungen kann begrenzt werden, aber Gruppenänderungen im IdP werden nicht synchronisiert."
       },
       {
         "id": "D",
-        "text": "Anmeldungen mit CloudTrail überwachen.",
-        "explanation": "Das erkennt Aktivitäten, ändert aber keine Benutzer oder Zuweisungen."
+        "text": "Weisen Sie der Gruppe des KI-Betriebsteams in IAM Identity Center einen gemeinsamen Berechtigungssatz zu.",
+        "explanation": "Berechtigungen können über mehrere Konten hinweg vereinheitlicht werden, aber für Änderungen an Gruppen im externen IdP ist weiterhin eine Übernahmemöglichkeit erforderlich."
       }
     ],
     "correct": [
@@ -17662,33 +17662,33 @@
   },
   {
     "id": "aip-c01-d5-035",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5-d5-s3-version-restore-prompt",
     "title": "Versehentlich überschriebene Evaluierungsdaten wiederherstellen",
-    "prompt": "Sie haben versehentlich ein S3-Objekt mit einem Evaluierungs-Prompt-Dataset überschrieben. Sie möchten den vorherigen Inhalt wiederherstellen und die Evaluierung erneut ausführen. Welche Voraussetzung ist geeignet?",
+    "prompt": "In einem Bucket, für den S3 Versioning aktiviert ist, wurde die korrekte Version der Evaluierungsdaten versehentlich überschrieben. Beide Versionen sind noch vorhanden. Ein vorhandener Evaluierungsprozess, der keine Versions-ID angibt, soll den vorherigen Inhalt lesen, während die falsche Version für die Untersuchung erhalten bleibt. Welche Operation ist geeignet?",
     "choices": [
       {
         "id": "A",
-        "text": "CloudWatch Logs löschen.",
-        "explanation": "Dadurch wird das S3-Objekt nicht wiederhergestellt."
+        "text": "Das Objekt löschen und dabei die Versions-ID der aktuellen Version angeben.",
+        "explanation": "Die vorherige Version wird zur neuesten, aber die für die Untersuchung benötigte falsche Version wird vollständig gelöscht."
       },
       {
         "id": "B",
-        "text": "Das Modell erneut trainieren.",
-        "explanation": "Dadurch wird die frühere Dataset-Version nicht wiederhergestellt."
+        "text": "Das Objekt mit demselben Schlüssel löschen, ohne eine Versions-ID anzugeben.",
+        "explanation": "Ein Löschmarker wird zur neuesten Version, sodass ein normaler Lesevorgang die vorherige Version nicht abrufen kann."
       },
       {
         "id": "C",
-        "text": "Den Wert für temperature festlegen.",
-        "explanation": "Das wirkt sich nicht auf S3-Objektversionen aus."
+        "text": "Die vorherige Version in einen anderen Schlüssel desselben Buckets kopieren.",
+        "explanation": "Die Sicherungskopie bleibt erhalten, aber der vorhandene Evaluierungsprozess liest unter dem ursprünglichen Schlüssel weiterhin die falsche Version."
       },
       {
         "id": "D",
-        "text": "S3 Versioning aktivieren und eine frühere Objektversion wiederherstellen.",
-        "explanation": "Frühere Versionen lassen sich aufbewahren und wiederherstellen."
+        "text": "Die vorherige Version auf denselben Schlüssel wie das ursprüngliche Objekt kopieren.",
+        "explanation": "Eine neue Version mit dem korrekten Inhalt wird erstellt, während die überschriebenen Version als vorherige Version erhalten bleibt."
       }
     ],
     "correct": [
@@ -17699,8 +17699,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "S3 Versioning bewahrt mehrere Versionen eines Objekts mit demselben Schlüssel auf.",
-      "concept": "Versionswiederherstellung für Evaluierungsdatensätze"
+      "reason": "Ein Lesevorgang ohne Versions-ID bezieht sich auf die neueste Version. Wird die wiederherzustellende Version auf denselben Schlüssel kopiert, lässt sich der aktuelle Inhalt umschalten, ohne vorhandene Versionen zu löschen.",
+      "concept": "Prüfen, ob der Verlauf bereits vor dem Überschreiben erhalten wurde, und den Schlüssel von der Versions-ID der wiederherzustellenden Quelle unterscheiden."
     },
     "categoryLabel": "Testen, Validieren und Fehlerbehebung",
     "examDomainLabel": "Testen, Validieren und Fehlerbehebung",

@@ -13,7 +13,7 @@ export const machineLearningEngineerBeta: Certification = {
   course: {
     practice: [{ path: mock, label: 'saaFull' }],
     mock,
-    archives: [],
+    archives: ['courses/mla-c02/archive-2026-12-26-depth.json'],
     examStorageId: 'mla-c02',
     studyLocale: 'en',
     exam: {

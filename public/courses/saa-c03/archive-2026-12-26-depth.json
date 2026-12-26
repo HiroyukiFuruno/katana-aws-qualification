@@ -1,0 +1,266 @@
+[
+  {
+    "id": "saa-c03-cost01-004",
+    "revision": 1,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "平日だけ使う開発DBの稼働時間を減らす",
+    "prompt": "開発チームは、単一AZのRDS for PostgreSQL DBインスタンスを平日の営業時間に利用する。週末は使わず、月曜の業務開始前に、同じエンドポイントとデータで利用を再開したい。既存のストレージとバックアップ構成を維持し、夜間や週末のDBインスタンスの時間料金を減らす方法はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "土日前にスナップショットを作ってDBを削除し、毎週月曜に復元する。",
+        "explanation": "DB計算料金を止められるが、復元は新しいDBの作成であり同じDBを再開する要件と異なる。"
+      },
+      {
+        "id": "B",
+        "text": "営業時間外にデータベース接続をすべて閉じ、DBインスタンスを稼働させ続ける。",
+        "explanation": "接続がなくても稼働中のプロビジョニング済みDBのインスタンス時間料金は発生する。"
+      },
+      {
+        "id": "C",
+        "text": "業務終了後に停止し、開始前に起動する処理をスケジュールする。起動に必要な時間も見込む。",
+        "explanation": "対象DB自体を再開するためデータとエンドポイントを維持でき、停止中のインスタンス時間料金を抑えられる。"
+      },
+      {
+        "id": "D",
+        "text": "夜間だけストレージ自動拡張の上限を下げて、DBインスタンス料金を下げる。",
+        "explanation": "ストレージ設定はDBインスタンスの稼働時間を変えない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon RDS — DBインスタンスの一時停止",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html"
+    },
+    "learning": {
+      "reason": "停止と起動を自動化すると、同じDBインスタンスを必要な時間だけ稼働させられる。週末の停止期間は7日以内である。",
+      "concept": "RDSを一時停止しても、プロビジョニング済みストレージや適用されるバックアップ料金は残る。7日間続けて停止すると自動起動する。"
+    },
+    "similarityGroup": "rds-weekly-dev-schedule-stop-same-instance"
+  },
+  {
+    "id": "saa-c03-cost01-006",
+    "revision": 2,
+    "category": "コスト最適化",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "CPUだけでは分からないEC2のメモリ余力を調べる",
+    "prompt": "LinuxのEC2で画像を変換しており、CPU使用率は低い。試しに小さいインスタンスへ変更すると、昼間の処理でメモリが不足した。Compute Optimizerにはオプトイン済みだが、現在は標準のEC2メトリクスしか取得していない。外部の監視を追加せず、インスタンスごとの実測メモリ使用量を適正サイズの推奨に反映するために必要な対策を2つ選んでください。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "対象EC2にCloudWatchエージェントを入れ、Compute Optimizerが認識できるLinuxのメモリ使用率をCloudWatchへ送る。",
+        "explanation": "LinuxでCompute Optimizerが解析するゲストOSのメモリ指標を取得できる。"
+      },
+      {
+        "id": "B",
+        "text": "EC2詳細モニタリングを有効にするだけで、AWS/EC2にゲストOSのメモリ使用率を送らせる。",
+        "explanation": "詳細モニタリングは既定メトリクスの頻度を変える。ゲストOSのメモリ使用率を新たに取得しない。"
+      },
+      {
+        "id": "C",
+        "text": "ホストグループ全体にまとめたメモリの平均値を、チーム名だけをディメンションとして発行する。",
+        "explanation": "グループ平均を個々のEC2インスタンスのメモリ使用率に対応付けられない。"
+      },
+      {
+        "id": "D",
+        "text": "メモリ使用率をインスタンスIDで区別できるように発行する。",
+        "explanation": "Compute Optimizerが発行されたメトリクスを個別のEC2と対応付けるにはInstanceIdが必要である。"
+      },
+      {
+        "id": "E",
+        "text": "アプリで処理時間をログに残し、ロググループをCompute OptimizerのEC2メモリ入力に指定する。",
+        "explanation": "アプリの処理時間はメモリ使用率を表さず、ロググループを指定するだけでは対応する指標にならない。"
+      }
+    ],
+    "correct": [
+      "A",
+      "D"
+    ],
+    "source": {
+      "label": "AWS Compute Optimizer — EC2のメモリ使用率",
+      "url": "https://docs.aws.amazon.com/compute-optimizer/latest/ug/ec2-metrics-analyzed.html"
+    },
+    "learning": {
+      "reason": "CloudWatchエージェントでLinuxのmem_used_percentをCWAgentへ送り、InstanceIdディメンションでインスタンスを識別できるようにする。",
+      "concept": "CPU利用率が低くてもメモリに余裕があるとは限らない。Compute Optimizerが認識できる形式で実測値を送る。"
+    },
+    "similarityGroup": "ec2-compute-optimizer-supported-instance-memory-metrics"
+  },
+  {
+    "id": "saa-c03-perf02-003",
+    "revision": 1,
+    "category": "パフォーマンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "規則的に増えるAthenaのパーティション登録を省く",
+    "prompt": "S3の日次ログは、年・月・日が規則的に並ぶパスに保存されており、必要な日のデータはそろっている。Athenaのクエリでは必ず日付を指定する。クエリの実行計画を作る負荷と日次のメタデータ登録作業を減らすため、Athenaが日付からS3の保存先を計算できるようにする。ファイル形式とパスを変えずに、何を設定するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "MSCK REPAIR TABLEを日次で実行して新しいパーティションをGlueデータカタログへ追加する。",
+        "explanation": "自動化はできるが、日次登録とカタログからのパーティション取得を省く要件に合わない。"
+      },
+      {
+        "id": "B",
+        "text": "Glueのパーティションインデックスだけを作り、新しいパーティションはインデックスによって自動登録されるとみなす。",
+        "explanation": "インデックスは登録済みパーティションの検索を改善する。新規の場所を日付ルールで計算する機能ではない。"
+      },
+      {
+        "id": "C",
+        "text": "Athenaで日付型のパーティション射影を有効にし、既存パスへの対応を設定して日付条件で絞り込む。",
+        "explanation": "登録ジョブなしでAthenaがクエリに必要なS3パスを計算できる。"
+      },
+      {
+        "id": "D",
+        "text": "日付条件をSQLから外して、Athenaの結果キャッシュで毎日の新規パーティションを発見する。",
+        "explanation": "結果キャッシュはメタデータを自動生成しない。新規の検索や日付範囲も扱う必要がある。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "label": "Amazon Athena — パーティション射影",
+      "url": "https://docs.aws.amazon.com/athena/latest/ug/partition-projection.html"
+    },
+    "learning": {
+      "reason": "パーティション射影で日付の型と範囲を設定し、S3のパスに対応する保管場所を定義する。",
+      "concept": "パーティション射影はルールからパーティションを計算する。カタログに登録された個々の日付の値を毎回取得する方式を選ばなくてよい。"
+    },
+    "similarityGroup": "athena-partition-projection-planning"
+  },
+  {
+    "id": "saa-c03-sec03-002",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "暗号化EBSスナップショットを許可済みアカウントへ渡す",
+    "prompt": "アカウントAのEBSスナップショットは、Aが管理するKMSキーで暗号化されている。同じリージョンにあるアカウントBの復旧ロールで、このスナップショットからボリュームを作成したい。AとB以外のアカウントには公開せず、Aのキーを使えるのは承認済みの主体だけとする。Bの復旧ロールに必要なIAM権限は、B側で設定できる。A側で必要な対策を2つ選んでください。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Aのキーを承認ロールへ許可するだけで、スナップショットの共有設定は変更しない。",
+        "explanation": "キーを使えることと、BがAのスナップショットへアクセスできることは別である。"
+      },
+      {
+        "id": "B",
+        "text": "スナップショットのcreateVolumePermissionにアカウントBを追加する。",
+        "explanation": "対象Bだけを共有先として指定できる。暗号化キーへの許可は別途必要である。"
+      },
+      {
+        "id": "C",
+        "text": "Bが作った別のKMSキーをAのスナップショットへの既定キーとして設定したものとみなす。",
+        "explanation": "Bの既定キーを変えても、元スナップショットに関するAのキー利用権限を得られない。"
+      },
+      {
+        "id": "D",
+        "text": "Bにスナップショットの許可だけを追加し、ボリューム作成時に元の暗号化キーは不要になるとみなす。",
+        "explanation": "元のスナップショットの暗号化キーへの利用権限を持たないと、対応する復元は行えない。"
+      },
+      {
+        "id": "E",
+        "text": "Bの指定された復旧ロールが必要な目的でAのカスタマーマネージドキーを使えるよう、キーポリシーまたはグラントを設定する。",
+        "explanation": "B側のIAM許可と合わせて、承認済みロールのソースキー利用を許可できる。"
+      }
+    ],
+    "correct": [
+      "B",
+      "E"
+    ],
+    "source": {
+      "label": "Amazon EBS — スナップショットの共有",
+      "url": "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modifying-snapshot-permissions.html"
+    },
+    "learning": {
+      "reason": "スナップショットをBに限定して共有し、暗号化に使うKMSキーのアクセスも承認ロールに限定して許可する。",
+      "concept": "暗号化されたスナップショットの共有では、スナップショットを使用する権限と暗号化キーを使用する権限が独立している。"
+    },
+    "similarityGroup": "saa-sec03-ebs-encrypted-snapshot-share"
+  },
+  {
+    "id": "saa-c03-res05-core-004",
+    "revision": 1,
+    "category": "レジリエンス",
+    "version": "SAA-C03 オリジナル模試 2026-11",
+    "title": "移行中も更新があるDBを短時間の書き込み停止で切り替える",
+    "prompt": "サポート対象のオンプレミスDBをAWSに移行する。初回のデータコピー中も、業務による更新は続ける。最終切り替えでは、書き込みを短時間止められる。移行先のDBが移行元の最新状態に追いついたことを確かめてから、接続先を切り替える。移行元のCDC設定は済んでいる。どの方式を選ぶか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "AWS DMSでフルロードとCDCを実行し、書き込み停止後に残りの変更が適用されたことを確認して切り替える。",
+        "explanation": "最初のコピー中も本番を維持し、最終停止を変更の確定と接続切り替えに絞れる。"
+      },
+      {
+        "id": "B",
+        "text": "フルロードだけでコピーし、コピー中の更新も自動で宛先へ適用されるとみなす。",
+        "explanation": "更新の継続反映にはCDCが必要である。"
+      },
+      {
+        "id": "C",
+        "text": "CDCだけを空の宛先に起動し、変更されない既存レコードも自動的に移るとみなす。",
+        "explanation": "まだ一度も転送されていない既存データは、更新の転送だけでは揃わない。"
+      },
+      {
+        "id": "D",
+        "text": "最初のコピーを開始した時点でアプリから両DBへ独立に書き込み、追随を確認せず切り替える。",
+        "explanation": "書き込みが競合し得る。宛先がソースの最新状態に追いついたことを確認できない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "AWS DMS — 継続的なデータ変更のレプリケーション",
+      "url": "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Task.CDC.html"
+    },
+    "learning": {
+      "reason": "フルロードとCDCで既存データとその後の変更を移し、切り替え前にソースでの書き込みを止めて残りの変更の適用を確認する。",
+      "concept": "フルロードだけではコピー中の更新を継続的に反映しない。宛先へ書き込みを開始する時点を決め、CDCの追随を確認する。"
+    },
+    "similarityGroup": "dms-full-load-cdc-catch-up-before-single-writer-cutover"
+  },
+  {
+    "id": "saa-c03-sec06-002",
+    "revision": 1,
+    "category": "セキュリティ",
+    "version": "SAA-C03 mock / 2026-11 v1",
+    "title": "将来作成するEBSリソースを既定で暗号化する",
+    "prompt": "あるリージョンで、今後作成するすべてのEBSボリュームとスナップショットのコピーを暗号化したい。作成者が暗号化を指定しなかった場合も対象とする。既存の未暗号化ボリュームを停止して移行する作業は、別に計画する。どの設定が最も適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "既存のすべてのボリュームへTLSを有効化する",
+        "explanation": "TLSはネットワーク転送の保護であり、EBS保存データの既定暗号化ではない。"
+      },
+      {
+        "id": "B",
+        "text": "EBS encryption by defaultをそのリージョンで有効化する",
+        "explanation": "リージョンのEBS encryption by defaultは新規ボリュームとスナップショットコピーを既定で暗号化する。"
+      },
+      {
+        "id": "C",
+        "text": "各EC2のセキュリティグループを更新する",
+        "explanation": "セキュリティグループはEBS作成時の保存暗号化を制御しない。"
+      },
+      {
+        "id": "D",
+        "text": "既存の未暗号化スナップショットをInventoryに出力する",
+        "explanation": "可視化はできるが、将来作成するリソースの暗号化を強制しない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/ebs/latest/userguide/encryption-by-default.html",
+      "label": "Amazon EBS: encryption by default"
+    },
+    "learning": {
+      "reason": "そのリージョンでEBS encryption by defaultを有効にすると、新しいEBSリソースが既定で暗号化される。",
+      "concept": "この設定を有効にしても、既存のリソースは暗号化されない。既存リソースの移行は別に計画する。"
+    },
+    "similarityGroup": "saa-sec06-ebs-encryption-by-default-future"
+  }
+]

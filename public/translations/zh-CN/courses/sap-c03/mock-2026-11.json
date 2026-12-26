@@ -5141,7 +5141,7 @@
   },
   {
     "id": "sap-c03-full-cost3-002",
-    "revision": 1,
+    "revision": 2,
     "category": "コスト最適化",
     "similarityGroup": "database-savings-plan-cross-engine",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -5160,8 +5160,8 @@
       },
       {
         "id": "C",
-        "text": "在俄亥俄州预留 Aurora 预置数据库实例，并将该预留用于爱尔兰的 RDS 和目标环境中的 ACU 用量。",
-        "explanation": "俄亥俄州预置实例的预留无法覆盖爱尔兰的用量，也无法覆盖 Serverless v2 的 ACU 用量。"
+        "text": "迁移完成后，根据俄亥俄州目标数据库的符合条件的使用量购买 Database Savings Plans。",
+        "explanation": "可以对迁移后的使用量应用折扣，但迁移前的4个月无法获得折扣。"
       },
       {
         "id": "D",
@@ -6701,7 +6701,7 @@
   },
   {
     "id": "sap-c03-full-res3-015",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -6710,23 +6710,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "手动在当前 Green 中添加相同分区，并在 Replication degraded 状态下立即切换。",
-        "explanation": "手动添加分区不会消除部署的降级状态，也无法保证正常同步和切换。"
+        "text": "在 Green 中手动创建缺少的分区，并在同一部署中重新尝试切换。",
+        "explanation": "即使在 Green 中创建相同的结构，也无法修复因不受支持的 DDL 而降级的逻辑复制。"
       },
       {
         "id": "B",
-        "text": "只延长切换超时时间，并等待降级的复制恢复。",
-        "explanation": "调整时间限制无法修复未纳入复制的 DDL，也无法消除降级状态。"
+        "text": "保留现有的 Blue 和 Green，延长切换超时，然后重新尝试切换。",
+        "explanation": "当复制正常但时间不足时，这样可以解决时间问题，但无法消除由不受支持的 DDL 导致的降级。"
       },
       {
         "id": "C",
-        "text": "删除包含旧 Green 在内的 Blue/Green 部署，并从最新的 Blue 重新创建。同步期间禁止不受支持的 DDL，并在验证后切换。",
+        "text": "删除旧的 Green 环境和部署，从最新的 Blue 环境重新创建，然后验证同步和运行情况。",
         "explanation": "这是从权威数据源重建测试环境的受支持流程，其中包含现有分区。"
       },
       {
         "id": "D",
-        "text": "提升 Green 只读副本，并假定它与原 Blue 中的数据相同。",
-        "explanation": "复制降级后写入 Blue 的数据不保证已出现在 Green 中，因此不符合保留权威数据源的要求。"
+        "text": "从创建分区之前的快照恢复 Blue，然后创建新的 Blue/Green 部署。",
+        "explanation": "恢复到创建之前的状态会丢失新分区，以及此后在生产环境中接收的更新。"
       }
     ],
     "correct": [
@@ -16773,7 +16773,7 @@
   },
   {
     "id": "sap-c03-full-res14-02",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
     "version": "オリジナル模試 2026-11",
@@ -16782,23 +16782,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "从快照创建克隆卷，在单独的验证路径中检查内容，然后仅将所需文件复制到生产环境。",
+        "text": "从紧前的快照创建克隆，验证后将目标文件恢复到生产环境。",
         "explanation": "这样无需回滚当前整个生产卷，也无需进行全量复制，就能检查数据。"
       },
       {
         "id": "B",
-        "text": "立即从快照恢复生产卷，并在当前路径检查所需数据是否齐全。",
-        "explanation": "删除之后写入的有效数据也会受到影响。"
+        "text": "删除后从生产环境创建新的快照和克隆，然后在克隆中验证目标文件。",
+        "explanation": "可以保留生产环境的最新状态，但删除后创建的快照不包含要恢复的文件。"
       },
       {
         "id": "C",
-        "text": "将最近的快照恢复为完整副本，但认为只是创建了另一个卷，因此不会发生全量数据复制。",
-        "explanation": "完整副本会创建不依赖源快照的完整复制。"
+        "text": "从上一个快照创建完整复制方式的验证卷，并在验证后恢复目标文件。",
+        "explanation": "无需回滚生产卷，但创建验证卷时会复制全部数据。"
       },
       {
         "id": "D",
-        "text": "将生产卷改为只读，并通过另一个挂载点提供其当前状态。",
-        "explanation": "当前已经不存在的文件无法通过再次挂载当前状态来检查。"
+        "text": "检查删除前的快照与当前生产环境之间的差异，仅将相关路径覆盖恢复到生产环境，然后进行验证。",
+        "explanation": "即使限制恢复范围，也不会在将数据写回生产环境之前于独立环境中进行验证。"
       }
     ],
     "correct": [

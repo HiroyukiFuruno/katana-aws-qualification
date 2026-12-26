@@ -1,3 +1,4 @@
+import { starterCourse } from './starterCourse.ts';
 import { advancedNetworkingCourse } from './advancedNetworkingCourse.ts';
 import { aiBusinessStrategistCourse } from './aiBusinessStrategistCourse.ts';
 import type { Certification, Course } from './certificationTypes';
@@ -16,6 +17,7 @@ export const developerCourse: Course = {
     'courses/dva-c02/questions.json',
     'courses/dva-c02/mock-2026-11.json',
     'courses/dva-c03/archive-2026-11-21.json',
+    'courses/dva-c03/archive-2026-12-26-depth.json',
   ],
   examStorageId: 'dva-c02',
   exam: {
@@ -36,7 +38,7 @@ const cloudOpsMock = 'courses/soa-c03/full-mock-2026-11.json';
 export const cloudOpsCourse: Course = {
   practice: [{ path: cloudOpsMock, label: 'saaFull' }],
   mock: cloudOpsMock,
-  archives: ['courses/soa-c03/questions.json'],
+  archives: ['courses/soa-c03/questions.json', 'courses/soa-c03/archive-2026-12-26-depth.json'],
   exam: {
     minutes: 130,
     distribution: {
@@ -56,7 +58,7 @@ const dataEngineerMock = 'courses/dea-c01/full-mock-2026-11.json';
 const dataEngineerCourse: Course = {
   practice: [{ path: dataEngineerMock, label: 'saaFull' }],
   mock: dataEngineerMock,
-  archives: ['courses/dea-c01/questions.json'],
+  archives: ['courses/dea-c01/questions.json', 'courses/dea-c01/archive-2026-12-26-depth.json'],
   exam: {
     minutes: 130,
     distribution: {
@@ -75,7 +77,7 @@ const devOpsMock = 'courses/dop-c02/full-mock-2026-11.json';
 const devOpsCourse: Course = {
   practice: [{ path: devOpsMock, label: 'saaFull' }],
   mock: devOpsMock,
-  archives: ['courses/dop-c02/questions.json'],
+  archives: ['courses/dop-c02/questions.json', 'courses/dop-c02/archive-2026-12-26-depth.json'],
   exam: {
     minutes: 180,
     distribution: {
@@ -90,42 +92,6 @@ const devOpsCourse: Course = {
   fixedExamFromBlueprint: true,
   reviewedMock: true,
 };
-
-const uniqueCounts: Record<string, number> = {
-  'aif-c01': 9,
-};
-
-function starterCourse(certification: Certification): Course {
-  const legacyId = certification.id === 'sap-c03' ? 'sap-c02' : certification.id;
-  const mock = `courses/${certification.id}/mock-2026-11.json`;
-  const professional = certification.id === 'sap-c03';
-  const count = uniqueCounts[certification.id] ?? 10;
-
-  return {
-    practice: [{ path: mock, label: professional ? 'saaFull' : 'shortExam' }],
-    mock,
-    archives: [
-      `courses/${legacyId}/questions.json`,
-      ...(professional ? ['courses/sap-c03/archive-2026-11-21.json'] : []),
-    ],
-    examStorageId: legacyId,
-    exam: professional
-      ? {
-          minutes: 180,
-          distribution: {
-            クラウドアーキテクチャ: 19,
-            'セキュリティ・コンプライアンス・ガバナンス': 19,
-            コスト最適化: 11,
-            'レジリエンス・移行・事業継続': 11,
-            '運用上の優秀性・自動化': 15,
-          },
-        }
-      : { minutes: count * 2, distribution: { [certification.focus]: count } },
-    fixedExamFromBlueprint: professional,
-    reviewedMock: professional ? true : undefined,
-    setSize: 4,
-  };
-}
 
 export function withAvailableCourses(catalog: Certification[]): Certification[] {
   return catalog.map((certification) => {

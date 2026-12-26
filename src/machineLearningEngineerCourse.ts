@@ -5,7 +5,11 @@ const mock = 'courses/mla-c01/full-mock-2026-11.json';
 export const machineLearningEngineerCourse: Course = {
   practice: [{ path: mock, label: 'saaFull' }],
   mock,
-  archives: ['courses/mla-c01/questions.json', 'courses/mla-c01/mock-2026-11.json'],
+  archives: [
+    'courses/mla-c01/questions.json',
+    'courses/mla-c01/mock-2026-11.json',
+    'courses/mla-c01/archive-2026-12-26-depth.json',
+  ],
   examStorageId: 'mla-c01',
   exam: {
     minutes: 130,

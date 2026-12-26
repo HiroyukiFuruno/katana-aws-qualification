@@ -5141,7 +5141,7 @@
   },
   {
     "id": "sap-c03-full-cost3-002",
-    "revision": 1,
+    "revision": 2,
     "category": "コスト最適化",
     "similarityGroup": "database-savings-plan-cross-engine",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -5160,8 +5160,8 @@
       },
       {
         "id": "C",
-        "text": "在俄亥俄州預留 Aurora 佈建資料庫執行個體，並將預留套用至愛爾蘭的 RDS 和目的地環境中的 ACU 用量。",
-        "explanation": "俄亥俄州佈建執行個體的預留無法涵蓋愛爾蘭的用量，也無法涵蓋 Serverless v2 的 ACU 用量。"
+        "text": "移轉完成後，依據俄亥俄州目標資料庫的符合條件使用量購買 Database Savings Plans。",
+        "explanation": "可以將折扣套用至移轉後的使用量，但移轉前的4個月無法享有折扣。"
       },
       {
         "id": "D",
@@ -6701,7 +6701,7 @@
   },
   {
     "id": "sap-c03-full-res3-015",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -6710,23 +6710,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "手動在目前的 Green 新增相同分割區，並在 Replication degraded 狀態下立即切換。",
-        "explanation": "手動新增分割區不會消除部署的降級狀態，也無法保證正常同步和切換。"
+        "text": "在 Green 中手動建立缺少的分割區，並在相同部署中重新嘗試切換。",
+        "explanation": "即使在 Green 中建立相同結構，也無法修復因不受支援的 DDL 而降級的邏輯複寫。"
       },
       {
         "id": "B",
-        "text": "只延長切換逾時時間，並等待降級的複製恢復。",
-        "explanation": "調整時間限制無法修正未納入複製的 DDL，也無法消除降級狀態。"
+        "text": "保留現有的 Blue 和 Green，延長切換逾時時間，然後重新嘗試切換。",
+        "explanation": "複寫正常但時間不足時，這可以解決時間問題，但無法消除由不受支援的 DDL 所造成的降級。"
       },
       {
         "id": "C",
-        "text": "刪除包含舊 Green 在內的 Blue/Green 部署，並從最新的 Blue 重新建立。同步期間禁止不支援的 DDL，並在驗證後切換。",
+        "text": "刪除舊的 Green 環境和部署，從最新的 Blue 環境重新建立，然後驗證同步和運作情況。",
         "explanation": "這是從權威資料來源重建測試環境的支援程序，其中包含現有的分割區。"
       },
       {
         "id": "D",
-        "text": "提升 Green 唯讀複本，並假設其中的資料與原始 Blue 相同。",
-        "explanation": "複製降級後寫入 Blue 的資料，不保證已出現在 Green，因此不符合保留權威資料來源的要求。"
+        "text": "從建立分割區之前的快照還原 Blue，然後建立新的 Blue/Green 部署。",
+        "explanation": "回到建立之前的狀態會遺失新的分割區，以及之後在生產環境中接受的更新。"
       }
     ],
     "correct": [
@@ -16773,7 +16773,7 @@
   },
   {
     "id": "sap-c03-full-res14-02",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
     "version": "オリジナル模試 2026-11",
@@ -16782,23 +16782,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "從快照建立複製磁碟區，在個別的驗證路徑檢查內容，然後只將所需檔案複製至生產環境。",
+        "text": "從緊前的快照建立複製本，驗證後將目標檔案還原至生產環境。",
         "explanation": "如此便可檢查資料，而無須回復整個目前的生產磁碟區或進行完整複製。"
       },
       {
         "id": "B",
-        "text": "立即從快照還原生產磁碟區，並在目前路徑檢查所需資料是否齊全。",
-        "explanation": "刪除後接受的有效寫入也會受到影響。"
+        "text": "刪除後從生產環境建立新的快照與複製體，然後在複製體中驗證目標檔案。",
+        "explanation": "可以保留生產環境的最新狀態，但刪除後建立的快照不包含要復原的檔案。"
       },
       {
         "id": "C",
-        "text": "將最近的快照還原為完整複本，但假設只是建立另一個磁碟區，因此不會發生完整資料複製。",
-        "explanation": "完整複本會建立不依賴來源快照的完整複製。"
+        "text": "從上一個快照以完整複製方式建立驗證磁碟區，並在驗證後還原目標檔案。",
+        "explanation": "不必將生產環境回復到舊狀態，但建立驗證磁碟區時會複製全部資料。"
       },
       {
         "id": "D",
-        "text": "將生產磁碟區改為唯讀，並透過另一個掛載點提供其目前狀態。",
-        "explanation": "目前已不存在的檔案，無法透過再次掛載目前狀態來檢查。"
+        "text": "檢查刪除前的快照與目前生產環境之間的差異，僅將相關路徑覆寫復原至生產環境，然後進行驗證。",
+        "explanation": "即使限制復原範圍，也不會在將資料寫回生產環境之前於獨立環境中進行驗證。"
       }
     ],
     "correct": [

@@ -2375,23 +2375,23 @@
   },
   {
     "id": "dea-c01-d3-009",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-scheduler-dead-letter-queue-retries-failed-trigger",
     "title": "Geplante Anforderungen aufzeichnen, deren Verarbeitung nicht gestartet werden konnte",
-    "prompt": "EventBridge Scheduler ruft nachts eine Batch-API auf. Anforderungen, die innerhalb der zulässigen Wiederholungsversuche oder der Aufbewahrungsdauer nicht zugestellt werden können, müssen in SQS aufgezeichnet werden. Geschäftsfehler nach dem Start der Batch-Ausführung werden separat behandelt. Welche Konfiguration ist erforderlich? Wählen Sie zwei Antworten aus.",
+    "prompt": "EventBridge Scheduler ruft nachts eine Batch-API auf. Die Anzahl der Wiederholungsversuche und das maximale Ereignisalter sind bereits festgelegt. Die Ausführungsrolle darf nur die API aufrufen. Endgültig nicht zugestellte Anforderungen sollen in SQS erfasst werden. Geschäftsfehler nach dem Start der Batch-Ausführung werden separat behandelt. Welche Konfiguration ist erforderlich? Wählen Sie zwei Antworten aus.",
     "choices": [
       {
         "id": "A",
-        "text": "Nur das erfolgreiche Ergebnis der Batch-Aufgabe an SQS senden.",
-        "explanation": "Dadurch werden Fälle nicht aufgezeichnet, in denen der Zeitplan die Aufgabe nicht starten konnte."
+        "text": "Erstellen Sie eine Ereignisregel, die fehlgeschlagene Batchausführungen erkennt und an die Ziel-SQS-Warteschlange weiterleitet.",
+        "explanation": "Wenn der Batch nicht gestartet werden konnte, tritt nach Beginn der Verarbeitung kein Fehlerereignis auf."
       },
       {
         "id": "B",
-        "text": "Nur das Zeitlimit der Ziel-API verlängern.",
-        "explanation": "Dadurch wird keine Konfiguration hinzugefügt, mit der Scheduler nicht zugestellte Ereignisse an SQS sendet."
+        "text": "Legen Sie die Anzahl der Wiederholungsversuche des Schedules und das maximale Ereignisalter fest.",
+        "explanation": "Die Wiederholungsgrenze wird festgelegt, aber kein Speicherort für Anforderungen angegeben, die diese Grenze erreichen."
       },
       {
         "id": "C",
@@ -2405,8 +2405,8 @@
       },
       {
         "id": "E",
-        "text": "Nur das Wiederholungsintervall ändern und keine Prüfaufzeichnung erstellen.",
-        "explanation": "Auch wenn sich das Wiederholungsverhalten ändert, werden Anforderungen, die letztlich nicht zugestellt werden konnten, nicht gespeichert."
+        "text": "Verknüpfen Sie eine Warteschlange zur erneuten Verarbeitung mit der SQS-Audit-Warteschlange und legen Sie die maximale Empfangsanzahl fest.",
+        "explanation": "Diese Einstellung gilt für Nachrichten, die nach dem Empfang durch SQS nicht verarbeitet werden konnten; sie erfasst keine Zustellfehler des Schedules."
       }
     ],
     "correct": [
@@ -2418,7 +2418,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Eine Scheduler-DLQ kann Ereignisinformationen empfangen, wenn Zustellversuche innerhalb der konfigurierten Bedingungen nicht erfolgreich sind.",
+      "reason": "Die Wiederholungsgrenzen sind bereits festgelegt. Für nicht zugestellte Ereignisse eine SQS-Standardwarteschlange als DLQ angeben und der Ausführungsrolle erlauben, Nachrichten an diese Warteschlange zu senden.",
       "concept": "Eine vom Aufrufer nicht zugestellte Anforderung muss von einem internen Fehler der Anwendung unterschieden werden, nachdem diese die Anforderung zur Verarbeitung angenommen hat."
     },
     "categoryLabel": "Datenbetrieb und Support",
@@ -6389,7 +6389,7 @@
   },
   {
     "id": "dea-c01-d1-044",
-    "revision": 1,
+    "revision": 2,
     "category": "データの取り込みと変換",
     "examDomain": "データの取り込みと変換",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -6404,18 +6404,18 @@
       },
       {
         "id": "B",
-        "text": "Einen bedingten Trigger mit einer AND-Bedingung an den Veröffentlichungsjob anschließen, der überwacht, ob beide Jobs SUCCEEDED erreichen.",
+        "text": "Einen bedingten Trigger verwenden, der den Status SUCCEEDED beider Jobs mit AND verknüpft.",
         "explanation": "Der Ablauf wird erst fortgesetzt, wenn beide erforderlichen Eingaben im selben Ablauf bereitstehen."
       },
       {
         "id": "C",
-        "text": "Nur den Startstatus des Jobs prüfen, der voraussichtlich zuerst fertig wird.",
-        "explanation": "Das Ergebnis des anderen Jobs wird nicht bewertet."
+        "text": "Legen Sie den Status SUCCEEDED des tendenziell länger laufenden Transaktionsjobs als Veröffentlichungsbedingung fest.",
+        "explanation": "Der Kundenjob kann in einer anderen Reihenfolge abgeschlossen werden, und der Erfolg des Kundenjobs wird dadurch nicht bestätigt."
       },
       {
         "id": "D",
-        "text": "Die Veröffentlichung jedes Mal 15 Minuten nach der geplanten Zeit bedingungslos starten.",
-        "explanation": "Laufzeitabweichungen und Fehler werden dabei nicht berücksichtigt."
+        "text": "Legen Sie für jeden Job einen eigenen Erfolgstrigger fest, wobei beide Trigger denselben Veröffentlichungsjob aufrufen.",
+        "explanation": "Die Veröffentlichung kann bereits nach dem Erfolg des ersten Jobs starten und beim Erfolg des anderen Jobs erneut gestartet werden."
       }
     ],
     "correct": [
@@ -7676,7 +7676,7 @@
   },
   {
     "id": "dea-c01-d2-040",
-    "revision": 1,
+    "revision": 2,
     "category": "データストア管理",
     "examDomain": "データストア管理",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -7686,8 +7686,8 @@
     "choices": [
       {
         "id": "A",
-        "text": "Zuerst die vollständige Liste abrufen und sie clientseitig filtern.",
-        "explanation": "Dadurch wird die Latenz beim Abrufen der Liste nicht reduziert."
+        "text": "Geben Sie im Job push_down_predicate an und grenzen Sie die Zielpartitionen nach dem Abrufen der Liste ein.",
+        "explanation": "Auch wenn dadurch die S3-Lesevorgänge abnehmen, bleibt der Aufwand für die Aufzählung der Partitionen aus dem Katalog bestehen."
       },
       {
         "id": "B",
@@ -7696,13 +7696,13 @@
       },
       {
         "id": "C",
-        "text": "Die Partitionsprojektion nur für Athena aktivieren und davon ausgehen, dass sie auch im Glue-Job automatisch verwendet wird.",
-        "explanation": "Dies ist eine Athena-spezifische Einstellung und ändert nicht, wie der Glue-Job Metadaten abruft."
+        "text": "Verwenden Sie die Athena-Partitionsprojektion, um die Zielpfade aus den Regeln für den Speicherort zu berechnen.",
+        "explanation": "Sie hilft bei Athena-Abfragen, wird jedoch nicht für Katalogsuchen durch Glue-Jobs verwendet."
       },
       {
         "id": "D",
-        "text": "Die S3-Objekte bei gleichbleibenden Pfaden in ein anderes Komprimierungsformat umwandeln.",
-        "explanation": "Dadurch wird die Menge der von Glue abgerufenen Partitionsmetadaten nicht verändert."
+        "text": "Verwenden Sie Glue-Job-Lesezeichen, um die Verarbeitung auf Dateien zu beschränken, die seit dem vorherigen Lauf aktualisiert wurden.",
+        "explanation": "Dadurch wird der Umfang der inkrementellen Verarbeitung reduziert, die Abfrage der Katalogliste jedoch nicht beschleunigt."
       },
       {
         "id": "E",
@@ -7776,7 +7776,7 @@
   },
   {
     "id": "dea-c01-d2-042",
-    "revision": 1,
+    "revision": 2,
     "category": "データストア管理",
     "examDomain": "データストア管理",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -7786,8 +7786,8 @@
     "choices": [
       {
         "id": "A",
-        "text": "Die Objektklasse ausschließlich über die Bucket-Richtlinie des Ziels ändern.",
-        "explanation": "Berechtigungen und die Angabe der Speicherklasse sind getrennte Aspekte."
+        "text": "Verwenden Sie die Bucket-Richtlinie des Ziels, um Schreibvorgänge für andere Klassen als die Klasse für seltenen Zugriff abzulehnen.",
+        "explanation": "Das Ablehnen anderer Klassen konvertiert die Speicherk lasse des Replikats nicht automatisch."
       },
       {
         "id": "B",
@@ -7796,13 +7796,13 @@
       },
       {
         "id": "C",
-        "text": "Die Quelle in eine Klasse für seltene Zugriffe ändern und davon ausgehen, dass sich ihre ursprüngliche Zugriffsleistung und ihre Kosten nicht ändern.",
-        "explanation": "Dies erfüllt nicht die Anforderung, die Klasse der Quelle beizubehalten."
+        "text": "Ändern Sie die Klasse der Quelle in eine Klasse für seltenen Zugriff und lassen Sie die Klassenangabe am Ziel weg.",
+        "explanation": "Die Klasse des Ziels kann geändert werden, aber dadurch ändern sich auch die Bedingungen für die häufig abgerufene Quelle."
       },
       {
         "id": "D",
-        "text": "Die Zeichenfolge der Klasse für seltene Zugriffe an den Objektnamen anhängen.",
-        "explanation": "Ein Präfix allein ändert die Speicherklasse nicht."
+        "text": "Legen Sie für den Ziel-Bucket eine Lebenszyklusregel fest, die Objekte nach 30 Tagen in eine Klasse für seltenen Zugriff überführt.",
+        "explanation": "Bis zur Überführung werden die Objekte in derselben Klasse wie die Quelle gespeichert; die Anforderung ab dem Anfang wird damit nicht erfüllt."
       }
     ],
     "correct": [
@@ -14634,7 +14634,7 @@
   },
   {
     "id": "dea-c01-d3-063",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -14649,13 +14649,13 @@
       },
       {
         "id": "B",
-        "text": "Nur die Log-Aufbewahrungsdauer der Broker verlängern.",
-        "explanation": "Dadurch wird kein Exporter für JMX-Metriken aktiviert."
+        "text": "Aktivieren Sie den Node-Exporter für die offene Überwachung, um Hostmetriken zu erfassen.",
+        "explanation": "Er verarbeitet Betriebssystemmetriken des Brokers und unterscheidet sich von den internen JMX-Metriken von Kafka."
       },
       {
         "id": "C",
-        "text": "Nur die Anzahl der S3-Objekte in Prometheus aufnehmen.",
-        "explanation": "Dabei handelt es sich nicht um Kafka-JMX-Metriken."
+        "text": "Aktivieren Sie das erweiterte CloudWatch-Monitoring und aggregieren Sie Metriken nach Topic.",
+        "explanation": "Eine Änderung der CloudWatch-Granularität ermöglicht Prometheus nicht, JMX-Metriken zu erfassen."
       },
       {
         "id": "D",
@@ -14664,8 +14664,8 @@
       },
       {
         "id": "E",
-        "text": "Dieselben Ereignisse zweimal an Kafka senden und sie als Monitoringdaten betrachten.",
-        "explanation": "Dadurch werden die zu beobachtenden JMX-Werte nicht erzeugt."
+        "text": "Leiten Sie Brokerprotokolle an CloudWatch Logs weiter und aggregieren Sie sie mit einem Metrikfilter.",
+        "explanation": "In Protokollen aufgezeichnete Werte können aggregiert werden, der über JMX veröffentlichte interne Zustand kann jedoch nicht direkt abgerufen werden."
       }
     ],
     "correct": [
@@ -15410,7 +15410,7 @@
   },
   {
     "id": "dea-c01-d4-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データセキュリティとガバナンス",
     "examDomain": "データセキュリティとガバナンス",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -15420,13 +15420,13 @@
     "choices": [
       {
         "id": "A",
-        "text": "Der Ausführungsrolle in der Zielregion die Berechtigung zur Verwendung des Single-Region-Schlüssels der Quelle hinzufügen.",
-        "explanation": "Durch das Hinzufügen der Berechtigung ist in der Zielregion kein zum Chiffretext kompatibler Schlüssel vorhanden."
+        "text": "Erlauben Sie der Zielrolle, den Single-Region-Schlüssel der Quelle zu verwenden und KMS in der Quellregion aufzurufen.",
+        "explanation": "Die Entschlüsselung funktioniert, solange die Quelle erreichbar ist, erfüllt aber bei einem Ausfall nicht die Bedingung, nur die Zielregion zu verwenden."
       },
       {
         "id": "B",
-        "text": "In jeder Region einen Single-Region-Schlüssel erstellen und beiden denselben Alias zuweisen.",
-        "explanation": "Ein identischer Alias teilt weder die Schlüssel-ID noch das Schlüsselmaterial."
+        "text": "Erstellen Sie in jeder Region einen eigenen Single-Region-Schlüssel und konfigurieren Sie für beide denselben Alias.",
+        "explanation": "Gleiche Aliase machen die Schlüsselmaterialien separat erstellter Schlüssel nicht identisch."
       },
       {
         "id": "C",

@@ -2317,7 +2317,7 @@
   },
   {
     "id": "aip-c01-d3-006",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -2332,18 +2332,18 @@
       },
       {
         "id": "B",
-        "text": "PrincipalArn and the shared role ARN",
-        "explanation": "Because every tenant uses the same role, its ARN cannot distinguish them."
+        "text": "PrincipalArn and the ARN of the role granted access",
+        "explanation": "This can identify a dedicated role, but it cannot distinguish the tenants of sessions sharing the same role."
       },
       {
         "id": "C",
-        "text": "ResourceTag tenant and a list of approved tenants",
-        "explanation": "This could allow access to another tenant's data on the list."
+        "text": "ResourceTag tenant and a list of permitted tenants",
+        "explanation": "Even if the target is on the list, this does not verify that the requester belongs to that tenant."
       },
       {
         "id": "D",
-        "text": "PrincipalTag tenant and a list of approved tenants",
-        "explanation": "This checks the user's tenant but not the resource owner."
+        "text": "PrincipalTag tenant and a fixed tenant name",
+        "explanation": "This can work for a single-tenant scope, but when each target has a different owner, it must be compared with the target's tag."
       }
     ],
     "correct": [
@@ -3357,33 +3357,33 @@
   },
   {
     "id": "aip-c01-d5-004",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-large-invocation-payload-log-location",
     "title": "Investigate Failed Invocations with Large Inputs and Outputs",
-    "prompt": "Generated results differ from expectations only when the input is long and includes images. You want to investigate the issue later, including the invocation payload, but CloudWatch Logs events cannot fully store large binary data or JSON payloads larger than 100 KB. Which logging configuration is most appropriate?",
+    "prompt": "The application uses Amazon Bedrock InvokeModel. Generation results differ from expectations only for long inputs containing images. During the investigation, how should the requests be logged so that the target invocation can be narrowed down in CloudWatch Logs and the contents of input JSON exceeding 100 KB and the images can be examined?",
     "choices": [
       {
         "id": "A",
-        "text": "Use CloudWatch Logs alone and always embed payloads larger than 100 KB in the same event.",
-        "explanation": "Large payloads and binary data cannot be stored completely in a CloudWatch Logs event; delivery to S3 is needed."
+        "text": "Deliver model invocation logs to CloudWatch Logs and extend the log group's retention period.",
+        "explanation": "Extending retention does not make large payloads that Bedrock excludes from the event available."
       },
       {
         "id": "B",
-        "text": "Enable CloudTrail and reconstruct all model input images from management events.",
-        "explanation": "CloudTrail is not designed to store model input and output payloads for investigation."
+        "text": "Send CloudTrail management events to CloudWatch Logs and also store the recorded events in S3.",
+        "explanation": "This can help investigate the caller and time, but management events do not store the complete input images."
       },
       {
         "id": "C",
-        "text": "Disable logging and collect only screen recordings from users.",
-        "explanation": "This does not allow systematic comparison of the actual invocation contents and metadata."
+        "text": "Deliver model invocation logs to CloudWatch Logs and periodically export the log group to S3.",
+        "explanation": "Copying events that were already delivered does not add payloads that were not included in those events."
       },
       {
         "id": "D",
-        "text": "Configure large-data delivery to Amazon S3 with model invocation logging, and use CloudWatch Logs metadata together with references to the payloads in S3.",
-        "explanation": "Large JSON payloads and binary data are stored in S3, and the log record can reference their location."
+        "text": "Set CloudWatch Logs as the destination for model invocation logs and S3 as the destination for large data.",
+        "explanation": "The invocation can be identified from the log event, and the payload and images can be retrieved from the referenced location in the event."
       }
     ],
     "correct": [
@@ -3394,7 +3394,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Large JSON payloads and binary data are stored as separate objects in S3, and the log record contains a reference to each object's location.",
+      "reason": "For Bedrock model invocation logs, JSON larger than 100 KB and binary data are delivered separately to S3. This is distinct from the event-size limit of CloudWatch Logs itself.",
       "concept": "Traceability for large multimodal invocations"
     },
     "categoryLabel": "Testing, Verification, and Troubleshooting",
@@ -3798,7 +3798,7 @@
   },
   {
     "id": "aip-c01-d1-028",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -3808,23 +3808,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Keep the placeholder that passes the search results into the custom template, and restore the citation-related $output_format_instructions$ in the template configuration.",
-        "explanation": "This passes both the retrieved context and the instructions needed for the service’s citation format."
+        "text": "Keep $search_results$ and the instruction to use bullet points, and restore $output_format_instructions$.",
+        "explanation": "This passes the retrieved results while reintegrating the output-format instructions required to generate citations."
       },
       {
         "id": "B",
-        "text": "Increase the number of search results and omit the citation placeholder from the template.",
-        "explanation": "More search results do not supply the missing citation-format instructions."
+        "text": "Increase the number of results retrieved into $search_results$ and instruct the model to add the document name to each bullet point.",
+        "explanation": "The necessary documents have already been retrieved. Having the model write document names in the body does not restore the built-in citation feature."
       },
       {
         "id": "C",
-        "text": "Remove $search_results$ and simply tell the model in the body to cite the documents it finds.",
-        "explanation": "This removes the part of the prompt that passes the retrieved content to the model."
+        "text": "Keep $search_results$ and add a formatting example and a mapping table between citation numbers to the prompt.",
+        "explanation": "The example may produce numbers, but it does not restore the built-in feature that maps them to the retrieved sources."
       },
       {
         "id": "D",
-        "text": "Keep the current template, increase the model’s maximum output, and request citation data in the response after generation.",
-        "explanation": "A longer output limit does not restore the template variable required to generate citations."
+        "text": "Keep $search_results$ and increase the maximum token count so reference information can be output after the bullet points.",
+        "explanation": "This helps prevent truncation caused by the length limit, but it cannot replace the missing output-format instructions."
       }
     ],
     "correct": [
@@ -3835,7 +3835,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "When citations disappear after changing a custom template, pass both the retrieved documents and the built-in citation instructions appropriately.",
+      "reason": "$search_results$ passes the retrieved results. To generate citations, the custom prompt must also include $output_format_instructions$.",
       "concept": "Bedrock Knowledge Bases requires $output_format_instructions$ for source citations."
     },
     "categoryLabel": "Foundation Model Integration, Data Management, and Compliance",
@@ -5902,33 +5902,33 @@
   },
   {
     "id": "aip-c01-d3-021",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "kms-grant-constraint",
     "title": "Limit temporary encryption permissions to a specific purpose",
-    "prompt": "An external processing role may generate data keys with a specific KMS key only while a job runs. Without changing the key policy, how can this permission be revoked when the job ends?",
+    "prompt": "You want to allow a processing role in another AWS account to generate data keys with a specific KMS key only while a job is running. The necessary IAM permissions are configured, and the existing key policy cannot be changed. How can you revoke only this permission when the job ends?",
     "choices": [
       {
         "id": "A",
-        "text": "Configure automatic key rotation for each job.",
-        "explanation": "Rotation changes key material, not the role's permissions."
+        "text": "Grant the processing role a GenerateDataKey grant and rotate the key when the job ends.",
+        "explanation": "Even if rotation changes the key material, the grant for the key remains active."
       },
       {
         "id": "B",
-        "text": "Create a job-specific alias and delete it at the end.",
-        "explanation": "An alias names a key; creating one grants no generate permission."
+        "text": "Grant the processing role a Decrypt grant and revoke that grant when the job ends.",
+        "explanation": "A grant that permits decryption does not permit generating a new data key."
       },
       {
         "id": "C",
-        "text": "Grant the role permission to describe the key.",
-        "explanation": "It can retrieve key information but cannot generate data keys."
+        "text": "Grant the processing role a GenerateDataKey grant and delete the key alias when the job ends.",
+        "explanation": "Deleting the alias does not revoke a grant that targets the key itself."
       },
       {
         "id": "D",
-        "text": "Create a grant for the role and generate operation, then revoke it at the end.",
-        "explanation": "A grant limits grantee and operations for one key and can be revoked separately."
+        "text": "Grant the processing role a GenerateDataKey grant and revoke that grant when the job ends.",
+        "explanation": "Revoking the specific grant that was issued preserves permissions for other operations."
       }
     ],
     "correct": [
@@ -8952,7 +8952,7 @@
   },
   {
     "id": "aip-c01-d2-055",
-    "revision": 2,
+    "revision": 3,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -8962,23 +8962,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Use the SNS Publish integration in a Task state.",
-        "explanation": "Specifying the topic and message lets Step Functions publish directly."
+        "text": "Call SNS Publish from a Task state and pass the error information in the message.",
+        "explanation": "A service integration with SNS can publish a message directly to the topic."
       },
       {
         "id": "B",
-        "text": "Set the topic ARN in a Fail state's Cause.",
-        "explanation": "Cause records the failure reason, not a destination."
+        "text": "Pass the cause of the error through CausePath in a Fail state and end the execution as failed.",
+        "explanation": "The failure reason can be viewed in the execution history, but the Fail state itself does not notify the topic."
       },
       {
         "id": "C",
-        "text": "Put the topic and error in a Pass state's output.",
-        "explanation": "This only builds data; it does not call SNS."
+        "text": "Place the Task that executes SNS Publish after the original processing, and transition to that Task with Next on successful completion.",
+        "explanation": "The regular Next specifies the transition target when processing succeeds; on failure, the branch specified by Catch is used."
       },
       {
         "id": "D",
-        "text": "Branch by error type with a Choice state.",
-        "explanation": "It selects a branch, but another operation must publish the message."
+        "text": "Call EventBridge PutEvents from a Task state and pass the topic ARN in the event details.",
+        "explanation": "This sends the event to an event bus; forwarding it to the topic additionally requires a rule and a target."
       }
     ],
     "correct": [
@@ -9240,33 +9240,33 @@
   },
   {
     "id": "aip-c01-d3-031",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-tier-routing",
     "title": "Select safety policies by use case",
-    "prompt": "An internal search service and customer chat use the same Amazon Bedrock model. Their prohibited-topic criteria differ, and only one should be updated at a time. How should this be configured at inference time?",
+    "prompt": "The internal search system and customer-facing chat call the same Amazon Bedrock model with InvokeModel. Prohibited topics differ by use case. Both teams want to change, test, and release their configurations without affecting each other's work-in-progress settings or published policies. How should this be managed?",
     "choices": [
       {
         "id": "A",
-        "text": "Create a guardrail per use case and specify its identifier and version at invocation.",
-        "explanation": "Each policy and applied version can be managed independently."
+        "text": "Create a guardrail for each use case and specify its identifier and published version when making the call.",
+        "explanation": "Both drafts and published versions can be managed separately for each use case, so only the changed side needs to specify a new version."
       },
       {
         "id": "B",
-        "text": "Use the same guardrail and version, changing the model identifier per use case.",
-        "explanation": "Prohibited topics are defined by the guardrail, so changing models does not change them."
+        "text": "Have both teams edit a draft of a shared guardrail and specify a different published version for each use case.",
+        "explanation": "Published versions can be separated, but the shared draft can mix the teams' changes."
       },
       {
         "id": "C",
-        "text": "Use the same guardrail and version, changing temperature per use case.",
-        "explanation": "Temperature changes generation variability, not prohibited topics."
+        "text": "Register the prohibited topics for both use cases in one guardrail and separate the calling IAM roles.",
+        "explanation": "Separating invocation permissions by role does not switch the prohibited topics within the same version according to the use case."
       },
       {
         "id": "D",
-        "text": "Use a shared guardrail and change invocation-log destinations per use case.",
-        "explanation": "Separate logs do not change inference evaluation rules."
+        "text": "Add both teams’ denied topics to one guardrail and use each app’s system instructions to select which topics apply.",
+        "explanation": "The system instructions cannot individually switch the prohibited topics of the guardrails specified at invocation time."
       }
     ],
     "correct": [
@@ -11056,7 +11056,7 @@
   },
   {
     "id": "aip-c01-d1-076",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -11066,23 +11066,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Use on_disk mode to select candidates from compressed vectors, then rescore the final candidates using full-precision vectors on disk.",
-        "explanation": "This reduces memory use for candidate selection while allowing the selected candidates to be reevaluated at full precision."
+        "text": "Use on_disk to retrieve candidates from the compressed index and re-score them with full-precision vectors on disk.",
+        "explanation": "This reduces the memory used for candidate filtering while allowing the final ranking to use distances calculated at the original precision."
       },
       {
         "id": "B",
-        "text": "Keep in_memory mode and increase the interval between S3 snapshots.",
-        "explanation": "Changing backup frequency does not change vector memory usage during search."
+        "text": "Keep the full-precision index in in_memory and reduce the number of candidates retrieved for each search.",
+        "explanation": "Reducing the candidate count does not remove the burden of keeping the full-precision index in memory."
       },
       {
         "id": "C",
-        "text": "Use only compressed distances in on_disk mode to determine the final ranking, without rescoring at full precision.",
-        "explanation": "This may reduce memory use, but it does not meet the requirement to reevaluate rankings at full precision."
+        "text": "Increase the number of candidates retrieved in on_disk and determine the final ranking using distances from compressed vectors.",
+        "explanation": "Although this may reduce missed candidates, increasing the candidate count alone cannot restore precision lost during compression."
       },
       {
         "id": "D",
-        "text": "Scan every candidate with a script and compare every uncompressed vector for each query.",
-        "explanation": "Unlike a design that reevaluates only candidates narrowed down by approximate search, this increases computation from reading every item."
+        "text": "Distribute the full-precision vector index across multiple data nodes and combine the search results from each node.",
+        "explanation": "The load is distributed across nodes, but the cost of keeping the full-precision index in memory remains overall."
       }
     ],
     "correct": [
@@ -12361,33 +12361,33 @@
   },
   {
     "id": "aip-c01-d2-071",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "transcribe-bedrock-transcript-s3",
     "title": "Pass Transcribe output to a foundation model workflow",
-    "prompt": "Transcribe an audio recording with Transcribe, then pass the completed JSON transcript to a foundation model summarization workflow. Which design ensures that summarization does not start before audio processing is complete?",
+    "prompt": "In an Amazon Transcribe batch job, JSON transcriptions created from recordings are output to S3. You want to start summarization only for successful jobs, without polling periodically. Which event should trigger it?",
     "choices": [
       {
         "id": "A",
-        "text": "Pass the audio filename to the prompt and summarize it",
-        "explanation": "This does not use the transcription results."
+        "text": "Receive an EventBridge notification that the job has completed or failed, and start the summarization process.",
+        "explanation": "This is suitable when failures are also aggregated, but jobs that did not generate a transcription will also proceed to summarization."
       },
       {
         "id": "B",
-        "text": "Specify an S3 output location for the Transcribe job and start the summarization workflow on the completion event",
-        "explanation": "This lets the completed transcript be passed to the next stage."
+        "text": "Receive an EventBridge notification that the job state is COMPLETED, and start the summarization process.",
+        "explanation": "The target job can be identified from the success notification, and its output can be read from S3."
       },
       {
         "id": "C",
-        "text": "Pass the CloudTrail event body to the model",
-        "explanation": "That is not the transcript."
+        "text": "Receive an S3 notification that the input recording file has been created, and start the summarization process.",
+        "explanation": "This can be used when the recording triggers transcription, but it does not confirm that the output is ready."
       },
       {
         "id": "D",
-        "text": "Invoke summarization as soon as Transcribe starts",
-        "explanation": "The output is not complete yet."
+        "text": "Detect a successful StartTranscriptionJob call in CloudTrail, and start the summarization process.",
+        "explanation": "Success of the start request indicates that processing was accepted; it does not guarantee that transcription is complete."
       }
     ],
     "correct": [
@@ -12398,8 +12398,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Transcribe output can be placed in S3 and used by an integration after the job completes.",
-      "concept": "Transcribe-to-Bedrock integration"
+      "reason": "Acceptance of the start request and successful completion of asynchronous processing are different points in time. Filter state-change events for COMPLETED and retrieve the corresponding output.",
+      "concept": "For asynchronous processing, use as the trigger the state in which the artifact required by the downstream process is available."
     },
     "categoryLabel": "Implementation and integration",
     "examDomainLabel": "Implementation and integration",
@@ -13454,33 +13454,33 @@
   },
   {
     "id": "aip-c01-d3-059",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "security-lake-ocsf-ai-custom-source",
     "title": "Onboarding generative AI application audit events to a security data lake",
-    "prompt": "An internal generative AI application records its own authorization and audit events as JSON. You want to search them in your organization's Amazon Security Lake in the same way as other events. Add preprocessing on the event-producing side to produce the required format. What will make the events acceptable as a custom source?",
+    "prompt": "Send logs corresponding to two different OCSF event classes from an internal application to Amazon Security Lake. Creation of the custom source and the class-specific destinations are complete. How should the logs be transformed and placed?",
     "choices": [
       {
         "id": "A",
-        "text": "Compress the original JSON and save it under any S3 prefix.",
-        "explanation": "Compression alone does not meet the schema, Parquet, or Security Lake partitioning requirements."
+        "text": "Convert the logs by class to OCSF-compliant JSON, compress them, and place them by Region, account, and date.",
+        "explanation": "Even if the logs comply with OCSF, compressed JSON does not satisfy the required Parquet format."
       },
       {
         "id": "B",
-        "text": "Use a CloudWatch metric filter on the original JSON to count events, and register only the metrics.",
-        "explanation": "Aggregated values can be used for alarms, but they do not register event-level investigation logs in Security Lake."
+        "text": "Convert the logs to OCSF and combine records with the same Region, account, and date across classes into one Parquet file.",
+        "explanation": "OCSF event classes must be consistent within a file, so different classes cannot be mixed."
       },
       {
         "id": "C",
-        "text": "Convert the events to the corresponding OCSF classes, group them into Parquet files without mixing classes, and deliver them using the specified region, account, and date partitions.",
-        "explanation": "This supports delivery in accordance with the common schema, file format, and partitioning requirements for custom sources."
+        "text": "Convert the logs to OCSF, create Parquet files for each class, and place them in the specified destinations by Region, account, and date.",
+        "explanation": "This keeps the event class consistent within each file and satisfies both the format and partition requirements."
       },
       {
         "id": "D",
-        "text": "Add an application-name tag to CloudTrail management events and use them instead of the custom audit records.",
-        "explanation": "Management events record AWS API operations and do not contain the individual values of authorization events generated by the application."
+        "text": "Create OCSF-compliant Parquet files by class and place all accounts' logs in the specified destinations partitioned only by date.",
+        "explanation": "The Region and account dimensions are also required in addition to date."
       }
     ],
     "correct": [
@@ -16463,7 +16463,7 @@
   },
   {
     "id": "aip-c01-d3-062",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -16473,23 +16473,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Create IAM users in each account and compare lists periodically.",
-        "explanation": "Comparison does not change permissions, and individual deletions can be missed."
+        "text": "Set up SAML single sign-on between the external IdP and IAM Identity Center.",
+        "explanation": "This provides authentication federation at sign-in; a separate process is required to continuously synchronize user and group changes."
       },
       {
         "id": "B",
-        "text": "Integrate IAM Identity Center with the external IdP using SCIM.",
-        "explanation": "The IdP can synchronize users and groups; disabling and deletion depend on the IdP."
+        "text": "Configure SCIM automatic provisioning from the external IdP to IAM Identity Center.",
+        "explanation": "Changes to users and groups in the IdP are synchronized to IAM Identity Center, reducing account-by-account administration."
       },
       {
         "id": "C",
-        "text": "Shorten sessions for a shared IAM role.",
-        "explanation": "This limits existing credential lifetime but does not synchronize groups."
+        "text": "Set a short session duration for the AI operations team's permission set in IAM Identity Center.",
+        "explanation": "The validity period of new sessions can be limited, but group membership changes in the IdP are not synchronized."
       },
       {
         "id": "D",
-        "text": "Monitor the former employee's sign-ins with CloudTrail.",
-        "explanation": "This detects activity but does not change users or account assignments."
+        "text": "Assign a common permission set to the AI operations team's group in IAM Identity Center.",
+        "explanation": "Permissions can be standardized across multiple accounts, but a means of reflecting group changes made in the external IdP is still required."
       }
     ],
     "correct": [
@@ -17662,33 +17662,33 @@
   },
   {
     "id": "aip-c01-d5-035",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5-d5-s3-version-restore-prompt",
     "title": "Restoring evaluation data that was overwritten by mistake",
-    "prompt": "You accidentally overwrote an S3 object containing an evaluation prompt dataset. You want to restore its previous contents and run the evaluation again. Which prerequisite is appropriate?",
+    "prompt": "In a bucket with S3 Versioning enabled, the correct version of the evaluation data was accidentally overwritten. Both versions remain. You want an existing evaluation process that does not specify a version ID to read the previous content, while keeping the incorrect version for investigation. Which operation is appropriate?",
     "choices": [
       {
         "id": "A",
-        "text": "Delete CloudWatch Logs.",
-        "explanation": "This does not restore the S3 object."
+        "text": "Delete the object by specifying the version ID of the current version.",
+        "explanation": "The previous version becomes the latest, but the incorrect version needed for investigation is deleted completely."
       },
       {
         "id": "B",
-        "text": "Retrain the model.",
-        "explanation": "This does not restore the previous dataset version."
+        "text": "Delete the object with no version ID specified for the same key.",
+        "explanation": "A delete marker becomes the latest version, so normal reads cannot retrieve the previous version."
       },
       {
         "id": "C",
-        "text": "Fix the temperature setting.",
-        "explanation": "This does not affect S3 object versions."
+        "text": "Copy the previous version to a different key in the same bucket.",
+        "explanation": "The backup copy remains, but the existing evaluation process continues reading the incorrect version from the original key."
       },
       {
         "id": "D",
-        "text": "Enable S3 Versioning and restore a previous object version.",
-        "explanation": "Previous versions can be retained and restored."
+        "text": "Copy the previous version to the same key as the original.",
+        "explanation": "A new version containing the correct content is created, while the overwritten version remains as a previous version."
       }
     ],
     "correct": [
@@ -17699,8 +17699,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "S3 Versioning retains multiple versions of an object with the same key.",
-      "concept": "Version recovery for evaluation datasets"
+      "reason": "A read without a version ID refers to the latest version. Copying the version to be restored to the same key switches the latest content without deleting the existing versions.",
+      "concept": "Confirm that history has been retained since before the overwrite, and distinguish the key from the version ID of the source to restore."
     },
     "categoryLabel": "Testing, validation, and troubleshooting",
     "examDomainLabel": "Testing, validation, and troubleshooting",

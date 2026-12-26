@@ -231,7 +231,7 @@
   },
   {
     "id": "dop-c02-practice-06",
-    "revision": 2,
+    "revision": 3,
     "category": "CI/CD、自動化、耐障害性",
     "version": "オリジナル模試 2026-11",
     "title": "Detecting Failed Deployments with ECS",
@@ -239,18 +239,18 @@
     "choices": [
       {
         "id": "A",
-        "text": "Only extend the health check grace period",
-        "explanation": "This can help with temporary initialization, but it does not automatically roll back a persistent failure."
+        "text": "Extend the health check grace period to delay the startup evaluation.",
+        "explanation": "This helps with slow startup, but it does not configure detection of terminated tasks and a return to the previous version."
       },
       {
         "id": "B",
-        "text": "Only increase the number of containers and continue",
-        "explanation": "The cause of the startup failure remains, and this does not configure a rollback to the previous deployment."
+        "text": "Set the minimum healthy percentage to 100% and keep the old tasks running during the update.",
+        "explanation": "This controls the number of healthy tasks during the update, but it does not configure a rollback when the deployment fails."
       },
       {
         "id": "C",
-        "text": "Shorten the image deletion policy",
-        "explanation": "This changes how long build artifacts are retained; it does not roll back a deployment after a startup failure."
+        "text": "Enable failure detection in the circuit breaker and notify on failure events.",
+        "explanation": "Detecting a failure does not return to the previous version unless rollback is enabled separately."
       },
       {
         "id": "D",
@@ -2421,7 +2421,7 @@
   },
   {
     "id": "dop-c02-d4-007",
-    "revision": 1,
+    "revision": 2,
     "category": "モニタリングとログ記録",
     "examDomain": "モニタリングとログ記録",
     "version": "DOP-C02 オリジナル問題 2026-11",
@@ -2431,8 +2431,8 @@
     "choices": [
       {
         "id": "A",
-        "text": "Retrieve CloudWatch API call count metrics and reconstruct each operation from the totals.",
-        "explanation": "Aggregated values do not include the principal or individual operation details."
+        "text": "Specify the role name in the management account's CloudTrail event history and search for events in the relevant period.",
+        "explanation": "The event history in the management account cannot search the histories of other accounts together."
       },
       {
         "id": "B",
@@ -2441,13 +2441,13 @@
       },
       {
         "id": "C",
-        "text": "Start a new trail for the time being investigated and assume that it will automatically include past records.",
-        "explanation": "A new trail does not search past events that have already been ingested."
+        "text": "Set the role and event name in the organization's event data store's advanced event selectors.",
+        "explanation": "Selectors control which events are ingested; they do not configure searches of saved events."
       },
       {
         "id": "D",
-        "text": "List only the current IAM policies in each account and infer past API operations from their contents.",
-        "explanation": "Current permissions do not identify which operations were actually performed in the past."
+        "text": "Search for the changed resources with the AWS Config organizational aggregator and inspect their configuration information.",
+        "explanation": "Resource configuration information cannot comprehensively list API operations performed using the target role."
       }
     ],
     "correct": [
@@ -4795,33 +4795,33 @@
   },
   {
     "id": "dop-c02-d2-020",
-    "revision": 1,
+    "revision": 2,
     "category": "構成管理とIaC",
     "examDomain": "構成管理とIaC",
     "version": "DOP-C02 オリジナル問題 2026-11",
     "similarityGroup": "ssm-patch-baseline-snapshot-id-consistent-batches",
     "title": "Pin patch selection across multiple batches to the same point in time",
-    "prompt": "Outside a maintenance window, you use AWS-RunPatchBaseline in multiple Run Commands. If new patches meet the approval criteria during the process, you still want the same patch list applied to this group of nodes, which uses the same baseline. What should you specify?",
+    "prompt": "You manage nodes with the same OS and patch group in the same AWS account and Region. You run AWS-RunPatchBaseline in multiple executions outside a maintenance window. Even if new patches are approved during the process, how can you use the same approved patch list for every execution?",
     "choices": [
       {
         "id": "A",
-        "text": "Specify the same Snapshot ID in each command outside the window, and apply it while the snapshot is valid.",
+        "text": "Use the same Snapshot ID for all commands during the validity period.",
         "explanation": "This lets the commands use the snapshot of approved patches for the same baseline."
       },
       {
         "id": "B",
-        "text": "Use the same patch-targeting tags, but do not align when each command generates its patch list.",
-        "explanation": "Settings that narrow the target nodes do not pin the approved patch list."
+        "text": "Apply the same patch baseline to every command and specify the targets with a common tag.",
+        "explanation": "The rules and targets are consistent, but approved patches may differ if the evaluation times differ."
       },
       {
         "id": "C",
-        "text": "Generate a different Snapshot ID for each command and specify only the same baseline name.",
-        "explanation": "This does not ensure the commands use the approved patch list from the same point in time."
+        "text": "Generate a new Snapshot ID for each execution and obtain the list from the same baseline.",
+        "explanation": "Patches approved later may be added to the list."
       },
       {
         "id": "D",
-        "text": "Standardize the nodes on the same AMI before deployment, then have each node retrieve the latest patches independently.",
-        "explanation": "The starting image is consistent, but the evaluation time for the patches to apply is not pinned."
+        "text": "Specify the same document version for every command and perform the same operation.",
+        "explanation": "Fixing the procedure version does not fix the contents of the approved patch list."
       }
     ],
     "correct": [
@@ -4832,7 +4832,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "This lets the commands use the snapshot of approved patches for the same baseline.",
+      "reason": "A snapshot corresponds to the combination of account, patch group, OS, and Snapshot ID. Keep these values consistent and reference the same valid snapshot.",
       "concept": "Even with the same baseline rules, the patches selected can vary depending on when they are evaluated."
     },
     "categoryLabel": "Configuration management and IaC",
@@ -5224,13 +5224,13 @@
   },
   {
     "id": "dop-c02-d3-015",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエントなクラウドソリューション",
     "examDomain": "レジリエントなクラウドソリューション",
     "version": "DOP-C02 オリジナル問題 2026-11",
     "similarityGroup": "eks-managed-node-update-pdb-no-force-recover",
     "title": "Preserving the Pod disruption budget during a node update",
-    "prompt": "An update to an EKS managed node group stopped with PodEvictionFailure. The target Deployment has three healthy replicas, and the PDB's minAvailable is also 3. An additional replica can start on another node. What is the appropriate recovery action?",
+    "prompt": "An update of an EKS managed node group stopped with PodEvictionFailure. The Deployment's desired replica count and the PDB's minAvailable are both 3. At least three healthy replicas must be maintained during the update, and the existing PDB must be respected. There is enough capacity to place pods on other nodes. How should you recover?",
     "choices": [
       {
         "id": "A",
@@ -5239,18 +5239,18 @@
       },
       {
         "id": "B",
-        "text": "Force the update, expecting EKS to adjust it within the number of evictions allowed by the PDB.",
-        "explanation": "A forced update can terminate Pods while ignoring the PDB constraint."
+        "text": "Limit the update parallelism to one node and resume the normal update with the current replica count.",
+        "explanation": "Even if nodes are updated one at a time, the current configuration permits eviction of no pods."
       },
       {
         "id": "C",
-        "text": "Directly delete the Pods running on the node and do not retry the EKS update.",
-        "explanation": "This does not complete a PDB-compliant eviction and node group update."
+        "text": "Set the PDB minAvailable to 2, evicting pods one at a time during the update.",
+        "explanation": "This permits eviction, but the number of healthy replicas could fall to 2 during the update."
       },
       {
         "id": "D",
-        "text": "Delete the PDB and leave the service's permitted downtime undefined until the node update finishes.",
-        "explanation": "The service contract must still be honored during the update."
+        "text": "Add new nodes first, then perform a force update of the node group.",
+        "explanation": "A force update may violate the PDB, and adding new nodes alone does not increase the number of healthy replicas."
       }
     ],
     "correct": [

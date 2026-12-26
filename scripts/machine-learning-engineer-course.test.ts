@@ -29,12 +29,16 @@ test('MLA-C01 exposes enough independent questions for five 65-question mocks', 
   expect(attempt.deadline).toBe(130 * 60_000);
 });
 
-test('MLA-C01 retains the storage identity and both archived banks', () => {
+test('MLA-C01 retains the storage identity and all archived banks', () => {
   const { archives, examStorageId, mock } = findCourse();
   expect(examStorageId).toBe('mla-c01');
-  expect(archives).toEqual(['courses/mla-c01/questions.json', 'courses/mla-c01/mock-2026-11.json']);
+  expect(archives).toEqual([
+    'courses/mla-c01/questions.json',
+    'courses/mla-c01/mock-2026-11.json',
+    'courses/mla-c01/archive-2026-12-26-depth.json',
+  ]);
   const archivedKeys = new Set(archives.flatMap(readBank).map(questionKey));
-  expect(archivedKeys.size).toBe(16);
+  expect(archivedKeys.size).toBe(21);
   expect(readBank(mock).some((question) => archivedKeys.has(questionKey(question)))).toBe(false);
 });
 

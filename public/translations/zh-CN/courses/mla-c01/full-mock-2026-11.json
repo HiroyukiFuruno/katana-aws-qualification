@@ -834,7 +834,7 @@
   },
   {
     "id": "mla-c01-d1-018",
-    "revision": 1,
+    "revision": 2,
     "category": "機械学習のためのデータ準備",
     "examDomain": "機械学習のためのデータ準備",
     "version": "MLA-C01 オリジナル問題 2026-11",
@@ -849,18 +849,18 @@
       },
       {
         "id": "B",
-        "text": "使用相同的输出配置，但将 S3UploadMode 设置为 Continuous。",
-        "explanation": "这可能在作业运行期间上传文件，因此不符合只有在处理完成后才提供文件的要求。"
+        "text": "在 ProcessingOutput 中指定 LocalPath 和 S3Uri，并将 S3UploadMode 设置为 Continuous。",
+        "explanation": "由于处理期间也会上传输出，文件可能会在处理完成前出现在 S3 中。"
       },
       {
         "id": "C",
-        "text": "将目标 S3 前缀添加到 ProcessingInput。",
-        "explanation": "这会添加输入下载源，但不会上传容器生成的成果物。"
+        "text": "在 ProcessingOutput 中指定 EndOfJob，将容器写入特征的位置设置为 S3Uri，并将传输目标设置为 LocalPath。",
+        "explanation": "LocalPath 是容器内的输出源，而 S3Uri 是上传目标。"
       },
       {
         "id": "D",
-        "text": "在作业成功后，在容器内重命名输出目录。",
-        "explanation": "如果没有 S3 输出配置，仅在本地重命名目录不会将其传输到指定前缀。"
+        "text": "将处理期间生成的文件依次发送到 S3，并在作业成功结束时添加完成标记。",
+        "explanation": "可以创建等待完成标记的机制，但中间文件也会发送到 S3。"
       }
     ],
     "correct": [
@@ -4781,33 +4781,33 @@
   },
   {
     "id": "mla-c01-d3-015",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-pipeline-parameter-runtime-override",
     "title": "在运行时覆盖环境值",
-    "prompt": "你希望使用同一个 SageMaker Pipeline，并且只在运行时更改开发环境和生产环境之间的输出 S3 URI。哪种方法合适？",
+    "prompt": "开发和生产使用同一个 SageMaker Pipeline 定义。不更新定义时，如何在每次执行时切换 S3 输出目标？",
     "choices": [
       {
         "id": "A",
-        "text": "每次手动修改 Pipeline 定义。",
-        "explanation": "这会失去可复用性。"
+        "text": "每次执行时修改定义中的输出目标，使用 UpdatePipeline 注册后再启动。",
+        "explanation": "定义可以复用，但每次执行都需要更新定义。"
       },
       {
         "id": "B",
-        "text": "重新训练模型。",
-        "explanation": "这不会更改输出 URI。"
+        "text": "分别注册开发用和生产用的 Pipeline，并在各自的定义中设置输出目标。",
+        "explanation": "这样可以隔离环境，但不是在保持同一定义的情况下于执行时切换目标。"
       },
       {
         "id": "C",
-        "text": "删除日志。",
-        "explanation": "这不会设置环境值。"
+        "text": "将目标添加到参数列表中，并将处理步骤中的 S3 URI 指定为生产环境字面量。",
+        "explanation": "即使在定义中声明参数，如果步骤未引用该参数，目标也不会改变。"
       },
       {
         "id": "D",
-        "text": "定义 Pipeline parameter，并使用 StartPipelineExecution 覆盖其值。",
-        "explanation": "可以在运行时指定参数。"
+        "text": "将输出目标参数化，并使用 StartPipelineExecution 指定。",
+        "explanation": "无需修改定义，即可在每次执行时指定参数值。"
       }
     ],
     "correct": [
@@ -4818,7 +4818,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Pipeline parameters允许在运行时传入值。",
+      "reason": "将输出属性绑定到字符串参数，并在启动 Pipeline 时指定与环境对应的 S3 URI。",
       "concept": "在运行时覆盖 Pipeline 环境参数"
     },
     "categoryLabel": "ML 工作流部署与编排",
@@ -5437,7 +5437,7 @@
   },
   {
     "id": "mla-c01-d4-017",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
@@ -5447,23 +5447,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "启用 CloudTrail 日志文件完整性验证",
-        "explanation": "审计日志完整性无法检测指标的季节性异常。"
+        "text": "在控制面板中显示调用次数的移动平均值，并将其与前一个时间段进行比较。",
+        "explanation": "这可以平滑短期波动，但无法自动判断是否偏离每个星期几的正常范围。"
       },
       {
         "id": "B",
-        "text": "重新训练模型",
-        "explanation": "这不是调用量监控设置。"
+        "text": "为调用次数设置静态阈值，并将告警评估周期延长至一周。",
+        "explanation": "更改评估周期并不会自动计算每个星期几不同的正常范围。"
       },
       {
         "id": "C",
-        "text": "为指标配置 CloudWatch Anomaly Detection 异常检测带",
+        "text": "为调用次数指标设置异常检测带。",
         "explanation": "Anomaly Detection 可以学习指标过去的季节性模式，并检测偏离预期范围的情况。"
       },
       {
         "id": "D",
-        "text": "为每个星期几设置相同的静态阈值",
-        "explanation": "这无法反映不同星期几的正常水平差异，因而会增加误报或漏报。"
+        "text": "合并工作日和周末的调用次数，并为所有日期设置统一的上限和下限。",
+        "explanation": "这可以监控绝对界限，但无法跟随各天的水平，可能增加误报或漏报。"
       }
     ],
     "correct": [
@@ -9024,7 +9024,7 @@
   },
   {
     "id": "mla-c01-d4-043",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
@@ -9034,13 +9034,13 @@
     "choices": [
       {
         "id": "A",
-        "text": "仅将租户名称加入 TrainingJobName 的一部分，并保持 S3 配置不变。",
-        "explanation": "仅更改显示的任务名称不会改变 S3 权限。"
+        "text": "为每个租户创建一个专用执行角色，指定其输入前缀，并将该角色传递给训练作业。",
+        "explanation": "这样可以实现隔离，但不符合只维护一个共享执行角色的要求。"
       },
       {
         "id": "B",
-        "text": "先将所有数据临时复制到每个训练任务，然后由训练代码删除不需要的文件。",
-        "explanation": "任务在删除文件之前仍可以读取其他租户的数据，因此这不能实现访问权限隔离。"
+        "text": "为训练作业添加 tenant-id 资源标签，并按作业切换输入数据的 S3 URI。",
+        "explanation": "作业标签和输入位置设置本身不会限制执行角色的 S3 读取权限。"
       },
       {
         "id": "C",
@@ -9054,8 +9054,8 @@
       },
       {
         "id": "E",
-        "text": "允许共享角色读取所有 S3 前缀，只在应用界面中区分租户。",
-        "explanation": "这没有授权边界，因此训练代码仍可获取其他租户的数据。"
+        "text": "在开始训练前立即将共享执行角色的 tenant-id 标签更新为相应租户的值。",
+        "explanation": "由于角色标签属于共享状态，多个作业并行运行时无法为每个租户分别保存该值。"
       }
     ],
     "correct": [
@@ -10734,7 +10734,7 @@
   },
   {
     "id": "mla-c01-d2-064",
-    "revision": 1,
+    "revision": 2,
     "category": "MLモデルの開発",
     "examDomain": "MLモデルの開発",
     "version": "MLA-C01 オリジナル問題 2026-11",
@@ -10749,18 +10749,18 @@
       },
       {
         "id": "B",
-        "text": "使用 `SM_LOCAL_STATE_DICT` 本地检查点，并更改模型分片数量。",
-        "explanation": "本地格式可以支持模型副本数量变化，但恢复时模型分片数量必须一致。"
+        "text": "对每个分片使用SM_LOCAL_STATE_DICT，并按原来的划分单位保存本地检查点。",
+        "explanation": "适合在相同分片配置下恢复，但下一次运行的划分数量改变时不适合重新分配。"
       },
       {
         "id": "C",
-        "text": "将所有模型权重汇总到一个 rank，并仅导出用于推理的权重。",
-        "explanation": "这不满足避免汇总模型的条件，而且仅有权重无法继承优化器的中间状态。"
+        "text": "将所有rank的模型和优化器状态集中到一个rank，并写入共享存储区域。",
+        "explanation": "保存时需要将完整模型集中到一个进程。"
       },
       {
         "id": "D",
-        "text": "只将训练损失和最后处理的步数保存到共享文件系统。",
-        "explanation": "这会保留执行位置的信息，但无法恢复模型和优化器状态。"
+        "text": "按分片保存模型权重，并在下一次运行时初始化优化器。",
+        "explanation": "可以使用分片后的权重，但无法恢复之前累积的优化器状态。"
       }
     ],
     "correct": [

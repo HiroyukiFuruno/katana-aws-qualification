@@ -1,0 +1,140 @@
+[
+  {
+    "id": "sap-c03-full-cost3-002",
+    "revision": 1,
+    "category": "コスト最適化",
+    "similarityGroup": "database-savings-plan-cross-engine",
+    "version": "SAP-C03 オリジナル模試 2026-11",
+    "title": "Keep discounts active through a database migration",
+    "prompt": "A payment company currently uses Amazon RDS for PostgreSQL in Ireland and plans to migrate to Aurora Serverless v2 in Ohio in four months. The hourly floor of eligible database usage spend will remain stable before and after the migration. The company wants to discount that stable usage with the same commitment before the migration and avoid upfront payment. Which purchase approach is appropriate?",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Purchase one year of RDS Reserved DB Instances in Ireland and transfer the reservation to Aurora Serverless v2 in Ohio after the migration.",
+        "explanation": "RDS Reserved DB Instance discounts depend on eligible attributes and cannot be transferred in this way to Aurora Serverless v2 in another Region."
+      },
+      {
+        "id": "B",
+        "text": "Purchase Compute Savings Plans for the stable spend and apply them to database compute usage at the source and destination.",
+        "explanation": "Compute Savings Plans apply to eligible EC2, Fargate, and Lambda usage; they do not discount usage from either database."
+      },
+      {
+        "id": "C",
+        "text": "Reserve Aurora provisioned DB instances in Ohio and apply the reservation to RDS in Ireland and ACU usage at the destination.",
+        "explanation": "A reservation for provisioned instances in Ohio cannot cover usage in Ireland or Serverless v2 ACU usage."
+      },
+      {
+        "id": "D",
+        "text": "Purchase a one-year Database Savings Plan sized to the stable hourly spend for eligible database usage, and pay on demand for usage above that amount.",
+        "explanation": "The same commitment can apply to eligible RDS and Aurora Serverless v2 usage before and after the migration, with no upfront payment."
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://aws.amazon.com/savingsplans/database-pricing/",
+      "label": "AWS Database Savings Plans — 対象と料金"
+    },
+    "learning": {
+      "reason": "Set the one-year hourly commitment for a Database Savings Plan to the floor of eligible usage spend shared by both environments. The discount applies even as the eligible database service, Region, and deployment method change.",
+      "concept": "Before purchasing a commitment, check the hourly eligible spend. Usage above it is charged on demand, and unused commitment still incurs cost."
+    },
+    "categoryLabel": "Cost Optimization",
+    "examDomainLabel": "Cost Optimization",
+    "versionLabel": "SAP-C03 Original Practice Exam 2026-11",
+    "sourceLabel": "AWS Database Savings Plans — Eligibility and pricing"
+  },
+  {
+    "id": "sap-c03-full-res3-015",
+    "revision": 1,
+    "category": "レジリエンス・移行・事業継続",
+    "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
+    "version": "SAP-C03 オリジナル模試 2026-11",
+    "title": "Recovering from replication failure caused by DDL during migration testing",
+    "prompt": "A Blue/Green deployment using logical replication is being prepared for a major version upgrade of RDS for PostgreSQL. During synchronization, a new partition is added on the production Blue, and Green reports Replication degraded and cannot be switched over. Data accepted by Blue must remain the production source of truth, and writes must continue, including to the new partition. Which recovery procedure is required?",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Manually add the same partition to the current Green and switch over immediately while replication is degraded.",
+        "explanation": "Adding the partition manually does not clear the deployment's degraded state, and normal synchronization and switchover are not guaranteed."
+      },
+      {
+        "id": "B",
+        "text": "Only extend the switchover timeout and wait for degraded replication to recover.",
+        "explanation": "Adjusting the time limit does not fix DDL that is excluded from replication or the degraded state."
+      },
+      {
+        "id": "C",
+        "text": "Delete the Blue/Green deployment, including the old Green, and recreate it from the latest Blue. Disallow unsupported DDL during synchronization and switch over after validation.",
+        "explanation": "This is a supported procedure for rebuilding the test environment from the source of truth, including the existing partitions."
+      },
+      {
+        "id": "D",
+        "text": "Promote a Green read replica and use it as though it contained the same data as the original Blue.",
+        "explanation": "There is no guarantee that data written to Blue after replication degraded is present, so this does not meet the requirement to preserve the source of truth."
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/blue-green-deployments-considerations.html",
+      "label": "Amazon RDS — PostgreSQL Blue/Greenの論理複製制約"
+    },
+    "learning": {
+      "reason": "This form of DDL is not replicated from Blue to Green. Recreate the deployment, including the existing Green, and stop unsupported DDL on Blue until the next switchover while checking replication status.",
+      "concept": "A mechanism that reduces switchover time still constrains which changes are allowed during replication. Before a major version upgrade, check which DDL, extensions, and privilege changes are supported."
+    },
+    "categoryLabel": "Resilience, Migration, and Business Continuity",
+    "examDomainLabel": "Resilience, Migration, and Business Continuity",
+    "versionLabel": "SAP-C03 Original Practice Exam 2026-11",
+    "sourceLabel": "Amazon RDS — PostgreSQL Blue/Green logical replication limitations"
+  },
+  {
+    "id": "sap-c03-full-res14-02",
+    "revision": 1,
+    "category": "レジリエンス・移行・事業継続",
+    "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
+    "version": "オリジナル模試 2026-11",
+    "title": "Inspect data in the same file system before restoring it to the shared volume",
+    "prompt": "Some files were accidentally deleted from a production Amazon FSx for OpenZFS volume. Other valid updates have been made since the deletion, so the entire production volume cannot be rolled back to an earlier point in time. The latest snapshot is available and can be retained during testing. Which approach lets you inspect the affected files on another writable volume and restore only the files you need without making a full copy at the outset?",
+    "choices": [
+      {
+        "id": "A",
+        "text": "Create a clone volume from the snapshot, inspect its contents at a separate validation path, and then copy only the required files to production.",
+        "explanation": "This allows inspection without rolling back the entire current production volume or making a full copy."
+      },
+      {
+        "id": "B",
+        "text": "Immediately restore the production volume from the snapshot and check at the current path whether the required data is present.",
+        "explanation": "This would also affect valid writes accepted after the deletion."
+      },
+      {
+        "id": "C",
+        "text": "Restore the latest snapshot as a full copy, but assume that no full data copy occurs because only a separate volume is created.",
+        "explanation": "A full copy creates a complete replica that does not depend on the source snapshot."
+      },
+      {
+        "id": "D",
+        "text": "Change the production volume to read-only and expose its current state through a separate mount.",
+        "explanation": "Files that are already missing cannot be inspected by mounting the current state again."
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "FSx for OpenZFSのクローンとフルコピー",
+      "url": "https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/creating-volumes.html"
+    },
+    "learning": {
+      "reason": "Create a clone in the same file system from the latest snapshot. It shares the initial data while providing an independent writable area, so you can restore only the files you have verified.",
+      "concept": "A clone depends on its source snapshot. Choose between a clone that shares the initial blocks and a full copy that duplicates all data to create an independent volume."
+    },
+    "categoryLabel": "Resilience, Migration, and Business Continuity",
+    "examDomainLabel": "Resilience, Migration, and Business Continuity",
+    "versionLabel": "Original Practice Exam 2026-11",
+    "sourceLabel": "FSx for OpenZFS clones and full copies"
+  }
+]

@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
 import { officialGuideLink } from '../src/certificationGuides';
 import type { FundamentalsContent } from '../src/fundamentals/types';
 import japanese from '../src/source-url-aliases.ja.json' with { type: 'json' };
 import aliases from '../src/source-url-aliases.json' with { type: 'json' };
 import { localizedDocumentationSource, sourceDocumentationUrl } from '../src/sourceDocumentationUrl';
 import type { CheckpointDocument } from './fundamentals-delivery/source';
+import { verifySourceHistory } from './scs-source-history';
 
 test('source URL aliases are exact HTTPS destinations without chains or cycles', () => {
   expect(Object.keys(aliases)).toHaveLength(16);
@@ -73,9 +73,7 @@ test('Private CA alias leaves current and historical asset bytes unchanged', asy
       locale === 'ja'
         ? 'public/courses/scs-c03/full-mock-2026-11.json'
         : `public/translations/${locale}/courses/scs-c03/full-mock-2026-11.json`;
-    const content = await Bun.file(path).arrayBuffer();
-    expect(createHash('sha256').update(Buffer.from(content)).digest('hex')).toBe(sha);
-    const data = (await Bun.file(path).json()) as { id: string; source: { url: string } }[];
+    const data = await verifySourceHistory(path, locale, sha);
     expect(data.find((question) => question.id === 'scs-c03-d5-048')?.source.url).toBe(
       'https://docs.aws.amazon.com/privateca/latest/userguide/short-lived-certificates.html',
     );

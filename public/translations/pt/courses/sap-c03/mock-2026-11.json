@@ -5141,7 +5141,7 @@
   },
   {
     "id": "sap-c03-full-cost3-002",
-    "revision": 1,
+    "revision": 2,
     "category": "コスト最適化",
     "similarityGroup": "database-savings-plan-cross-engine",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -5160,8 +5160,8 @@
       },
       {
         "id": "C",
-        "text": "Reserve instâncias de banco de dados provisionadas do Aurora em Ohio e aplique a reserva ao RDS na Irlanda e ao uso de ACU no destino.",
-        "explanation": "Uma reserva para instâncias provisionadas em Ohio não cobre o uso na Irlanda nem o uso de ACU do Serverless v2."
+        "text": "Após concluir a migração, compre Database Savings Plans de acordo com o uso elegível dos bancos de dados em Ohio.",
+        "explanation": "O desconto pode ser aplicado ao uso após a migração, mas os quatro meses anteriores à migração não recebem desconto."
       },
       {
         "id": "D",
@@ -6701,7 +6701,7 @@
   },
   {
     "id": "sap-c03-full-res3-015",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -6710,23 +6710,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Adicionar manualmente a mesma partição ao Green atual e fazer o switchover imediatamente enquanto a replicação estiver degradada.",
-        "explanation": "Adicionar a partição manualmente não elimina o estado degradado da implantação, e a sincronização e o switchover normais não são garantidos."
+        "text": "Criar manualmente no Green a partição ausente e tentar novamente a alternância no mesmo deployment.",
+        "explanation": "Criar a mesma estrutura no Green não repara a replicação lógica degradada por DDL incompatível."
       },
       {
         "id": "B",
-        "text": "Apenas aumentar o tempo limite do switchover e aguardar até que a replicação degradada se recupere.",
-        "explanation": "Ajustar o limite de tempo não corrige DDL excluída da replicação nem o estado degradado."
+        "text": "Manter o Blue e o Green existentes, aumentar o tempo limite da alternância e tentar novamente.",
+        "explanation": "Isso pode resolver a falta de tempo quando a replicação está íntegra, mas não elimina a degradação causada por DDL incompatível."
       },
       {
         "id": "C",
-        "text": "Excluir a implantação Blue/Green, incluindo o Green antigo, e recriá-la com base no Blue mais recente. Durante a sincronização, proibir DDL não compatível e fazer o switchover após a validação.",
+        "text": "Excluir o ambiente Green antigo e o deployment, recriá-los a partir do Blue mais recente e verificar a sincronização e o funcionamento.",
         "explanation": "Este é um procedimento compatível para reconstruir o ambiente de teste a partir da fonte oficial, incluindo as partições existentes."
       },
       {
         "id": "D",
-        "text": "Promover uma réplica de leitura Green e usá-la como se contivesse os mesmos dados do Blue original.",
-        "explanation": "Não há garantia de que os dados gravados no Blue após a degradação da replicação estejam presentes; portanto, essa opção não atende ao requisito de preservar a fonte oficial."
+        "text": "Restaurar o Blue a partir de um snapshot feito antes da criação da partição e criar um novo deployment Blue/Green.",
+        "explanation": "Voltar ao estado anterior à criação faz perder a nova partição e as atualizações aceitas posteriormente em produção."
       }
     ],
     "correct": [
@@ -16773,7 +16773,7 @@
   },
   {
     "id": "sap-c03-full-res14-02",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
     "version": "オリジナル模試 2026-11",
@@ -16782,23 +16782,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Criar um volume de clone a partir do snapshot, inspecionar o conteúdo em um caminho de validação separado e depois copiar para produção apenas os arquivos necessários.",
+        "text": "Criar um clone a partir do snapshot mais recente e, após a validação, restaurar os arquivos de destino na produção.",
         "explanation": "Isso permite inspecionar os dados sem reverter todo o volume de produção atual nem fazer uma cópia completa."
       },
       {
         "id": "B",
-        "text": "Restaurar imediatamente o volume de produção a partir do snapshot e verificar no caminho atual se os dados necessários estão presentes.",
-        "explanation": "As gravações válidas aceitas depois da exclusão também seriam afetadas."
+        "text": "Criar um novo snapshot e um clone a partir da produção após a exclusão e verificar os arquivos de destino dentro do clone.",
+        "explanation": "É possível preservar o estado mais recente da produção, mas o snapshot criado após a exclusão não contém os arquivos que precisam ser recuperados."
       },
       {
         "id": "C",
-        "text": "Restaurar o snapshot mais recente como uma cópia completa, mas presumir que não ocorre uma cópia integral dos dados porque apenas um volume separado é criado.",
-        "explanation": "Uma cópia completa cria uma réplica integral que não depende do snapshot de origem."
+        "text": "Crie um volume de verificação a partir do snapshot anterior usando uma cópia completa e, após a verificação, restaure os arquivos-alvo.",
+        "explanation": "Isso evita reverter a produção, mas copia todos os dados durante a criação do volume de verificação."
       },
       {
         "id": "D",
-        "text": "Alterar o volume de produção para somente leitura e expor seu estado atual por meio de outra montagem.",
-        "explanation": "Arquivos que já não existem não podem ser inspecionados montando novamente o estado atual."
+        "text": "Examinar as diferenças entre o snapshot anterior à exclusão e a produção atual, restaurar por sobrescrita na produção somente os caminhos correspondentes e depois verificar.",
+        "explanation": "Mesmo limitando o escopo da restauração, não é feita uma verificação em um ambiente independente antes de gravar os dados novamente na produção."
       }
     ],
     "correct": [

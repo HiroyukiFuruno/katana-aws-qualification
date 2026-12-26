@@ -10,6 +10,7 @@ export const generativeAiDeveloperCourse: Course = {
     'courses/aip-c01/mock-2026-11.json',
     'courses/aip-c01/archive-2026-11-22.json',
     'courses/aip-c01/archive-2026-12-26-editorial.json',
+    'courses/aip-c01/archive-2026-12-26-depth.json',
   ],
   examStorageId: 'aip-c01',
   exam: {

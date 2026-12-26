@@ -2375,33 +2375,33 @@
   },
   {
     "id": "mla-c01-d4-006",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-training-volume-kms-encryption",
     "title": "学習インスタンスの一時ボリュームを顧客管理キーで暗号化する",
-    "prompt": "規制対象データを使うSageMaker学習ジョブで、インスタンスにアタッチされるMLストレージボリュームを組織のKMSキーで暗号化したい。最も適切な設定はどれか。",
+    "prompt": "ある企業は Amazon SageMaker AI で学習ジョブを実行する。学習用の EBS ボリュームはデータ管理部門の鍵で、S3 に保存するモデル成果物は配布部門の鍵で暗号化する。両部門のカスタマーマネージドキーの ARN をそれぞれ X、Y とする。両方の鍵を使う権限があるとき、CreateTrainingJob にどの組み合わせを指定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "モデル名に暗号化済みと付ける",
-        "explanation": "名前はストレージボリュームの暗号化を構成しない。"
+        "text": "ResourceConfig.VolumeKmsKeyId に X、OutputDataConfig.KmsKeyId に X",
+        "explanation": "作業用ボリュームにはデータ管理部門の鍵を使えるが、配布部門が管理する成果物まで同じ鍵で暗号化される。"
       },
       {
         "id": "B",
-        "text": "CloudTrailのログファイル検証だけを有効化する",
-        "explanation": "監査ログ完全性は、学習ボリュームの保存時暗号化を設定しない。"
+        "text": "ResourceConfig.VolumeKmsKeyId に Y、OutputDataConfig.KmsKeyId に X",
+        "explanation": "作業用ボリュームには配布部門、成果物にはデータ管理部門の鍵が適用され、両者の担当が逆になる。"
       },
       {
         "id": "C",
-        "text": "インスタンスタイプを変更する",
-        "explanation": "計算リソースの選択は暗号鍵の指定にならない。"
+        "text": "ResourceConfig.VolumeKmsKeyId に Y、OutputDataConfig.KmsKeyId に Y",
+        "explanation": "モデル成果物には配布部門の鍵を使えるが、学習中の作業用ボリュームにも配布部門の鍵が適用される。"
       },
       {
         "id": "D",
-        "text": "学習ジョブのResourceConfigでVolumeKmsKeyIdに顧客管理KMSキーを指定する",
-        "explanation": "ResourceConfigのVolumeKmsKeyIdは、学習ジョブのMLストレージボリューム暗号化に使用するKMSキーを指定する。"
+        "text": "ResourceConfig.VolumeKmsKeyId に X、OutputDataConfig.KmsKeyId に Y",
+        "explanation": "学習インスタンスの作業用ボリュームと、S3 に出力する成果物に、それぞれの管理部門の鍵を指定できる。"
       }
     ],
     "correct": [
@@ -2412,7 +2412,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "VolumeKmsKeyIdで学習ジョブの一時MLストレージを顧客管理キーにより暗号化できる。",
+      "reason": "鍵を指定する場所は暗号化する対象によって異なる。学習インスタンスに接続するストレージは ResourceConfig、S3 に保存するモデル成果物は OutputDataConfig で設定する。",
       "concept": "SageMaker training volume KMS encryption"
     }
   },
@@ -5368,33 +5368,33 @@
   },
   {
     "id": "mla-c01-d4-026",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-processing-failed-eventbridge-notification",
-    "title": "API受理でなく処理ジョブの実行失敗だけを通知する",
-    "prompt": "毎日のデータ品質確認をSageMaker Processingジョブで実行している。CreateProcessingJobが受理された後で、処理が実行エラーになる場合もある。定期的にAPIへ問い合わせず、ジョブ状態が失敗になった時点でSNSへ通知する方法はどれか。",
+    "title": "再実行の候補となる処理ジョブの終了状態を判別する",
+    "prompt": "毎晩のデータ検査に Amazon SageMaker Processing を使っている。実行エラーで終了したジョブと、担当者の停止操作が完了したジョブを再実行の候補として通知したい。EventBridge で SageMaker Processing Job State Change イベントを選び、SNS トピックに送る。detail 内の ProcessingJobStatus にどの配列を指定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "CloudTrailのCreateProcessingJob成功イベントをSNSへ転送する。",
-        "explanation": "ジョブ作成が受理されたことは分かるが、後から実行が失敗したことを示さない。"
+        "text": "[\"Failed\", \"Completed\"]",
+        "explanation": "実行エラーで終了したジョブと正常終了したジョブが通知される。停止操作が完了したジョブは対象から外れる。"
       },
       {
         "id": "B",
-        "text": "EventBridgeの定期ルールで、状態に関係なく毎朝SNSへ通知する。",
-        "explanation": "定刻に通知されるだけで、失敗だけに反応する条件がない。"
+        "text": "[\"Failed\", \"Stopping\"]",
+        "explanation": "実行エラーと停止処理の進行中に一致する。停止中はまだ再実行の候補にする段階ではない。"
       },
       {
         "id": "C",
-        "text": "S3の成功時出力ファイルの作成イベントを監視し、ファイルが現れたら失敗通知する。",
-        "explanation": "成功時ファイルの生成は、失敗状態を示すイベントにならない。"
+        "text": "[\"Completed\", \"Stopped\"]",
+        "explanation": "停止が完了したジョブと正常終了したジョブに一致する。実行エラーで終了したジョブを取りこぼす。"
       },
       {
         "id": "D",
-        "text": "SageMaker Processing Job State ChangeイベントでProcessingJobStatusがFailedのものを選び、SNSトピックへ振り分ける。",
-        "explanation": "APIの受理結果と離れた、実行中ジョブの状態変化で通知できる。"
+        "text": "[\"Failed\", \"Stopped\"]",
+        "explanation": "実行エラーによる終了と停止操作の完了に一致する。停止処理の進行中や正常終了時は、このルールから SNS トピックに通知されない。"
       }
     ],
     "correct": [
@@ -5405,8 +5405,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMakerは処理ジョブの状態変化をEventBridgeへ送る。イベント詳細のProcessingJobStatusを使い、実行失敗をフィルタできる。",
-      "concept": "SageMaker Processingの失敗状態イベント"
+      "reason": "EventBridge では同じフィールドの配列に列挙した値のいずれかに一致すれば通知対象になる。停止を開始した Stopping と、停止が完了した Stopped を区別する。",
+      "concept": "SageMaker Processing の実行エラーと停止完了を判別するイベントパターン"
     }
   },
   {

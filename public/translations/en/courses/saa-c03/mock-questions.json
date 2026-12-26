@@ -6875,31 +6875,31 @@
   },
   {
     "id": "saa-c03-cost03-005",
-    "revision": 2,
+    "revision": 3,
     "category": "コスト最適化",
     "version": "SAA-C03 オリジナル模試 2026-11",
     "title": "Reduce Hosts Within Each AZ While Maintaining Distribution for Fault Tolerance",
-    "prompt": "Place an ECS service across multiple AZs. To prepare for an AZ failure, keep the number of tasks in each AZ as even as possible, while within each AZ placing tasks on hosts with the least available memory. Empty hosts can then be removed by the existing scale-in process. How should the task placement strategy be configured?",
+    "prompt": "Amazon ECS uses the EC2 launch type. Two Availability Zones have host groups with different numbers of hosts. You want to minimize the difference in the number of tasks remaining if one Zone is lost and, within that constraint, increase the number of hosts that use their memory fully. In what order should the placement strategies be applied?",
     "choices": [
       {
         "id": "A",
-        "text": "Treat all AZs as one group and always use the host with the least available memory first.",
-        "explanation": "This concentrates tasks in specific AZs and fails to preserve AZ-level availability."
+        "text": "spread (attribute:ecs.availability-zone), followed by spread (instanceId).",
+        "explanation": "Even after spreading tasks across Zones, this also distributes them evenly across hosts, so it does not achieve the effect of concentrating tasks on hosts with less available memory."
       },
       {
         "id": "B",
-        "text": "First distribute tasks evenly across hosts, then gather the remaining tasks in one AZ.",
-        "explanation": "This violates both placement requirements."
+        "text": "binpack (memory), followed by spread (attribute:ecs.availability-zone).",
+        "explanation": "Reducing available memory is prioritized first. Distribution across Zones is considered afterward."
       },
       {
         "id": "C",
-        "text": "Distribute tasks evenly across both AZs and hosts.",
-        "explanation": "This distributes tasks across AZs but makes it difficult to leave hosts empty."
+        "text": "spread (instanceId), followed by binpack (memory).",
+        "explanation": "If tasks are distributed evenly across each host, the Zone with more hosts may end up with more tasks."
       },
       {
         "id": "D",
-        "text": "First distribute tasks evenly across AZs, then within each AZ prioritize the host with the least available memory among hosts with sufficient capacity.",
-        "explanation": "This separates the failure domains while increasing task density within each AZ."
+        "text": "spread (attribute:ecs.availability-zone), followed by binpack (memory).",
+        "explanation": "First, this brings the number of tasks in each Zone as close to equal as possible, and then prioritizes hosts with less remaining memory after placement."
       }
     ],
     "correct": [
@@ -6910,7 +6910,7 @@
       "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
     },
     "learning": {
-      "reason": "This separates the failure domains while increasing task density within each AZ.",
+      "reason": "Placement strategies are applied in the specified order. Because available hosts may be limited by resources and placement constraints, spreading and bin packing are best-effort approaches; equal distribution is not guaranteed.",
       "concept": "This separates the failure domains while increasing task density within each AZ."
     },
     "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts",

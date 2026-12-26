@@ -6875,31 +6875,31 @@
   },
   {
     "id": "saa-c03-cost03-005",
-    "revision": 2,
+    "revision": 3,
     "category": "コスト最適化",
     "version": "SAA-C03 オリジナル模試 2026-11",
     "title": "Reducir los hosts dentro de cada AZ manteniendo la distribución para tolerar fallos",
-    "prompt": "Coloque un servicio ECS en varias AZ. Para prepararse ante un fallo de una AZ, mantenga lo más equilibrado posible el número de tareas de cada AZ y, dentro de cada AZ, coloque las tareas en los hosts con menos memoria disponible. Así, el proceso de reducción existente podrá eliminar los hosts vacíos. ¿Cómo debe configurarse la estrategia de colocación de tareas?",
+    "prompt": "Amazon ECS utiliza el tipo de lanzamiento EC2. Dos zonas de disponibilidad tienen grupos de hosts con distinto número de hosts. Desea minimizar la diferencia entre el número de tareas que quedan si se pierde una de las zonas y, dentro de ese límite, aumentar el número de hosts que utilizan toda su memoria. ¿En qué orden deben aplicarse las estrategias de colocación?",
     "choices": [
       {
         "id": "A",
-        "text": "Tratar todas las AZ como un único grupo y usar siempre primero el host con menos memoria disponible.",
-        "explanation": "Esto concentra las tareas en AZ específicas y no mantiene la disponibilidad a nivel de AZ."
+        "text": "spread (attribute:ecs.availability-zone), seguido de spread (instanceId).",
+        "explanation": "Incluso después de distribuir las tareas entre las zonas, también se distribuyen uniformemente entre los hosts, por lo que no se consigue concentrarlas en los hosts con menos memoria disponible."
       },
       {
         "id": "B",
-        "text": "Distribuir primero las tareas de manera uniforme entre los hosts y después reunir las tareas restantes en una AZ.",
-        "explanation": "Esto infringe ambos requisitos de colocación."
+        "text": "binpack (memory), seguido de spread (attribute:ecs.availability-zone).",
+        "explanation": "Primero se prioriza reducir la memoria disponible. La distribución entre las zonas se considera después."
       },
       {
         "id": "C",
-        "text": "Distribuir las tareas uniformemente entre las AZ y los hosts.",
-        "explanation": "Esto distribuye las tareas entre las AZ, pero dificulta dejar hosts vacíos."
+        "text": "spread (instanceId), seguido de binpack (memory).",
+        "explanation": "Si las tareas se distribuyen uniformemente entre cada host, la zona con más hosts puede terminar teniendo más tareas."
       },
       {
         "id": "D",
-        "text": "Distribuir primero las tareas uniformemente entre las AZ y, dentro de cada AZ, dar prioridad, entre los hosts con capacidad suficiente, al que tenga menos memoria disponible.",
-        "explanation": "Esto separa los dominios de fallo y aumenta la densidad de tareas dentro de cada AZ."
+        "text": "spread (attribute:ecs.availability-zone), seguido de binpack (memory).",
+        "explanation": "Primero se aproxima lo máximo posible el número de tareas de cada zona y, dentro de esa distribución, se da prioridad a los hosts que tienen menos memoria disponible después de la colocación."
       }
     ],
     "correct": [
@@ -6910,7 +6910,7 @@
       "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
     },
     "learning": {
-      "reason": "Esto separa los dominios de fallo y aumenta la densidad de tareas dentro de cada AZ.",
+      "reason": "Las estrategias de colocación se aplican en el orden especificado. Como los recursos y las restricciones de colocación pueden limitar los hosts disponibles, la distribución y el bin packing funcionan según el mejor esfuerzo; no se garantiza una distribución uniforme.",
       "concept": "Esto separa los dominios de fallo y aumenta la densidad de tareas dentro de cada AZ."
     },
     "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts",

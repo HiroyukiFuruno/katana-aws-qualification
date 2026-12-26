@@ -6875,31 +6875,31 @@
   },
   {
     "id": "saa-c03-cost03-005",
-    "revision": 2,
+    "revision": 3,
     "category": "コスト最適化",
     "version": "SAA-C03 オリジナル模試 2026-11",
     "title": "在保持故障隔离的同时减少每个可用区内的主机",
-    "prompt": "将 ECS 服务部署到多个可用区。为了应对可用区故障，应尽可能均匀地分配每个可用区中的任务数量，同时在每个可用区内优先将任务放置到可用内存最少的主机上。这样，现有的缩减处理就可以减少空闲主机。应如何配置任务放置策略？",
+    "prompt": "Amazon ECS 使用 EC2 启动类型。两个可用区中的主机组所包含的主机数量不同。如果丢失其中一个可用区，希望尽量减小剩余任务数量的差异，并在此范围内增加充分利用内存的主机数量。应按什么顺序应用放置策略？",
     "choices": [
       {
         "id": "A",
-        "text": "将所有可用区作为一个组，始终先使用可用内存最少的主机。",
-        "explanation": "这会使任务偏向某些可用区，无法保持可用区级别的可用性。"
+        "text": "spread (attribute:ecs.availability-zone)，然后是 spread (instanceId)。",
+        "explanation": "即使先在可用区之间进行分散，任务仍会在主机之间均匀放置，因此无法达到将任务集中到可用内存较少的主机上的效果。"
       },
       {
         "id": "B",
-        "text": "先在主机之间均匀分配任务，然后将剩余任务集中到一个可用区。",
-        "explanation": "这违反了两项放置要求。"
+        "text": "binpack (memory)，然后是 spread (attribute:ecs.availability-zone)。",
+        "explanation": "优先减少可用内存。之后再考虑在可用区之间进行分散。"
       },
       {
         "id": "C",
-        "text": "在可用区和主机之间都均匀分散任务。",
-        "explanation": "这可以实现可用区分散，但不利于保留空闲主机。"
+        "text": "spread (instanceId)，然后是 binpack (memory)。",
+        "explanation": "如果在每台主机之间均匀放置任务，主机数量较多的可用区可能会得到更多任务。"
       },
       {
         "id": "D",
-        "text": "先在可用区之间均匀分配任务，然后在每个可用区内，从容量足够的主机中优先选择可用内存最少的主机。",
-        "explanation": "这样既能隔离故障范围，又能提高每个可用区内的任务密度。"
+        "text": "spread (attribute:ecs.availability-zone)，然后是 binpack (memory)。",
+        "explanation": "首先使每个可用区中的任务数量尽可能接近，然后优先选择放置后剩余内存较少的主机。"
       }
     ],
     "correct": [
@@ -6910,7 +6910,7 @@
       "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
     },
     "learning": {
-      "reason": "这样既能隔离故障范围，又能提高每个可用区内的任务密度。",
+      "reason": "放置策略会按指定顺序应用。由于资源和放置约束可能会限制可用主机，分散和 bin packing 都遵循尽力而为的原则，并不保证均匀放置。",
       "concept": "这样既能隔离故障范围，又能提高每个可用区内的任务密度。"
     },
     "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts",

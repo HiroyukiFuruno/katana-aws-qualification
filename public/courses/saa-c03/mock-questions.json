@@ -6303,31 +6303,31 @@
   },
   {
     "id": "saa-c03-cost03-005",
-    "revision": 2,
+    "revision": 3,
     "category": "コスト最適化",
     "version": "SAA-C03 オリジナル模試 2026-11",
     "title": "障害に備えて分散しつつ同じAZ内のホストを減らす",
-    "prompt": "ECSサービスを複数のAZに置く。AZ障害への備えとしてAZごとのタスク数をできるだけ均等にしながら、各AZ内では空きメモリの少ないホストにタスクを寄せたい。空のホストは既存の縮小処理が減らせる。タスクの配置方針をどう設定するか。",
+    "prompt": "Amazon ECS の EC2 起動タイプを使う。二つのアベイラビリティーゾーンには台数の異なるホスト群がある。片方のゾーンを失った場合に残るタスク数の差を小さくし、その範囲でメモリを使い切るホストを増やしたい。配置戦略をどの順に適用するか。",
     "choices": [
       {
         "id": "A",
-        "text": "全AZを一つのグループとして、常に最も空きメモリの少ないホストから使う。",
-        "explanation": "特定AZへ偏り、AZ単位の可用性を守れない。"
+        "text": "spread（attribute:ecs.availability-zone）、次に spread（instanceId）。",
+        "explanation": "ゾーン間で分散した後もホスト間で均等に配置するため、空きメモリの少ないホストに集める効果を得られない。"
       },
       {
         "id": "B",
-        "text": "まずホストへ均等に分け、残りのタスクを一つのAZに集める。",
-        "explanation": "両方の配置要件に反する。"
+        "text": "binpack（memory）、次に spread（attribute:ecs.availability-zone）。",
+        "explanation": "空きメモリを減らすことが最優先になる。ゾーン間の分散はその後に考慮される。"
       },
       {
         "id": "C",
-        "text": "AZとホストの両方で均等に分散する。",
-        "explanation": "AZの分散はできるが、空のホストを作りにくい。"
+        "text": "spread（instanceId）、次に binpack（memory）。",
+        "explanation": "各ホストに均等に配置すると、ホストの台数が多いゾーンほどタスク数が多くなり得る。"
       },
       {
         "id": "D",
-        "text": "まずAZ間でタスクを均等に分け、各AZ内では十分な空きがあるホストのうち空きメモリが最も少なくなる場所を優先する。",
-        "explanation": "障害範囲を分けながら、同じAZ内の密度を上げられる。"
+        "text": "spread（attribute:ecs.availability-zone）、次に binpack（memory）。",
+        "explanation": "まずゾーンごとのタスク数を均等に近づけ、その中で配置後の空きメモリが少なくなるホストを優先できる。"
       }
     ],
     "correct": [
@@ -6338,7 +6338,7 @@
       "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
     },
     "learning": {
-      "reason": "障害範囲を分けながら、同じAZ内の密度を上げられる。",
+      "reason": "配置戦略は指定順に適用される。リソースや配置制約によって選べるホストが限られるため、分散や集約は最善を尽くす方針であり、均等配置が保証されるわけではない。",
       "concept": "障害範囲を分けながら、同じAZ内の密度を上げられる。"
     },
     "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts"

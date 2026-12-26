@@ -6875,31 +6875,31 @@
   },
   {
     "id": "saa-c03-cost03-005",
-    "revision": 2,
+    "revision": 3,
     "category": "コスト最適化",
     "version": "SAA-C03 オリジナル模試 2026-11",
     "title": "Ridurre gli host all’interno di ogni AZ mantenendo la distribuzione per la tolleranza ai guasti",
-    "prompt": "Distribuire un servizio ECS in più AZ. Per prepararsi a un guasto di un’AZ, mantenere il numero di attività in ogni AZ il più equilibrato possibile e, all’interno di ogni AZ, collocare le attività sugli host con meno memoria disponibile. In questo modo, il processo di scale-in esistente può ridurre gli host vuoti. Come deve essere configurata la strategia di collocamento delle attività?",
+    "prompt": "Amazon ECS utilizza il tipo di avvio EC2. Due zone di disponibilità hanno gruppi di host con un numero diverso di host. Si desidera ridurre al minimo la differenza tra il numero di attività rimanenti se una delle zone viene persa e, entro questo vincolo, aumentare il numero di host che utilizzano completamente la memoria. In quale ordine devono essere applicate le strategie di posizionamento?",
     "choices": [
       {
         "id": "A",
-        "text": "Considerare tutte le AZ come un unico gruppo e usare sempre per primo l’host con meno memoria disponibile.",
-        "explanation": "Le attività si concentrerebbero in AZ specifiche e non verrebbe mantenuta la disponibilità a livello di AZ."
+        "text": "spread (attribute:ecs.availability-zone), seguito da spread (instanceId).",
+        "explanation": "Anche dopo la distribuzione tra le zone, le attività vengono distribuite uniformemente tra gli host, quindi non si ottiene l’effetto di concentrare le attività sugli host con meno memoria disponibile."
       },
       {
         "id": "B",
-        "text": "Distribuire prima le attività in modo uniforme tra gli host e poi raccogliere le attività rimanenti in un’unica AZ.",
-        "explanation": "Questa opzione viola entrambi i requisiti di collocamento."
+        "text": "binpack (memory), seguito da spread (attribute:ecs.availability-zone).",
+        "explanation": "La riduzione della memoria disponibile ha la priorità. La distribuzione tra le zone viene considerata in seguito."
       },
       {
         "id": "C",
-        "text": "Distribuire le attività in modo uniforme tra le AZ e gli host.",
-        "explanation": "Questa opzione distribuisce le attività tra le AZ, ma rende difficile lasciare host vuoti."
+        "text": "spread (instanceId), seguito da binpack (memory).",
+        "explanation": "Se le attività vengono distribuite uniformemente su ogni host, la zona con più host può finire per avere più attività."
       },
       {
         "id": "D",
-        "text": "Distribuire prima le attività in modo uniforme tra le AZ e, all’interno di ogni AZ, dare la priorità, tra gli host con capacità sufficiente, a quello con meno memoria disponibile.",
-        "explanation": "Questa opzione separa i domini di guasto e aumenta la densità delle attività all’interno di ogni AZ."
+        "text": "spread (attribute:ecs.availability-zone), seguito da binpack (memory).",
+        "explanation": "Prima si rende il numero di attività in ciascuna zona il più possibile simile, quindi si dà la priorità agli host con meno memoria residua dopo il posizionamento."
       }
     ],
     "correct": [
@@ -6910,7 +6910,7 @@
       "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
     },
     "learning": {
-      "reason": "Questa opzione separa i domini di guasto e aumenta la densità delle attività all’interno di ogni AZ.",
+      "reason": "Le strategie di posizionamento vengono applicate nell’ordine specificato. Poiché le risorse e i vincoli di posizionamento possono limitare gli host disponibili, la distribuzione e il bin packing seguono un approccio best effort; non è garantita una distribuzione uniforme.",
       "concept": "Questa opzione separa i domini di guasto e aumenta la densità delle attività all’interno di ogni AZ."
     },
     "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts",

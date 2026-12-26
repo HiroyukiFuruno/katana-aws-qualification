@@ -1,0 +1,140 @@
+[
+  {
+    "id": "sap-c03-full-cost3-002",
+    "revision": 1,
+    "category": "コスト最適化",
+    "similarityGroup": "database-savings-plan-cross-engine",
+    "version": "SAP-C03 オリジナル模試 2026-11",
+    "title": "資料庫遷移期間持續享有折扣",
+    "prompt": "一家支付公司目前在愛爾蘭使用 Amazon RDS for PostgreSQL，並計畫在四個月後遷移至俄亥俄州的 Aurora Serverless v2。遷移前後，符合資格的資料庫使用量每小時支出下限都將維持穩定。公司希望從遷移前開始以相同承諾折抵這部分穩定用量，並避免預付款。哪種購買方式適當？",
+    "choices": [
+      {
+        "id": "A",
+        "text": "購買為期一年的愛爾蘭 RDS 預留資料庫執行個體，並在遷移後將預留移轉至俄亥俄州的 Aurora Serverless v2。",
+        "explanation": "RDS 預留資料庫執行個體折扣取決於適用屬性，無法以此方式移轉至其他區域的 Aurora Serverless v2。"
+      },
+      {
+        "id": "B",
+        "text": "僅針對穩定支出購買 Compute Savings Plans，並將其套用至來源和目的地資料庫的運算用量。",
+        "explanation": "Compute Savings Plans 適用於符合資格的 EC2、Fargate 和 Lambda 用量，無法折抵任一資料庫的用量。"
+      },
+      {
+        "id": "C",
+        "text": "在俄亥俄州預留 Aurora 佈建資料庫執行個體，並將預留套用至愛爾蘭的 RDS 和目的地環境中的 ACU 用量。",
+        "explanation": "俄亥俄州佈建執行個體的預留無法涵蓋愛爾蘭的用量，也無法涵蓋 Serverless v2 的 ACU 用量。"
+      },
+      {
+        "id": "D",
+        "text": "依符合資格資料庫用量的穩定每小時支出購買一年期 Database Savings Plans，超出部分則按需付費。",
+        "explanation": "遷移前後符合資格的 RDS 和 Aurora Serverless v2 用量都可套用相同承諾折抵，且無須預付款。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://aws.amazon.com/savingsplans/database-pricing/",
+      "label": "AWS Database Savings Plans — 対象と料金"
+    },
+    "learning": {
+      "reason": "將 Database Savings Plans 一年期每小時承諾設定為兩個環境共有的符合資格用量支出下限。即使符合資格的資料庫服務、區域和部署方式改變，折扣仍然適用。",
+      "concept": "購買承諾前，應確認符合資格的每小時支出。超出部分按需計費，未使用的承諾仍會產生費用。"
+    },
+    "categoryLabel": "成本最佳化",
+    "examDomainLabel": "成本最佳化",
+    "versionLabel": "SAP-C03 原創模擬試題 2026-11",
+    "sourceLabel": "AWS Database Savings Plans — 適用範圍與定價"
+  },
+  {
+    "id": "sap-c03-full-res3-015",
+    "revision": 1,
+    "category": "レジリエンス・移行・事業継続",
+    "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
+    "version": "SAP-C03 オリジナル模試 2026-11",
+    "title": "遷移測試期間因 DDL 導致複製停止後的復原",
+    "prompt": "正在為 RDS for PostgreSQL 進行主要版本升級，並準備使用邏輯複製的 Blue/Green 部署。同步期間，正式環境的 Blue 新增了分割區，Green 顯示 Replication degraded，無法切換。必須以 Blue 接收的資料作為正式環境的權威資料來源，並持續寫入，包括新的分割區。需要採取哪一項復原程序？",
+    "choices": [
+      {
+        "id": "A",
+        "text": "手動在目前的 Green 新增相同分割區，並在 Replication degraded 狀態下立即切換。",
+        "explanation": "手動新增分割區不會消除部署的降級狀態，也無法保證正常同步和切換。"
+      },
+      {
+        "id": "B",
+        "text": "只延長切換逾時時間，並等待降級的複製恢復。",
+        "explanation": "調整時間限制無法修正未納入複製的 DDL，也無法消除降級狀態。"
+      },
+      {
+        "id": "C",
+        "text": "刪除包含舊 Green 在內的 Blue/Green 部署，並從最新的 Blue 重新建立。同步期間禁止不支援的 DDL，並在驗證後切換。",
+        "explanation": "這是從權威資料來源重建測試環境的支援程序，其中包含現有的分割區。"
+      },
+      {
+        "id": "D",
+        "text": "提升 Green 唯讀複本，並假設其中的資料與原始 Blue 相同。",
+        "explanation": "複製降級後寫入 Blue 的資料，不保證已出現在 Green，因此不符合保留權威資料來源的要求。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/blue-green-deployments-considerations.html",
+      "label": "Amazon RDS — PostgreSQL Blue/Greenの論理複製制約"
+    },
+    "learning": {
+      "reason": "這類 DDL 不會從 Blue 複製到 Green。重新建立部署，包括現有的 Green；在下一次切換前停止在 Blue 上執行不支援的 DDL，並檢查複製狀態。",
+      "concept": "即使某種機制可以縮短切換時間，複製期間允許的變更仍有限制。主要版本升級前，請確認支援的 DDL、擴充功能和權限變更。"
+    },
+    "categoryLabel": "韌性、遷移與業務持續性",
+    "examDomainLabel": "韌性、遷移與業務持續性",
+    "versionLabel": "SAP-C03 原創模擬試題 2026-11",
+    "sourceLabel": "Amazon RDS — PostgreSQL Blue/Green 邏輯複製限制"
+  },
+  {
+    "id": "sap-c03-full-res14-02",
+    "revision": 1,
+    "category": "レジリエンス・移行・事業継続",
+    "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
+    "version": "オリジナル模試 2026-11",
+    "title": "在同一檔案系統中檢查資料，再還原至共用磁碟區",
+    "prompt": "Amazon FSx for OpenZFS 生產磁碟區中的部分檔案遭到誤刪。刪除後又進行了其他有效更新，因此無法將整個生產磁碟區回復至過去的某個時間點。最近的快照可在測試期間保留。哪種方法可以在另一個可寫入的磁碟區中檢查相關檔案內容，並在初期不進行完整複製的情況下，只還原需要的檔案？",
+    "choices": [
+      {
+        "id": "A",
+        "text": "從快照建立複製磁碟區，在個別的驗證路徑檢查內容，然後只將所需檔案複製至生產環境。",
+        "explanation": "如此便可檢查資料，而無須回復整個目前的生產磁碟區或進行完整複製。"
+      },
+      {
+        "id": "B",
+        "text": "立即從快照還原生產磁碟區，並在目前路徑檢查所需資料是否齊全。",
+        "explanation": "刪除後接受的有效寫入也會受到影響。"
+      },
+      {
+        "id": "C",
+        "text": "將最近的快照還原為完整複本，但假設只是建立另一個磁碟區，因此不會發生完整資料複製。",
+        "explanation": "完整複本會建立不依賴來源快照的完整複製。"
+      },
+      {
+        "id": "D",
+        "text": "將生產磁碟區改為唯讀，並透過另一個掛載點提供其目前狀態。",
+        "explanation": "目前已不存在的檔案，無法透過再次掛載目前狀態來檢查。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "FSx for OpenZFSのクローンとフルコピー",
+      "url": "https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/creating-volumes.html"
+    },
+    "learning": {
+      "reason": "從最近的快照在同一個檔案系統中建立複製磁碟區。它會共用初始資料，同時提供獨立的可寫入區域，因此可以只還原已確認的檔案。",
+      "concept": "複製磁碟區依賴來源快照。應依需求選擇共用初始區塊的複製磁碟區，或複製所有資料以建立獨立磁碟區的完整複本。"
+    },
+    "categoryLabel": "韌性、遷移與業務持續性",
+    "examDomainLabel": "韌性、遷移與業務持續性",
+    "versionLabel": "原創模擬考試 2026-11",
+    "sourceLabel": "FSx for OpenZFS 複製磁碟區與完整複本"
+  }
+]

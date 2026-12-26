@@ -1,0 +1,128 @@
+[
+  {
+    "id": "sap-c03-full-cost3-002",
+    "revision": 1,
+    "category": "コスト最適化",
+    "similarityGroup": "database-savings-plan-cross-engine",
+    "version": "SAP-C03 オリジナル模試 2026-11",
+    "title": "DB移行の途中で割引を有効に保つ",
+    "prompt": "決済企業はアイルランドのAmazon RDS for PostgreSQLを利用中で、4か月後にオハイオのAurora Serverless v2へ移行する。対象となるDB使用量の時間あたり支出の下限は移行前後を通じて安定している。移行前から同じ購入枠で安定分を割り引き、前払いは避けたい。どの購入方針が適切か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "アイルランドのRDS予約DBインスタンスを1年分購入し、移行後にオハイオのAurora Serverless v2へ予約を引き継ぐ。",
+        "explanation": "RDS予約DBインスタンスの割引は対象属性で決まり、別リージョンのAurora Serverless v2へその形で移行できない。"
+      },
+      {
+        "id": "B",
+        "text": "Compute Savings Plansを安定支出分だけ購入し、移行元・移行先のDB計算使用に適用する。",
+        "explanation": "Compute Savings Plansは対象のEC2、Fargate、Lambdaの使用に適用され、両DBの使用を割り引けない。"
+      },
+      {
+        "id": "C",
+        "text": "オハイオのAuroraプロビジョンドDBインスタンスを予約し、アイルランドのRDSと移行先のACU使用へ適用する。",
+        "explanation": "オハイオ側のプロビジョンドインスタンスの予約では、アイルランドの利用やServerless v2のACU使用をカバーできない。"
+      },
+      {
+        "id": "D",
+        "text": "対象DBの安定使用額に合わせてDatabase Savings Plansを1年分購入し、上振れ分はオンデマンドにする。",
+        "explanation": "対象のRDSとAurora Serverless v2に移行前後を通じて同じ額のコミットメントを適用でき、前払いは不要である。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://aws.amazon.com/savingsplans/database-pricing/",
+      "label": "AWS Database Savings Plans — 対象と料金"
+    },
+    "learning": {
+      "reason": "Database Savings Plansの1年分の時間あたり使用額を、両環境に共通する対象使用額の下限に合わせる。対象のDBサービス、リージョン、デプロイ方式が変わっても割引が適用される。",
+      "concept": "コミットメントの購入前には時間あたりの対象使用額を確かめる。超過分はオンデマンドで、未利用のコミットメントにも費用がかかる。"
+    }
+  },
+  {
+    "id": "sap-c03-full-res3-015",
+    "revision": 1,
+    "category": "レジリエンス・移行・事業継続",
+    "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
+    "version": "SAP-C03 オリジナル模試 2026-11",
+    "title": "移行試験中にDDLで複製が止まったときの復旧",
+    "prompt": "RDS for PostgreSQLのメジャーアップグレードに論理レプリケーションを使うBlue/Greenを準備した。同期中に本番のBlueで新しいパーティションが追加され、GreenはReplication degradedとなって切り替えられない。Blueで受け付けたデータを本番の正本とし、新しいパーティションも含めて更新を継続する。どの復旧手順が必要か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "現在のGreenに同じパーティションを手作業で追加し、Replication degradedのまま直ちに切り替える。",
+        "explanation": "手作業の追加でデプロイの劣化状態は解消せず、正常な同期と切り替えは保証されない。"
+      },
+      {
+        "id": "B",
+        "text": "切り替えタイムアウトだけを延長し、劣化した複製が解消するまで待つ。",
+        "explanation": "時間制限の調整は複製対象外のDDLと劣化状態を修正しない。"
+      },
+      {
+        "id": "C",
+        "text": "旧Greenを含むBlue/Greenを削除して最新のBlueから作り直す。同期中は非対応DDLを禁止し、検証後に切り替える。",
+        "explanation": "サポートされる手順で、既存パーティションを含む正本から検証環境を再構築できる。"
+      },
+      {
+        "id": "D",
+        "text": "Greenのリードレプリカを昇格し、元のBlueと同じデータがあるものとして使う。",
+        "explanation": "劣化後にBlueへ書かれたデータが揃う保証はなく、正本を保つ条件に合わない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/blue-green-deployments-considerations.html",
+      "label": "Amazon RDS — PostgreSQL Blue/Greenの論理複製制約"
+    },
+    "learning": {
+      "reason": "この形のDDLはBlueからGreenへ複製されない。既存のGreenを含むデプロイを作り直し、次の切り替えまではBlueの非対応DDLを止めて複製の状態を確認する。",
+      "concept": "切り替え時間を抑える仕組みでも、複製中に許容される変更には制約がある。メジャーアップグレード前にサポート対象のDDL、拡張、権限変更を確認する。"
+    }
+  },
+  {
+    "id": "sap-c03-full-res14-02",
+    "revision": 1,
+    "category": "レジリエンス・移行・事業継続",
+    "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
+    "version": "オリジナル模試 2026-11",
+    "title": "共有データを戻す前に同じファイルシステム内で確かめる",
+    "prompt": "Amazon FSx for OpenZFSの本番ボリュームで一部のファイルが誤って削除された。削除の後に他の正しい更新が続いているので、本番全体を過去時点に戻せない。手元にある直前のスナップショットはテスト中も残せる。対象ファイルの内容を別の書き込み可能なボリュームで調べ、初期段階で全量を複製せずに必要なファイルだけを戻す方法はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "スナップショットからクローンボリュームを作り、別の検証パスで内容を確認した後に必要なファイルだけを本番へコピーする。",
+        "explanation": "現行の本番ボリューム全体を巻き戻さず、全量を複製せずに検証できる。"
+      },
+      {
+        "id": "B",
+        "text": "本番ボリュームのスナップショット復元を即時に行い、必要なデータが揃っているか現行パスで確認する。",
+        "explanation": "削除後に受け付けた正しい書き込みも影響を受ける。"
+      },
+      {
+        "id": "C",
+        "text": "直前のスナップショットをフルコピーで復元しても、別ボリュームが作成されるだけなのでデータの全量複製は起きないとみなす。",
+        "explanation": "フルコピーは元のスナップショットに依存しない完全な複製を作る。"
+      },
+      {
+        "id": "D",
+        "text": "本番を読み取り専用に変更して現在の状態を別のマウントに公開する。",
+        "explanation": "現在すでに存在しないファイルは、現行状態をもう一度マウントしても確認できない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "label": "FSx for OpenZFSのクローンとフルコピー",
+      "url": "https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/creating-volumes.html"
+    },
+    "learning": {
+      "reason": "直前のスナップショットから同じファイルシステム内にクローンを作る。初期データを共有して独立した書き込み領域を使い、確認済みのファイルだけを本番へ戻せる。",
+      "concept": "クローンは元のスナップショットに依存する。データを全量複製して独立させるフルコピーと、初期ブロックを共有するクローンを使い分ける。"
+    }
+  }
+]

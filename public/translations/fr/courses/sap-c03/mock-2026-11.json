@@ -5141,7 +5141,7 @@
   },
   {
     "id": "sap-c03-full-cost3-002",
-    "revision": 1,
+    "revision": 2,
     "category": "コスト最適化",
     "similarityGroup": "database-savings-plan-cross-engine",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -5160,8 +5160,8 @@
       },
       {
         "id": "C",
-        "text": "Réserver des instances de base de données Aurora provisionnées dans l’Ohio et appliquer la réservation à RDS en Irlande ainsi qu’à l’utilisation d’ACU de la cible.",
-        "explanation": "La réservation d’instances provisionnées dans l’Ohio ne couvre ni l’utilisation en Irlande ni l’utilisation d’ACU d’Serverless v2."
+        "text": "Une fois la migration terminée, acheter un Database Savings Plan en fonction de l’utilisation éligible des bases de données dans l’Ohio.",
+        "explanation": "La remise peut s’appliquer à l’utilisation après la migration, mais les quatre mois précédant la migration ne bénéficient d’aucune remise."
       },
       {
         "id": "D",
@@ -6701,7 +6701,7 @@
   },
   {
     "id": "sap-c03-full-res3-015",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "rds-blue-green-postgresql-ddl-degraded",
     "version": "SAP-C03 オリジナル模試 2026-11",
@@ -6710,23 +6710,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Ajouter manuellement la même partition au Green actuel, puis effectuer immédiatement le basculement alors que la réplication est dégradée.",
-        "explanation": "L’ajout manuel de la partition ne supprime pas l’état dégradé du déploiement et ne garantit ni une synchronisation normale ni un basculement normal."
+        "text": "Créer manuellement dans Green la partition manquante, puis réessayer le basculement dans le même déploiement.",
+        "explanation": "La création de la même structure dans Green ne répare pas la réplication logique dégradée par un DDL non pris en charge."
       },
       {
         "id": "B",
-        "text": "Prolonger uniquement le délai d’expiration du basculement et attendre le rétablissement de la réplication dégradée.",
-        "explanation": "Modifier la limite de temps ne corrige ni le DDL exclu de la réplication ni l’état dégradé."
+        "text": "Conserver Blue et Green existants, augmenter le délai d’expiration du basculement, puis réessayer.",
+        "explanation": "Cela peut résoudre un manque de temps lorsque la réplication est saine, mais ne supprime pas la dégradation causée par un DDL non pris en charge."
       },
       {
         "id": "C",
-        "text": "Supprimer le déploiement Blue/Green, y compris l’ancien Green, puis le recréer à partir du Blue le plus récent. Interdire le DDL non pris en charge pendant la synchronisation et basculer après validation.",
+        "text": "Supprimer l’ancien environnement Green et le déploiement, les recréer à partir du dernier environnement Blue, puis vérifier la synchronisation et le fonctionnement.",
         "explanation": "Il s’agit d’une procédure prise en charge pour reconstruire l’environnement de test à partir de la source de référence, partitions existantes comprises."
       },
       {
         "id": "D",
-        "text": "Promouvoir une réplique en lecture seule Green et l’utiliser comme si elle contenait les mêmes données que le Blue d’origine.",
-        "explanation": "Rien ne garantit que les données écrites dans Blue après la dégradation de la réplication soient présentes ; cette option ne préserve donc pas la source de référence."
+        "text": "Restaurer Blue à partir d’un instantané pris avant la création de la partition, puis créer un nouveau déploiement Blue/Green.",
+        "explanation": "Revenir à l’état antérieur à la création fait perdre la nouvelle partition et les mises à jour acceptées ensuite en production."
       }
     ],
     "correct": [
@@ -16773,7 +16773,7 @@
   },
   {
     "id": "sap-c03-full-res14-02",
-    "revision": 1,
+    "revision": 2,
     "category": "レジリエンス・移行・事業継続",
     "similarityGroup": "fsx-openzfs-snapshot-clone-isolated-restore-without-full-copy",
     "version": "オリジナル模試 2026-11",
@@ -16782,23 +16782,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "Créer un clone de volume à partir de l’instantané, en examiner le contenu sur un chemin de validation distinct, puis ne copier en production que les fichiers nécessaires.",
+        "text": "Créer un clone à partir du snapshot le plus récent, puis, après validation, restaurer les fichiers concernés en production.",
         "explanation": "Cette méthode permet de vérifier les données sans rétablir l’ensemble du volume de production actuel ni effectuer de copie complète."
       },
       {
         "id": "B",
-        "text": "Restaurer immédiatement le volume de production à partir de l’instantané et vérifier au chemin actuel si les données nécessaires sont présentes.",
-        "explanation": "Les écritures valides acceptées après la suppression seraient également affectées."
+        "text": "Créer un nouvel instantané et un clone à partir de la production après la suppression, puis vérifier les fichiers cibles dans le clone.",
+        "explanation": "L’état le plus récent de la production peut être conservé, mais l’instantané créé après la suppression ne contient pas les fichiers à récupérer."
       },
       {
         "id": "C",
-        "text": "Restaurer le dernier instantané sous forme de copie complète, mais considérer qu’aucune copie intégrale des données n’a lieu puisqu’un volume distinct est créé.",
-        "explanation": "Une copie complète crée une réplique intégrale qui ne dépend pas de l’instantané source."
+        "text": "Créer un volume de vérification à partir du snapshot précédent selon une copie complète, puis restaurer les fichiers concernés après vérification.",
+        "explanation": "La production n’est pas réhébergée à un état antérieur, mais toutes les données sont copiées lors de la création du volume de vérification."
       },
       {
         "id": "D",
-        "text": "Passer le volume de production en lecture seule et exposer son état actuel via un autre montage.",
-        "explanation": "Les fichiers déjà absents ne peuvent pas être examinés en remontant une nouvelle fois l’état actuel."
+        "text": "Examiner les différences entre l’instantané créé avant la suppression et la production actuelle, restaurer par écrasement dans la production uniquement les chemins concernés, puis vérifier.",
+        "explanation": "Même si l’étendue de la restauration est limitée, aucune vérification n’est effectuée dans un environnement indépendant avant la réécriture des données dans la production."
       }
     ],
     "correct": [

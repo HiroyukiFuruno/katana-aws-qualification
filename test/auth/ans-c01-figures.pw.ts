@@ -12,15 +12,22 @@ const archived = parseQuestions(
   JSON.parse(readFileSync('public/courses/ans-c01/questions.json', 'utf8')),
 );
 
+const prior = parseQuestions(
+  JSON.parse(readFileSync('public/courses/ans-c01/archive-2026-12-26-depth.json', 'utf8')),
+);
+
 for (const [id, revision] of [
   ['ans-c01-practice-01', 3],
   ['ans-c01-practice-04', 3],
+  ['ans-c01-practice-04', 4],
   ['ans-c01-practice-05', 3],
   ['ans-c01-practice-06', 3],
   ['ans-c01-practice-06', 1],
 ] as const) {
   test(`ANS-C01 mock exam omits study diagrams for ${id} revision ${revision}`, async ({ page }) => {
-    const question = (revision === 1 ? archived : bank).find((item) => item.id === id);
+    const question = [...bank, ...prior, ...archived].find(
+      (item) => item.id === id && item.revision === revision,
+    );
     if (!question) throw new Error(`Missing ANS-C01 question: ${id}`);
     await page.goto('/ja/study/ans-c01/');
     await page.getByRole('button', { name: messages.ja.cookieNecessary, exact: true }).click();

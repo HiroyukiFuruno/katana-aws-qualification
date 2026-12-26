@@ -1,0 +1,174 @@
+[
+  {
+    "id": "dva-c03-d3-004",
+    "revision": 1,
+    "category": "テストとデプロイ",
+    "examDomain": "テストとデプロイ",
+    "version": "DVA-C03 オリジナル問題 2026-11",
+    "similarityGroup": "lambda-image-update-resolves-digest",
+    "title": "再プッシュしたイメージが関数に反映されない",
+    "prompt": "検証用LambdaはECRのtestタグで作成したコンテナイメージを使っている。ビルドが修正版を同じtestへ正常にプッシュしたが、Lambdaの$LATESTを呼ぶと修正前の結果が返る。エイリアス経由の呼び出しは使っていない。どの手順が必要か。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "同じイメージURIを指定してLambdaのUpdateFunctionCodeを実行し、更新完了後に検証する。",
+        "explanation": "Lambdaはコード更新時にタグをダイジェストへ解決する。ECRでタグが移動しただけでは関数のコードが更新されない。"
+      },
+      {
+        "id": "B",
+        "text": "Lambdaの環境変数だけを再保存し、新しい実行環境へ切り替わるのを待つ。",
+        "explanation": "実行環境が新しくなっても、参照する関数イメージのダイジェストはコード更新まで変わらない。"
+      },
+      {
+        "id": "C",
+        "text": "testを指すECRイメージを再スキャンし、スキャン完了後に呼び出す。",
+        "explanation": "イメージのスキャン結果はLambda関数のコード参照を更新しない。"
+      },
+      {
+        "id": "D",
+        "text": "既存の$LATESTからバージョンを発行するだけで、ECRの最新のtestを取り込む。",
+        "explanation": "バージョン発行は現在の関数を固定する。ECRから新しいダイジェストを取得するコード更新は別である。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/python-image.html",
+      "label": "Lambdaのコンテナイメージ更新"
+    },
+    "learning": {
+      "reason": "タグ付きイメージを参照するLambdaが実際に動かす内容は、解決済みのダイジェストで決まる。",
+      "concept": "イメージの発行と、そのイメージを使用するアプリのデプロイを別々に完了させる。"
+    }
+  },
+  {
+    "id": "dva-c03-d4-021",
+    "revision": 1,
+    "category": "トラブルシューティングと最適化",
+    "examDomain": "トラブルシューティングと最適化",
+    "version": "DVA-C03 オリジナル問題 2026-11",
+    "similarityGroup": "rds-proxy-borrow-timeout-ahead-of-request-deadline",
+    "title": "借りられるDB接続がないとき先に失敗を返す",
+    "prompt": "APIがRDS Proxyから接続を借りるとき、一時的にDB接続が埋まり、リクエスト全体の締切まで待ってしまう。アプリは残り時間内に処理不能を返す必要があり、接続確立後のSQLタイムアウトは既に短い。プロキシのどの設定を調整するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "IdleClientTimeoutを短くして、接続の貸出を待つリクエストの上限にする。",
+        "explanation": "アイドル状態のクライアント接続の寿命であり、貸し出し待ちの時間を制御しない。"
+      },
+      {
+        "id": "B",
+        "text": "MaxIdleConnectionsPercentを0にし、貸し出しが直ちに失敗するようにする。",
+        "explanation": "プール内のアイドルDB接続の保持量に関する設定で、取得要求の待ち時間ではない。"
+      },
+      {
+        "id": "C",
+        "text": "ConnectionBorrowTimeoutを、応答処理に必要な余裕を差し引いた時間以内にする。",
+        "explanation": "利用可能なDB接続を借りられないときの待機上限を設定できる。"
+      },
+      {
+        "id": "D",
+        "text": "SQLの実行タイムアウトをさらに下げて、利用可能な接続を借りる前にも適用する。",
+        "explanation": "SQL側のタイムアウトは接続を借りる前のProxyでの待機を制御しない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy-connections.html",
+      "label": "RDS Proxy接続設定"
+    },
+    "learning": {
+      "reason": "処理全体の締切を、接続の貸し出し待ちとSQL実行に分ける。",
+      "concept": "プール取得前とSQL実行中では、タイムアウトの設定箇所が異なる。"
+    }
+  },
+  {
+    "id": "dva-c03-d3-061",
+    "revision": 1,
+    "category": "テストとデプロイ",
+    "examDomain": "テストとデプロイ",
+    "version": "DVA-C03 オリジナル問題 2026-11",
+    "similarityGroup": "cloudformation-stack-drift-detect-managed-properties",
+    "title": "手動変更とテンプレートの差を配備前に調べる",
+    "prompt": "引き継いだスタックに、運用中のコンソール変更が混在しているという申告があった。次の配備の前に、CloudFormationが対応しているリソースについて、明示したプロパティが実環境と一致するか見たい。リソースを変更せずに何を実行するか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "CloudTrailのUpdateStackだけを抽出し、記録がなければ手動変更がないと判断する。",
+        "explanation": "コンソールからリソース自身のAPIを直接呼ぶ変更はUpdateStackとして記録されない。"
+      },
+      {
+        "id": "B",
+        "text": "ドリフト検出を開始し、完了後にドリフトしたリソースの実際値と期待値を比較する。",
+        "explanation": "変更の適用なしに、管理対象で起きた定義との差を調査できる。"
+      },
+      {
+        "id": "C",
+        "text": "現在のテンプレートを指定して、テンプレート自体の妥当性だけを検証する。",
+        "explanation": "テンプレートの検証では、稼働中のリソースの実際値を調べない。"
+      },
+      {
+        "id": "D",
+        "text": "テスト用アカウントに現在のテンプレートで別のスタックを作り、作成成功を元環境の一致とみなす。",
+        "explanation": "別環境で作成できることから元環境の実際値は分からない。"
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html",
+      "label": "CloudFormationのドリフト検出"
+    },
+    "learning": {
+      "reason": "実リソースと現在のスタック定義の差は、次版との計画差分と別に調べる。",
+      "concept": "ドリフト検出が対応するリソース型と、定義で値を指定したプロパティが対象になる。"
+    }
+  },
+  {
+    "id": "dva-c03-d3-068",
+    "revision": 1,
+    "category": "テストとデプロイ",
+    "examDomain": "テストとデプロイ",
+    "version": "DVA-C03 オリジナル問題 2026-11",
+    "similarityGroup": "sam-parameters-deployment-environment-config",
+    "title": "同じテンプレートを環境に合わせて配備",
+    "prompt": "開発・検証・本番で同じSAMテンプレートを使い、環境ごとのスタック名、リージョン、パラメーターをチーム内で再現したい。手動で値を並べる作業を減らし、配備ジョブの入力で対象環境を明示したい。どの方法を使うか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "環境ごとにSAMテンプレートをコピーし、共通リソースの変更を手作業で反映する。",
+        "explanation": "設定が分岐し、同じテンプレートを使う要件を失う。"
+      },
+      {
+        "id": "B",
+        "text": "三つの環境に同じスタック名と固定パラメーターを渡し、配備後にコンソールで調整する。",
+        "explanation": "実環境がテンプレート外の変更に依存し、再現性が下がる。"
+      },
+      {
+        "id": "C",
+        "text": "samconfig.tomlに環境別のdeployパラメーターを定義し、sam deploy --config-envで明示選択する。",
+        "explanation": "同じテンプレートから環境ごとに再現性のあるオプションで配備できる。"
+      },
+      {
+        "id": "D",
+        "text": "全環境の認証情報とパラメーター値を関数のビルド成果物に埋め込む。",
+        "explanation": "配備先の選択と無関係な成果物を環境に依存させ、認証情報も不必要に保存する。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-config.html",
+      "label": "SAM CLI設定ファイルの環境"
+    },
+    "learning": {
+      "reason": "SAM CLIの設定ファイルはコマンドのオプションを名前付き環境ごとに保存できる。",
+      "concept": "テンプレートを共用し、差が必要な環境パラメーターだけを配備時に選択する。"
+    }
+  }
+]

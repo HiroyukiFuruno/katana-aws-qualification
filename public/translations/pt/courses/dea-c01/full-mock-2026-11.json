@@ -2375,23 +2375,23 @@
   },
   {
     "id": "dea-c01-d3-009",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-scheduler-dead-letter-queue-retries-failed-trigger",
     "title": "Registrar solicitações agendadas que não conseguiram iniciar o processamento",
-    "prompt": "O EventBridge Scheduler chama uma API de lote durante a noite. As solicitações que não puderem ser entregues dentro das tentativas de repetição permitidas ou do período de retenção devem ser registradas no SQS. Os erros de negócio após o início do lote são tratados separadamente. Quais configurações são necessárias? Selecione duas opções.",
+    "prompt": "O EventBridge Scheduler chama uma API de lote durante a noite. O limite de novas tentativas e a idade máxima do evento já estão definidos. A função de execução só permite invocar a API. As solicitações cuja entrega for abandonada devem ser registradas no SQS. Os erros de negócio após o início do lote são tratados separadamente. Quais configurações são necessárias? Selecione duas opções.",
     "choices": [
       {
         "id": "A",
-        "text": "Enviar ao SQS somente o resultado bem-sucedido da tarefa em lote.",
-        "explanation": "Isso não registra os casos em que o agendamento não conseguiu iniciar a tarefa."
+        "text": "Crie uma regra de eventos que detecte falhas na execução do lote e as encaminhe para a fila SQS de destino.",
+        "explanation": "Se não foi possível iniciar o lote, nenhum evento de falha ocorre depois que o processamento começa."
       },
       {
         "id": "B",
-        "text": "Apenas estender o tempo limite da API de destino.",
-        "explanation": "Isso não adiciona uma configuração para enviar ao SQS os eventos que o Scheduler não conseguiu entregar."
+        "text": "Defina a quantidade de novas tentativas do agendamento e a idade máxima do evento.",
+        "explanation": "O limite de novas tentativas é definido, mas não é especificado onde armazenar as solicitações que atingirem esse limite."
       },
       {
         "id": "C",
@@ -2405,8 +2405,8 @@
       },
       {
         "id": "E",
-        "text": "Alterar somente o intervalo entre tentativas e não criar um registro de auditoria.",
-        "explanation": "Mesmo que o comportamento de repetição mude, as solicitações que não puderem ser entregues no final não serão armazenadas."
+        "text": "Associe uma fila de reprocessamento à fila SQS de auditoria e especifique o número máximo de recebimentos.",
+        "explanation": "Essa configuração é para mensagens que não puderam ser processadas após o recebimento pelo SQS; ela não captura falhas de entrega do agendamento."
       }
     ],
     "correct": [
@@ -2418,7 +2418,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "A DLQ do Scheduler pode receber informações do evento quando as tentativas de entrega não têm sucesso dentro das condições configuradas.",
+      "reason": "Os limites de novas tentativas já foram configurados. Para armazenar os eventos não entregues, indique uma fila padrão do SQS como DLQ e permita que a função de execução envie mensagens a essa fila.",
       "concept": "É preciso distinguir um evento que o chamador não conseguiu entregar de uma falha interna da aplicação depois que ela aceitou a solicitação para processamento."
     },
     "categoryLabel": "Operações e suporte de dados",
@@ -6389,7 +6389,7 @@
   },
   {
     "id": "dea-c01-d1-044",
-    "revision": 1,
+    "revision": 2,
     "category": "データの取り込みと変換",
     "examDomain": "データの取り込みと変換",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -6404,18 +6404,18 @@
       },
       {
         "id": "B",
-        "text": "Conectar um gatilho condicional ao trabalho de publicação e monitorar, com uma condição AND, os dois trabalhos até que alcancem SUCCEEDED.",
+        "text": "Usar um acionador condicional que combine com AND o status SUCCEEDED de ambos os jobs.",
         "explanation": "O fluxo só prossegue depois que as duas entradas necessárias estiverem prontas no mesmo fluxo."
       },
       {
         "id": "C",
-        "text": "Verificar apenas o estado inicial do trabalho com maior probabilidade de terminar primeiro.",
-        "explanation": "O resultado do outro trabalho não é avaliado."
+        "text": "Defina o estado SUCCEEDED do job de transações, que tende a ser mais demorado, como condição de publicação.",
+        "explanation": "O job de clientes pode terminar em outra ordem, e isso não confirma que ele foi bem-sucedido."
       },
       {
         "id": "D",
-        "text": "Iniciar a publicação incondicionalmente 15 minutos após o horário programado em todas as execuções.",
-        "explanation": "Isso não permite considerar variações no tempo de execução nem falhas."
+        "text": "Configure um acionador de sucesso separado para cada job, fazendo ambos chamarem o mesmo job de publicação.",
+        "explanation": "A publicação pode começar quando apenas o primeiro job for bem-sucedido e pode ser iniciada novamente quando o outro for bem-sucedido."
       }
     ],
     "correct": [
@@ -7676,7 +7676,7 @@
   },
   {
     "id": "dea-c01-d2-040",
-    "revision": 1,
+    "revision": 2,
     "category": "データストア管理",
     "examDomain": "データストア管理",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -7686,8 +7686,8 @@
     "choices": [
       {
         "id": "A",
-        "text": "Recuperar primeiro a lista completa e filtrá-la no lado do cliente.",
-        "explanation": "Isso não reduz a latência para recuperar a lista."
+        "text": "Especifique push_down_predicate no job e filtre as partições-alvo depois de recuperar a lista.",
+        "explanation": "Mesmo que as leituras do S3 diminuam, permanece o custo de enumerar as partições do catálogo."
       },
       {
         "id": "B",
@@ -7696,13 +7696,13 @@
       },
       {
         "id": "C",
-        "text": "Ativar a projeção de partições somente para o Athena e presumir que ela será projetada automaticamente também no trabalho do Glue.",
-        "explanation": "Essa é uma configuração específica do Athena e não altera a forma como o trabalho do Glue recupera metadados."
+        "text": "Use a projeção de partições do Athena para calcular os caminhos-alvo a partir das regras do local de armazenamento.",
+        "explanation": "Ela ajuda nas consultas do Athena, mas não é usada nas pesquisas do catálogo pelos jobs do Glue."
       },
       {
         "id": "D",
-        "text": "Alterar os objetos do S3 para outro formato de compactação mantendo os mesmos caminhos.",
-        "explanation": "Isso não altera a quantidade de metadados de partições recuperada pelo Glue."
+        "text": "Use os marcadores de job do Glue para limitar o processamento aos arquivos atualizados desde a execução anterior.",
+        "explanation": "Isso reduz o escopo do processamento incremental, mas não acelera a recuperação da lista do catálogo."
       },
       {
         "id": "E",
@@ -7776,7 +7776,7 @@
   },
   {
     "id": "dea-c01-d2-042",
-    "revision": 1,
+    "revision": 2,
     "category": "データストア管理",
     "examDomain": "データストア管理",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -7786,8 +7786,8 @@
     "choices": [
       {
         "id": "A",
-        "text": "Alterar a classe dos objetos usando somente a política do bucket de destino.",
-        "explanation": "Permissões e especificação da classe de armazenamento são questões distintas."
+        "text": "Use a política do bucket de destino para rejeitar gravações em classes diferentes da classe de acesso pouco frequente.",
+        "explanation": "Rejeitar outras classes não converte automaticamente a classe de armazenamento da réplica."
       },
       {
         "id": "B",
@@ -7796,13 +7796,13 @@
       },
       {
         "id": "C",
-        "text": "Alterar a origem para uma classe de acesso infrequente e presumir que o desempenho de acesso e o custo originais não mudarão.",
-        "explanation": "Isso não atende ao requisito de manter a classe da origem."
+        "text": "Altere a classe do source para uma classe de acesso pouco frequente e omita a especificação de classe no destino.",
+        "explanation": "A classe do destino pode ser alterada, mas isso também altera as condições do source acessado com frequência."
       },
       {
         "id": "D",
-        "text": "Adicionar ao nome do objeto a string da classe de acesso infrequente.",
-        "explanation": "Somente um prefixo não altera a classe de armazenamento."
+        "text": "Configure uma regra de ciclo de vida no bucket de destino para mover os objetos para uma classe de acesso pouco frequente após 30 dias.",
+        "explanation": "Até a transição, os objetos permanecem na mesma classe do source; portanto, o requisito desde o início não é atendido."
       }
     ],
     "correct": [
@@ -14634,7 +14634,7 @@
   },
   {
     "id": "dea-c01-d3-063",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -14649,13 +14649,13 @@
       },
       {
         "id": "B",
-        "text": "Somente estender o período de retenção dos logs dos corretores.",
-        "explanation": "Isso não habilita um exportador para métricas JMX."
+        "text": "Habilite o exportador Node do monitoramento aberto para coletar métricas do host.",
+        "explanation": "Ele trata das métricas do sistema operacional do broker e é diferente das métricas JMX internas do Kafka."
       },
       {
         "id": "C",
-        "text": "Ingerir somente a quantidade de objetos do S3 no Prometheus.",
-        "explanation": "Essas não são métricas JMX do Kafka."
+        "text": "Habilite o monitoramento aprimorado do CloudWatch e agregue as métricas por tópico.",
+        "explanation": "Alterar a granularidade do CloudWatch não permite que o Prometheus colete métricas JMX."
       },
       {
         "id": "D",
@@ -14664,8 +14664,8 @@
       },
       {
         "id": "E",
-        "text": "Inserir os mesmos eventos duas vezes no Kafka e considerá-los dados de monitoramento.",
-        "explanation": "Isso não gera os valores JMX observados."
+        "text": "Envie os logs dos brokers para o CloudWatch Logs e agregue-os com um filtro de métricas.",
+        "explanation": "Os valores registrados nos logs podem ser agregados, mas o estado interno exposto pelo JMX não pode ser obtido diretamente."
       }
     ],
     "correct": [
@@ -15410,7 +15410,7 @@
   },
   {
     "id": "dea-c01-d4-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データセキュリティとガバナンス",
     "examDomain": "データセキュリティとガバナンス",
     "version": "DEA-C01 オリジナル問題 2026-11",
@@ -15420,13 +15420,13 @@
     "choices": [
       {
         "id": "A",
-        "text": "Adicionar à função de execução na região de destino a permissão para usar a chave de região única da origem.",
-        "explanation": "Adicionar apenas a permissão não disponibiliza na região de destino uma chave compatível com o texto cifrado."
+        "text": "Permita que a função de destino use a chave de uma única Região de origem e chame o KMS na Região de origem.",
+        "explanation": "A descriptografia funciona quando a origem está acessível, mas não atende à condição de descriptografar usando apenas o destino durante uma interrupção."
       },
       {
         "id": "B",
-        "text": "Criar uma chave de região única em cada região e definir o mesmo alias para ambas.",
-        "explanation": "Usar o mesmo alias não compartilha o ID da chave nem o material da chave."
+        "text": "Crie chaves de uma única Região separadas em cada Região e configure o mesmo alias para ambas.",
+        "explanation": "Aliases iguais não fazem com que os materiais de chaves criadas separadamente sejam idênticos."
       },
       {
         "id": "C",

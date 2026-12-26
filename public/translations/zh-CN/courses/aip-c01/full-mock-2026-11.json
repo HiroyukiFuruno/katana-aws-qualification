@@ -2317,7 +2317,7 @@
   },
   {
     "id": "aip-c01-d3-006",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -2332,18 +2332,18 @@
       },
       {
         "id": "B",
-        "text": "PrincipalArn 与共享角色的 ARN",
-        "explanation": "所有租户使用同一角色，仅凭角色 ARN 无法区分。"
+        "text": "PrincipalArn 和获准访问的角色 ARN",
+        "explanation": "可以用于识别专用角色，但无法区分共享同一角色的会话所属的租户。"
       },
       {
         "id": "C",
-        "text": "ResourceTag 的 tenant 与允许的租户列表",
-        "explanation": "仍可能访问列表中其他租户的数据。"
+        "text": "ResourceTag 的 tenant 和允许的租户列表",
+        "explanation": "即使目标在列表中，也无法确认请求方属于该租户。"
       },
       {
         "id": "D",
-        "text": "PrincipalTag 的 tenant 与允许的租户列表",
-        "explanation": "只能确认用户所属租户，未与读取目标的所有者核对。"
+        "text": "PrincipalTag 的 tenant 和固定的租户名称",
+        "explanation": "在单租户范围内可以使用，但如果每个目标的所有者不同，就必须与目标的标签进行比较。"
       }
     ],
     "correct": [
@@ -3357,33 +3357,33 @@
   },
   {
     "id": "aip-c01-d5-004",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-large-invocation-payload-log-location",
     "title": "调查包含大型输入和输出的失败调用",
-    "prompt": "只有在输入较长且包含图像时，生成结果才会与预期不符。您希望日后调查问题，包括调用载荷，但 CloudWatch Logs 事件无法完整保存大型二进制数据或超过 100 KB 的 JSON 载荷。哪种日志配置最合适？",
+    "prompt": "应用程序使用 Amazon Bedrock InvokeModel。只有在包含图像的长输入下，生成结果才与预期不同。如何记录调用，才能在 CloudWatch Logs 中筛选出目标调用，并查看超过 100 KB 的输入 JSON 以及图像内容？",
     "choices": [
       {
         "id": "A",
-        "text": "仅使用 CloudWatch Logs，并始终将超过 100 KB 的载荷嵌入同一个事件中。",
-        "explanation": "大型载荷和二进制数据无法完整存储在 CloudWatch Logs 事件中，因此需要将数据传送到 S3。"
+        "text": "将模型调用日志传送到 CloudWatch Logs，并延长日志组的保留期。",
+        "explanation": "延长保留期并不能获取 Bedrock 未包含在事件中的大容量正文。"
       },
       {
         "id": "B",
-        "text": "启用 CloudTrail，并从管理事件中还原所有模型输入图像。",
-        "explanation": "CloudTrail 并非用于保存模型输入和输出载荷以供调查的机制。"
+        "text": "将 CloudTrail 管理事件发送到 CloudWatch Logs，并将记录的事件也保存到 S3。",
+        "explanation": "这可以用于调查调用方和时间，但管理事件不会保存完整的输入图像。"
       },
       {
         "id": "C",
-        "text": "禁用日志记录，只收集用户的屏幕录像。",
-        "explanation": "这样无法系统地比较实际调用内容和元数据。"
+        "text": "将模型调用日志传送到 CloudWatch Logs，并定期将日志组导出到 S3。",
+        "explanation": "复制已经传送的事件不会补充事件中未包含的正文。"
       },
       {
         "id": "D",
-        "text": "为模型调用日志配置向 Amazon S3 传送大型数据，并结合 CloudWatch Logs 中的元数据和 S3 中载荷的引用。",
-        "explanation": "大型 JSON 载荷和二进制数据会存储在 S3 中，日志记录可以引用其位置。"
+        "text": "将 CloudWatch Logs 指定为模型调用日志的目标，将 S3 指定为大容量数据的目标。",
+        "explanation": "可以通过日志事件确定调用，并从事件引用的位置获取正文和图像。"
       }
     ],
     "correct": [
@@ -3394,7 +3394,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "大型 JSON 载荷和二进制数据会作为独立对象存储在 S3 中，日志记录包含这些对象位置的引用。",
+      "reason": "在 Bedrock 模型调用日志中，超过 100 KB 的 JSON 和二进制数据会单独传送到 S3。这不同于 CloudWatch Logs 自身的事件大小上限。",
       "concept": "大型多模态调用的可追溯性"
     },
     "categoryLabel": "测试、验证与故障排除",
@@ -3798,7 +3798,7 @@
   },
   {
     "id": "aip-c01-d1-028",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -3808,23 +3808,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "保留将搜索结果传入自定义模板的占位符，并在模板配置中恢复用于引用的 $output_format_instructions$。",
-        "explanation": "这样既会传入检索到的上下文，也会传入服务所需的引用格式指令。"
+        "text": "保留 $search_results$ 和使用项目符号的指示，并恢复 $output_format_instructions$。",
+        "explanation": "既传递检索结果，又重新加入生成引用所需的输出格式指示。"
       },
       {
         "id": "B",
-        "text": "增加搜索结果数量，并在模板中省略引用占位符。",
-        "explanation": "增加搜索结果并不能补上缺失的引用格式指令。"
+        "text": "增加传递给 $search_results$ 的检索结果数量，并指示在每个项目符号中添加文档名称。",
+        "explanation": "所需文档已经检索到。即使让模型在正文中写出文档名称，也无法恢复内置引用功能。"
       },
       {
         "id": "C",
-        "text": "删除 $search_results$，只在正文中要求模型引用找到的文档。",
-        "explanation": "这会移除将检索内容传入提示的部分。"
+        "text": "保留 $search_results$，并在提示中添加格式示例以及引用编号对应表。",
+        "explanation": "格式示例可以输出编号，但无法恢复将编号与检索来源建立对应关系的内置功能。"
       },
       {
         "id": "D",
-        "text": "保持当前模板不变，提高模型的最大输出长度，并在生成后要求响应中包含引用数据。",
-        "explanation": "增加输出长度无法补回生成引用所需的模板变量。"
+        "text": "保留 $search_results$，并增加最大令牌数，以便在项目符号之后输出参考信息。",
+        "explanation": "这有助于避免因长度限制而中途结束，但无法补充缺失的输出格式指示。"
       }
     ],
     "correct": [
@@ -3835,7 +3835,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "如果修改自定义模板后引用消失，应正确传入检索到的文档和内置引用指令。",
+      "reason": "$search_results$用于传递检索结果。要生成引用，自定义提示还必须包含 $output_format_instructions$。",
       "concept": "Bedrock Knowledge Bases 需要 $output_format_instructions$ 才能提供来源引用。"
     },
     "categoryLabel": "基础模型集成、数据管理与合规性",
@@ -5902,33 +5902,33 @@
   },
   {
     "id": "aip-c01-d3-021",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "kms-grant-constraint",
     "title": "将临时加密权限限定于特定用途",
-    "prompt": "希望仅在作业运行期间允许外部处理角色使用指定 KMS 密钥生成数据密钥。不修改密钥策略，并在作业结束时撤销这项授权，应如何做？",
+    "prompt": "希望允许另一个 AWS 账户中的处理角色仅在作业运行期间使用特定 KMS 密钥生成数据密钥。所需的 IAM 权限已经配置，现有密钥策略无法修改。作业结束时，如何只撤销此次权限？",
     "choices": [
       {
         "id": "A",
-        "text": "为每个作业设置密钥自动轮换。",
-        "explanation": "轮换会改变密钥材料，但不会改变角色的访问权限。"
+        "text": "向处理角色授予 GenerateDataKey grant，并在作业结束时轮换密钥。",
+        "explanation": "即使轮换改变了密钥材料，针对该密钥的 grant 仍然有效。"
       },
       {
         "id": "B",
-        "text": "创建作业专用别名，并在结束时删除。",
-        "explanation": "别名只是引用密钥的名称，创建别名不会授予生成权限。"
+        "text": "向处理角色授予 Decrypt grant，并在作业结束时撤销该 grant。",
+        "explanation": "允许解密的 grant 不能生成新的数据密钥。"
       },
       {
         "id": "C",
-        "text": "授予角色获取密钥描述的权限。",
-        "explanation": "可以获取密钥信息，但不允许生成数据密钥。"
+        "text": "向处理角色授予 GenerateDataKey grant，并在作业结束时删除密钥别名。",
+        "explanation": "删除别名不会撤销以密钥本身为目标的 grant。"
       },
       {
         "id": "D",
-        "text": "指定角色和生成操作创建 grant，并在结束时撤销。",
-        "explanation": "grant 可以按密钥限制被授予方和操作，也可以单独撤销。"
+        "text": "向处理角色授予 GenerateDataKey grant，并在作业结束时撤销该 grant。",
+        "explanation": "撤销已授予的特定 grant，可以保留其他操作的权限。"
       }
     ],
     "correct": [
@@ -8952,7 +8952,7 @@
   },
   {
     "id": "aip-c01-d2-055",
-    "revision": 2,
+    "revision": 3,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -8962,23 +8962,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "在 Task 状态中使用 SNS Publish 集成。",
-        "explanation": "指定主题和消息后，Step Functions 可以直接发布。"
+        "text": "从 Task 状态调用 SNS Publish，并在消息中传递错误信息。",
+        "explanation": "通过 SNS 服务集成，可以直接向主题发布消息。"
       },
       {
         "id": "B",
-        "text": "在 Fail 状态的 Cause 中设置主题 ARN。",
-        "explanation": "Cause 是记录失败原因的字段，不用于指定发送目标。"
+        "text": "在 Fail 状态中通过 CausePath 传递错误原因，并将执行以失败状态结束。",
+        "explanation": "可以在执行历史记录中查看失败原因，但 Fail 状态本身不会向主题发送通知。"
       },
       {
         "id": "C",
-        "text": "在 Pass 状态输出中包含主题和错误。",
-        "explanation": "这只能组装通知数据，不会调用 SNS。"
+        "text": "将执行 SNS Publish 的 Task 放在原始处理之后，并在正常完成时通过 Next 转到该 Task。",
+        "explanation": "普通的 Next 指定处理成功时的转移目标；失败时使用 Catch 指定的分支。"
       },
       {
         "id": "D",
-        "text": "在 Choice 状态中按错误类型分支。",
-        "explanation": "可以选择分支目标，但发布消息还需要其他处理。"
+        "text": "从 Task 状态调用 EventBridge PutEvents，并在事件详细信息中传递主题 ARN。",
+        "explanation": "该操作会将事件发送到事件总线；若要转发到主题，还需要另外配置规则和目标。"
       }
     ],
     "correct": [
@@ -9240,33 +9240,33 @@
   },
   {
     "id": "aip-c01-d3-031",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-tier-routing",
     "title": "按使用场景选择安全策略",
-    "prompt": "内部搜索和面向客户的聊天使用同一个 Amazon Bedrock 模型。禁止主题的标准因用途而异，希望只更新其中一方。推理时应如何设置？",
+    "prompt": "内部搜索和面向客户的聊天使用 InvokeModel 调用同一个 Amazon Bedrock 模型。禁止主题因用途而异。两个团队都希望在不影响对方正在编辑的设置或已发布策略的情况下，修改、测试并发布各自的配置。应如何管理？",
     "choices": [
       {
         "id": "A",
-        "text": "按用途创建 Guardrail，并在调用时指定相应的标识符和版本。",
-        "explanation": "可以独立管理各用途的策略，也可以选择应用的版本。"
+        "text": "为每种用途创建一个护栏，并在调用时指定相应的标识符和已发布版本。",
+        "explanation": "可以按用途分别管理草稿和已发布版本，因此只需由发生变更的一方指定新版本。"
       },
       {
         "id": "B",
-        "text": "使用同一 Guardrail 的同一版本，并按用途更换模型标识符。",
-        "explanation": "禁止主题在 Guardrail 中定义，切换模型也不会改变标准。"
+        "text": "让两个团队共同编辑共享护栏的草稿，并按用途指定不同的已发布版本。",
+        "explanation": "已发布版本可以分开，但正在编辑的草稿是共享的，双方的变更可能混在一起。"
       },
       {
         "id": "C",
-        "text": "使用同一 Guardrail 的同一版本，并按用途改变温度。",
-        "explanation": "温度调节生成的随机性，不影响禁止主题的定义。"
+        "text": "将两种用途的禁止主题注册到一个护栏中，并分开调用方的 IAM 角色。",
+        "explanation": "即使按角色分开调用权限，同一版本中的禁止主题也不会根据用途切换。"
       },
       {
         "id": "D",
-        "text": "使用共用 Guardrail，并按用途改变调用日志的保存位置。",
-        "explanation": "分开保存日志不会改变推理时共用的评估规则。"
+        "text": "将两支团队的禁止主题注册到共用防护机制中，并在每个应用的模型系统指令中指定适用的防护机制。",
+        "explanation": "系统指令无法单独切换调用时指定的防护机制中的禁止主题。"
       }
     ],
     "correct": [
@@ -11056,7 +11056,7 @@
   },
   {
     "id": "aip-c01-d1-076",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -11066,23 +11066,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "使用 on_disk 模式从压缩向量中筛选候选项，然后使用磁盘上的全精度向量重新评估最终候选项。",
-        "explanation": "这样可以减少候选筛选阶段的内存用量，同时以全精度重新评估入选候选项。"
+        "text": "使用 on_disk 从压缩索引中获取候选项，再使用磁盘上的全精度向量重新评分。",
+        "explanation": "这样可以减少筛选候选项所需的内存，并使用原始精度计算的距离确定最终排名。"
       },
       {
         "id": "B",
-        "text": "继续使用 in_memory 模式，并延长 S3 快照的间隔。",
-        "explanation": "更改备份频率不会改变搜索时向量的内存用量。"
+        "text": "保持 in_memory 模式以在内存中保存全精度索引，并减少每次搜索获取的候选项数量。",
+        "explanation": "减少候选项数量并不能消除在内存中保存全精度索引的负担。"
       },
       {
         "id": "C",
-        "text": "在 on_disk 模式下仅使用压缩距离确定最终排名，不进行全精度重新评分。",
-        "explanation": "这可能有助于减少内存用量，但不满足按全精度重新评估排名的要求。"
+        "text": "增加 on_disk 获取的候选项数量，并使用压缩向量的距离确定最终排名。",
+        "explanation": "虽然可以减少遗漏候选项，但仅增加候选项数量无法恢复压缩时丢失的精度。"
       },
       {
         "id": "D",
-        "text": "通过脚本扫描所有候选项，并在每次查询时逐一比较未压缩向量。",
-        "explanation": "这不同于只重新评估经近似搜索筛选出的候选项的设计，会因读取全部项目而增加计算量。"
+        "text": "将全精度向量索引分布到多个数据节点，并合并各节点的搜索结果。",
+        "explanation": "各节点的负担会分散，但整体仍需承担在内存中保存全精度索引的成本。"
       }
     ],
     "correct": [
@@ -12361,33 +12361,33 @@
   },
   {
     "id": "aip-c01-d2-071",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "transcribe-bedrock-transcript-s3",
     "title": "将 Transcribe 输出传递给基础模型工作流",
-    "prompt": "使用 Transcribe 转写一段录音，然后将完成后的 JSON 转录文本传递给基础模型摘要工作流。哪种设计可以确保音频处理完成后才开始摘要？",
+    "prompt": "在 Amazon Transcribe 批处理过程中，将根据录音生成的 JSON 转录输出到 S3。希望只对成功的任务启动摘要处理，并且不进行定期轮询。应使用哪个事件作为触发条件？",
     "choices": [
       {
         "id": "A",
-        "text": "将音频文件名传给提示词并据此生成摘要",
-        "explanation": "这种做法没有使用转写结果。"
+        "text": "通过 EventBridge 接收任务已完成或失败的通知，然后启动摘要处理。",
+        "explanation": "适合同时统计失败任务，但未生成转录的任务也会进入摘要处理。"
       },
       {
         "id": "B",
-        "text": "为 Transcribe 任务指定 S3 输出位置，并在任务完成事件发生时启动摘要工作流",
-        "explanation": "这样可以将完整的转录文本传递给后续阶段。"
+        "text": "通过 EventBridge 接收任务状态变为 COMPLETED 的通知，然后启动摘要处理。",
+        "explanation": "可以根据成功通知确定目标任务，并从 S3 读取其输出。"
       },
       {
         "id": "C",
-        "text": "将 CloudTrail 事件正文传给模型",
-        "explanation": "这不是转录文本。"
+        "text": "接收 S3 发出的输入录音文件已创建的通知，然后启动摘要处理。",
+        "explanation": "如果要以录音为起点启动转录，可以使用此方式，但它无法确认输出已准备就绪。"
       },
       {
         "id": "D",
-        "text": "Transcribe 一启动就调用摘要",
-        "explanation": "此时输出尚未完成。"
+        "text": "在 CloudTrail 中检测 StartTranscriptionJob 调用成功，然后启动摘要处理。",
+        "explanation": "启动请求成功只表示处理已被接受，并不能保证转录已完成。"
       }
     ],
     "correct": [
@@ -12398,8 +12398,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Transcribe 输出可以存放在 S3 中，并在任务完成后用于后续集成。",
-      "concept": "Transcribe 与 Bedrock 集成"
+      "reason": "启动请求被接受的时间点与异步处理成功完成的时间点不同。应将状态变更事件筛选为 COMPLETED，然后获取相应输出。",
+      "concept": "对于异步处理，应以能够使用后续处理所需产物的状态作为触发条件。"
     },
     "categoryLabel": "实施与集成",
     "examDomainLabel": "实施与集成",
@@ -13454,33 +13454,33 @@
   },
   {
     "id": "aip-c01-d3-059",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "security-lake-ocsf-ai-custom-source",
     "title": "将生成式 AI 应用审计事件接入安全数据湖",
-    "prompt": "内部生成式 AI 应用会将自定义的授权和审计事件记录为 JSON。你希望在组织的 Amazon Security Lake 中像搜索其他事件一样搜索这些事件。请在事件生成端增加预处理，以生成所需格式。如何才能让这些事件作为自定义源被接受？",
+    "prompt": "将内部应用中对应两种不同 OCSF 事件类的日志发送到 Amazon Security Lake。自定义源的创建和按事件类准备写入目标均已完成。应如何转换和放置日志？",
     "choices": [
       {
         "id": "A",
-        "text": "压缩原始 JSON，并将其保存到任意 S3 前缀下。",
-        "explanation": "仅压缩并不能满足架构、Parquet 格式或 Security Lake 分区要求。"
+        "text": "按事件类将日志转换为符合 OCSF 的 JSON，压缩后按区域、账户和日期放置。",
+        "explanation": "即使符合 OCSF，压缩后的 JSON 也不符合所需的 Parquet 格式。"
       },
       {
         "id": "B",
-        "text": "对原始 JSON 使用 CloudWatch 指标筛选器统计事件数量，并且只注册指标。",
-        "explanation": "聚合值可用于告警，但无法将事件级调查日志注册到 Security Lake。"
+        "text": "将日志转换为 OCSF，并将区域、账户和日期相同的记录跨事件类合并到一个 Parquet 文件中。",
+        "explanation": "同一文件内必须统一 OCSF 事件类，因此不能混合不同的事件类。"
       },
       {
         "id": "C",
-        "text": "将事件转换为相应的 OCSF 类，按类分别汇集到 Parquet 文件中，并按指定的区域、账户和日期分区交付。",
-        "explanation": "这样可以按照自定义源的通用架构、文件格式和分区要求交付数据。"
+        "text": "将日志转换为 OCSF，按事件类创建 Parquet，并按区域、账户和日期放置到指定目标。",
+        "explanation": "这样可以统一文件内的事件类，同时满足格式和分区要求。"
       },
       {
         "id": "D",
-        "text": "给 CloudTrail 管理事件添加应用名称标签，以替代自定义审计记录。",
-        "explanation": "管理事件记录的是 AWS API 操作，不包含应用自行生成的授权事件的各项具体值。"
+        "text": "按事件类创建符合 OCSF 的 Parquet，并仅按日期拆分所有账户的日志后放置到指定目标。",
+        "explanation": "除日期外，还需要按区域和账户进行区分。"
       }
     ],
     "correct": [
@@ -16463,7 +16463,7 @@
   },
   {
     "id": "aip-c01-d3-062",
-    "revision": 2,
+    "revision": 3,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
@@ -16473,23 +16473,23 @@
     "choices": [
       {
         "id": "A",
-        "text": "在每个账户创建 IAM 用户，并定期核对列表。",
-        "explanation": "仅核对不会改变离职人员权限，也可能漏删个别用户。"
+        "text": "在外部 IdP 与 IAM Identity Center 之间设置基于 SAML 的单点登录。",
+        "explanation": "这会在登录时联合认证；若要持续同步用户和组的变更，还需要单独的处理流程。"
       },
       {
         "id": "B",
-        "text": "通过 SCIM 将 IAM Identity Center 与外部 IdP 集成。",
-        "explanation": "可以从 IdP 同步用户和组。停用或删除的处理取决于 IdP。"
+        "text": "配置从外部 IdP 到 IAM Identity Center 的 SCIM 自动预置。",
+        "explanation": "IdP 中的用户和组变更会同步到 IAM Identity Center，从而减少按账户分别管理的工作。"
       },
       {
         "id": "C",
-        "text": "缩短共用 IAM 角色的会话时间。",
-        "explanation": "限制已有凭证的使用时间不会同步组变更。"
+        "text": "在 IAM Identity Center 中为 AI 运营团队的权限集设置较短的会话时长。",
+        "explanation": "可以限制新会话的有效期，但 IdP 中的组成员关系变更不会同步。"
       },
       {
         "id": "D",
-        "text": "用 CloudTrail 监视离职人员登录。",
-        "explanation": "可以检测操作，但不会改变用户信息或账户分配。"
+        "text": "在 IAM Identity Center 中为 AI 运营团队的组分配一个通用权限集。",
+        "explanation": "可以统一多个账户中的权限，但仍需要一种机制来反映外部 IdP 中发生的组变更。"
       }
     ],
     "correct": [
@@ -17662,33 +17662,33 @@
   },
   {
     "id": "aip-c01-d5-035",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5-d5-s3-version-restore-prompt",
     "title": "恢复误覆盖的评估数据",
-    "prompt": "你误覆盖了一个包含评估 prompt dataset 的 S3 对象。你想恢复之前的内容并重新运行评估。需要具备什么条件？",
+    "prompt": "在启用了 S3 Versioning 的存储桶中，评估数据的正确版本被意外覆盖。两个版本都仍然存在。希望不指定版本 ID 的现有评估流程读取之前的内容，同时保留错误版本以便调查。应执行哪项操作？",
     "choices": [
       {
         "id": "A",
-        "text": "删除 CloudWatch Logs。",
-        "explanation": "这不会恢复 S3 对象。"
+        "text": "指定当前版本的版本 ID 删除对象。",
+        "explanation": "之前的版本会成为最新版本，但调查所需的错误版本会被完全删除。"
       },
       {
         "id": "B",
-        "text": "重新训练模型。",
-        "explanation": "这不会恢复数据集的先前版本。"
+        "text": "不指定版本 ID，删除同一键的对象。",
+        "explanation": "删除标记会成为最新版本，因此普通读取无法获取之前的版本。"
       },
       {
         "id": "C",
-        "text": "固定 temperature。",
-        "explanation": "这不会影响 S3 对象版本。"
+        "text": "将之前的版本复制到同一存储桶中的另一个键。",
+        "explanation": "备份副本会保留，但现有评估流程仍会从原键读取错误版本。"
       },
       {
         "id": "D",
-        "text": "启用 S3 Versioning，并恢复先前的对象版本。",
-        "explanation": "可以保留并恢复先前的版本。"
+        "text": "将之前的版本复制到与原对象相同的键。",
+        "explanation": "会创建包含正确内容的新版本，而被覆盖的版本仍会作为之前的版本保留。"
       }
     ],
     "correct": [
@@ -17699,8 +17699,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "S3 Versioning 会保留同一键名对象的多个版本。",
-      "concept": "评估数据集的版本恢复"
+      "reason": "不指定版本 ID 的读取会引用最新版本。将要恢复的版本复制到同一键，可以切换最新内容而不删除现有版本。",
+      "concept": "确认覆盖之前就已保留版本历史，并区分键与要恢复的源版本 ID。"
     },
     "categoryLabel": "测试、验证与故障排查",
     "examDomainLabel": "测试、验证与故障排查",

@@ -12,6 +12,7 @@ const figureKeys = new Map<string, keyof typeof figures>([
   [questionKey({ id: 'ans-c01-practice-06', revision: 1 }), 's3'],
   [questionKey({ id: 'ans-c01-practice-01', revision: 3 }), 'resolverPaths'],
   [questionKey({ id: 'ans-c01-practice-04', revision: 3 }), 'appliance'],
+  [questionKey({ id: 'ans-c01-practice-04', revision: 4 }), 'appliance'],
   [questionKey({ id: 'ans-c01-practice-05', revision: 3 }), 'privateLink'],
   [questionKey({ id: 'ans-c01-practice-06', revision: 3 }), 's3SecurityGroup'],
 ]);

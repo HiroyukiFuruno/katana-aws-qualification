@@ -4,6 +4,7 @@ import { studyCourses } from '../src/certifications';
 import { type Locale, locales } from '../src/locales';
 import { sourceLocaleOf } from '../src/questionSourceLocale';
 import type { Question } from '../src/questions';
+import { checkDepth } from './question-depth';
 import { assess, minimum } from './question-editorial';
 
 const banks = new Set(
@@ -12,10 +13,11 @@ const banks = new Set(
   ),
 );
 const read = (path: string, locale: Locale): Question[] => {
-  const root = sourceLocaleOf(path) === locale ? 'public' : 'public/translations/' + locale;
-  return JSON.parse(readFileSync(root + '/' + path, 'utf8'));
+  const root = sourceLocaleOf(path) === locale ? 'public' : `public/translations/${locale}`;
+  return JSON.parse(readFileSync(`${root}/${path}`, 'utf8'));
 };
 const japanese = process.argv.includes('--ja');
+const manuscripts = new Map<string, Question[]>();
 const rows = [];
 for (const path of banks) {
   const original = read(path, sourceLocaleOf(path));
@@ -23,7 +25,8 @@ for (const path of banks) {
   for (const locale of locales) {
     if (japanese && locale !== 'ja') continue;
     const translated = read(path, locale);
-    assert.equal(translated.length, original.length, path + ' ' + locale);
+    if (locale === 'ja') manuscripts.set(path, translated);
+    assert.equal(translated.length, original.length, `${path} ${locale}`);
     for (const [index, q] of translated.entries()) {
       const score = assess(q, original[index], locale);
       rows.push({ path, locale, id: q.id, revision: q.revision, ...score });
@@ -41,6 +44,7 @@ const stats = (key: 'prompt' | 'answer') => {
 };
 assert(rows.length);
 const summary = {
+  depth: checkDepth(manuscripts),
   threshold: minimum,
   banks: banks.size,
   records: rows.length,

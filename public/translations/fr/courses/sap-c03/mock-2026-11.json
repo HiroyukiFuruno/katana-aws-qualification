@@ -1517,32 +1517,32 @@
   },
   {
     "id": "sap-c03-full-ops-composite-dependent-signal",
-    "revision": 1,
+    "revision": 2,
     "category": "運用上の優秀性・自動化",
     "similarityGroup": "composite-dependent-signal",
     "version": "SAP-C03 オリジナル模試 2026-11",
     "title": "Notifier uniquement en cas de défaillances corrélées",
-    "prompt": "Le taux d’erreur et la latence d’une API de paiement font l’objet de surveillances distinctes. Vous souhaitez conserver les transitions d’état de chaque alarme à des fins d’investigation, mais déclencher l’astreinte uniquement lorsque les deux alarmes sont à l’état ALARM. Vous pouvez modifier les deux alarmes existantes, configurées dans le même compte et la même région. Quelle approche répond à ce besoin sans ajouter de code de décision pour les notifications ?",
+    "prompt": "L’alarme de taux d’erreur de l’API de paiement et l’alarme de latence conservent chacune leurs transitions d’état à des fins d’investigation. L’astreinte doit être notifiée uniquement lorsqu’elles sont toutes deux à l’état ALARM, sans ajouter de nouveau code de décision pour les notifications. Quelle méthode permet de réaliser cela dans le même compte et la même Région ?",
     "choices": [
       {
         "id": "A",
-        "text": "Configurer les deux alarmes existantes pour envoyer directement des notifications vers la même rubrique SNS",
-        "explanation": "Une notification serait envoyée même si une seule des alarmes passait à l’état ALARM."
+        "text": "Créer une alarme composite CloudWatch qui combine avec OR les états ALARM des alarmes existantes, puis envoyer les notifications uniquement depuis cette alarme.",
+        "explanation": "Cette solution peut notifier lorsque l’une ou l’autre des alarmes enfants est à l’état ALARM, mais elle notifie aussi lorsqu’une seule alarme est en panne et n’impose donc pas les deux conditions."
       },
       {
         "id": "B",
-        "text": "Ajouter une action SNS à une seule alarme et conserver l’autre pour l’historique",
-        "explanation": "La notification dépendrait de l’état d’une seule alarme ; la condition AND ne serait donc pas appliquée."
+        "text": "Créer une alarme composite CloudWatch qui combine avec AND les états OK des alarmes existantes, puis envoyer les notifications uniquement depuis cette alarme.",
+        "explanation": "Cette solution peut être évaluée lorsque les deux alarmes enfants sont à l’état OK, mais sa condition d’état diffère de l’exigence de notifier uniquement lorsqu’elles sont toutes deux à l’état ALARM."
       },
       {
         "id": "C",
-        "text": "Calculer la moyenne des deux valeurs et les remplacer par une seule alarme standard",
-        "explanation": "Cela mélangerait des métriques d’unités différentes et ferait perdre les états indépendants des alarmes ainsi que la condition de corrélation."
+        "text": "Créer une alarme composite CloudWatch qui combine avec AND les états ALARM des alarmes existantes, puis envoyer les notifications depuis chaque alarme enfant.",
+        "explanation": "Même si AND peut exiger que les deux alarmes soient à l’état ALARM, envoyer les notifications depuis les alarmes enfants provoquerait aussi une notification lors d’une transition d’état individuelle et ne permettrait donc pas de regrouper la source des notifications dans une seule alarme."
       },
       {
         "id": "D",
-        "text": "Créer une alarme composite CloudWatch qui combine par AND les états ALARM des alarmes existantes, et configurer uniquement cette alarme pour envoyer les notifications",
-        "explanation": "Elle évalue la condition commune tout en conservant les états des alarmes enfants, ce qui limite les notifications à l’astreinte."
+        "text": "Créer une alarme composite CloudWatch qui combine avec AND les états ALARM des alarmes existantes, puis envoyer les notifications uniquement depuis cette alarme.",
+        "explanation": "Une alarme composite évalue les états des alarmes enfants avec AND et passe à l’état ALARM uniquement lorsque les deux sont à l’état ALARM. Utiliser uniquement cette alarme comme source des notifications répond donc à l’exigence."
       }
     ],
     "correct": [
@@ -1553,7 +1553,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Regrouper dans une seule alarme une condition AND basée sur l’état des deux alarmes existantes, puis configurer la cible de notification sur l’alarme composite.",
+      "reason": "Le point décisif est de combiner les états ALARM des alarmes enfants avec AND et de regrouper les notifications via l’alarme composite, sans recalculer les métriques des alarmes enfants.",
       "concept": "Une alarme composite évalue l’état des alarmes enfants ; elle ne calcule pas la moyenne des valeurs des métriques et ne vérifie pas le franchissement simultané des seuils sur un même point de données."
     },
     "categoryLabel": "Excellence opérationnelle et automatisation",
@@ -2863,32 +2863,32 @@
   },
   {
     "id": "sap-c03-full-arch-018",
-    "revision": 2,
+    "revision": 3,
     "category": "クラウドアーキテクチャ",
     "similarityGroup": "centralized-egress-policy",
     "version": "オリジナル模試 2026-11",
-    "title": "Filtrage des sorties à l’échelle de l’organisation",
-    "prompt": "Vous souhaitez contrôler de manière centralisée, à l’aide d’une liste d’autorisation, le trafic Internet sortant des sous-réseaux privés de plusieurs comptes. Vous avez besoin d’une inspection avec état et de contrôles par nom de domaine pour TLS SNI et HTTP. Vous voulez également appliquer automatiquement les règles et les politiques à toute l’organisation, y compris aux nouveaux comptes. Vous ne souhaitez pas exploiter le système d’exploitation ni les clusters d’un pare-feu tiers. Quelle architecture convient le mieux ?",
+    "title": "Centraliser l’inspection sur le chemin sortant de plusieurs comptes",
+    "prompt": "Le trafic de plusieurs comptes de l’organisation vers Internet est déjà acheminé par le même VPC d’inspection. L’organisation souhaite créer un nouvel AWS Network Firewall dans le VPC d’inspection et gérer ses règles avec AWS Firewall Manager. Quelle combinaison de méthode de déploiement et de cible convient ?",
     "choices": [
       {
         "id": "A",
-        "text": "Écrire des règles FQDN dans les groupes de sécurité de chaque instance EC2",
-        "explanation": "Les groupes de sécurité ne fournissent ni filtrage sortant par nom de domaine ni inspection TLS."
+        "text": "Déploiement distribué ciblant tous les VPC de production",
+        "explanation": "Cette solution fournirait un pare-feu pour chaque VPC de production et ne centraliserait pas l’inspection dans le VPC d’inspection."
       },
       {
         "id": "B",
-        "text": "Stocker les VPC Flow Logs dans S3",
-        "explanation": "Cela fournit une visibilité a posteriori, mais ne permet pas d’autoriser ou de bloquer le trafic sortant."
+        "text": "Importation d’un pare-feu existant ciblant le VPC d’inspection",
+        "explanation": "Cette méthode place un pare-feu déjà en service sous gestion et ne satisfait pas l’exigence de création d’un nouveau pare-feu."
       },
       {
         "id": "C",
-        "text": "Déployer AWS Network Firewall dans un VPC d’inspection et l’appliquer à l’organisation au moyen d’une politique Network Firewall centralisée dans Firewall Manager",
-        "explanation": "Network Firewall fournit une inspection avec état et un filtrage sortant par nom de domaine, tandis que Firewall Manager peut appliquer une politique Network Firewall cohérente aux ressources existantes et nouvelles d’AWS Organizations."
+        "text": "Déploiement centralisé ciblant le VPC d’inspection",
+        "explanation": "Cette solution crée un pare-feu dans le VPC spécifié et permet d’y inspecter le trafic centralisé."
       },
       {
         "id": "D",
-        "text": "Supprimer les routes vers l’Internet Gateway",
-        "explanation": "Cela arrête tout le trafic sortant et ne permet pas les communications requises selon une liste d’autorisation."
+        "text": "Déploiement centralisé ciblant l’un des VPC de production",
+        "explanation": "Même si un seul pare-feu était déployé, il ne serait pas placé sur la route qui rassemble le trafic des autres comptes."
       }
     ],
     "correct": [
@@ -2899,8 +2899,8 @@
       "label": "AWS Firewall Manager 開発者ガイド"
     },
     "learning": {
-      "reason": "Network Firewall fournit une inspection avec état gérée et un filtrage sortant par nom de domaine, tandis que Firewall Manager aide à déployer des politiques cohérentes dans AWS Organizations.",
-      "concept": "Le contrôle par liste d’autorisation fondé sur le nom de domaine est différent du déchiffrement de la charge utile TLS. Configurez également les routes passant par le VPC d’inspection, le périmètre de la politique Firewall Manager et la remédiation automatique."
+      "reason": "La méthode de déploiement dépend du choix entre une inspection séparée dans chaque VPC et une inspection centralisée en un seul endroit. Ici, le VPC d’inspection situé sur le chemin du trafic doit être spécifié comme cible du déploiement centralisé.",
+      "concept": "Relation entre les méthodes de déploiement de Firewall Manager et les chemins d’inspection"
     },
     "categoryLabel": "Architecture cloud",
     "examDomainLabel": "Architecture cloud",
@@ -3691,32 +3691,32 @@
   },
   {
     "id": "sap-c03-full-sec-005",
-    "revision": 1,
+    "revision": 2,
     "category": "セキュリティ・コンプライアンス・ガバナンス",
     "similarityGroup": "sapsec-kms-encryption-context",
     "version": "オリジナル模試 2026-11",
     "title": "Déchiffrement avec séparation des locataires",
-    "prompt": "Un service partagé chiffre les documents de nombreux clients avec la même clé KMS symétrique. Le déchiffrement doit être refusé si l’ID client et l’ID document ne correspondent pas aux valeurs utilisées lors du chiffrement. Comment obtenir ce résultat sans créer de clé supplémentaire pour chaque client ?",
+    "prompt": "La même clé KMS de chiffrement symétrique est utilisée pour les documents de plusieurs clients. Le déchiffrement doit être autorisé uniquement lorsque l’ID client et l’ID du document utilisés lors du chiffrement correspondent tous deux, et que le document appartient à un client autorisé pour le rôle appelant. Chaque ID est un identifiant qui peut être consigné dans les journaux. Quelle configuration convient ?",
     "choices": [
       {
         "id": "A",
-        "text": "Incluez l’ID client et l’ID document dans le contexte de chiffrement, puis utilisez une condition kms:EncryptionContext pour limiter les valeurs de contexte autorisées.",
-        "explanation": "KMS lie le contexte de chiffrement au texte chiffré en tant que données supplémentaires authentifiées (AAD) et exige les mêmes paires clé-valeur lors du déchiffrement. Les conditions de stratégie limitent les valeurs de contexte que les appelants sont autorisés à utiliser."
+        "text": "Inclure les deux ID dans le contexte de chiffrement et faire correspondre l’ID client autorisé dans une condition de stratégie.",
+        "explanation": "Le déchiffrement exige le même contexte de chiffrement que celui utilisé lors du chiffrement. Ajouter une condition sur l’ID client limite également l’ensemble des clients auxquels le rôle peut accéder."
       },
       {
         "id": "B",
-        "text": "Enregistrer l’identifiant du client dans la description de la clé",
-        "explanation": "La description n’est pas évaluée comme une condition d’autorisation."
+        "text": "Inclure l’ID client dans le contexte de chiffrement et consigner l’ID du document dans le journal d’audit de l’application.",
+        "explanation": "Cela permet d’identifier le client, mais l’ID du document écrit dans le journal d’audit ne fait pas partie des informations que KMS vérifie lors du déchiffrement."
       },
       {
         "id": "C",
-        "text": "Inclure l’identifiant du client uniquement dans le nom du fichier",
-        "explanation": "Le nom de l’objet n’est pas une condition d’autorisation de déchiffrement KMS."
+        "text": "Inclure l’ID du document dans le contexte de chiffrement et consigner l’ID client dans le journal d’audit de la requête.",
+        "explanation": "L’ID du document est vérifié, mais le fait de consigner l’ID client uniquement dans un journal ne permet pas de limiter les clients pour lesquels le rôle peut déchiffrer."
       },
       {
         "id": "D",
-        "text": "Créer plusieurs alias pour la même clé",
-        "explanation": "Un alias est un autre nom pour la clé ; il n’impose pas de conditions par opération."
+        "text": "Inclure les deux ID dans le contexte de chiffrement et accorder la même autorisation de déchiffrement aux rôles de tous les clients.",
+        "explanation": "Si les mêmes valeurs peuvent être fournies, le rôle d’un autre client peut également déchiffrer. La seule correspondance du contexte ne définit pas le périmètre autorisé du rôle."
       }
     ],
     "correct": [
@@ -3727,7 +3727,7 @@
       "label": "AWS KMS: 暗号化コンテキスト"
     },
     "learning": {
-      "reason": "Le chiffrement authentifié de KMS vérifie que les contextes utilisés pour le chiffrement et le déchiffrement correspondent. Les conditions de stratégie limitent les valeurs de contexte autorisées pour les appelants.",
+      "reason": "La correspondance du contexte de chiffrement et l’autorisation de l’appelant sont vérifiées séparément. Limitez les ID client autorisés pour le rôle à l’aide d’une clé de condition telle que kms:EncryptionContext:customerId.",
       "concept": "Le contexte de chiffrement n’est pas chiffré et figure également dans les journaux. Utilisez uniquement des identifiants non sensibles pouvant être rendus publics ; n’y incluez jamais d’informations sensibles."
     },
     "categoryLabel": "Sécurité, conformité et gouvernance",

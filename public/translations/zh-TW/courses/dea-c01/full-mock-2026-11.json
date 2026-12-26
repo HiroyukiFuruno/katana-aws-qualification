@@ -283,31 +283,31 @@
   },
   {
     "id": "dea-c01-practice-07",
-    "revision": 1,
+    "revision": 2,
     "category": "データ取り込み・変換・運用",
     "version": "オリジナル模試 2026-11",
     "title": "相同金鑰的亂序更新",
-    "prompt": "將來源系統的變更事件擷取至 Apache Iceberg。主索引鍵可能重複，事件可能以亂序抵達，而且每一列都有來源端單調遞增的序列。如何避免舊的重新傳送將更新後的值回復？",
+    "prompt": "在 Athena 中，將訂單變更事件套用至 Iceberg 資料表。每筆訂單都有一個會在每次更新時遞增的版本號碼。包含多筆訂單的批次可能收到同一筆訂單的多個變更，也可能混入前一天已套用的舊事件。應如何保留每筆訂單的最新狀態？",
     "choices": [
       {
         "id": "A",
-        "text": "僅依金鑰去重，並採用最先抵達的變更",
-        "explanation": "這會捨棄稍後抵達的有效變更。"
+        "text": "只有在抵達事件的處理時間較新時，才使用 MERGE 更新與訂單 ID 相符的 Iceberg 資料列。",
+        "explanation": "使用處理時間判斷新舊，可能會錯誤接受較晚抵達的舊事件。只有在可以將抵達順序視為正確更新順序時才適用。"
       },
       {
         "id": "B",
-        "text": "在暫存區依金鑰保留最大序列，只有在序列新於現有序列時才使用 MERGE 更新",
-        "explanation": "這同時處理同一批次內的衝突，以及批次之間舊資料的重新傳送。"
+        "text": "在暫存區中保留每個訂單 ID 的最大版本號碼，只有在它比現有版本號碼更新時才使用 MERGE 更新。",
+        "explanation": "這會比較每個訂單 ID 的業務版本號碼，只套用比現有值更新的變更，因此可防止亂序抵達或舊事件重新傳送造成的回退。"
       },
       {
         "id": "C",
-        "text": "每次都全部使用 INSERT，且不修改讀取端的查詢",
-        "explanation": "讀取端無法區分相同金鑰的舊值與新值。"
+        "text": "直接使用包含重複事件的來源，並一律使用 MERGE 更新相符的資料列。",
+        "explanation": "當多個來源資料列在 MERGE 中對應到同一個目標資料列時，Athena 會失敗。此外，也沒有條件防止舊資料列在後續執行時覆寫目標。"
       },
       {
         "id": "D",
-        "text": "無條件套用接收時間最新的記錄",
-        "explanation": "最後抵達的記錄不一定是來源系統中最新的變更。"
+        "text": "在所有訂單 ID 中只保留最大的版本號碼，只有在該版本比現有值更新時才使用 MERGE 更新。",
+        "explanation": "比較最大值的想法本身可以使用，但彙總所有訂單 ID 會遺失其他訂單 ID 的事件。只有在所有事件都屬於同一個訂單 ID 時才適用。"
       }
     ],
     "correct": [
@@ -318,7 +318,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "這同時處理同一批次內的衝突，以及批次之間舊資料的重新傳送。",
+      "reason": "先在批次內將每筆訂單的更新彙整為一個事件，再與已儲存的版本比較。在兩個階段都使用版本號碼，而不是依賴抵達順序，可以防止延遲抵達的事件讓最新資料列回退。",
       "concept": "將處理時間與業務更新順序分開，並保留套用到目標資料列的版本。"
     },
     "examDomain": "データの取り込みと変換",
@@ -14352,33 +14352,33 @@
   },
   {
     "id": "dea-c01-d3-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "athena-get-query-execution-queue-versus-engine-time",
     "title": "區分查詢等待時間與處理時間",
-    "prompt": "Athena 主控台中的某個 SQL 查詢耗時很久。在重寫 SQL 之前，你想根據相同執行 ID 的資訊判斷，是開始前的等待時間增加，還是實際處理時間增加。應比較什麼？",
+    "prompt": "在 Athena 中每天早上執行相同的 SQL。今天完成執行所需的時間變長了。若要區分壅塞的影響與 SQL 處理本身的延遲，並將計畫建立時間包含在處理時間內、排除傳回結果所需的後處理，應在每次執行的 QueryExecutionStatistics 中比較哪一對值？",
     "choices": [
       {
         "id": "A",
-        "text": "只從查詢歷程記錄中移除顯示的開始時間。",
-        "explanation": "這無法測量佇列等待時間或執行時間。"
+        "text": "QueryQueueTimeInMillis 和 QueryPlanningTimeInMillis",
+        "explanation": "這兩個值可分別檢查佇列等待時間與計畫建立時間，但不包含依照計畫進行處理的時間。"
       },
       {
         "id": "B",
-        "text": "只將 S3 輸出檔案大小視為等待時間。",
-        "explanation": "這無法取得各個執行階段的經過時間。"
+        "text": "ServicePreProcessingTimeInMillis 和 EngineExecutionTimeInMillis",
+        "explanation": "可以了解引擎處理時間，但服務前處理時間和在佇列中等待的時間會分開記錄。"
       },
       {
         "id": "C",
-        "text": "在目標執行的執行統計資料中比較 QueryQueueTimeInMillis 與 EngineExecutionTimeInMillis。",
-        "explanation": "這可區分處理前的等待時間與引擎處理時間。"
+        "text": "QueryQueueTimeInMillis 和 EngineExecutionTimeInMillis",
+        "explanation": "可以分別比較執行等待時間與引擎處理時間，後者包含計畫建立時間。"
       },
       {
         "id": "D",
-        "text": "只比較讀取的資料表數量。",
-        "explanation": "這無法顯示執行排程延遲。"
+        "text": "QueryQueueTimeInMillis 和 TotalExecutionTimeInMillis",
+        "explanation": "總耗時包含佇列等待以及傳回結果所需的處理，因此不只代表引擎處理時間。"
       }
     ],
     "correct": [
@@ -14389,7 +14389,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Athena 查詢執行統計資料包含查詢佇列時間和引擎執行時間。",
+      "reason": "對每次執行取得佇列等待時間和引擎處理時間。計畫建立已包含在引擎處理時間中，另外相加會重複計算。",
       "concept": "僅憑結果大小無法測量查詢開始前等待了多久。"
     },
     "categoryLabel": "資料營運與支援",

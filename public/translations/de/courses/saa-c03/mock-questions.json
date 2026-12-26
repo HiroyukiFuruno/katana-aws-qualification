@@ -704,31 +704,31 @@
   },
   {
     "id": "mock-secure-15",
-    "revision": 3,
+    "revision": 4,
     "category": "セキュリティ",
     "version": "SAA-C03 mock / 2026-11 v2",
     "title": "Kontoübergreifender S3-Upload",
-    "prompt": "Eine Partnerrolle in einem externen AWS-Konto lädt mit PutObject direkt in incoming/vendor-a/ eines S3-Buckets hoch, der zum Empfangen von Lieferungen verwendet wird. Der Partner sendet keinen ACL-Header und kann die für diesen Upload erforderlichen Berechtigungen in seiner eigenen IAM-Richtlinie konfigurieren. Das empfangende Konto soll automatisch Eigentümer aller Objekte werden, während der Partner nur in das angegebene Präfix hochladen darf. Welche Konfiguration ist geeignet?",
+    "prompt": "Eine Partnerrolle aus einem externen AWS-Konto lädt Objekte direkt mit PutObject nach incoming/vendor-a/ im empfangenden S3-Bucket hoch. Der Partner sendet keinen ACL-Header und kann die erforderlichen Berechtigungen in seiner eigenen IAM-Richtlinie konfigurieren. Das empfangende Konto muss Eigentümer aller Objekte sein, und der Partner darf nur in das angegebene Präfix hochladen. Welche Konfiguration ist geeignet?",
     "choices": [
       {
         "id": "A",
-        "text": "Die Einstellung object writer beibehalten und Lesezugriff über die Bucket-ACL erlauben.",
-        "explanation": "Normalerweise besitzt die schreibende Seite das Objekt, und die Abhängigkeit von ACLs bleibt bestehen."
+        "text": "Object Writer auswählen, in der Bucket-Richtlinie für die Partnerrolle nur PutObject nach incoming/vendor-a/ zulassen und zusätzlich auf der Partnerseite IAM-Berechtigungen konfigurieren.",
+        "explanation": "Die Einschränkung auf das angegebene Präfix und Berechtigungen auf beiden Seiten sind möglich. Das hochladende Konto bleibt jedoch Eigentümer der Objekte, sodass die Bedingung, dass das empfangende Konto alle Objekte besitzt, nicht erfüllt ist."
       },
       {
         "id": "B",
-        "text": "bucket owner preferred verwenden und den ACL-Header optional machen.",
-        "explanation": "Damit lässt sich das Eigentum an Objekten ohne bucket-owner-full-control nicht garantieren."
+        "text": "Bucket owner enforced auswählen, in der Bucket-Richtlinie der Partnerrolle PutObject für den gesamten Bucket erlauben und zusätzlich auf der Partnerseite IAM-Berechtigungen konfigurieren.",
+        "explanation": "Der Bucket-Eigentümer besitzt die Objekte, und ACLs sind nicht erforderlich. Die Freigabe für den gesamten Bucket erfüllt jedoch nicht die Bedingung, Uploads nur auf das angegebene Präfix zu beschränken."
       },
       {
         "id": "C",
-        "text": "Dem Partner Lese- und Schreibzugriff auf einen S3 Access Point des empfangenden Buckets gewähren.",
-        "explanation": "Damit wird auch Lesezugriff gewährt, obwohl der Partner nur Objekte liefern dürfen soll."
+        "text": "Bucket owner enforced auswählen und PutObject nach incoming/vendor-a/ ausschließlich über die IAM-Richtlinie des Partners erlauben.",
+        "explanation": "Objekteigentum und die Deaktivierung von ACLs sind erfüllt, aber die für den kontoübergreifenden S3-Zugriff erforderliche Berechtigung in der Bucket-Richtlinie des empfangenden Kontos fehlt."
       },
       {
         "id": "D",
-        "text": "bucket owner enforced auswählen und in einer Bucket-Policy der Partnerrolle ausschließlich PutObject für das angegebene Präfix erlauben. Auf Partnerseite außerdem die entsprechende IAM-Erlaubnis konfigurieren.",
-        "explanation": "Dadurch werden ACLs deaktiviert, das Bucket-Eigentümerkonto besitzt die Objekte und die Berechtigungen werden auf die erforderliche Operation beschränkt."
+        "text": "Bucket owner enforced auswählen, in der Bucket-Richtlinie für die Partnerrolle nur PutObject nach incoming/vendor-a/ zulassen und zusätzlich auf der Partnerseite IAM-Berechtigungen konfigurieren.",
+        "explanation": "Ohne ACLs besitzt der Bucket-Eigentümer alle Objekte, und Richtlinien in beiden Konten können PutObject auf das angegebene Präfix beschränken."
       }
     ],
     "correct": [
@@ -739,7 +739,7 @@
       "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html"
     },
     "learning": {
-      "reason": "Den Eigentümer der empfangenen Objekte und die API-Operationen, die der Partner ausführen darf, getrennt steuern.",
+      "reason": "Bucket owner enforced vereinheitlicht das Objekteigentum beim empfangenden Konto. Die Beschränkung der Berechtigungen beider Konten auf das angegebene Präfix erfüllt die Anforderungen.",
       "concept": "Bei Bucket owner enforced sind ACLs deaktiviert und das Bucket-Eigentümerkonto besitzt die Objekte. Die Allow-Berechtigung für PutObject kann auf ein bestimmtes Präfix im Bucket begrenzt werden.",
       "check": {
         "prompt": "Reicht PutObject aus, um demselben Partner das Auflisten der Objekte zu erlauben?",

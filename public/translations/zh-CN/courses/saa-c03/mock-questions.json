@@ -704,31 +704,31 @@
   },
   {
     "id": "mock-secure-15",
-    "revision": 3,
+    "revision": 4,
     "category": "セキュリティ",
     "version": "SAA-C03 mock / 2026-11 v2",
     "title": "跨账户 S3 上传",
-    "prompt": "外部 AWS 账户中的合作伙伴角色使用 PutObject，直接将对象上传到用于接收交付的 S3 存储桶中的 incoming/vendor-a/。合作伙伴不发送 ACL 标头，并且可以在自己的 IAM policy 中配置此上传所需的权限。接收方应自动拥有所有对象，同时只允许合作伙伴上传到指定前缀。哪种配置是合适的？",
+    "prompt": "外部 AWS 账户中的合作伙伴角色直接使用 PutObject 将对象上传到接收方 S3 存储桶的 incoming/vendor-a/。合作伙伴不发送 ACL 标头，并且可以在自己的 IAM 策略中配置所需权限。接收方必须拥有所有对象，同时只允许合作伙伴上传到指定前缀。哪种配置是合适的？",
     "choices": [
       {
         "id": "A",
-        "text": "保留对象写入者设置，并通过存储桶 ACL 允许读取。",
-        "explanation": "通常由写入方拥有对象，而且仍然依赖 ACL。"
+        "text": "选择 Object Writer，在存储桶策略中仅允许合作伙伴角色对 incoming/vendor-a/ 执行 PutObject，并在合作伙伴一侧配置 IAM 权限。",
+        "explanation": "可以限制到指定前缀并配置双方权限，但上传对象的账户会拥有这些对象，因此不满足接收方拥有所有对象的条件。"
       },
       {
         "id": "B",
-        "text": "使用存储桶所有者优先，并将 ACL 标头设为可选。",
-        "explanation": "无法保证未包含 bucket-owner-full-control 的对象归存储桶所有者拥有。"
+        "text": "选择 Bucket owner enforced，在存储桶策略中允许合作伙伴角色对整个存储桶执行 PutObject，并在合作伙伴一侧配置 IAM 权限。",
+        "explanation": "存储桶所有者拥有对象且不需要 ACL，但允许整个存储桶不符合仅允许上传到指定前缀的要求。"
       },
       {
         "id": "C",
-        "text": "向合作伙伴授予接收存储桶的 S3 访问点的读写权限。",
-        "explanation": "这会同时授予读取权限，与仅允许合作伙伴交付对象的限制不符。"
+        "text": "选择 Bucket owner enforced，仅通过合作伙伴的 IAM 策略允许对 incoming/vendor-a/ 执行 PutObject。",
+        "explanation": "满足对象所有权和禁用 ACL 的要求，但缺少跨账户访问 S3 所需的接收方存储桶策略授权。"
       },
       {
         "id": "D",
-        "text": "选择存储桶所有者强制执行，并在存储桶 policy 中仅允许合作伙伴角色对指定前缀执行 PutObject。合作伙伴一侧也要配置相应的 IAM 允许权限。",
-        "explanation": "此设置会禁用 ACL，使存储桶所属账户拥有对象，并将权限限制为所需操作。"
+        "text": "选择 Bucket owner enforced，在存储桶策略中仅允许合作伙伴角色对 incoming/vendor-a/ 执行 PutObject，并在合作伙伴一侧配置 IAM 权限。",
+        "explanation": "无需使用 ACL，存储桶所有者即可拥有所有对象；双方账户的策略还可以将 PutObject 限制在指定前缀内。"
       }
     ],
     "correct": [
@@ -739,7 +739,7 @@
       "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html"
     },
     "learning": {
-      "reason": "分别控制接收对象的所有者以及合作伙伴可以执行的 API 操作。",
+      "reason": "Bucket owner enforced 会将对象所有权统一到接收方账户，并将双方账户的权限限制在指定前缀内，因此符合要求。",
       "concept": "使用 Bucket owner enforced 时，ACL 会被禁用，存储桶所属账户拥有对象。可以将 PutObject 允许权限限制到存储桶中的特定前缀。",
       "check": {
         "prompt": "如果要允许同一合作伙伴列出对象，仅有 PutObject 就足够吗？",

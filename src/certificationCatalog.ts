@@ -59,6 +59,7 @@ export const catalog: Certification[] = [
         'courses/saa-c03/archive-2026-11-21.json',
         'courses/saa-c03/archive-2026-12-23-content.json',
         'courses/saa-c03/archive-2026-12-26-depth.json',
+        'courses/saa-c03/archive-2026-12-26-full.json',
       ],
       exam: {
         minutes: 130,

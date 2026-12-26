@@ -1257,33 +1257,33 @@
   },
   {
     "id": "mla-c01-d2-009",
-    "revision": 1,
+    "revision": 2,
     "category": "MLモデルの開発",
     "examDomain": "MLモデルの開発",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "hpo-logarithmic-hyperparameter-range",
     "title": "Searching Learning Rates on a Logarithmic Scale with HPO",
-    "prompt": "The candidate learning rates range from 0.0001 to 1 across several orders of magnitude. You want to allocate enough search points to the smaller values. Which setting should you use?",
+    "prompt": "In SageMaker AI automatic model tuning, the learning rate is searched over the range from 0.0001 to 0.1. You want to explicitly assign the same search width to the range from 0.0001 to 0.001 as to the range from 0.01 to 0.1. Which scale should you specify for the continuous range?",
     "choices": [
       {
         "id": "A",
-        "text": "Change the endpoint's minimum capacity.",
-        "explanation": "This is unrelated to Training HPO."
+        "text": "Set ScalingType to Linear.",
+        "explanation": "The entire range can be searched linearly, but when it spans multiple orders of magnitude, search points are biased toward larger values, making it difficult to adequately explore small learning rates."
       },
       {
         "id": "B",
-        "text": "Define the HPO continuous range with logarithmic scaling type.",
-        "explanation": "This searches values across different orders of magnitude on a logarithmic scale."
+        "text": "Set ScalingType to Logarithmic.",
+        "explanation": "Continuous values greater than 0 that span multiple orders of magnitude can be searched on a logarithmic scale, allocating search points to small learning rates according to their ranges."
       },
       {
         "id": "C",
-        "text": "Limit the candidates to 0 and 1.",
-        "explanation": "This does not search valid intermediate values."
+        "text": "Set ScalingType to Auto.",
+        "explanation": "SageMaker can select the scale automatically, but this does not explicitly specify the scale needed to adequately explore small values in this scenario."
       },
       {
         "id": "D",
-        "text": "Make the model artifact name logarithmic.",
-        "explanation": "This does not change the search space."
+        "text": "Set ScalingType to ReverseLogarithmic.",
+        "explanation": "This scale is used when you want to examine values close to the upper limit of 1 in greater detail. This example focuses on differences in magnitude among values close to 0."
       }
     ],
     "correct": [
@@ -1294,7 +1294,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "logarithmic scaling type searches a continuous parameter on a logarithmic scale.",
+      "reason": "Because the learning rate is greater than 0 and the candidates span multiple orders of magnitude, it should be searched on a logarithmic rather than a linear scale. Therefore, combine a continuous range with the logarithmic scaling type.",
       "concept": "SageMaker HPO logarithmic range"
     },
     "categoryLabel": "ML Model Development",
@@ -1874,33 +1874,33 @@
   },
   {
     "id": "mla-c01-d3-005",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-async-zero-backlog-step-scaling",
     "title": "Processing the first asynchronous inference request from zero instances",
-    "prompt": "A SageMaker asynchronous inference endpoint scales down to zero instances overnight. The first request during the day remains in the queue, and processing does not begin until additional requests accumulate. Which change enables the endpoint to start with only a small number of requests while retaining the existing backlog target tracking and scale-down to zero?",
+    "prompt": "With SageMaker asynchronous inference, the number of instances is reduced to zero overnight. Target tracking on the backlog alone causes a small number of requests in the morning to wait. Which approach keeps the normal control policy and additionally prompts scale-out only when requests are waiting and the number of running instances is zero?",
     "choices": [
       {
         "id": "A",
-        "text": "Start instances when instance CPU utilization exceeds 80%.",
-        "explanation": "With zero instances, there is no instance to process requests, so queue accumulation cannot be detected through CPU utilization."
+        "text": "Set the minimum number of instances to 1 and keep the existing target tracking.",
+        "explanation": "This avoids startup waiting, but it also maintains at least one instance overnight."
       },
       {
         "id": "B",
-        "text": "Only shorten the target-tracking scale-out cooldown period.",
-        "explanation": "This affects consecutive scaling actions after startup, but it does not configure one instance to start before the trigger condition is met."
+        "text": "Set the minimum number of instances to 0 and add one instance at the same time every morning.",
+        "explanation": "This can start an instance in advance when usage begins at a fixed time, but it also starts one on days with no requests."
       },
       {
         "id": "C",
-        "text": "Create a CloudWatch alarm monitoring HasBacklogWithoutCapacity and use step scaling to increase capacity to at least one instance.",
-        "explanation": "This detects a backlog with no processing capacity and can start an instance before normal target tracking responds."
+        "text": "When HasBacklogWithoutCapacity is 1, add one instance with step scaling.",
+        "explanation": "This prompts startup when requests are waiting and no instance can process them. It can be used together with the existing target tracking."
       },
       {
         "id": "D",
-        "text": "Set the minimum number of instances to one at all times.",
-        "explanation": "This can process the first request, but it does not retain the required scale-down to zero."
+        "text": "When HasBacklogWithoutCapacity is 0, add one instance with step scaling.",
+        "explanation": "When requests are waiting and the number of instances is zero, the metric is 1, so the alarm condition is reversed."
       }
     ],
     "correct": [
@@ -1911,7 +1911,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "In addition to normal backlog target tracking, use HasBacklogWithoutCapacity to detect unprocessed requests when capacity is zero and perform the initial scale-out.",
+      "reason": "To handle a small number of requests that is below the target-tracking threshold, add scale-out based on a metric that indicates both waiting requests and the absence of processing capacity.",
       "concept": "Starting asynchronous inference from zero instances"
     },
     "categoryLabel": "ML workflow deployment and orchestration",
@@ -4828,33 +4828,33 @@
   },
   {
     "id": "mla-c01-d3-016",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-pipeline-step-cache-ttl",
     "title": "Cache and Reuse the Same Preprocessing",
-    "prompt": "A Pipeline is run repeatedly with the same inputs and settings. You want to reuse the Processing results for a limited period and rerun the step after the period expires. Which setting is appropriate?",
+    "prompt": "SageMaker Pipelines uses a Processing step and a Training step for preprocessing and training that run daily, respectively. When the inputs and settings are the same, the preprocessing should reuse successful results from the last 72 hours, while training should run from scratch every time. How should step caching be configured?",
     "choices": [
       {
         "id": "A",
-        "text": "Enable step cache and set an ExpireAfter TTL.",
-        "explanation": "You can configure the cache expiration period."
+        "text": "Enable it only for Processing and set ExpireAfter to 3d.",
+        "explanation": "This limits reuse to preprocessing and provides an expiration period of three days, equivalent to 72 hours."
       },
       {
         "id": "B",
-        "text": "Delete S3.",
-        "explanation": "The results cannot be reused."
+        "text": "Enable it only for Processing and set ExpireAfter to 1d.",
+        "explanation": "Training runs every time, but successful preprocessing results can no longer be reused after 24 hours."
       },
       {
         "id": "C",
-        "text": "Stop logging.",
-        "explanation": "This does not reuse the step results."
+        "text": "Enable it for both Processing and Training and set ExpireAfter to 3d for both.",
+        "explanation": "Training results are also reused when the inputs and other settings match, which does not meet the requirement to train every time."
       },
       {
         "id": "D",
-        "text": "Change the model name.",
-        "explanation": "This does not configure a TTL."
+        "text": "Enable it only for Training and set ExpireAfter to 3d.",
+        "explanation": "Training is reused, while preprocessing runs every time even when the inputs are the same."
       }
     ],
     "correct": [
@@ -4865,7 +4865,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelines provides step cache and ExpireAfter.",
+      "reason": "Caching is configured separately for each step. Enable it for the Processing step so that a matching successful result within the expiration period is reused, and disable it for the Training step so that training runs every time.",
       "concept": "Managing the TTL for Pipeline step cache"
     },
     "categoryLabel": "Deploying and Orchestrating ML Workflows",
@@ -4969,33 +4969,33 @@
   },
   {
     "id": "mla-c01-d3-019",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-cloudformation-endpoint-config-reference",
     "title": "Explicitly Reference an Endpoint Configuration with IaC",
-    "prompt": "You are creating a SageMaker endpoint with CloudFormation. Separate from approval of the registered model, you want to explicitly specify which EndpointConfig to use so that the deployment is reproducible. Which resource reference is appropriate?",
+    "prompt": "In the same CloudFormation template, create a model named Model and an endpoint configuration named ServingConfig. Their physical names are generated automatically. The ExistingConfigName parameter contains the name of a configuration from the old environment. This time, use the new configuration and determine the endpoint creation order from the reference relationship. What should be specified for EndpointConfigName?",
     "choices": [
       {
         "id": "A",
-        "text": "Specify only the model name for the endpoint.",
-        "explanation": "This does not specify the endpoint configuration."
+        "text": "Specify !GetAtt Model.ModelName for EndpointConfigName.",
+        "explanation": "This retrieves the model name. The endpoint requires the name of the configuration that groups the model and instance configuration, not the model name itself."
       },
       {
         "id": "B",
-        "text": "Reference CloudTrail logs.",
-        "explanation": "This is not an IaC configuration."
+        "text": "Specify !Ref ExistingConfigName for EndpointConfigName.",
+        "explanation": "A parameter can pass the name of an already-created configuration in another environment for reuse, but this does not reference the new configuration created this time."
       },
       {
         "id": "C",
-        "text": "Overwrite the artifacts.",
-        "explanation": "This reduces configuration reproducibility."
+        "text": "Specify !Ref ServingConfig for EndpointConfigName.",
+        "explanation": "Ref for this resource returns the configuration ARN. It cannot be used for a property that requires the configuration name."
       },
       {
         "id": "D",
-        "text": "Reference the EndpointConfig in EndpointConfigName of AWS::SageMaker::Endpoint.",
-        "explanation": "The endpoint is created by specifying an EndpointConfig."
+        "text": "Specify !GetAtt ServingConfig.EndpointConfigName for EndpointConfigName.",
+        "explanation": "The configuration's EndpointConfigName attribute returns the automatically generated configuration name. The GetAtt reference also conveys the creation-order dependency."
       }
     ],
     "correct": [
@@ -5006,7 +5006,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "The CloudFormation Endpoint resource requires EndpointConfigName.",
+      "reason": "Ref for AWS::SageMaker::EndpointConfig returns an ARN. When a configuration name is required, retrieve the EndpointConfigName attribute with Fn::GetAtt.",
       "concept": "Referencing an endpoint configuration with CloudFormation"
     },
     "categoryLabel": "Deploying and Orchestrating ML Workflows",
@@ -5063,33 +5063,33 @@
   },
   {
     "id": "mla-c01-d3-021",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-target-variant-header",
     "title": "Send Inference Requests to a Specified Variant",
-    "prompt": "You want to integration-test only a specific production variant of the same endpoint. Which specification is appropriate?",
+    "prompt": "The current version and a candidate version have been deployed as separate production variants on the same SageMaker AI real-time endpoint. Without changing the production traffic allocation, every integration-test request must be sent to the candidate version. Which value should be specified with InvokeEndpoint?",
     "choices": [
       {
         "id": "A",
-        "text": "Delete S3.",
-        "explanation": "This does not select an inference destination."
+        "text": "Specify the filename of the model being tested in TargetModel.",
+        "explanation": "This selects a model within a multi-model endpoint. It does not select a production variant on the same endpoint."
       },
       {
         "id": "B",
-        "text": "Specify TargetVariant in InvokeEndpoint.",
-        "explanation": "This selects a specific variant."
+        "text": "Specify the candidate variant name in TargetVariant.",
+        "explanation": "For this request, the specified variant takes precedence over the normal weighting, without changing the allocation to production users."
       },
       {
         "id": "C",
-        "text": "Change only the model name.",
-        "explanation": "This does not select a variant."
+        "text": "Specify a different identifier for each test in InferenceId.",
+        "explanation": "This value associates captured data with requests; it cannot specify the destination variant."
       },
       {
         "id": "D",
-        "text": "Delete the logs.",
-        "explanation": "This does not change traffic distribution."
+        "text": "Specify the candidate container name in TargetContainerHostname.",
+        "explanation": "This selects a target in a configuration that calls multiple containers directly; it does not override allocation among variants."
       }
     ],
     "correct": [
@@ -5100,7 +5100,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "TargetVariant specifies the production variant to invoke.",
+      "reason": "The desired target is a variant within the endpoint. Specifying the destination with TargetVariant for each invocation avoids changing the normal traffic distribution.",
       "concept": "Explicit testing of an endpoint variant"
     },
     "categoryLabel": "ML Workflow Deployment and Orchestration",

@@ -283,31 +283,31 @@
   },
   {
     "id": "dea-c01-practice-07",
-    "revision": 1,
+    "revision": 2,
     "category": "データ取り込み・変換・運用",
     "version": "オリジナル模試 2026-11",
     "title": "Ungeordnete Aktualisierungen für denselben Schlüssel",
-    "prompt": "Änderungsereignisse aus einer Quelle werden in Apache Iceberg aufgenommen. Primärschlüssel können doppelt vorkommen, Ereignisse können ungeordnet eintreffen, und jede Zeile enthält eine monoton steigende Sequenz von der Quelle. Wie lässt sich verhindern, dass eine alte erneute Zustellung einen aktualisierten Wert zurücksetzt?",
+    "prompt": "In Athena werden Änderungsereignisse für Bestellungen auf eine Iceberg-Tabelle angewendet. Jede Bestellung hat eine Versionsnummer, die bei jeder Aktualisierung steigt. Ein Batch mit mehreren Bestellungen kann mehrere Änderungen für dieselbe Bestellung sowie alte, bereits am Vortag angewendete Ereignisse enthalten. Wie lässt sich der aktuellste Zustand jeder Bestellung erhalten?",
     "choices": [
       {
         "id": "A",
-        "text": "Nur anhand des Schlüssels deduplizieren und die zuerst eingetroffene Änderung übernehmen",
-        "explanation": "Dadurch würde eine später eintreffende, gültige Änderung verworfen."
+        "text": "Die zur Bestell-ID passende Iceberg-Zeile nur dann mit MERGE aktualisieren, wenn die Verarbeitungszeit des eingetroffenen Ereignisses neuer ist.",
+        "explanation": "Die Verarbeitungszeit zur Bestimmung der Aktualität kann dazu führen, dass ein später eingetroffenes altes Ereignis fälschlich akzeptiert wird. Diese Vorgehensweise ist nur geeignet, wenn die Reihenfolge des Eintreffens als korrekte Reihenfolge der Aktualisierungen gelten kann."
       },
       {
         "id": "B",
-        "text": "Im Staging-Bereich je Schlüssel die maximale Sequenz beibehalten und nur dann mit MERGE aktualisieren, wenn sie neuer als die vorhandene Sequenz ist",
-        "explanation": "Damit lassen sich sowohl Konflikte innerhalb eines Batches als auch alte erneute Zustellungen zwischen Batches behandeln."
+        "text": "Im Staging für jede Bestell-ID die höchste Versionsnummer behalten und nur dann mit MERGE aktualisieren, wenn sie höher als die vorhandene Versionsnummer ist.",
+        "explanation": "Dadurch wird die fachliche Versionsnummer je Bestell-ID verglichen und nur eine Änderung angewendet, die neuer als der vorhandene Wert ist. So werden Rücksetzungen durch eine Ankunft außerhalb der Reihenfolge oder durch alte erneute Zustellungen verhindert."
       },
       {
         "id": "C",
-        "text": "Jedes Mal alles mit INSERT einfügen und die Abfragen der Leser nicht ändern",
-        "explanation": "Leser könnten den alten und den neuen Wert desselben Schlüssels nicht unterscheiden."
+        "text": "Die Quelle einschließlich doppelter Ereignisse unverändert verwenden und die passende Zeile immer mit MERGE aktualisieren.",
+        "explanation": "Athena schlägt fehl, wenn mehrere Quellzeilen in MERGE auf dieselbe Zielzeile passen. Außerdem gibt es keine Bedingung, die verhindert, dass eine alte Zeile die Zielzeile bei einer späteren Ausführung überschreibt."
       },
       {
         "id": "D",
-        "text": "Den Datensatz mit der neuesten Empfangszeit bedingungslos anwenden",
-        "explanation": "Der zuletzt eingetroffene Datensatz ist nicht zwangsläufig die neueste Änderung in der Quelle."
+        "text": "Über alle Bestell-IDs hinweg nur die höchste Versionsnummer behalten und nur dann mit MERGE aktualisieren, wenn diese Version höher als der vorhandene Wert ist.",
+        "explanation": "Der Vergleich mit dem Höchstwert ist grundsätzlich verwendbar. Werden jedoch alle Bestell-IDs gemeinsam aggregiert, gehen Ereignisse anderer Bestell-IDs verloren. Geeignet ist dies, wenn alle Ereignisse zu einer einzigen Bestell-ID gehören."
       }
     ],
     "correct": [
@@ -318,7 +318,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Damit lassen sich sowohl Konflikte innerhalb eines Batches als auch alte erneute Zustellungen zwischen Batches behandeln.",
+      "reason": "Fassen Sie zunächst die Aktualisierungen jeder Bestellung innerhalb des Batches zu einem Ereignis zusammen und vergleichen Sie es anschließend mit der gespeicherten Version. Wenn Sie in beiden Schritten die Versionsnummer statt der Ankunftsreihenfolge verwenden, kann ein verspätet eingetroffenes Ereignis die aktuellste Zeile nicht zurücksetzen.",
       "concept": "Verarbeitungszeit und fachliche Aktualisierungsreihenfolge müssen getrennt werden; außerdem ist die auf jede Zielzeile angewendete Version zu speichern."
     },
     "examDomain": "データの取り込みと変換",
@@ -14352,33 +14352,33 @@
   },
   {
     "id": "dea-c01-d3-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "athena-get-query-execution-queue-versus-engine-time",
     "title": "Abfragewartezeit und Verarbeitungszeit trennen",
-    "prompt": "Eine SQL-Abfrage benötigt in der Athena-Konsole sehr lange. Bevor Sie das SQL neu schreiben, möchten Sie anhand der Informationen derselben Ausführungs-ID feststellen, ob die Wartezeit bis zum Start oder die tatsächliche Verarbeitungszeit zugenommen hat. Was sollten Sie vergleichen?",
+    "prompt": "In Athena wird jeden Morgen dasselbe SQL ausgeführt. Heute hat sich die Zeit bis zum Abschluss verlängert. Sie möchten den Einfluss einer Überlastung von einer Verzögerung bei der eigentlichen SQL-Verarbeitung unterscheiden. Die Zeit für die Planung soll in der Verarbeitungszeit enthalten sein, die Nachverarbeitung zum Zurückgeben der Ergebnisse jedoch nicht. Welches Wertepaar aus QueryExecutionStatistics sollten Sie über die Ausführungen hinweg vergleichen?",
     "choices": [
       {
         "id": "A",
-        "text": "Nur die angezeigte Startzeit aus dem Abfrageverlauf entfernen.",
-        "explanation": "Damit werden weder die Wartezeit in der Warteschlange noch die Ausführungszeit gemessen."
+        "text": "QueryQueueTimeInMillis und QueryPlanningTimeInMillis",
+        "explanation": "Damit lassen sich Wartezeit und Planungszeit getrennt untersuchen, aber die Verarbeitungszeit gemäß dem Plan ist nicht enthalten."
       },
       {
         "id": "B",
-        "text": "Nur die Größe der S3-Ausgabedatei als Wartezeit betrachten.",
-        "explanation": "Damit lässt sich die verstrichene Zeit der einzelnen Ausführungsphasen nicht ermitteln."
+        "text": "ServicePreProcessingTimeInMillis und EngineExecutionTimeInMillis",
+        "explanation": "Die Verarbeitungszeit der Engine ist ersichtlich, aber die Vorverarbeitungszeit des Dienstes und die Wartezeit in der Warteschlange werden getrennt aufgezeichnet."
       },
       {
         "id": "C",
-        "text": "QueryQueueTimeInMillis und EngineExecutionTimeInMillis in den Ausführungsstatistiken der betreffenden Ausführung vergleichen.",
-        "explanation": "Damit lassen sich die Wartezeit vor der Verarbeitung und die Verarbeitungszeit der Engine trennen."
+        "text": "QueryQueueTimeInMillis und EngineExecutionTimeInMillis",
+        "explanation": "Damit können Sie die Wartezeit bis zur Ausführung getrennt von der Verarbeitungszeit der Engine vergleichen, die die Planungszeit einschließt."
       },
       {
         "id": "D",
-        "text": "Nur die Anzahl der gelesenen Tabellen vergleichen.",
-        "explanation": "Damit lassen sich Verzögerungen bei der Ausführungsplanung nicht erkennen."
+        "text": "QueryQueueTimeInMillis und TotalExecutionTimeInMillis",
+        "explanation": "Die Gesamtzeit umfasst die Wartezeit in der Warteschlange und die Verarbeitung zum Zurückgeben der Ergebnisse und zeigt daher nicht ausschließlich die Verarbeitungszeit der Engine."
       }
     ],
     "correct": [
@@ -14389,7 +14389,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Die Statistiken zur Abfrageausführung in Athena enthalten die Zeit in der Abfragewarteschlange und die Ausführungszeit der Engine.",
+      "reason": "Vergleichen Sie für jede Ausführung die Wartezeit in der Warteschlange und die Verarbeitungszeit der Engine. Letztere enthält bereits die Planungszeit. Addieren Sie diese daher nicht noch einmal.",
       "concept": "Anhand der Ergebnisgröße allein lässt sich nicht messen, wie lange die Abfrage vor dem Start gewartet hat."
     },
     "categoryLabel": "Datenbetrieb und Support",

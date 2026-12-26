@@ -1257,33 +1257,33 @@
   },
   {
     "id": "mla-c01-d2-009",
-    "revision": 1,
+    "revision": 2,
     "category": "MLモデルの開発",
     "examDomain": "MLモデルの開発",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "hpo-logarithmic-hyperparameter-range",
     "title": "使用 HPO 按对数尺度搜索学习率",
-    "prompt": "候选学习率从 0.0001 到 1，跨越多个数量级。希望为较小的值分配足够多的搜索点。应使用哪项设置？",
+    "prompt": "在 SageMaker AI 自动模型调优中，在 0.0001 到 0.1 之间搜索学习率。希望明确为 0.0001 到 0.001 的范围分配与 0.01 到 0.1 的范围相同的搜索宽度。应为连续值范围指定哪种尺度？",
     "choices": [
       {
         "id": "A",
-        "text": "更改 endpoint 的最小容量。",
-        "explanation": "这与 Training HPO 无关。"
+        "text": "将 ScalingType 设置为 Linear。",
+        "explanation": "可以线性搜索整个范围，但当范围跨越多个数量级时，搜索点会偏向较大的值，因此难以充分搜索较小的学习率。"
       },
       {
         "id": "B",
-        "text": "使用 logarithmic scaling type 定义 HPO 的 continuous range。",
-        "explanation": "这可以按对数尺度搜索跨越不同数量级的值。"
+        "text": "将 ScalingType 设置为 Logarithmic。",
+        "explanation": "对于大于 0 且跨越多个数量级的连续值，可以按对数尺度进行搜索，从而根据范围为较小的学习率分配搜索点。"
       },
       {
         "id": "C",
-        "text": "将候选值限制为 0 和 1。",
-        "explanation": "这不会搜索有效的中间值。"
+        "text": "将 ScalingType 设置为 Auto。",
+        "explanation": "可以让 SageMaker 自动选择尺度，但这没有明确指定本场景中充分搜索较小值所需的尺度。"
       },
       {
         "id": "D",
-        "text": "将模型 artifact 名称设为对数形式。",
-        "explanation": "这不会更改搜索空间。"
+        "text": "将 ScalingType 设置为 ReverseLogarithmic。",
+        "explanation": "当需要更细致地检查接近上限 1 的值时使用这种尺度。本例关注的是接近 0 的值之间的数量级差异。"
       }
     ],
     "correct": [
@@ -1294,7 +1294,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "logarithmic scaling type 会按对数尺度搜索连续参数。",
+      "reason": "由于学习率大于 0，且候选值跨越多个数量级，因此应使用对数尺度而不是线性尺度进行搜索。因此，应将 continuous range 与 logarithmic scaling type 结合使用。",
       "concept": "SageMaker HPO 对数范围"
     },
     "categoryLabel": "ML 模型开发",
@@ -1874,33 +1874,33 @@
   },
   {
     "id": "mla-c01-d3-005",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-async-zero-backlog-step-scaling",
     "title": "从零个实例开始处理第一个异步推理请求",
-    "prompt": "SageMaker 异步推理端点会在夜间缩减到 0 个实例。白天的第一个请求会留在队列中，直到后续请求增加后才开始处理。要在保留现有积压目标跟踪和缩减到 0 个实例的前提下，使少量请求也能触发启动，应进行哪项更改？",
+    "prompt": "在 SageMaker 异步推理中，夜间会将实例数缩减到零。仅进行积压目标跟踪会导致早上的少量请求需要等待。哪种方法可以保持正常控制，并且仅在存在等待处理的请求且运行中的实例数为零时额外触发扩容？",
     "choices": [
       {
         "id": "A",
-        "text": "当实例 CPU 使用率超过 80% 时启动实例。",
-        "explanation": "实例数为 0 时没有可处理请求的实例，因此无法通过 CPU 使用率检测队列积压。"
+        "text": "将最小实例数设置为 1，并保留现有的目标跟踪。",
+        "explanation": "这样可以避免等待启动，但夜间也会至少保持一个实例。"
       },
       {
         "id": "B",
-        "text": "仅缩短目标跟踪扩展的冷却时间。",
-        "explanation": "这会影响启动后的连续扩展操作，但不会配置在满足触发条件前先启动一个实例。"
+        "text": "将最小实例数设置为 0，并在每天早上的固定时间增加一个实例。",
+        "explanation": "如果使用开始时间固定，可以提前启动实例，但没有请求的日子也会启动实例。"
       },
       {
         "id": "C",
-        "text": "创建监控 HasBacklogWithoutCapacity 的 CloudWatch 警报，并使用步进扩展将实例数增加到至少 1 个。",
-        "explanation": "该方式可以检测存在积压但没有处理容量的状态，并在通常的目标跟踪作出响应前启动实例。"
+        "text": "当 HasBacklogWithoutCapacity 为 1 时，使用分步扩展增加一个实例。",
+        "explanation": "当有等待处理的请求且没有可处理请求的实例时，该方法会促使启动，并且可以与现有的目标跟踪结合使用。"
       },
       {
         "id": "D",
-        "text": "始终将最小实例数设置为 1 个。",
-        "explanation": "这可以处理第一个请求，但无法保留缩减到 0 个实例的要求。"
+        "text": "当 HasBacklogWithoutCapacity 为 0 时，使用分步扩展增加一个实例。",
+        "explanation": "当请求正在等待且实例数为零时，该指标为 1，因此触发警报的值设反了。"
       }
     ],
     "correct": [
@@ -1911,7 +1911,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "除通常的积压目标跟踪外，还应通过 HasBacklogWithoutCapacity 检测 0 个实例时的未处理请求，并执行首次扩展。",
+      "reason": "要处理低于目标跟踪阈值的少量请求，应根据同时表示存在等待请求和缺少处理能力的指标，额外配置扩展。",
       "concept": "从 0 个实例启动异步推理"
     },
     "categoryLabel": "ML 工作流部署与编排",
@@ -4828,33 +4828,33 @@
   },
   {
     "id": "mla-c01-d3-016",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-pipeline-step-cache-ttl",
     "title": "缓存并重复使用相同的预处理结果",
-    "prompt": "使用相同的输入和设置重复运行 Pipeline。希望仅在一段时间内重复使用 Processing 结果，期限过后重新运行该步骤。应使用哪项设置？",
+    "prompt": "SageMaker Pipelines 使用 Processing 步骤和 Training 步骤，分别执行每天运行的预处理和训练。在输入和设置相同的情况下，希望预处理重用最近 72 小时内的成功结果，而训练每次都重新执行。应如何配置步骤缓存？",
     "choices": [
       {
         "id": "A",
-        "text": "启用 step cache，并设置 ExpireAfter TTL。",
-        "explanation": "可以配置缓存过期时间。"
+        "text": "仅对 Processing 启用，并将 ExpireAfter 设置为 3d。",
+        "explanation": "这样可将重用限制在预处理，并设置相当于 72 小时的 3 天过期时间。"
       },
       {
         "id": "B",
-        "text": "删除 S3。",
-        "explanation": "这样无法重复使用结果。"
+        "text": "仅对 Processing 启用，并将 ExpireAfter 设置为 1d。",
+        "explanation": "训练每次都会执行，但预处理的成功结果在超过 24 小时后将无法再重用。"
       },
       {
         "id": "C",
-        "text": "停止日志记录。",
-        "explanation": "这样不会重复使用 step 结果。"
+        "text": "同时对 Processing 和 Training 启用，并将两者的 ExpireAfter 都设置为 3d。",
+        "explanation": "当输入和其他设置匹配时，训练结果也会被重用，因此不符合每次都重新训练的要求。"
       },
       {
         "id": "D",
-        "text": "更改模型名称。",
-        "explanation": "这样不会设置 TTL。"
+        "text": "仅对 Training 启用，并将 ExpireAfter 设置为 3d。",
+        "explanation": "重用对象是训练，而预处理即使输入相同也会每次执行。"
       }
     ],
     "correct": [
@@ -4865,7 +4865,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelines 提供 step cache 和 ExpireAfter。",
+      "reason": "缓存按步骤分别配置。应对 Processing 步骤启用缓存，以便在过期时间内重用匹配的成功结果；对 Training 步骤禁用缓存，以便每次都执行训练。",
       "concept": "管理 Pipeline step cache 的 TTL"
     },
     "categoryLabel": "部署和编排 ML 工作流",
@@ -4969,33 +4969,33 @@
   },
   {
     "id": "mla-c01-d3-019",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-cloudformation-endpoint-config-reference",
     "title": "使用 IaC 明确引用 endpoint 配置",
-    "prompt": "使用 CloudFormation 创建 SageMaker endpoint。除已注册模型的批准之外，还希望明确指定要使用的 EndpointConfig，以确保部署具有可复现性。应使用哪项资源引用？",
+    "prompt": "在同一个 CloudFormation 模板中创建名为 Model 的模型和名为 ServingConfig 的端点配置。物理名称会自动生成。参数 ExistingConfigName 中包含旧环境的配置名称。这次要使用新配置，并根据引用关系确定端点的创建顺序。EndpointConfigName 应指定什么？",
     "choices": [
       {
         "id": "A",
-        "text": "仅将模型名称写入 endpoint。",
-        "explanation": "未指定 endpoint 配置。"
+        "text": "为 EndpointConfigName 指定 !GetAtt Model.ModelName。",
+        "explanation": "这会获取模型名称。端点需要的是汇总模型和实例配置的配置名称，而不是模型名称本身。"
       },
       {
         "id": "B",
-        "text": "引用 CloudTrail 日志。",
-        "explanation": "这不是 IaC 配置。"
+        "text": "为 EndpointConfigName 指定 !Ref ExistingConfigName。",
+        "explanation": "参数可以传入另一个环境中已创建的配置名称以便复用，但它不会引用这次创建的新配置。"
       },
       {
         "id": "C",
-        "text": "覆盖构件。",
-        "explanation": "这会降低配置的可复现性。"
+        "text": "为 EndpointConfigName 指定 !Ref ServingConfig。",
+        "explanation": "此资源的 Ref 返回配置的 ARN，不能用于需要配置名称的属性。"
       },
       {
         "id": "D",
-        "text": "在 AWS::SageMaker::Endpoint 的 EndpointConfigName 中引用 EndpointConfig。",
-        "explanation": "创建 endpoint 时需要指定 EndpointConfig。"
+        "text": "为 EndpointConfigName 指定 !GetAtt ServingConfig.EndpointConfigName。",
+        "explanation": "配置的 EndpointConfigName 属性会返回自动生成的配置名称。通过 GetAtt 引用还会传递创建顺序依赖关系。"
       }
     ],
     "correct": [
@@ -5006,7 +5006,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudFormation Endpoint 资源要求提供 EndpointConfigName。",
+      "reason": "AWS::SageMaker::EndpointConfig 的 Ref 返回 ARN。需要配置名称时，应使用 Fn::GetAtt 获取 EndpointConfigName 属性。",
       "concept": "使用 CloudFormation 引用 endpoint 配置"
     },
     "categoryLabel": "部署和编排 ML 工作流",
@@ -5063,33 +5063,33 @@
   },
   {
     "id": "mla-c01-d3-021",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-target-variant-header",
     "title": "将推理请求发送到指定变体",
-    "prompt": "你希望仅对同一 endpoint 的特定 production variant 进行集成测试。应使用哪种指定方式？",
+    "prompt": "已将当前版本和候选版本作为不同的生产变体部署到同一个 SageMaker AI 实时端点。在不改变生产流量分配的情况下，必须将集成测试的每个请求发送到候选版本。应在 InvokeEndpoint 中指定哪个值？",
     "choices": [
       {
         "id": "A",
-        "text": "删除 S3。",
-        "explanation": "这不会选择推理目标。"
+        "text": "在 TargetModel 中指定要测试的模型文件名。",
+        "explanation": "这是在多模型端点中选择模型的指定方式，不是选择同一端点中生产变体的指定方式。"
       },
       {
         "id": "B",
-        "text": "在 InvokeEndpoint 中指定 TargetVariant。",
-        "explanation": "这样可以选择特定的变体。"
+        "text": "在 TargetVariant 中指定候选变体的名称。",
+        "explanation": "对于此请求，指定的变体优先于正常权重分配，同时不会改变面向生产用户的流量分配。"
       },
       {
         "id": "C",
-        "text": "仅更改模型名称。",
-        "explanation": "这不会选择变体。"
+        "text": "在 InferenceId 中为每次测试指定不同的标识符。",
+        "explanation": "该值用于关联捕获的数据与请求，不能用于指定目标变体。"
       },
       {
         "id": "D",
-        "text": "删除日志。",
-        "explanation": "这不会改变流量分配。"
+        "text": "在 TargetContainerHostname 中指定候选容器的名称。",
+        "explanation": "这是在直接调用多个容器的配置中选择目标的指定方式，不会覆盖变体之间的流量分配。"
       }
     ],
     "correct": [
@@ -5100,7 +5100,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "TargetVariant 用于指定要调用的 production variant。",
+      "reason": "所需目标是端点内的一个变体。对每次调用使用 TargetVariant 指定目标，即可无需改变正常的流量分配。",
       "concept": "显式测试 endpoint 变体"
     },
     "categoryLabel": "ML 工作流部署与编排",

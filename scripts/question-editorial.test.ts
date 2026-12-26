@@ -63,3 +63,19 @@ test('scenario quantities never override an explicit selection count', () => {
     expect(assess({ ...multi, prompt }, multi, locale).deductions['prompt.count']).toBe(30);
   }
 });
+
+test('mixed-script words in translated choices and explanations cannot pass', () => {
+  const q = structuredClone(single);
+  q.choices[0].text = 'Sommarе il numero di prove';
+  expect(assess(q, single, 'it').deductions['answer.script']).toBe(25);
+  q.choices[0].text = 'Sommare il numero di prove';
+  q.choices[1].explanation = '不能将多个区域 объедин合在一起。';
+  expect(assess(q, single, 'zh-CN').deductions['answer.script']).toBe(25);
+  q.choices[1].explanation = '不能合并多个区域。';
+  q.prompt = 'Si queda хотя sea un permiso, ¿qué ocurre?';
+  expect(assess(q, single, 'es').deductions['prompt.script']).toBe(25);
+  q.prompt = 'Si queda algún permiso, ¿qué ocurre?';
+  const score = assess(q, single, 'es');
+  expect(score.deductions['prompt.script']).toBeUndefined();
+  expect(score.deductions['answer.script']).toBeUndefined();
+});

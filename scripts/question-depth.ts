@@ -8,6 +8,7 @@ export type DepthReview = {
   bank: string;
   level: number;
   distractors: string;
+  alternatives?: string[][];
   contrast: string;
   refs: string[];
   explanation: number[];
@@ -18,6 +19,28 @@ export type DepthReview = {
 type Register = { reviewed: Record<string, DepthReview>; unreviewed: Record<string, string> };
 export const fingerprint = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+// 順序・対応は一つの要素を単独で誤答扱いせず、実際に提出できる解答列を比較する。
+export function alternatives(q: Question) {
+  if (!q.format) return undefined;
+  const correct = q.correct;
+  assert(correct.length >= 3 && new Set(correct).size === correct.length, q.id);
+  const last = correct.length - 1;
+  const pairs = [
+    [0, 1],
+    [1, 2],
+    [0, last],
+  ];
+  const variants = pairs.map(([left, right]) => {
+    const draft = [...correct];
+    [draft[left], draft[right]] = [draft[right], draft[left]];
+    return draft;
+  });
+  for (const { id } of q.choices) {
+    if (!correct.includes(id)) variants.push([...correct.slice(0, last), id]);
+  }
+  return variants;
+}
 
 export function validateDepth(q: Question, review: DepthReview) {
   const { distractors, explanation, level, refs } = review;
@@ -33,15 +56,19 @@ export function validateDepth(q: Question, review: DepthReview) {
       q.id,
     );
   }
-  assert.equal(distractors.length, q.choices.length, q.id);
+  const variants = alternatives(q);
+  assert.deepEqual(review.alternatives, variants, q.id);
+  const keys = variants?.map(() => false) ?? q.choices.map((c) => q.correct.includes(c.id));
+  assert.equal(distractors.length, keys.length, q.id);
   let points = 0;
   let count = 0;
-  for (const [index, choice] of q.choices.entries()) {
+  for (const [index, isAnswer] of keys.entries()) {
     const grade = distractors[index];
-    if (q.correct.includes(choice.id)) {
+    if (isAnswer) {
       assert.equal(grade, '-', q.id);
     } else {
-      assert(grade === '1' || grade === '2', `${q.id} 誤答 ${choice.id} の根拠を再確認してください`);
+      const option = variants?.[index].join('→') ?? q.choices[index].id;
+      assert(grade === '1' || grade === '2', `${q.id} 誤答 ${option} の根拠を再確認してください`);
       points += Number(grade);
       count++;
     }

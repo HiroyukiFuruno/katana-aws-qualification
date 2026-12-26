@@ -61,6 +61,14 @@ export function assess(q: Question, original: Question, locale: Locale) {
   const ids = choices.map((choice) => choice.id);
   const texts = choices.map((choice) => choice.text);
   const explanations = choices.map((choice) => choice.explanation);
+  // 現在の配信言語にキリル文字を使う言語はない。見た目が似ている文字の混入も検出する。
+  const cyrillic = /\p{Script=Cyrillic}/u;
+  if ([q.title, prompt, ...(q.prompts ?? []).map((p) => p.text)].some((s) => cyrillic.test(s)))
+    stem('script', 25);
+  if (
+    [...texts, ...explanations, learning?.reason, learning?.concept].some((s) => s && cyrillic.test(s))
+  )
+    response('script', 25);
   const compact = /^(?:ja|zh-|ko)/u.test(locale);
   if (normalize(prompt).length < (compact ? 25 : 45) || normalize(prompt) === normalize(q.title))
     stem('context', 25);

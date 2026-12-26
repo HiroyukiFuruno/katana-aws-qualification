@@ -1,0 +1,140 @@
+[
+  {
+    "id": "sap-c03-full-ops-composite-dependent-signal",
+    "revision": 1,
+    "category": "運用上の優秀性・自動化",
+    "similarityGroup": "composite-dependent-signal",
+    "version": "SAP-C03 オリジナル模試 2026-11",
+    "title": "仅在相关故障同时发生时通知",
+    "prompt": "分别监控某支付 API 的错误率和延迟。希望保留每个告警的状态转换以供调查，但仅当两个告警都处于 ALARM 状态时通知值班人员。可以修改这两个现有告警，并且它们配置在同一账户和区域中。哪种做法无需添加新的通知判断代码即可满足要求？",
+    "choices": [
+      {
+        "id": "A",
+        "text": "让两个现有告警都直接通知同一个 SNS 主题",
+        "explanation": "任一告警单独进入 ALARM 状态时，也会收到通知。"
+      },
+      {
+        "id": "B",
+        "text": "仅为其中一个告警添加 SNS 操作，并将另一个保留为历史记录",
+        "explanation": "通知只取决于一个告警的状态，因此无法实现 AND 条件。"
+      },
+      {
+        "id": "C",
+        "text": "对两个值求平均，并将它们替换为一个标准告警",
+        "explanation": "这会混合单位不同的指标，并丢失独立的告警状态和相关性条件。"
+      },
+      {
+        "id": "D",
+        "text": "创建一个 CloudWatch 复合告警，对现有告警的 ALARM 状态执行 AND 运算，并仅由该告警发送通知",
+        "explanation": "该告警会保留子告警状态并评估共同条件，从而仅在满足条件时通知值班人员。"
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html",
+      "label": "AWS公式ドキュメント"
+    },
+    "learning": {
+      "reason": "将基于两个现有告警状态的 AND 条件汇总到一个告警中，并将通知目标配置在复合告警上。",
+      "concept": "复合告警评估的是子告警的状态；它不会对指标值求平均，也不会判断同一数据点是否同时越过阈值。"
+    },
+    "categoryLabel": "卓越运营与自动化",
+    "examDomainLabel": "卓越运营与自动化",
+    "versionLabel": "SAP-C03 原创模拟考试 2026-11",
+    "sourceLabel": "AWS 官方文档"
+  },
+  {
+    "id": "sap-c03-full-arch-018",
+    "revision": 2,
+    "category": "クラウドアーキテクチャ",
+    "similarityGroup": "centralized-egress-policy",
+    "version": "オリジナル模試 2026-11",
+    "title": "面向组织的出站流量筛选",
+    "prompt": "您希望集中控制多个账户中私有子网的互联网出站流量，并采用允许列表方式。您需要进行有状态检查，并基于 TLS SNI 和 HTTP 域名实施控制；还希望将规则和策略自动应用到整个组织，包括新账户。您不希望运维第三方防火墙的操作系统或集群。哪种架构最合适？",
+    "choices": [
+      {
+        "id": "A",
+        "text": "在每个 EC2 实例的安全组中编写 FQDN 规则",
+        "explanation": "安全组不提供基于域名的出站筛选或 TLS 检查。"
+      },
+      {
+        "id": "B",
+        "text": "将 VPC Flow Logs 存储到 S3",
+        "explanation": "这只能提供事后可见性，不能允许或阻止出站流量。"
+      },
+      {
+        "id": "C",
+        "text": "在检查 VPC 中部署 AWS Network Firewall，并通过 Firewall Manager 的集中式 Network Firewall 策略将其应用于整个组织",
+        "explanation": "Network Firewall 提供有状态检查和基于域名的出站过滤；Firewall Manager 可将一致的 Network Firewall 策略应用于 AWS Organizations 中现有及新加入的目标资源。"
+      },
+      {
+        "id": "D",
+        "text": "删除指向 Internet Gateway 的路由",
+        "explanation": "这会阻止所有出站流量，无法根据允许列表放行所需通信。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/waf/latest/developerguide/fms-starting.html",
+      "label": "AWS Firewall Manager 開発者ガイド"
+    },
+    "learning": {
+      "reason": "Network Firewall 提供托管式有状态检查和基于域名的出站过滤，而 Firewall Manager 可帮助在 AWS Organizations 中一致地部署策略。",
+      "concept": "基于域名的允许列表控制不同于解密 TLS 载荷。还需配置经过检查 VPC 的路由、Firewall Manager 策略的适用范围以及自动修复。"
+    },
+    "categoryLabel": "云架构",
+    "examDomainLabel": "云架构",
+    "versionLabel": "原创模拟考试 2026-11",
+    "sourceLabel": "AWS Firewall Manager 开发人员指南"
+  },
+  {
+    "id": "sap-c03-full-sec-005",
+    "revision": 1,
+    "category": "セキュリティ・コンプライアンス・ガバナンス",
+    "similarityGroup": "sapsec-kms-encryption-context",
+    "version": "オリジナル模試 2026-11",
+    "title": "设置租户边界的解密",
+    "prompt": "某共享服务使用同一个对称加密 KMS 密钥为许多客户加密文档。解密时，客户 ID 和文档 ID 必须与加密时使用的值一致，否则不得解密。如何在不为每位客户增加密钥的情况下实现这一点？",
+    "choices": [
+      {
+        "id": "A",
+        "text": "将客户 ID 和文档 ID 放入加密上下文，并使用 kms:EncryptionContext 条件限制获准使用的上下文值。",
+        "explanation": "KMS 会将加密上下文作为附加认证数据（AAD）与密文绑定，并在解密时要求相同的键值对。策略条件可限制调用方获准使用的上下文值。"
+      },
+      {
+        "id": "B",
+        "text": "在密钥描述中记录客户 ID",
+        "explanation": "密钥描述不会作为授权条件进行评估。"
+      },
+      {
+        "id": "C",
+        "text": "只在文件名中包含客户 ID",
+        "explanation": "对象名称不是 KMS 解密授权条件。"
+      },
+      {
+        "id": "D",
+        "text": "为同一个密钥创建多个别名",
+        "explanation": "别名是密钥的另一个名称，不能强制执行每次操作的条件。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html",
+      "label": "AWS KMS: 暗号化コンテキスト"
+    },
+    "learning": {
+      "reason": "KMS 的认证加密会验证加密和解密时的上下文是否一致。策略条件则限制调用方获准使用的上下文值。",
+      "concept": "加密上下文不会被加密，而且会记录在日志中。因此只能使用非敏感且可公开的标识符，不要放入敏感信息。"
+    },
+    "categoryLabel": "安全性、合规性与治理",
+    "examDomainLabel": "安全性、合规性与治理",
+    "versionLabel": "原创模拟考试 2026-11",
+    "sourceLabel": "AWS KMS: 加密上下文"
+  }
+]

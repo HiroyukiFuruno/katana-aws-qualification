@@ -283,31 +283,31 @@
   },
   {
     "id": "dea-c01-practice-07",
-    "revision": 1,
+    "revision": 2,
     "category": "データ取り込み・変換・運用",
     "version": "オリジナル模試 2026-11",
     "title": "Out-of-Order Updates for the Same Key",
-    "prompt": "Change events from a source are ingested into Apache Iceberg. Primary keys can be duplicated, events can arrive out of order, and each row has a monotonically increasing source-side sequence. How can you prevent an old redelivery from rolling back a newer value?",
+    "prompt": "In Athena, you are applying order-change events to an Iceberg table. Each order has a version number that increases with every update. A batch containing multiple orders may include multiple changes for the same order, as well as old events that were already applied the previous day. How should you maintain the latest state for each order?",
     "choices": [
       {
         "id": "A",
-        "text": "Deduplicate using only the key and keep the first change to arrive",
-        "explanation": "This would discard a valid change that arrives later."
+        "text": "Update the Iceberg row matching the order ID with MERGE only when the processing time of the arriving event is newer.",
+        "explanation": "Using processing time to determine recency can incorrectly accept an old event that arrives later. This is appropriate only when arrival order can be considered the correct update order."
       },
       {
         "id": "B",
-        "text": "In staging, retain the maximum sequence for each key and update with MERGE only when it is newer than the existing sequence",
-        "explanation": "This handles both conflicts within the same batch and old redeliveries across batches."
+        "text": "In staging, retain the maximum version number for each order ID, and update with MERGE only when it is newer than the existing version number.",
+        "explanation": "This compares the business version number for each order ID and applies only changes newer than the existing value, preventing rollbacks caused by out-of-order arrival or old redeliveries."
       },
       {
         "id": "C",
-        "text": "INSERT everything every time without changing the reader's queries",
-        "explanation": "Readers could not distinguish the old and new values for the same key."
+        "text": "Use the source as-is, including duplicate events, and always update the matching row with MERGE.",
+        "explanation": "Athena MERGE fails when multiple source rows match the same target row. There is also no condition to prevent an old row from overwriting the target in a later run."
       },
       {
         "id": "D",
-        "text": "Unconditionally apply the record with the latest receive time",
-        "explanation": "The latest arrival is not necessarily the latest source-side change."
+        "text": "Retain only the maximum version number across all order IDs, and update with MERGE only when that version is newer than the existing value.",
+        "explanation": "The idea of comparing the maximum value can be used, but aggregating across all order IDs loses events for other order IDs. It is appropriate when all events belong to a single order ID."
       }
     ],
     "correct": [
@@ -318,7 +318,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "This handles both conflicts within the same batch and old redeliveries across batches.",
+      "reason": "First reduce the updates for each order to one event within the batch, then compare it with the stored version. Using the version number at both stages instead of relying on arrival order prevents a delayed event from rolling back the latest row.",
       "concept": "Separate processing time from business update order and retain the version applied to each target row."
     },
     "examDomain": "データの取り込みと変換",
@@ -14352,33 +14352,33 @@
   },
   {
     "id": "dea-c01-d3-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "athena-get-query-execution-queue-versus-engine-time",
     "title": "Separating Query Wait Time from Processing Time",
-    "prompt": "A SQL query takes a long time in the Athena console. Before rewriting the SQL, you want to determine from the information for the same execution ID whether the wait to start increased or the actual processing time increased. What should you compare?",
+    "prompt": "The same SQL runs every morning in Athena. This morning, the time until completion increased. You want to distinguish the effect of congestion from a delay in the SQL processing itself. Include planning time in the processing time, but exclude post-processing used to return the results. Which pair of values in QueryExecutionStatistics should you compare across runs?",
     "choices": [
       {
         "id": "A",
-        "text": "Only remove the displayed start time from the query history.",
-        "explanation": "This does not measure queue wait time or execution time."
+        "text": "QueryQueueTimeInMillis and QueryPlanningTimeInMillis",
+        "explanation": "These separate queue wait time from planning time, but do not include the time spent processing according to the plan."
       },
       {
         "id": "B",
-        "text": "Treat only the S3 output file size as the wait time.",
-        "explanation": "This does not provide elapsed time for each execution stage."
+        "text": "ServicePreProcessingTimeInMillis and EngineExecutionTimeInMillis",
+        "explanation": "Engine processing time can be determined, but time spent in the service preprocessing and queue is recorded separately."
       },
       {
         "id": "C",
-        "text": "Compare QueryQueueTimeInMillis and EngineExecutionTimeInMillis in the execution statistics for the target execution.",
-        "explanation": "This separates the wait before processing from engine processing time."
+        "text": "QueryQueueTimeInMillis and EngineExecutionTimeInMillis",
+        "explanation": "You can compare execution wait time separately from engine processing time, which includes planning time."
       },
       {
         "id": "D",
-        "text": "Compare only the number of tables read.",
-        "explanation": "This does not show delays in execution scheduling."
+        "text": "QueryQueueTimeInMillis and TotalExecutionTimeInMillis",
+        "explanation": "Total time includes queue wait and processing used to return the results, so it does not represent engine processing time alone."
       }
     ],
     "correct": [
@@ -14389,7 +14389,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Athena query execution statistics include the query queue time and engine execution time.",
+      "reason": "For each execution, obtain the queue wait time and engine processing time. Planning is included in engine processing time, so adding it separately would count it twice.",
       "concept": "The result size alone cannot measure how long the query waited before starting."
     },
     "categoryLabel": "Data Operations and Support",

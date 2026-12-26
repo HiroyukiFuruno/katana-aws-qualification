@@ -1,10 +1,10 @@
-import { starterCourse } from './starterCourse.ts';
 import { advancedNetworkingCourse } from './advancedNetworkingCourse.ts';
 import { aiBusinessStrategistCourse } from './aiBusinessStrategistCourse.ts';
 import type { Certification, Course } from './certificationTypes';
 import { generativeAiDeveloperCourse } from './generativeAiDeveloperCourse.ts';
 import { machineLearningEngineerCourse } from './machineLearningEngineerCourse.ts';
 import { securitySpecialtyCourse } from './securitySpecialtyCourse.ts';
+import { starterCourse } from './starterCourse.ts';
 
 const starterCourseIds = new Set(['clf-c02', 'sap-c03']);
 
@@ -18,6 +18,7 @@ export const developerCourse: Course = {
     'courses/dva-c02/mock-2026-11.json',
     'courses/dva-c03/archive-2026-11-21.json',
     'courses/dva-c03/archive-2026-12-26-depth.json',
+    'courses/dva-c03/archive-2026-12-26-full.json',
   ],
   examStorageId: 'dva-c02',
   exam: {
@@ -38,7 +39,11 @@ const cloudOpsMock = 'courses/soa-c03/full-mock-2026-11.json';
 export const cloudOpsCourse: Course = {
   practice: [{ path: cloudOpsMock, label: 'saaFull' }],
   mock: cloudOpsMock,
-  archives: ['courses/soa-c03/questions.json', 'courses/soa-c03/archive-2026-12-26-depth.json'],
+  archives: [
+    'courses/soa-c03/questions.json',
+    'courses/soa-c03/archive-2026-12-26-depth.json',
+    'courses/soa-c03/archive-2026-12-26-full.json',
+  ],
   exam: {
     minutes: 130,
     distribution: {
@@ -58,7 +63,11 @@ const dataEngineerMock = 'courses/dea-c01/full-mock-2026-11.json';
 const dataEngineerCourse: Course = {
   practice: [{ path: dataEngineerMock, label: 'saaFull' }],
   mock: dataEngineerMock,
-  archives: ['courses/dea-c01/questions.json', 'courses/dea-c01/archive-2026-12-26-depth.json'],
+  archives: [
+    'courses/dea-c01/questions.json',
+    'courses/dea-c01/archive-2026-12-26-depth.json',
+    'courses/dea-c01/archive-2026-12-26-full.json',
+  ],
   exam: {
     minutes: 130,
     distribution: {
@@ -77,7 +86,11 @@ const devOpsMock = 'courses/dop-c02/full-mock-2026-11.json';
 const devOpsCourse: Course = {
   practice: [{ path: devOpsMock, label: 'saaFull' }],
   mock: devOpsMock,
-  archives: ['courses/dop-c02/questions.json', 'courses/dop-c02/archive-2026-12-26-depth.json'],
+  archives: [
+    'courses/dop-c02/questions.json',
+    'courses/dop-c02/archive-2026-12-26-depth.json',
+    'courses/dop-c02/archive-2026-12-26-full.json',
+  ],
   exam: {
     minutes: 180,
     distribution: {

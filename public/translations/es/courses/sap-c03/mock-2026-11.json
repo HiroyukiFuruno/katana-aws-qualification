@@ -1517,32 +1517,32 @@
   },
   {
     "id": "sap-c03-full-ops-composite-dependent-signal",
-    "revision": 1,
+    "revision": 2,
     "category": "運用上の優秀性・自動化",
     "similarityGroup": "composite-dependent-signal",
     "version": "SAP-C03 オリジナル模試 2026-11",
     "title": "Notificar solo ante fallos correlacionados",
-    "prompt": "Se supervisan por separado la tasa de errores y la latencia de una API de pagos. Se quiere conservar las transiciones de estado de cada alarma para investigarlas, pero avisar al equipo de guardia solo cuando ambas alarmas estén en estado ALARM. Se pueden modificar las dos alarmas existentes, que están configuradas en la misma cuenta y región. ¿Qué método cumple el requisito sin añadir código para decidir las notificaciones?",
+    "prompt": "La alarma de tasa de errores de la API de pagos y la alarma de latencia conservan sus respectivas transiciones de estado para la investigación. El equipo de guardia debe recibir una notificación solo cuando ambas estén en estado ALARM, sin añadir código nuevo para decidir las notificaciones. ¿Qué método permite lograrlo en la misma cuenta y Región?",
     "choices": [
       {
         "id": "A",
-        "text": "Configurar las dos alarmas existentes para que envíen notificaciones directamente al mismo tema de SNS",
-        "explanation": "Se recibiría una notificación aunque cualquiera de las alarmas entrara por sí sola en estado ALARM."
+        "text": "Crear una alarma compuesta de CloudWatch que combine con OR los estados ALARM de las alarmas existentes y enviar notificaciones únicamente desde esa alarma.",
+        "explanation": "Puede enviar una notificación cuando cualquiera de las alarmas secundarias esté en ALARM, pero también notifica ante un fallo de una sola alarma, por lo que no exige que se cumplan ambas condiciones."
       },
       {
         "id": "B",
-        "text": "Añadir una acción de SNS a una sola alarma y conservar la otra para el historial",
-        "explanation": "La notificación dependería del estado de una sola alarma, por lo que no se aplicaría una condición AND."
+        "text": "Crear una alarma compuesta de CloudWatch que combine con AND los estados OK de las alarmas existentes y enviar notificaciones únicamente desde esa alarma.",
+        "explanation": "Puede evaluarse cuando ambas alarmas secundarias están en OK, pero su condición de estado es distinta del requisito de notificar solo cuando ambas están en ALARM."
       },
       {
         "id": "C",
-        "text": "Calcular la media de ambos valores y sustituirlos por una única alarma estándar",
-        "explanation": "Esto mezclaría métricas con unidades distintas y eliminaría los estados independientes de las alarmas y la condición de correlación."
+        "text": "Crear una alarma compuesta de CloudWatch que combine con AND los estados ALARM de las alarmas existentes y enviar notificaciones desde cada alarma secundaria.",
+        "explanation": "Aunque AND puede exigir que ambas alarmas estén en ALARM, enviar notificaciones desde las alarmas secundarias también notificaría una transición de estado individual, por lo que la fuente de notificaciones no quedaría consolidada en una sola alarma."
       },
       {
         "id": "D",
-        "text": "Crear una alarma compuesta de CloudWatch que combine con AND los estados ALARM de las alarmas existentes y configurar solo esa alarma para que envíe notificaciones",
-        "explanation": "Evalúa la condición conjunta y conserva los estados de las alarmas secundarias, por lo que limita las notificaciones al equipo de guardia."
+        "text": "Crear una alarma compuesta de CloudWatch que combine con AND los estados ALARM de las alarmas existentes y enviar notificaciones únicamente desde esa alarma.",
+        "explanation": "Una alarma compuesta evalúa los estados de las alarmas secundarias con AND y pasa a ALARM solo cuando ambas están en ALARM. Usar únicamente esa alarma como fuente de notificaciones cumple el requisito."
       }
     ],
     "correct": [
@@ -1553,7 +1553,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Agrupa en una alarma una condición AND basada en los estados de las dos alarmas existentes y configura el destino de las notificaciones en la alarma compuesta.",
+      "reason": "La clave es combinar con AND los estados ALARM de las alarmas secundarias y consolidar las notificaciones mediante la alarma compuesta, en lugar de volver a calcular las métricas de las alarmas secundarias.",
       "concept": "Una alarma compuesta evalúa los estados de las alarmas secundarias; no calcula la media de los valores de las métricas ni comprueba si se superaron los umbrales al mismo tiempo en un mismo punto de datos."
     },
     "categoryLabel": "Excelencia operativa y automatización",
@@ -2863,32 +2863,32 @@
   },
   {
     "id": "sap-c03-full-arch-018",
-    "revision": 2,
+    "revision": 3,
     "category": "クラウドアーキテクチャ",
     "similarityGroup": "centralized-egress-policy",
     "version": "オリジナル模試 2026-11",
-    "title": "Filtrado de salida para toda la organización",
-    "prompt": "Quiere controlar de forma centralizada mediante una lista de permitidos el tráfico saliente a Internet desde las subredes privadas de varias cuentas. Necesita inspección con estado y controles basados en nombres de dominio para TLS SNI y HTTP. También quiere que las reglas y políticas se apliquen automáticamente a toda la organización, incluidas las cuentas nuevas. No quiere operar el sistema operativo ni los clústeres de un firewall de terceros. ¿Qué arquitectura es la más adecuada?",
+    "title": "Centralizar la inspección en la ruta de salida de varias cuentas",
+    "prompt": "El tráfico de varias cuentas de la organización hacia Internet ya se enruta a través de la misma VPC de inspección. La organización quiere crear un AWS Network Firewall nuevo en la VPC de inspección y administrar sus reglas con AWS Firewall Manager. ¿Qué combinación de método de implementación y destino es adecuada?",
     "choices": [
       {
         "id": "A",
-        "text": "Escribir reglas FQDN en los grupos de seguridad de cada instancia EC2",
-        "explanation": "Los grupos de seguridad no ofrecen filtrado de salida basado en nombres de dominio ni inspección TLS."
+        "text": "Implementación distribuida con todas las VPC de producción como destino",
+        "explanation": "Esto proporcionaría un firewall para cada VPC de producción y no centralizaría la inspección en la VPC de inspección."
       },
       {
         "id": "B",
-        "text": "Almacenar los VPC Flow Logs en S3",
-        "explanation": "Esto ofrece visibilidad posterior, pero no permite ni bloquea el tráfico de salida."
+        "text": "Importación de un firewall existente con la VPC de inspección como destino",
+        "explanation": "Este método pone bajo administración un firewall que ya está en funcionamiento y no cumple el requisito de crear uno nuevo."
       },
       {
         "id": "C",
-        "text": "Implementar AWS Network Firewall en una VPC de inspección y aplicarlo a toda la organización mediante una política centralizada de Network Firewall en Firewall Manager",
-        "explanation": "Network Firewall proporciona inspección con estado y filtrado de salida basado en dominios, mientras que Firewall Manager puede aplicar una política coherente de Network Firewall a los recursos actuales y nuevos de AWS Organizations."
+        "text": "Implementación centralizada con la VPC de inspección como destino",
+        "explanation": "Esto crea un firewall en la VPC especificada y permite inspeccionar allí el tráfico centralizado."
       },
       {
         "id": "D",
-        "text": "Eliminar las rutas al Internet Gateway",
-        "explanation": "Esto detiene todo el tráfico de salida y no permite las comunicaciones necesarias según una lista de permitidos."
+        "text": "Implementación centralizada con una VPC de producción como destino",
+        "explanation": "Aunque solo se implementaría un firewall, no estaría situado en la ruta que reúne el tráfico de las demás cuentas."
       }
     ],
     "correct": [
@@ -2899,8 +2899,8 @@
       "label": "AWS Firewall Manager 開発者ガイド"
     },
     "learning": {
-      "reason": "Network Firewall proporciona inspección con estado administrada y filtrado de salida basado en dominios, mientras que Firewall Manager ayuda a implementar políticas coherentes en toda AWS Organizations.",
-      "concept": "El control mediante una lista de permitidos basada en nombres de dominio es distinto del descifrado de la carga útil TLS. Configure también las rutas a través de la VPC de inspección, el ámbito de la política de Firewall Manager y la corrección automática."
+      "reason": "El método de implementación depende de si la inspección se realiza por separado en cada VPC o de forma centralizada en un solo lugar. En este caso, se debe especificar la VPC de inspección situada en la ruta del tráfico como destino de la implementación centralizada.",
+      "concept": "Relación entre los métodos de implementación de Firewall Manager y las rutas de inspección"
     },
     "categoryLabel": "Arquitectura en la nube",
     "examDomainLabel": "Arquitectura en la nube",
@@ -3691,32 +3691,32 @@
   },
   {
     "id": "sap-c03-full-sec-005",
-    "revision": 1,
+    "revision": 2,
     "category": "セキュリティ・コンプライアンス・ガバナンス",
     "similarityGroup": "sapsec-kms-encryption-context",
     "version": "オリジナル模試 2026-11",
     "title": "Descifrado con límites entre inquilinos",
-    "prompt": "Un servicio compartido cifra documentos de muchos clientes con la misma clave KMS simétrica. El descifrado debe denegarse si el ID del cliente y el ID del documento no coinciden con los valores usados al cifrar. ¿Cómo se puede lograr esto sin crear más claves para cada cliente?",
+    "prompt": "Se utiliza la misma clave KMS de cifrado simétrico para los documentos de varios clientes. El descifrado debe permitirse únicamente cuando coincidan tanto el ID de cliente como el ID de documento utilizados durante el cifrado, y cuando el documento pertenezca a un cliente autorizado para el rol que realiza la llamada. Cada ID es un identificador que se puede registrar en los logs. ¿Qué configuración es adecuada?",
     "choices": [
       {
         "id": "A",
-        "text": "Incluya el ID del cliente y el ID del documento en el contexto de cifrado y use una condición kms:EncryptionContext para limitar los valores de contexto autorizados.",
-        "explanation": "KMS vincula el contexto de cifrado al texto cifrado como datos adicionales autenticados (AAD) y exige los mismos pares clave-valor al descifrar. Las condiciones de la política limitan los valores de contexto que pueden usar los llamadores."
+        "text": "Incluir ambos ID en el contexto de cifrado y comparar el ID de cliente autorizado en una condición de la política.",
+        "explanation": "El descifrado requiere el mismo contexto de cifrado utilizado durante el cifrado. Añadir una condición para el ID de cliente también limita el conjunto de clientes al que puede acceder el rol."
       },
       {
         "id": "B",
-        "text": "Registrar el ID del cliente en la descripción de la clave",
-        "explanation": "La descripción no se evalúa como condición de autorización."
+        "text": "Incluir el ID de cliente en el contexto de cifrado y registrar el ID de documento en el log de auditoría de la aplicación.",
+        "explanation": "Esto permite identificar al cliente, pero el ID de documento escrito en el log de auditoría no forma parte de la información que KMS comprueba durante el descifrado."
       },
       {
         "id": "C",
-        "text": "Incluir el ID del cliente solo en el nombre del archivo",
-        "explanation": "El nombre del objeto no es una condición de autorización de descifrado de KMS."
+        "text": "Incluir el ID de documento en el contexto de cifrado y registrar el ID de cliente en el log de auditoría de la solicitud.",
+        "explanation": "El ID de documento se comprueba, pero registrarlo únicamente en un log no permite limitar para qué clientes puede descifrar el rol."
       },
       {
         "id": "D",
-        "text": "Crear varios alias para la misma clave",
-        "explanation": "Un alias es otro nombre para una clave y no impone condiciones para cada operación."
+        "text": "Incluir ambos ID en el contexto de cifrado y conceder el mismo permiso de descifrado a los roles de todos los clientes.",
+        "explanation": "Si se pueden proporcionar los mismos valores, el rol de otro cliente también puede descifrar. La coincidencia del contexto por sí sola no determina el alcance permitido del rol."
       }
     ],
     "correct": [
@@ -3727,7 +3727,7 @@
       "label": "AWS KMS: 暗号化コンテキスト"
     },
     "learning": {
-      "reason": "El cifrado autenticado de KMS comprueba que los contextos usados al cifrar y descifrar coincidan. Las condiciones de la política restringen los valores de contexto permitidos para los llamadores.",
+      "reason": "La coincidencia del contexto de cifrado y la autorización del llamador se comprueban por separado. Restrinja los ID de cliente permitidos para el rol mediante una clave de condición como kms:EncryptionContext:customerId.",
       "concept": "El contexto de cifrado no se cifra y también queda registrado en los logs. Use únicamente identificadores no confidenciales que puedan hacerse públicos; nunca incluya información sensible."
     },
     "categoryLabel": "Seguridad, conformidad y gobernanza",

@@ -12,15 +12,25 @@ const read = (file: string) => parseQuestions(JSON.parse(readFileSync(`public/${
 
 test('a changed firewall premise gets a new revision while existing session references stay resolvable', () => {
   const previous = read(path)[0];
+  const intermediatePath = 'courses/sap-c03/archive-2026-12-26-full.json';
+  const intermediate = read(intermediatePath).find((question) => question.id === id);
+  assert(intermediate);
+  expect(intermediate.revision).toBe(2);
+  expect(intermediate.correct).toEqual(previous.correct);
+  expect(intermediate.prompt).toContain('TLS SNI');
   const current = read('courses/sap-c03/mock-2026-11.json').find((question) => question.id === id);
   assert(current, 'Current question revision is missing');
-  expect(current.revision).toBe(2);
+  expect(current.revision).toBe(3);
   expect(previous.id).toBe(id);
   expect(previous.revision).toBe(1);
   expect(current.correct).toEqual(previous.correct);
   expect(studyCourses.find((course) => course.id === 'sap-c03')?.course?.archives).toContain(path);
   const index = JSON.parse(readFileSync('public/learning-question-index.v1.json', 'utf8'));
   expect(index.questions[questionKey(previous)]).toEqual(['sap-c03', path]);
+  expect(studyCourses.find((course) => course.id === 'sap-c03')?.course?.archives).toContain(
+    intermediatePath,
+  );
+  expect(index.questions[questionKey(intermediate)]).toEqual(['sap-c03', intermediatePath]);
   expect(index.questions[questionKey(current)]).toEqual([
     'sap-c03',
     'courses/sap-c03/mock-2026-11.json',

@@ -283,31 +283,31 @@
   },
   {
     "id": "dea-c01-practice-07",
-    "revision": 1,
+    "revision": 2,
     "category": "データ取り込み・変換・運用",
     "version": "オリジナル模試 2026-11",
     "title": "同一键的乱序更新",
-    "prompt": "将源系统的变更事件提取到 Apache Iceberg 中。主键可能重复，事件可能乱序到达，并且每一行都有源端单调递增的序列号。如何防止旧的重新传送将更新后的值回滚？",
+    "prompt": "在 Athena 中，将订单变更事件应用到 Iceberg 表。每个订单都有一个会随每次更新递增的版本号。包含多个订单的批次可能收到同一订单的多个变更，也可能混入前一天已经应用过的旧事件。应如何保留每个订单的最新状态？",
     "choices": [
       {
         "id": "A",
-        "text": "仅按键去重，并采用最先到达的变更",
-        "explanation": "这样会丢弃之后到达的有效变更。"
+        "text": "仅当到达事件的处理时间较新时，才使用 MERGE 更新与订单 ID 匹配的 Iceberg 行。",
+        "explanation": "使用处理时间判断新旧，可能会错误地接受稍后到达的旧事件。只有在可以将到达顺序视为正确更新顺序时才适用。"
       },
       {
         "id": "B",
-        "text": "在暂存区按键保留最大序列号，仅在其新于现有序列号时使用 MERGE 更新",
-        "explanation": "这样既能处理同一批次内的冲突，也能处理批次之间的旧数据重新传送。"
+        "text": "在暂存阶段保留每个订单 ID 的最大版本号，并且仅当它比现有版本号更新时才使用 MERGE 更新。",
+        "explanation": "该方法比较每个订单 ID 的业务版本号，只应用比现有值更新的变更，因此可以防止乱序到达或旧事件重新传送导致的回退。"
       },
       {
         "id": "C",
-        "text": "每次都全部使用 INSERT，并且不修改读取方的查询",
-        "explanation": "读取方无法区分同一键的旧值和新值。"
+        "text": "直接使用包含重复事件的源，并始终使用 MERGE 更新匹配的行。",
+        "explanation": "当多个源行在 MERGE 中匹配同一个目标行时，Athena 会失败。此外，也没有条件防止旧行在后续运行中覆盖目标。"
       },
       {
         "id": "D",
-        "text": "无条件应用接收时间最新的记录",
-        "explanation": "最后到达的记录不一定是源系统中最新的变更。"
+        "text": "在所有订单 ID 中只保留最大的版本号，并且仅当该版本号比现有值更新时才使用 MERGE 更新。",
+        "explanation": "比较最大值的思路本身可以使用，但对所有订单 ID 汇总会丢失其他订单 ID 的事件。只有当所有事件都属于同一个订单 ID 时才适用。"
       }
     ],
     "correct": [
@@ -318,7 +318,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "这样既能处理同一批次内的冲突，也能处理批次之间的旧数据重新传送。",
+      "reason": "首先，在批次内将每个订单的更新汇总为一个事件，然后与已存储的版本进行比较。在两个阶段都使用版本号而不是依赖到达顺序，可以防止延迟到达的事件使最新行回退。",
       "concept": "将处理时间与业务更新时间顺序分开，并保留应用到目标行的版本。"
     },
     "examDomain": "データの取り込みと変換",
@@ -14352,33 +14352,33 @@
   },
   {
     "id": "dea-c01-d3-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "athena-get-query-execution-queue-versus-engine-time",
     "title": "区分查询等待时间和处理时间",
-    "prompt": "Athena 控制台中某个 SQL 查询耗时很长。在重写 SQL 之前，你希望根据同一个执行 ID 的信息判断，是启动前的等待时间增加了，还是实际处理时间增加了。应比较什么？",
+    "prompt": "在 Athena 中每天早上运行相同的 SQL。今天完成执行所需的时间变长了。要区分拥塞的影响和 SQL 处理本身的延迟，并将计划创建时间计入处理时间、排除返回结果所需的后处理，应在每次执行的 QueryExecutionStatistics 中比较哪一对值？",
     "choices": [
       {
         "id": "A",
-        "text": "只从查询历史记录中删除显示的开始时间。",
-        "explanation": "这无法测量队列等待时间或执行时间。"
+        "text": "QueryQueueTimeInMillis 和 QueryPlanningTimeInMillis",
+        "explanation": "这两个值可以分别查看排队等待时间和计划创建时间，但不包含按照计划进行处理的时间。"
       },
       {
         "id": "B",
-        "text": "仅将 S3 输出文件大小视为等待时间。",
-        "explanation": "这无法获得各个执行阶段的耗时。"
+        "text": "ServicePreProcessingTimeInMillis 和 EngineExecutionTimeInMillis",
+        "explanation": "可以了解引擎处理时间，但服务预处理时间和在队列中等待的时间是单独记录的。"
       },
       {
         "id": "C",
-        "text": "在目标执行的执行统计信息中比较 QueryQueueTimeInMillis 和 EngineExecutionTimeInMillis。",
-        "explanation": "这可以区分处理前的等待时间和引擎处理时间。"
+        "text": "QueryQueueTimeInMillis 和 EngineExecutionTimeInMillis",
+        "explanation": "可以分别比较执行等待时间和引擎处理时间，后者包含计划创建时间。"
       },
       {
         "id": "D",
-        "text": "只比较读取的表数量。",
-        "explanation": "这无法显示执行调度延迟。"
+        "text": "QueryQueueTimeInMillis 和 TotalExecutionTimeInMillis",
+        "explanation": "总耗时包含排队等待以及返回结果所需的处理，因此不能只表示引擎处理时间。"
       }
     ],
     "correct": [
@@ -14389,7 +14389,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Athena 查询执行统计信息包含查询队列时间和引擎执行时间。",
+      "reason": "对于每次执行，获取排队等待时间和引擎处理时间。计划创建时间已包含在引擎处理时间中，单独相加会重复计算。",
       "concept": "仅凭结果大小无法测量查询开始前的等待时间。"
     },
     "categoryLabel": "数据运营与支持",

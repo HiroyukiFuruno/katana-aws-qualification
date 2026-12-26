@@ -1153,33 +1153,33 @@
   },
   {
     "id": "mla-c01-d2-009",
-    "revision": 1,
+    "revision": 2,
     "category": "MLモデルの開発",
     "examDomain": "MLモデルの開発",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "hpo-logarithmic-hyperparameter-range",
     "title": "HPOで学習率を対数尺度で探索する",
-    "prompt": "学習率候補が0.0001から1まで複数桁にまたがる。小さい値にも十分な探索点を割り当てたい。この要件を満たすのはどれか。",
+    "prompt": "SageMaker AI の自動モデルチューニングで、学習率を 0.0001 から 0.1 の間で探索する。0.0001 から 0.001 の範囲にも、0.01 から 0.1 の範囲と同じ探索幅を明示的に割り当てたい。連続値の範囲にどの尺度を指定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "endpointのmin capacityを変える",
-        "explanation": "Training HPOに無関係。"
+        "text": "ScalingType を Linear にする。",
+        "explanation": "範囲全体を線形に探索できるが、複数桁にわたる場合は大きい値側に探索点が偏り、小さい学習率を十分に探索しにくい。"
       },
       {
         "id": "B",
-        "text": "HPOのcontinuous rangeをlogarithmic scaling typeで定義する",
-        "explanation": "桁違いの値を対数尺度で探索できる。"
+        "text": "ScalingType を Logarithmic にする。",
+        "explanation": "0より大きく複数桁にわたる連続値を対数尺度で探索でき、小さい学習率にも範囲に応じた探索点を割り当てられる。"
       },
       {
         "id": "C",
-        "text": "候補を0と1だけにする",
-        "explanation": "有効な中間値を探索しない。"
+        "text": "ScalingType を Auto にする。",
+        "explanation": "SageMakerにスケール選択を任せられるが、小さい値を十分に探索するという今回の尺度を明示的に指定していない。"
       },
       {
         "id": "D",
-        "text": "モデルartifact名を対数にする",
-        "explanation": "探索空間を変えない。"
+        "text": "ScalingType を ReverseLogarithmic にする。",
+        "explanation": "上限の 1 に近い値を細かく調べたいときの尺度である。この例で重視するのは 0 に近い値の倍率の違いである。"
       }
     ],
     "correct": [
@@ -1190,7 +1190,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "logarithmic scaling typeが連続パラメータを対数尺度で探索する。",
+      "reason": "学習率は0より大きく、候補が複数桁にわたるため、線形ではなく対数尺度で探索する。したがってcontinuous rangeとlogarithmic scaling typeを組み合わせる。",
       "concept": "SageMaker HPO logarithmic range"
     }
   },
@@ -1718,33 +1718,33 @@
   },
   {
     "id": "mla-c01-d3-005",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-async-zero-backlog-step-scaling",
     "title": "ゼロ台から最初の非同期推論を処理する",
-    "prompt": "SageMakerの非同期推論endpointは、夜間はインスタンスを0台まで縮小する。昼間の最初の要求がキューに残り、後続の要求が増えるまで処理が始まらない。既存のバックログ目標追跡と0台への縮小を維持し、少数の要求でも起動させる変更はどれか。",
+    "prompt": "SageMaker 非同期推論で、夜間の台数はゼロまで減らしている。バックログの目標追跡だけでは、朝の少数の要求が待たされる。通常時の制御を維持し、処理待ちの要求があるのに稼働台数がゼロのときだけ追加で起動を促す方法はどれか。",
     "choices": [
       {
         "id": "A",
-        "text": "インスタンスのCPU使用率が80%を超えたら起動する。",
-        "explanation": "0台では要求を処理するインスタンスがなく、そのCPU使用率でキューの滞留は検出できない。"
+        "text": "最小台数を 1 にして、既存の目標追跡を維持する。",
+        "explanation": "起動待ちを避けられるが、夜間も少なくとも 1 台を維持することになる。"
       },
       {
         "id": "B",
-        "text": "目標追跡のスケールアウトクールダウンだけを短くする。",
-        "explanation": "起動後の連続したスケール動作には影響するが、発火条件を満たす前に1台を起動する設定にはならない。"
+        "text": "最小台数を 0 にして、毎朝の時刻に合わせて 1 台増やす。",
+        "explanation": "利用開始が決まった時刻なら先に起動できるが、要求がない日にも起動する。"
       },
       {
         "id": "C",
-        "text": "HasBacklogWithoutCapacityを監視するCloudWatchアラームを用意し、ステップスケーリングで少なくとも1台に増やす。",
-        "explanation": "バックログがあり処理容量がない状態を検出し、通常の目標追跡が反応する前にインスタンスを起動できる。"
+        "text": "HasBacklogWithoutCapacity が 1 のとき、ステップスケーリングで 1 台増やす。",
+        "explanation": "処理待ちがあり、処理可能なインスタンスがない場合に起動を促す。既存の目標追跡を併用できる。"
       },
       {
         "id": "D",
-        "text": "最小インスタンス数を常時1台に設定する。",
-        "explanation": "最初の要求を処理できるが、指定された0台への縮小を維持できない。"
+        "text": "HasBacklogWithoutCapacity が 0 のとき、ステップスケーリングで 1 台増やす。",
+        "explanation": "要求が待機し台数がゼロのときは指標が 1 になるため、アラームを発動する値が逆である。"
       }
     ],
     "correct": [
@@ -1755,7 +1755,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "通常時のバックログ目標追跡に加え、HasBacklogWithoutCapacityで0台時の未処理要求を検知し、初回のスケールアウトを行う。",
+      "reason": "目標追跡のしきい値を下回る少量の要求にも対応するには、待機中の要求と処理能力の有無を併せて示す指標でスケールアウトを追加する。",
       "concept": "非同期推論の0台からの起動"
     }
   },
@@ -4424,33 +4424,33 @@
   },
   {
     "id": "mla-c01-d3-016",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-pipeline-step-cache-ttl",
     "title": "同じ前処理をキャッシュして再利用する",
-    "prompt": "同じ入力と設定でPipelineを繰り返す。一定期間だけProcessing結果を再利用し、期限後は再実行したい。適切な設定はどれか。",
+    "prompt": "SageMaker Pipelines で毎日実行する前処理と学習に、それぞれ Processing ステップと Training ステップを使う。入力と設定が同じ場合、前処理は直近72時間の成功結果を再利用し、学習は毎回やり直したい。ステップキャッシュをどう設定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "step cacheを有効にしExpireAfterのTTLを設定する。",
-        "explanation": "キャッシュ有効期限を設定できる。"
+        "text": "Processing だけで有効にし、ExpireAfter を 3d にする。",
+        "explanation": "再利用の対象を前処理に限り、72時間に相当する3日間の有効期限を設けられる。"
       },
       {
         "id": "B",
-        "text": "S3を削除する。",
-        "explanation": "再利用できない。"
+        "text": "Processing だけで有効にし、ExpireAfter を 1d にする。",
+        "explanation": "学習は毎回実行されるが、前処理の成功結果は24時間を超えると再利用できなくなる。"
       },
       {
         "id": "C",
-        "text": "ログを停止する。",
-        "explanation": "step結果を再利用しない。"
+        "text": "Processing と Training で有効にし、両方の ExpireAfter を 3d にする。",
+        "explanation": "入力などが一致すれば学習結果も再利用されるため、毎回新たに学習する要件に合わない。"
       },
       {
         "id": "D",
-        "text": "モデル名を変更する。",
-        "explanation": "TTLを設定しない。"
+        "text": "Training だけで有効にし、ExpireAfter を 3d にする。",
+        "explanation": "再利用の対象が学習であり、前処理は入力が同じでも毎回実行される。"
       }
     ],
     "correct": [
@@ -4461,7 +4461,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelinesはstep cacheとExpireAfterを提供する。",
+      "reason": "キャッシュはステップごとに設定する。Processing ステップでは有効期限内に条件が一致する成功結果を使い、Training ステップではキャッシュを無効にして毎回学習する。",
       "concept": "Pipeline step cacheのTTL管理"
     }
   },
@@ -4553,33 +4553,33 @@
   },
   {
     "id": "mla-c01-d3-019",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-cloudformation-endpoint-config-reference",
     "title": "IaCでendpoint構成を明示参照する",
-    "prompt": "CloudFormationでSageMaker endpointを作る。登録済みモデルの承認とは別に、どのEndpointConfigを使うかを明示して再現可能にしたい。適切なリソース参照はどれか。",
+    "prompt": "CloudFormation の同じテンプレートで、モデル Model とエンドポイント設定 ServingConfig を作成する。物理名は自動生成される。パラメータ ExistingConfigName には旧環境の設定名がある。今回は新しい設定を使い、エンドポイントの作成順も参照関係から決めたい。EndpointConfigName には何を指定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "モデル名だけをendpointへ書く。",
-        "explanation": "endpoint構成を指定しない。"
+        "text": "EndpointConfigName に !GetAtt Model.ModelName を指定する。",
+        "explanation": "モデル名を取得する記述である。エンドポイントに必要なのは、モデルやインスタンス構成をまとめた設定の名前である。"
       },
       {
         "id": "B",
-        "text": "CloudTrailログを参照する。",
-        "explanation": "IaC構成ではない。"
+        "text": "EndpointConfigName に !Ref ExistingConfigName を指定する。",
+        "explanation": "別の環境で作成済みの設定を再利用するときはパラメータで名前を渡せるが、今回作成する新しい設定への参照にはならない。"
       },
       {
         "id": "C",
-        "text": "成果物を上書きする。",
-        "explanation": "構成の再現性を損なう。"
+        "text": "EndpointConfigName に !Ref ServingConfig を指定する。",
+        "explanation": "このリソースの Ref が返すのは設定の ARN である。設定名が必要なプロパティには使えない。"
       },
       {
         "id": "D",
-        "text": "AWS::SageMaker::EndpointのEndpointConfigNameへEndpointConfigを参照する。",
-        "explanation": "endpointはEndpointConfigを指定して作成する。"
+        "text": "EndpointConfigName に !GetAtt ServingConfig.EndpointConfigName を指定する。",
+        "explanation": "設定の EndpointConfigName 属性は自動生成された設定名を返す。GetAtt による参照で作成順の依存関係も伝わる。"
       }
     ],
     "correct": [
@@ -4590,7 +4590,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudFormation EndpointリソースはEndpointConfigNameを要求する。",
+      "reason": "AWS::SageMaker::EndpointConfig の Ref は ARN を返す。設定名が必要な場合は Fn::GetAtt で EndpointConfigName 属性を取得する。",
       "concept": "CloudFormationによるendpoint構成参照"
     }
   },
@@ -4639,33 +4639,33 @@
   },
   {
     "id": "mla-c01-d3-021",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-target-variant-header",
     "title": "指定variantへ推論を送る",
-    "prompt": "同一endpointの特定production variantだけを統合試験したい。適切な指定はどれか。",
+    "prompt": "SageMaker AI の同じリアルタイムエンドポイントに、現行版と候補版を別々の本稼働バリアントとして配置した。本番の配分は変えずに、統合テストの各リクエストを必ず候補版へ送りたい。InvokeEndpoint でどの値を指定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "S3を削除する。",
-        "explanation": "推論先を選ばない。"
+        "text": "TargetModel にテストするモデルのファイル名を指定する。",
+        "explanation": "マルチモデルエンドポイント内でモデルを選ぶ指定である。同じエンドポイントにある本稼働バリアントを選ぶ指定とは異なる。"
       },
       {
         "id": "B",
-        "text": "InvokeEndpointのTargetVariantを指定する。",
-        "explanation": "特定variantを選べる。"
+        "text": "TargetVariant に候補版のバリアント名を指定する。",
+        "explanation": "このリクエストに限って通常の重み付けよりもバリアントの指定が優先され、本番利用者への配分は変わらない。"
       },
       {
         "id": "C",
-        "text": "モデル名だけを変える。",
-        "explanation": "variantを選ばない。"
+        "text": "InferenceId にテストごとに異なる識別子を指定する。",
+        "explanation": "キャプチャしたデータとリクエストを対応付ける値で、送信先バリアントの指定には使えない。"
       },
       {
         "id": "D",
-        "text": "ログを削除する。",
-        "explanation": "配分を変えない。"
+        "text": "TargetContainerHostname に候補版のコンテナ名を指定する。",
+        "explanation": "複数のコンテナを直接呼び出す構成で対象を選ぶ指定であり、バリアント間の配分を上書きしない。"
       }
     ],
     "correct": [
@@ -4676,7 +4676,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "TargetVariantは呼び出すproduction variantを指定する。",
+      "reason": "指定したい対象はエンドポイント内のバリアントである。呼び出しごとに TargetVariant で宛先を指定すれば、通常のトラフィック分配を変更する必要がない。",
       "concept": "endpoint variantの明示的テスト"
     }
   },

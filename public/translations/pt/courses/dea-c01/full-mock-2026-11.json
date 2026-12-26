@@ -283,31 +283,31 @@
   },
   {
     "id": "dea-c01-practice-07",
-    "revision": 1,
+    "revision": 2,
     "category": "データ取り込み・変換・運用",
     "version": "オリジナル模試 2026-11",
     "title": "Atualizações fora de ordem para a mesma chave",
-    "prompt": "Eventos de alteração de uma origem são ingeridos no Apache Iceberg. As chaves primárias podem se repetir, os eventos podem chegar fora de ordem e cada linha tem uma sequência monotonicamente crescente no lado da origem. Como impedir que uma retransmissão antiga reverta um valor mais novo?",
+    "prompt": "No Athena, eventos de alteração de pedidos são aplicados a uma tabela Iceberg. Cada pedido tem um número de versão que aumenta a cada atualização. Um lote contendo vários pedidos pode incluir várias alterações do mesmo pedido e eventos antigos já aplicados no dia anterior. Como manter o estado mais recente de cada pedido?",
     "choices": [
       {
         "id": "A",
-        "text": "Deduplicar usando apenas a chave e manter a primeira alteração a chegar",
-        "explanation": "Isso descartaria uma alteração válida que chegasse depois."
+        "text": "Atualizar com MERGE a linha do Iceberg correspondente ao ID do pedido somente quando o horário de processamento do evento recebido for mais recente.",
+        "explanation": "Usar o horário de processamento para determinar a novidade pode aceitar incorretamente um evento antigo que chegou depois. Isso só é adequado quando a ordem de chegada pode ser considerada a ordem correta das atualizações."
       },
       {
         "id": "B",
-        "text": "Na preparação, manter a sequência máxima por chave e atualizar com MERGE somente quando ela for mais nova que a sequência existente",
-        "explanation": "Isso trata tanto os conflitos no mesmo lote quanto as retransmissões antigas entre lotes."
+        "text": "No staging, manter o maior número de versão para cada ID do pedido e atualizar com MERGE somente quando ele for mais recente que o número de versão existente.",
+        "explanation": "A comparação por ID do pedido permite aplicar apenas as alterações cujo número de versão é maior que o já armazenado, evitando reversões causadas por chegadas fora de ordem ou por reentregas de eventos antigos."
       },
       {
         "id": "C",
-        "text": "Executar INSERT de tudo sempre, sem alterar as consultas dos leitores",
-        "explanation": "Os leitores não conseguiriam distinguir os valores antigo e novo da mesma chave."
+        "text": "Usar a fonte como está, incluindo eventos duplicados, e sempre atualizar com MERGE a linha correspondente.",
+        "explanation": "O Athena falha quando várias linhas de origem correspondem à mesma linha de destino no MERGE. Além disso, não há uma condição que impeça uma linha antiga de sobrescrever o destino em uma execução posterior."
       },
       {
         "id": "D",
-        "text": "Aplicar incondicionalmente o registro com o horário de recebimento mais recente",
-        "explanation": "A chegada mais recente não é necessariamente a alteração mais recente na origem."
+        "text": "Manter apenas o maior número de versão entre todos os IDs de pedido e atualizar com MERGE somente quando essa versão for mais recente que o valor existente.",
+        "explanation": "A ideia de comparar o maior valor pode ser usada, mas agregar todos os IDs de pedido faz com que os eventos dos outros IDs sejam perdidos. Isso é adequado quando todos os eventos pertencem a um único ID de pedido."
       }
     ],
     "correct": [
@@ -318,7 +318,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Isso trata tanto os conflitos no mesmo lote quanto as retransmissões antigas entre lotes.",
+      "reason": "Primeiro, consolide as atualizações de cada pedido em um único evento dentro do lote e, depois, compare-o com a versão armazenada. Usar o número de versão nas duas etapas, em vez de depender da ordem de chegada, impede que um evento atrasado reverta a linha mais recente.",
       "concept": "Separe o horário de processamento da ordem de atualização do negócio e mantenha a versão aplicada a cada linha de destino."
     },
     "examDomain": "データの取り込みと変換",
@@ -14352,33 +14352,33 @@
   },
   {
     "id": "dea-c01-d3-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "athena-get-query-execution-queue-versus-engine-time",
     "title": "Separar o tempo de espera da consulta do tempo de processamento",
-    "prompt": "Uma consulta SQL está demorando muito no console do Athena. Antes de reescrever o SQL, você quer determinar, usando as informações do mesmo ID de execução, se aumentou o tempo de espera para iniciar ou o tempo real de processamento. O que deve ser comparado?",
+    "prompt": "No Athena, o mesmo SQL é executado todas as manhãs. Hoje, o tempo até a conclusão aumentou. Você quer distinguir o efeito do congestionamento de um atraso no próprio processamento do SQL. Inclua o tempo de planejamento no tempo de processamento, mas exclua o pós-processamento usado para retornar os resultados. Qual par de valores de QueryExecutionStatistics você deve comparar entre as execuções?",
     "choices": [
       {
         "id": "A",
-        "text": "Remover apenas o horário de início exibido do histórico de consultas.",
-        "explanation": "Isso não mede o tempo de espera na fila nem o tempo de execução."
+        "text": "QueryQueueTimeInMillis e QueryPlanningTimeInMillis",
+        "explanation": "Eles separam o tempo de espera na fila do tempo de planejamento, mas não incluem o tempo de processamento conforme o plano."
       },
       {
         "id": "B",
-        "text": "Considerar apenas o tamanho do arquivo de saída do S3 como tempo de espera.",
-        "explanation": "Isso não fornece o tempo decorrido de cada etapa da execução."
+        "text": "ServicePreProcessingTimeInMillis e EngineExecutionTimeInMillis",
+        "explanation": "Eles mostram o tempo de processamento do mecanismo, mas o tempo de pré-processamento do serviço e o tempo de espera na fila são registrados separadamente."
       },
       {
         "id": "C",
-        "text": "Comparar QueryQueueTimeInMillis e EngineExecutionTimeInMillis nas estatísticas da execução correspondente.",
-        "explanation": "Isso separa a espera antes do processamento do tempo de processamento do mecanismo."
+        "text": "QueryQueueTimeInMillis e EngineExecutionTimeInMillis",
+        "explanation": "Eles permitem comparar separadamente o tempo de espera para a execução e o tempo de processamento do mecanismo, que inclui o planejamento."
       },
       {
         "id": "D",
-        "text": "Comparar apenas o número de tabelas lidas.",
-        "explanation": "Isso não mostra atrasos no agendamento da execução."
+        "text": "QueryQueueTimeInMillis e TotalExecutionTimeInMillis",
+        "explanation": "O tempo total inclui a espera na fila e o processamento usado para retornar os resultados, portanto não representa apenas o tempo de processamento do mecanismo."
       }
     ],
     "correct": [
@@ -14389,7 +14389,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "As estatísticas de execução de consultas do Athena incluem o tempo na fila da consulta e o tempo de execução do mecanismo.",
+      "reason": "Para cada execução, obtenha o tempo de espera na fila e o tempo de processamento do mecanismo. O planejamento está incluído no tempo de processamento do mecanismo; somá-lo separadamente faria a contagem duas vezes.",
       "concept": "O tamanho do resultado, por si só, não permite medir quanto tempo a consulta esperou antes de começar."
     },
     "categoryLabel": "Operações e suporte de dados",

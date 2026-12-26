@@ -7036,33 +7036,33 @@
   },
   {
     "id": "ans-c01-d1-053",
-    "revision": 1,
+    "revision": 2,
     "category": "ネットワーク設計",
     "examDomain": "ネットワーク設計",
     "version": "ANS-C01 オリジナル問題 2026-11",
     "similarityGroup": "ans-s3-mrap-single-global-endpoint-existing-replicas",
     "title": "将复制数据的访问集中到一个就近入口",
-    "prompt": "多个区域中都存在 S3 存储桶，分发数据已经复制到各个区域。希望所有地区的客户端使用同一个 S3 入口，并且无需在客户端实现测量或切换区域专属的存储桶名称，即可从最近的可用区域获取数据。哪种方案满足这些要求？",
+    "prompt": "两个区域的 S3 存储桶中已经复制了分发数据，并且两个存储桶都可以接受读取请求。如何配置，才能让全球用户使用同一个终端节点，在正常运行期间同时使用两个存储桶，并自动将请求发送到较近的存储桶？",
     "choices": [
       {
         "id": "A",
-        "text": "仅重新创建跨区域复制规则，并将原单一区域存储桶名称配置给客户端。",
-        "explanation": "复制可以让各个区域都有数据，但使用原存储桶名称的请求不会自动转发到最近的区域。"
+        "text": "创建 S3 Multi-Region Access Point，并且只激活一个存储桶。",
+        "explanation": "虽然可以使用同一个终端节点，但正常请求只会发送到一个存储桶。适合优先考虑切换到备用存储桶的场景。"
       },
       {
         "id": "B",
-        "text": "仅创建一个 S3 区域接入点，并通过该单一接入点指定其他区域中的所有存储桶。",
-        "explanation": "普通接入点是指定存储桶的入口，不能将多个区域 объедин合在一起。"
+        "text": "在两个区域分别创建 S3 访问点，并为每个用户指定其中一个。",
+        "explanation": "可以根据用户分配终端节点，但不满足所有用户使用同一个终端节点的要求。"
       },
       {
         "id": "C",
-        "text": "设置包含多个存储桶的 S3 Multi-Region Access Point，并让客户端使用其全局终端节点。",
-        "explanation": "客户端连接同一个入口，S3 可以将访问引导到附近可用区域中的存储桶。"
+        "text": "创建 S3 Multi-Region Access Point，并激活两个存储桶。",
+        "explanation": "使用同一个全球终端节点时，请求会自动发送到已激活存储桶中较近的一个。"
       },
       {
         "id": "D",
-        "text": "让应用在启动时测量所有区域，并直接连接到延迟最低的存储桶。",
-        "explanation": "虽然这种方式可以实现路由，但需要客户端测量和切换目标，而这些都不符合要求。"
+        "text": "在两个区域分别创建 S3 访问点，在终端设备上测量延迟并进行选择。",
+        "explanation": "虽然可以比较延迟，但每台终端设备都需要管理多个终端节点并实现选择处理。"
       }
     ],
     "correct": [
@@ -7073,7 +7073,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "客户端连接同一个入口，S3 可以将访问引导到附近可用区域中的存储桶。",
+      "reason": "即使通过复制使两个区域都拥有数据，仍然需要单独处理终端节点的选择。通过激活两个存储桶的 S3 Multi-Region Access Point，可以提供统一入口，并将请求路由到较近的存储桶。",
       "concept": "S3 Multi-Region Access Point 可以为多个区域中的 S3 存储桶提供共同的全局终端节点。"
     },
     "categoryLabel": "网络设计",
@@ -13431,33 +13431,33 @@
   },
   {
     "id": "ans-c01-d2-067",
-    "revision": 1,
+    "revision": 2,
     "category": "ネットワーク実装",
     "examDomain": "ネットワーク実装",
     "version": "ANS-C01 オリジナル問題 2026-11",
     "similarityGroup": "ans5-cfn-ref-getatt-vpc-values",
     "title": "使用 CloudFormation 区分 VPC ID 和默认安全组 ID",
-    "prompt": "在同一个模板中创建 VPC，将 VPC ID 传递给一个资源，并将该 VPC 的默认安全组 ID 传递给另一个规则。若不构造字符串，怎样才能正确使用 CloudFormation 的返回值？",
+    "prompt": "在 AWS CloudFormation 中，使用逻辑 ID AppVpc 创建 AWS::EC2::VPC。要按顺序向另一个资源传递其所属 VPC 的标识符，以及管理该 VPC 中实例默认通信规则的安全组标识符。应使用哪种组合？",
     "choices": [
       {
         "id": "A",
-        "text": "引用 Outputs 的 Description。",
-        "explanation": "说明文本不会返回资源标识符。"
+        "text": "!Ref AppVpc 和 !GetAtt AppVpc.DefaultNetworkAcl",
+        "explanation": "第一个值是 VPC ID，但第二个值是与子网关联的默认网络 ACL 的 ID。"
       },
       {
         "id": "B",
-        "text": "对 VPC ID 使用 Ref，对默认安全组 ID 使用 Fn::GetAtt 的 DefaultSecurityGroup 属性。",
-        "explanation": "这样可以使用针对各资源类型定义的返回值。"
+        "text": "!Ref AppVpc 和 !GetAtt AppVpc.DefaultSecurityGroup",
+        "explanation": "Ref 返回 VPC ID，DefaultSecurityGroup 属性返回该 VPC 的默认安全组 ID。"
       },
       {
         "id": "C",
-        "text": "对两个值都使用 Ref。",
-        "explanation": "Ref 返回的是 VPC ID，而不是 Security Group ID。"
+        "text": "!GetAtt AppVpc.CidrBlock 和 !GetAtt AppVpc.DefaultSecurityGroup",
+        "explanation": "第二个值正确，但第一个值是主 IPv4 CIDR 块，而不是 VPC 标识符。"
       },
       {
         "id": "D",
-        "text": "对两个值都使用 GetAtt CidrBlock。",
-        "explanation": "CIDR 既不是 VPC ID，也不是 Security Group ID。"
+        "text": "!GetAtt AppVpc.CidrBlock 和 !GetAtt AppVpc.DefaultNetworkAcl",
+        "explanation": "两者都不是所需的值：一个获取地址范围，另一个获取默认网络 ACL 的标识符。"
       }
     ],
     "correct": [
@@ -13468,7 +13468,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "这样可以使用针对各资源类型定义的返回值。",
+      "reason": "AWS::EC2::VPC 的引用值是 VPC ID。通过属性区分关联资源的 ID；对于实例，应引用 DefaultSecurityGroup。",
       "concept": "对于 AWS::EC2::VPC，Ref 返回 VPC ID，GetAtt DefaultSecurityGroup 返回默认 Security Group ID。"
     },
     "categoryLabel": "网络实施",
@@ -13619,33 +13619,33 @@
   },
   {
     "id": "ans-c01-d2-071",
-    "revision": 1,
+    "revision": 2,
     "category": "ネットワーク実装",
     "examDomain": "ネットワーク実装",
     "version": "ANS-C01 オリジナル問題 2026-11",
     "similarityGroup": "ans5-cloudformation-drift-imported",
     "title": "将手动更改检测为受管堆栈的偏差",
-    "prompt": "作为紧急处理措施，管理员手动向由 CloudFormation 管理的 Security Group 添加了入站规则。你希望列出模板与实际资源当前的差异，并且不执行更新。应选择哪一项？",
+    "prompt": "CloudFormation 父堆栈中包含按站点嵌套的堆栈。东京站点的安全组在模板中明确指定了入站规则。紧急响应后，你希望检查东京站点所有相关资源的实际配置与明确指定值之间的差异。要将调查范围降至最小，应在哪里运行漂移检测？",
     "choices": [
       {
         "id": "A",
-        "text": "执行 change set。",
-        "explanation": "change set 显示计划更新的差异，而不是检测现有的手动更改。"
+        "text": "仅检查父堆栈。",
+        "explanation": "检查父堆栈不会自动检查每个嵌套堆栈内部的资源。"
       },
       {
         "id": "B",
-        "text": "延长 CloudTrail 的保留期。",
-        "explanation": "API 审计不会计算与模板的差异。"
+        "text": "仅检查东京站点的安全组。",
+        "explanation": "如果只检查入站规则，这样就足够，但会遗漏同一站点的其他相关资源。"
       },
       {
         "id": "C",
-        "text": "删除并重新创建堆栈。",
-        "explanation": "这具有破坏性，超出了检查差异的需要。"
+        "text": "分别检查所有站点的子堆栈。",
+        "explanation": "这也能检查东京站点的差异，但没有必要调查其他站点。"
       },
       {
         "id": "D",
-        "text": "对目标堆栈启动 drift detection，并检查 Security Group 资源的 drift status。",
-        "explanation": "这可以检查运行中资源与模板之间的差异。"
+        "text": "仅检查东京站点的子堆栈。",
+        "explanation": "对于指定子堆栈中的相关资源，可以比较明确指定的属性与实际值。"
       }
     ],
     "correct": [
@@ -13656,7 +13656,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "这可以检查运行中资源与模板之间的差异。",
+      "reason": "检查父堆栈不会检查其子堆栈内部。直接指定东京站点的子堆栈，即可在有限范围内检查该站点所有资源的差异。",
       "concept": "Drift detection 用于检测堆栈模板与实际资源之间的差异。"
     },
     "categoryLabel": "网络实施",
@@ -15129,33 +15129,33 @@
   },
   {
     "id": "ans-c01-d4-070",
-    "revision": 1,
+    "revision": 2,
     "category": "ネットワークセキュリティ・コンプライアンス・ガバナンス",
     "examDomain": "ネットワークセキュリティ・コンプライアンス・ガバナンス",
     "version": "ANS-C01 オリジナル問題 2026-11",
     "similarityGroup": "network-firewall-policy-protection",
     "title": "防止未经授权更改检查策略",
-    "prompt": "希望运维人员无法未经授权更改中央团队的 Network Firewall policy。哪种方案能满足这些要求？",
+    "prompt": "正在管理现有的 AWS Network Firewall 策略。运营角色应能够查看策略详细信息，但只允许中央角色更新策略内容。两个角色均没有其他权限，涉及的 API 仅限于 DescribeFirewallPolicy 和 UpdateFirewallPolicy。在 IAM 中应如何划分权限？",
     "choices": [
       {
         "id": "A",
-        "text": "输出 Flow Logs。",
-        "explanation": "这不能防止更改。"
+        "text": "允许两个角色查看和更新策略，并审计更新历史。",
+        "explanation": "这样可以事后确认修改者，但无法事先限制运营角色进行更新。"
       },
       {
         "id": "B",
-        "text": "添加 NAT。",
-        "explanation": "这不是策略保护措施。"
+        "text": "允许中央角色查看和更新策略，不向运营角色授予这两项权限。",
+        "explanation": "这样可以将更新限制为中央角色，但运营人员将无法查看策略详细信息。"
       },
       {
         "id": "C",
-        "text": "更改 firewall 名称。",
-        "explanation": "这不会限制权限。"
+        "text": "允许两个角色查看策略，只允许运营角色更新策略。",
+        "explanation": "两个角色都可以查看内容，但负责修改的角色颠倒了。"
       },
       {
         "id": "D",
-        "text": "使用 IAM，将 Network Firewall policy 的修改权限限制为中央角色。",
-        "explanation": "可以最小化策略更新 API 的权限。"
+        "text": "允许两个角色查看策略，只允许中央角色更新策略。",
+        "explanation": "运营人员可以使用 DescribeFirewallPolicy 查看内容，而通过 UpdateFirewallPolicy 进行的修改仅限于中央角色。"
       }
     ],
     "correct": [
@@ -15166,7 +15166,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "可以最小化策略更新 API 的权限。",
+      "reason": "查看内容和更新内容是不同的操作。应向两个角色授予所需的查看权限，并将更新权限限制为中央角色。",
       "concept": "Network Firewall policy IAM 控制"
     },
     "categoryLabel": "网络安全、合规与治理",
@@ -15323,33 +15323,33 @@
   },
   {
     "id": "ans-c01-d4-074",
-    "revision": 1,
+    "revision": 2,
     "category": "ネットワークセキュリティ・コンプライアンス・ガバナンス",
     "examDomain": "ネットワークセキュリティ・コンプライアンス・ガバナンス",
     "version": "ANS-C01 オリジナル問題 2026-11",
     "similarityGroup": "config-s3-public-read",
     "title": "检测网络审计存储桶的公开读取访问",
-    "prompt": "您需要持续检测用于日志记录的 S3 存储桶是否被配置为允许公开读取访问。哪种方案能满足这些要求？",
+    "prompt": "使用 AWS Config 规则 S3_BUCKET_PUBLIC_READ_PROHIBITED 评估用于审计日志的存储桶。存储桶策略和存储桶 ACL 都允许公共读取。当前生效的 Block Public Access 设置限制通过公共策略进行的访问，但不限制公共 ACL。该规则的判定和理由哪一项组合正确？",
     "choices": [
       {
         "id": "A",
-        "text": "使用 AWS Config 托管规则 S3_BUCKET_PUBLIC_READ_PROHIBITED",
-        "explanation": "它可以检测允许公开读取访问的存储桶策略或 ACL。"
+        "text": "不合规。通过 ACL 的公共访问仍然存在。",
+        "explanation": "基于策略的路径受到限制，但通过 ACL 的公共读取仍被允许，因此存储桶不合规。"
       },
       {
         "id": "B",
-        "text": "仅启用 CloudTrail",
-        "explanation": "它不会持续评估配置偏差。"
+        "text": "不合规。只剩下通过策略的公共访问。",
+        "explanation": "由于公共策略已受到限制，因此认定该路径仍然存在是不正确的。"
       },
       {
         "id": "C",
-        "text": "更改存储桶名称",
-        "explanation": "这不会检测公开读取访问。"
+        "text": "合规。仅限制策略侧就足够了。",
+        "explanation": "要使存储桶合规，ACL 侧也必须禁止公共读取，或者必须限制公共 ACL。"
       },
       {
         "id": "D",
-        "text": "仅输出 S3 Inventory",
-        "explanation": "这不会执行合规性评估。"
+        "text": "不合规。两条公共访问路径都仍然存在。",
+        "explanation": "即使策略和 ACL 都允许访问，也必须考虑生效的阻止设置，因此只剩下一条公共路径。"
       }
     ],
     "correct": [
@@ -15360,7 +15360,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "它可以检测允许公开读取访问的存储桶策略或 ACL。",
+      "reason": "该规则分别评估策略和 ACL。只要未受限制的一侧仍保留一项公共读取权限，存储桶就不合规。",
       "concept": "Config S3 公开读取"
     },
     "categoryLabel": "网络安全、合规性和治理",
@@ -15370,33 +15370,33 @@
   },
   {
     "id": "ans-c01-d4-075",
-    "revision": 1,
+    "revision": 2,
     "category": "ネットワークセキュリティ・コンプライアンス・ガバナンス",
     "examDomain": "ネットワークセキュリティ・コンプライアンス・ガバナンス",
     "version": "ANS-C01 オリジナル問題 2026-11",
     "similarityGroup": "network-firewall-rule-update-token",
     "title": "防止冲突的 Network Firewall 策略更新",
-    "prompt": "多个自动化流程会更新同一个 Network Firewall policy。您希望检测意外覆盖。哪种方案能满足这些要求？",
+    "prompt": "两个进程向同一个 Network Firewall 策略添加不同的规则。两者都读取了更改前的定义，但其中一个先保存，另一个进程的 UpdateFirewallPolicy 返回 InvalidTokenException。要保留两项更改，失败的进程应如何重试？",
     "choices": [
       {
         "id": "A",
-        "text": "使用 UpdateToken，仅接受与当前版本匹配的更新",
-        "explanation": "更新令牌可以防止并发更新导致的意外覆盖。"
+        "text": "将自己的更改重新应用到当前定义，并发送重新获取的 UpdateToken。",
+        "explanation": "在已包含先前更改的定义中加入本次更改，并提交该版本的令牌。如果重新获取后没有其他更新，两项更改都会保存。"
       },
       {
         "id": "B",
-        "text": "启用 Flow Logs",
-        "explanation": "这不能控制更新一致性。"
+        "text": "将自己的更改应用到最初的定义，并发送重新获取的 UpdateToken。",
+        "explanation": "即使使用最新令牌更新成功，发送的定义仍然是旧的，先前的更改会丢失。"
       },
       {
         "id": "C",
-        "text": "固定 policy 名称",
-        "explanation": "这不能检测冲突的更新。"
+        "text": "将自己的更改重新应用到当前定义，并发送最初的 UpdateToken。",
+        "explanation": "即使重新创建定义，最初的令牌也与当前版本不匹配。"
       },
       {
         "id": "D",
-        "text": "添加 NAT",
-        "explanation": "这与策略更新无关。"
+        "text": "将自己的更改应用到最初的定义，等待一段时间后发送最初的 UpdateToken。",
+        "explanation": "这不同于暂时拥塞；等待不会使已更新的策略恢复到原始版本。"
       }
     ],
     "correct": [
@@ -15407,7 +15407,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "更新令牌可以防止并发更新导致的意外覆盖。",
+      "reason": "UpdateToken表示读取策略时的状态。发生冲突后，应一起重新获取定义和令牌，将自己的更改应用到新定义，然后更新策略。",
       "concept": "Network Firewall 更新令牌"
     },
     "categoryLabel": "网络安全、合规性和治理",

@@ -2646,33 +2646,33 @@
   },
   {
     "id": "aip-c01-d3-013",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "macie-training-data-scope",
     "title": "Limiter la découverte de données sensibles aux compartiments de données d’entraînement",
-    "prompt": "Vous voulez réduire la charge opérationnelle en recherchant des données sensibles uniquement dans les compartiments S3 utilisés pour les données d’entraînement de l’IA, plutôt que dans de nombreux compartiments S3. Quelle configuration Macie est la plus appropriée ?",
+    "prompt": "Les compartiments S3 à usage général utilisés pour la formation portent la balise de compartiment Purpose=Training. Il n’existe aucune convention de nommage pour les noms de compartiment ni pour les balises d’objet. Une tâche hebdomadaire de découverte de données sensibles Amazon Macie doit inclure automatiquement les nouveaux compartiments de formation. Quelle configuration convient ?",
     "choices": [
       {
         "id": "A",
-        "text": "Définir le périmètre des compartiments S3 du travail de découverte de données sensibles sur les compartiments d’entraînement",
-        "explanation": "Un travail peut détecter des données sensibles dans des compartiments spécifiés explicitement."
+        "text": "Spécifier la balise de compartiment Purpose=Training comme critère de sélection des compartiments.",
+        "explanation": "La tâche planifiée évalue les critères de sélection lors de son exécution. Les compartiments supplémentaires sont inclus si leurs balises correspondent."
       },
       {
         "id": "B",
-        "text": "Analyser tous les objets de tous les compartiments",
-        "explanation": "Cela va à l’encontre de l’exigence de limiter le périmètre."
+        "text": "Spécifier individuellement dans la liste les compartiments qui portent Purpose=Training lors de leur création.",
+        "explanation": "Cette solution convient si la cible est fixe, mais un nouveau compartiment n’est pas ajouté automatiquement à une liste spécifiée individuellement."
       },
       {
         "id": "C",
-        "text": "Consulter uniquement S3 Inventory",
-        "explanation": "Cela ne détecte pas le contenu sensible."
+        "text": "Spécifier les balises d’objet Purpose=Training dans tous les compartiments comme critère d’analyse.",
+        "explanation": "Les balises d’objet et les balises de compartiment sont différentes. L’usage d’un compartiment ne peut pas être déterminé à partir des balises de chacun de ses objets."
       },
       {
         "id": "D",
-        "text": "Renommer les compartiments",
-        "explanation": "Le nom des compartiments ne définit pas le périmètre de découverte."
+        "text": "Spécifier que le nom du compartiment doit contenir Training comme critère de sélection.",
+        "explanation": "Cela peut fonctionner si l’identification par le nom est systématique, mais dans cet environnement les noms ne correspondent pas à l’usage."
       }
     ],
     "correct": [
@@ -2683,7 +2683,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Définir le périmètre et l’objectif de la classification des données.",
+      "reason": "Pour cibler des compartiments ajoutés au fil du temps, il faut utiliser des critères évalués à chaque exécution plutôt que gérer une liste individuelle fixe. La balise indiquant l’usage est configurée sur le compartiment.",
       "concept": "Découverte Macie à périmètre ciblé"
     },
     "categoryLabel": "Sécurité et gouvernance de l’IA",
@@ -3075,33 +3075,33 @@
   },
   {
     "id": "aip-c01-d4-007",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-invocation-log-delivery-alarm",
     "title": "Détecter les échecs de livraison des journaux d’invocation",
-    "prompt": "Model invocation logging a été activé pour l’audit et l’analyse de la qualité opérationnelle. Même si l’invocation du modèle réussit, les éléments nécessaires à l’investigation manquent si les journaux n’atteignent pas CloudWatch Logs ou S3. Quelle est la méthode de surveillance la plus directe ?",
+    "prompt": "Les journaux d’invocation de modèles Amazon Bedrock sont acheminés vers CloudWatch Logs et S3. Les périodes sans invocation doivent être considérées comme normales, et une notification doit être envoyée si l’acheminement vers l’une ou l’autre destination échoue. Aucun envoi séparé de données volumineuses n’est utilisé. Quelle paire de métriques de l’espace de noms AWS/Bedrock faut-il surveiller ? Sélectionnez une paire.",
     "choices": [
       {
         "id": "A",
-        "text": "Surveiller uniquement si le nombre de jetons d’entrée du modèle est différent de zéro.",
-        "explanation": "Le nombre de jetons d’entrée peut décrire l’invocation, mais n’indique pas si les journaux ont été livrés avec succès à leur destination."
+        "text": "ModelInvocationLogsCloudWatchDeliverySuccess et ModelInvocationLogsS3DeliverySuccess",
+        "explanation": "Ils indiquent le nombre d’acheminements réussis. Comme ce nombre n’augmente pas pendant les périodes sans invocation, ils ne permettent pas de déterminer si un acheminement a échoué."
       },
       {
         "id": "B",
-        "text": "Définir une alarme sur le nombre de connexions à la console enregistré par CloudTrail.",
-        "explanation": "Les connexions à la console ne sont pas liées à l’état de livraison des journaux d’invocation de Bedrock."
+        "text": "InvocationClientErrors et InvocationServerErrors",
+        "explanation": "Ils indiquent le nombre d’invocations échouées par cause. L’acheminement des journaux peut échouer même si l’invocation elle-même réussit."
       },
       {
         "id": "C",
-        "text": "Définir des alarmes sur ModelInvocationLogsCloudWatchDeliveryFailure et ModelInvocationLogsS3DeliveryFailure dans l’espace de noms AWS/Bedrock.",
-        "explanation": "Ces métriques CloudWatch représentent les échecs de livraison des journaux d’invocation du modèle, par destination."
+        "text": "ModelInvocationLogsCloudWatchDeliveryFailure et ModelInvocationLogsS3DeliveryFailure",
+        "explanation": "Ils comptent séparément les échecs d’acheminement vers CloudWatch Logs et S3. Une notification peut être envoyée lorsque le nombre d’échecs de l’une ou l’autre destination atteint au moins 1."
       },
       {
         "id": "D",
-        "text": "Surveiller uniquement le temps de réponse moyen de l’application.",
-        "explanation": "La livraison des journaux peut échouer même si le temps de réponse est normal."
+        "text": "ModelInvocationLogsCloudWatchDeliveryFailure et ModelInvocationLargeDataS3DeliveryFailure",
+        "explanation": "Le second indique un échec lors de l’envoi de données volumineuses vers S3. Les échecs d’acheminement des journaux ordinaires vers S3 ne sont pas couverts."
       }
     ],
     "correct": [
@@ -3112,7 +3112,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Bedrock publie dans AWS/Bedrock des métriques de réussite et d’échec de livraison de Model invocation logging vers CloudWatch Logs et S3.",
+      "reason": "L’invocation du modèle et l’acheminement des journaux d’invocation sont deux processus distincts. La surveillance du nombre d’échecs pour chaque destination évite de confondre une période sans utilisation avec une panne d’acheminement.",
       "concept": "Surveiller l’état de livraison des journaux d’audit d’IA générative"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -4468,33 +4468,33 @@
   },
   {
     "id": "aip-c01-d1-042",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-comprehend-language-routing",
     "title": "Acheminer les documents multilingues vers des pipelines adaptés à leur langue",
-    "prompt": "La langue des documents de demande téléversés varie selon l’utilisateur. Avant de les envoyer au prétraitement correspondant à une langue, vous souhaitez choisir le pipeline adapté à partir du texte de chaque document. Quelle étape de traitement convient le mieux ?",
+    "prompt": "Traitez chaque demande avec DetectDominantLanguage d’Amazon Comprehend. Certaines demandes en japonais comportent des documents joints en anglais. Transférez automatiquement une demande uniquement lorsque la langue dominante de son corps peut être déterminée avec un niveau de confiance élevé, et faites vérifier les autres par une personne. Quelle valeur faut-il utiliser pour décider du transfert ?",
     "choices": [
       {
         "id": "A",
-        "text": "Utiliser DetectDominantLanguage d’Amazon Comprehend pour obtenir les langues candidates et leurs scores de confiance, puis acheminer le document vers le traitement adapté à une langue dont le score atteint le seuil.",
-        "explanation": "DetectDominantLanguage renvoie les principales langues candidates du texte et leurs scores."
+        "text": "Comparer le score de langue le plus élevé dans le corps à un seuil.",
+        "explanation": "Le score indique le niveau de confiance que cette langue est la langue dominante. La valeur la plus élevée du corps permet de décider du transfert automatique."
       },
       {
         "id": "B",
-        "text": "Déduire la langue naturelle à partir de l’extension du fichier.",
-        "explanation": "L’extension du fichier n’indique pas la langue du texte du document."
+        "text": "Diviser le corps en sections égales et comparer au seuil la proportion de sections où la même langue arrive en tête.",
+        "explanation": "Cela peut aider à estimer la proportion occupée par chaque langue, mais une même langue peut arriver en tête dans chaque section alors que le niveau de confiance reste faible."
       },
       {
         "id": "C",
-        "text": "Tokeniser tous les textes comme s’ils étaient en anglais.",
-        "explanation": "Cela peut entraîner un prétraitement incorrect pour les entrées multilingues."
+        "text": "Comparer au seuil l’écart entre le score le plus élevé et le deuxième score dans le corps.",
+        "explanation": "Mesurer l’écart entre les langues candidates ne permet pas de déterminer si le score le plus élevé atteint lui-même le niveau requis."
       },
       {
         "id": "D",
-        "text": "Demander à un modèle d’inférence de deviner la langue et enregistrer le document sans prétraitement.",
-        "explanation": "Cette méthode ne consigne pas la décision de traitement par langue dans un contrat d’entrée reproductible."
+        "text": "Concaténer le corps et le document joint, puis comparer le score le plus élevé au seuil.",
+        "explanation": "La langue dominante de l’ensemble, document joint compris, peut être différente de celle du corps de la demande."
       }
     ],
     "correct": [
@@ -4505,7 +4505,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "DetectDominantLanguage de Comprehend détecte la langue principale d’un document et son score de confiance.",
+      "reason": "Le score de chaque langue est un score de confiance indépendant ; il ne représente pas la proportion d’utilisation de cette langue dans le texte. Analysez uniquement le corps et transférez la demande à l’équipe de cette langue uniquement lorsque le score le plus élevé atteint ou dépasse le seuil.",
       "concept": "Acheminement du prétraitement de données multilingues selon la détection de la langue"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -4562,33 +4562,33 @@
   },
   {
     "id": "aip-c01-d1-044",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-transcribe-content-redaction-output",
     "title": "Créer des données d’entraînement avec les termes sensibles masqués dans les transcriptions audio",
-    "prompt": "Vous devez transcrire des enregistrements d’appels afin de valider la qualité des résumés. Vous ne devez pas conserver la transcription brute ; seule une transcription dans laquelle les informations sensibles, comme les numéros de carte de crédit, ont été remplacées doit être transmise aux systèmes en aval. Quel paramètre Transcribe convient le mieux ?",
+    "prompt": "Transcrire un enregistrement d’appel en anglais américain à l’aide d’un traitement par lots Amazon Transcribe. Masquer tous les types détectés d’informations permettant d’identifier une personne (PII) et ne générer aucun fichier avant le masquage. ContentRedaction.RedactionType est défini sur PII. Quels doivent être les autres paramètres ?",
     "choices": [
       {
         "id": "A",
-        "text": "Activer uniquement l’identification des canaux.",
-        "explanation": "La séparation des canaux ne remplace pas les informations sensibles."
+        "text": "Définir RedactionOutput sur redacted_and_unredacted et omettre PiiEntityTypes.",
+        "explanation": "Tous les types détectés sont couverts, mais une transcription non masquée est également générée dans un fichier distinct."
       },
       {
         "id": "B",
-        "text": "Utiliser uniquement un vocabulaire personnalisé.",
-        "explanation": "Cela aide à reconnaître des termes précis, mais ne masque pas les PII."
+        "text": "Définir RedactionOutput sur redacted et définir PiiEntityTypes sur NAME.",
+        "explanation": "Seul le fichier masqué est généré, mais la couverture est limitée aux noms ; des éléments comme les numéros de carte restent donc non masqués."
       },
       {
         "id": "C",
-        "text": "Demander à un modèle génératif de supprimer les informations ultérieurement.",
-        "explanation": "Cela ne respecte pas l’exigence de ne pas transmettre la transcription brute aux systèmes en aval."
+        "text": "Définir RedactionOutput sur redacted_and_unredacted et définir PiiEntityTypes sur NAME.",
+        "explanation": "Les types autres que les noms ne sont pas masqués et un fichier non masqué est également généré."
       },
       {
         "id": "D",
-        "text": "Activer ContentRedaction dans Amazon Transcribe et utiliser la transcription masquée comme sortie.",
-        "explanation": "ContentRedaction fournit une transcription de sortie dans laquelle les PII identifiées ont été remplacées."
+        "text": "Définir RedactionOutput sur redacted et omettre PiiEntityTypes.",
+        "explanation": "Comme aucun type n’est spécifié, seul un fichier dans lequel tous les types détectés de PII sont masqués est généré."
       }
     ],
     "correct": [
@@ -4599,7 +4599,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Transcribe ContentRedaction peut produire une transcription où les PII ont été remplacées.",
+      "reason": "RedactionOutput détermine les types de fichiers de sortie générés, tandis que PiiEntityTypes détermine les types d’informations masqués. Il faut combiner redacted avec l’omission de la liste des types. La détection pouvant manquer certaines informations, l’anonymisation complète de la sortie n’est pas garantie.",
       "concept": "Sortie avec PII masquées lors du prétraitement des données vocales"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -4662,33 +4662,33 @@
   },
   {
     "id": "aip-c01-d1-046",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-image-preprocess-resize-normalize",
     "title": "Uniformiser les dimensions d’entrée avant la classification d’images",
-    "prompt": "Les photos d’équipements provenant de plusieurs sites ont des résolutions et des espaces colorimétriques différents, alors que le conteneur de classification exige une forme de tenseur fixe. Sans modifier le modèle, quel prétraitement peut réduire les échecs d’inférence ?",
+    "prompt": "Un script personnalisé dans SageMaker Processing convertit des images d’inspection de 640 × 480 pixels pour un classifieur. Lors de l’entraînement, l’image entière a été ajustée au maximum dans un carré de 224 × 224 tout en conservant ses proportions, et l’espace restant a été rempli uniformément. Vous voulez transférer automatiquement vers S3 uniquement les images traitées. Quelle combinaison de traitement et de chemin faut-il utiliser ?",
     "choices": [
       {
         "id": "A",
-        "text": "Renommer les fichiers image afin qu’ils aient tous le même format.",
-        "explanation": "Cela ne modifie ni les tableaux de pixels ni l’espace colorimétrique."
+        "text": "Redimensionner directement l’image à 224 × 224 et l’enregistrer dans le répertoire indiqué par ProcessingOutput.",
+        "explanation": "La destination convient, mais les facteurs d’échelle horizontal et vertical sont différents. La forme des composants change par rapport à l’entraînement."
       },
       {
         "id": "B",
-        "text": "Diminuer la temperature du modèle.",
-        "explanation": "Cela n’a aucun rapport avec la forme du tenseur d’image."
+        "text": "Réduire l’image à 224 × 168, ajouter 28 pixels en haut et en bas, puis l’enregistrer dans le répertoire réservé à ProcessingInput.",
+        "explanation": "La forme de l’image convient, mais le résultat écrit dans un chemin réservé aux entrées n’est pas transféré vers S3 comme sortie configurée."
       },
       {
         "id": "C",
-        "text": "Utiliser un travail Processing pour redimensionner les images aux dimensions requises et normaliser l’espace colorimétrique et les valeurs des pixels selon le contrat d’entrée du modèle.",
-        "explanation": "Le prétraitement peut uniformiser la représentation des entrées afin de produire la forme de tenseur attendue par le modèle existant."
+        "text": "Réduire l’image à 224 × 168, ajouter 28 pixels en haut et en bas, puis l’enregistrer dans le répertoire indiqué par ProcessingOutput.",
+        "explanation": "L’échelle fondée sur la largeur est de 224 ÷ 640, ce qui donne une hauteur de 168. L’ajout des marges en haut et en bas, suivi de l’enregistrement dans le chemin de sortie, respecte la forme utilisée pour l’entraînement et la condition de transfert."
       },
       {
         "id": "D",
-        "text": "Envoyer directement les images dans les journaux.",
-        "explanation": "Cela ne résout pas l’incompatibilité avec le contrat d’entrée."
+        "text": "Réduire l’image pour que sa hauteur soit de 224, découper le carré central, puis l’enregistrer dans le répertoire indiqué par ProcessingOutput.",
+        "explanation": "La destination de sortie convient, mais les bords gauche et droit sont coupés. Les caractéristiques périphériques conservées lors de l’entraînement sont perdues."
       }
     ],
     "correct": [
@@ -4699,7 +4699,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Processing peut exécuter un conteneur de prétraitement indépendant et servir à transformer les données avant leur arrivée au modèle.",
+      "reason": "En conservant le rapport 4:3 pendant le prétraitement, la hauteur devient 168 lorsque la largeur est 224. Répartissez les 56 pixels restants entre le haut et le bas, puis écrivez le résultat dans le chemin ProcessingOutput associé à la destination S3.",
       "concept": "Redimensionnement et normalisation pour respecter le contrat d’entrée des images"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -5426,33 +5426,33 @@
   },
   {
     "id": "aip-c01-d2-036",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-lambda-invoke-outputpath",
     "title": "Transmettre uniquement la valeur nécessaire de la réponse d’intégration Lambda à l’étape suivante",
-    "prompt": "Step Functions utilise Lambda pour rechercher une commande. Vous voulez transmettre uniquement orderStatus du payload de réponse à la Task suivante, plutôt que toutes les métadonnées de l’intégration Lambda. Quelle option choisir ?",
+    "prompt": "Un Task utilisant JSONPath dans Step Functions interroge une commande via une intégration Lambda optimisée. Le résultat contient StatusCode et Payload à sa racine, et Payload est un objet contenant orderId et orderStatus. En laissant ResultPath à sa valeur par défaut, vous devez transmettre uniquement la chaîne correspondant à l’état de la commande aux états suivants. Quel réglage faut-il utiliser ?",
     "choices": [
       {
         "id": "A",
-        "text": "Sélectionner Payload.orderStatus avec ResultSelector ou OutputPath dans la Task d’invocation Lambda",
-        "explanation": "Vous pouvez ne sélectionner dans le résultat de l’intégration que la partie JSON utilisée par les états en aval."
+        "text": "Définir OutputPath sur $.Payload.orderStatus.",
+        "explanation": "Seule la valeur de l’état de la commande est extraite du Payload du résultat de la tâche, et la chaîne devient l’entrée suivante."
       },
       {
         "id": "B",
-        "text": "Faire rechercher les journaux Lambda par la Task suivante",
-        "explanation": "Ce n’est pas un transfert de données du workflow."
+        "text": "Définir OutputPath sur $.Payload.",
+        "explanation": "Ce réglage convient lorsqu’il faut conserver toutes les informations de la commande sans les métadonnées d’intégration. Ici, l’identifiant de commande serait également conservé."
       },
       {
         "id": "C",
-        "text": "Écrire le statut de la commande dans l’ARN de la machine à états",
-        "explanation": "Un ARN n’est pas un emplacement de stockage des données d’exécution."
+        "text": "Définir InputPath sur $.Payload.orderStatus.",
+        "explanation": "Ce réglage filtre l’entrée avant l’appel ; il ne permet donc pas encore de sélectionner la valeur renvoyée par la fonction."
       },
       {
         "id": "D",
-        "text": "Appeler Lambda depuis un Choice state",
-        "explanation": "Un Choice ne projette pas les champs d’une réponse Lambda."
+        "text": "Définir OutputPath sur $.StatusCode.",
+        "explanation": "Ce réglage récupère le code d’état de l’appel Lambda. L’état métier de la commande se trouve dans Payload."
       }
     ],
     "correct": [
@@ -5463,7 +5463,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "ResultSelector/OutputPath peuvent structurer le résultat de l’intégration Lambda en JSON pour les états en aval ; ResultSelector sélectionne les champs avant la fusion du résultat, tandis qu’OutputPath filtre la sortie finale de l’état.",
+      "reason": "OutputPath s’applique après le traitement de ResultPath. Par défaut, le résultat de la tâche remplace toute l’entrée ; il faut donc spécifier le chemin depuis la racine, via Payload, jusqu’à orderStatus.",
       "concept": "Mise en forme de la sortie Lambda dans Step Functions"
     },
     "categoryLabel": "Implémentation et intégration",
@@ -6560,33 +6560,33 @@
   },
   {
     "id": "aip-c01-d4-014",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-sagemaker-target-tracking-invocations",
     "title": "Mettre à l’échelle automatiquement un point de terminaison d’inférence selon la demande",
-    "prompt": "Lors du test de charge d’un point de terminaison temps réel SageMaker, la latence s’est dégradée à mesure que le nombre d’invocations par minute et par instance augmentait. Quel paramètre recommandé ajuste le nombre d’instances en fonction de la charge réelle ?",
+    "prompt": "Sur un point de terminaison d’inférence SageMaker, la latence a augmenté lorsque le nombre d’appels par minute et par instance a dépassé un certain niveau. La corrélation avec l’utilisation du processeur était faible. Quelle stratégie faut-il utiliser pour maintenir le niveau approprié établi par ce test de charge sans déterminer manuellement les paliers de mise à l’échelle ?",
     "choices": [
       {
         "id": "A",
-        "text": "Faire varier aléatoirement le nombre de jetons d’entrée à chaque requête.",
-        "explanation": "Cela ne constitue pas un critère d’ajustement du nombre d’instances du point de terminaison."
+        "text": "Suivi de cible avec CPUUtilization",
+        "explanation": "La valeur cible serait définie pour l’utilisation du processeur. Comme sa corrélation avec le nombre d’appels est faible, elle ne peut pas représenter le niveau approprié dans ce cas."
       },
       {
         "id": "B",
-        "text": "Prolonger la durée de conservation des journaux.",
-        "explanation": "Cela n’augmente pas la capacité de calcul."
+        "text": "Mise à l’échelle par paliers avec InvocationsPerInstance",
+        "explanation": "La métrique est appropriée, mais il faudrait configurer l’ampleur de la variation du nombre d’instances selon l’écart par rapport au seuil."
       },
       {
         "id": "C",
-        "text": "Fixer manuellement le nombre d’instances.",
-        "explanation": "Cela ne permet pas de suivre automatiquement les variations de charge réelle."
+        "text": "Mise à l’échelle par paliers avec CPUUtilization",
+        "explanation": "Il faudrait déterminer les variations du nombre d’instances pour chaque palier, et la métrique de référence ne correspond pas aux résultats du test de charge."
       },
       {
         "id": "D",
-        "text": "Configurer une politique de suivi de cible dont la valeur cible est InvocationsPerInstance.",
-        "explanation": "Le suivi de cible ajuste la capacité afin que le nombre d’invocations par instance se rapproche de la valeur cible."
+        "text": "Suivi de cible avec InvocationsPerInstance",
+        "explanation": "Il est possible de définir une valeur cible pour le nombre d’appels par instance et d’ajuster automatiquement le nombre d’instances lorsque la charge varie."
       }
     ],
     "correct": [
@@ -6597,7 +6597,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Le suivi de cible de SageMaker peut gérer la capacité à l’aide de métriques telles que InvocationsPerInstance.",
+      "reason": "Définissez comme valeur cible d’InvocationsPerInstance le nombre d’appels obtenu lors du test. Le suivi de cible ajuste le nombre d’instances afin de maintenir cette valeur à proximité de la cible.",
       "concept": "Mise à l’échelle automatique par suivi de cible des points de terminaison d’inférence"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -6748,33 +6748,33 @@
   },
   {
     "id": "aip-c01-d4-018",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-batch-job-eventbridge-completion",
     "title": "Déclencher le traitement en aval de l’inférence par lots sans interrogation périodique",
-    "prompt": "Après l’achèvement d’un travail Batch inference nocturne, vous souhaitez lancer un flux de travail qui ingère les résultats. Comment procéder sans interroger à répétition l’état du travail à de courts intervalles ?",
+    "prompt": "Un processus d’inférence par lots Amazon Bedrock s’exécute chaque nuit. Le processus qui ingère la sortie ne doit démarrer que lorsque ce processus est terminé avec succès. Il faut éviter d’interroger l’état de façon répétée et empêcher la règle de réagir à la fin d’un autre processus. Dans la règle EventBridge, que faut-il faire correspondre en plus de l’ARN du processus cible ?",
     "choices": [
       {
         "id": "A",
-        "text": "Maintenir le client connecté à une session de diffusion en continu toute la nuit.",
-        "explanation": "Batch inference n’est pas un travail de diffusion en continu interactif."
+        "text": "Filtrer Batch Inference Job State Change sur l’état Failed.",
+        "explanation": "Cette option concerne l’inférence par lots, mais cette condition sert aux notifications ou au traitement de récupération des processus ayant échoué."
       },
       {
         "id": "B",
-        "text": "Supprimer puis recréer le compartiment S3 de sortie.",
-        "explanation": "Cela ne permet pas de détecter l’achèvement du travail."
+        "text": "Filtrer Model Customization Job State Change sur l’état Completed.",
+        "explanation": "Cet événement indique que la personnalisation du modèle est terminée, et non que l’inférence par lots est terminée."
       },
       {
         "id": "C",
-        "text": "Recevoir les événements de changement d’état du travail Batch inference via Amazon EventBridge, puis lancer le traitement en aval à l’achèvement du travail.",
-        "explanation": "Bedrock peut utiliser EventBridge pour notifier les changements d’état des travaux."
+        "text": "Filtrer Batch Inference Job State Change sur l’état Completed.",
+        "explanation": "La sélection de l’état Completed parmi les changements d’état du processus cible permet de démarrer le processus d’ingestion de la sortie."
       },
       {
         "id": "D",
-        "text": "Renvoyer le fichier JSONL d’entrée chaque minute.",
-        "explanation": "Cela entraînerait un traitement en double."
+        "text": "Ne pas spécifier d’état pour Batch Inference Job State Change.",
+        "explanation": "La règle réagirait aussi aux changements d’état tels que le démarrage ou l’échec, et le traitement pourrait commencer avant que la sortie soit prête."
       }
     ],
     "correct": [
@@ -6785,7 +6785,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Batch inference peut utiliser EventBridge pour recevoir des notifications d’achèvement et de changement d’état des travaux.",
+      "reason": "Il faut spécifier dans le modèle d’événement à la fois le type de processus et l’état Completed. La notification permet de déterminer que le processus d’inférence par lots cible est terminé, sans interrogation périodique de son état.",
       "concept": "Traitement en aval de Batch inference déclenché par des événements"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -8100,33 +8100,33 @@
   },
   {
     "id": "aip-c01-d1-066",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-feature-store-online-offline-consistency",
     "title": "Utiliser les mêmes caractéristiques pour l’entraînement et l’inférence",
-    "prompt": "Un classificateur qui route les réponses d’IA générative perd en qualité parce que les caractéristiques client sont calculées différemment lors de l’entraînement et de l’inférence en ligne. Quelle architecture utilise les mêmes définitions pour l’analyse hors ligne et la récupération à faible latence ?",
+    "prompt": "Pour des caractéristiques propres à chaque client, utilisez les valeurs historiques pour l’apprentissage et récupérez les valeurs les plus récentes avec une faible latence pour l’inférence en temps réel. Comment configurer SageMaker Feature Store afin de centraliser les définitions et les cibles d’écriture, et d’éviter toute divergence entre les définitions d’apprentissage et d’inférence ?",
     "choices": [
       {
         "id": "A",
-        "text": "Gérer les groupes de caractéristiques dans SageMaker Feature Store et utiliser l’offline store et l’online store selon leur usage.",
-        "explanation": "Feature Store fournit un offline store pour l’entraînement et l’analyse, et un online store pour la récupération à faible latence."
+        "text": "Utiliser à la fois le magasin en ligne et le magasin hors ligne dans un seul groupe de caractéristiques.",
+        "explanation": "Une définition commune permet de récupérer les valeurs les plus récentes avec une faible latence et d’utiliser l’historique pour l’apprentissage."
       },
       {
         "id": "B",
-        "text": "Implémenter séparément les caractéristiques dans le CSV d’entraînement et dans le code de production.",
-        "explanation": "Des formules séparées donnent des valeurs de caractéristiques différentes si une seule change."
+        "text": "Utiliser uniquement le magasin en ligne dans un seul groupe de caractéristiques.",
+        "explanation": "Le magasin en ligne convient à la récupération des valeurs les plus récentes, mais aucun magasin n’accumule les valeurs historiques nécessaires à l’apprentissage."
       },
       {
         "id": "C",
-        "text": "Stocker les caractéristiques uniquement dans CloudTrail.",
-        "explanation": "CloudTrail n’est pas un magasin de récupération de caractéristiques."
+        "text": "Utiliser uniquement le magasin hors ligne dans un seul groupe de caractéristiques.",
+        "explanation": "Il peut conserver l’historique pour l’apprentissage, mais ne convient pas à la récupération à faible latence requise pour l’inférence en temps réel."
       },
       {
         "id": "D",
-        "text": "Coller tout l’historique client dans le prompt.",
-        "explanation": "Cela ne garantit pas la cohérence des définitions des caractéristiques."
+        "text": "Créer des groupes de caractéristiques distincts pour chaque magasin et écrire dans chacun d’eux.",
+        "explanation": "Les magasins peuvent ainsi être utilisés selon leur fonction, mais il faut gérer deux définitions et deux cibles d’écriture ; cela ne satisfait donc pas l’exigence d’éviter les divergences."
       }
     ],
     "correct": [
@@ -8137,7 +8137,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Feature Store dispose d’un offline store et d’un online store et facilite la réutilisation des caractéristiques.",
+      "reason": "L’activation des deux magasins dans le même groupe de caractéristiques permet au magasin en ligne de fournir les valeurs les plus récentes et au magasin hors ligne de fournir l’historique pour l’apprentissage.",
       "concept": "Cohérence des caractéristiques entre entraînement et inférence avec Feature Store"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -8147,33 +8147,33 @@
   },
   {
     "id": "aip-c01-d1-067",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-processing-propertyfile-contract",
     "title": "Transmettre les résultats des contrôles de prétraitement à une condition ultérieure",
-    "prompt": "Vous souhaitez décider d’exécuter ou non une étape ultérieure du pipeline à partir des valeurs d’un fichier JSON de contrôle qualité généré par une tâche Processing. Quelle méthode permet de référencer ces valeurs dans une condition du pipeline sans analyser manuellement le contenu du fichier ?",
+    "prompt": "Une étape Processing de SageMaker Pipelines génère report.json dans une sortie nommée evaluation. Le fichier contient un score numérique directement sous metrics. Sans fixer l’emplacement de la sortie, quelle configuration convient pour comparer cette valeur à un seuil dans une étape ConditionStep ultérieure ?",
     "choices": [
       {
         "id": "A",
-        "text": "Définir un PropertyFile dans ProcessingOutput et référencer ses propriétés JSON depuis un ConditionStep.",
-        "explanation": "Un PropertyFile expose le JSON d’une sortie de traitement aux conditions du pipeline."
+        "text": "Définir le nom de sortie du PropertyFile sur evaluation et utiliser JsonGet pour lire metrics.score.",
+        "explanation": "Le nom de sortie correspond ainsi à l’étape Processing et le chemin mène jusqu’à la valeur numérique du JSON, qui peut être utilisée dans la condition."
       },
       {
         "id": "B",
-        "text": "Laisser le JSON de contrôle uniquement dans /tmp du conteneur.",
-        "explanation": "Une étape ultérieure ne peut pas le référencer dans le cadre du contrat du pipeline."
+        "text": "Définir le nom de sortie du PropertyFile sur evaluation et utiliser JsonGet pour lire metrics.",
+        "explanation": "La bonne sortie peut être référencée, mais l’objet entier contenant la valeur numérique est récupéré."
       },
       {
         "id": "C",
-        "text": "Consulter manuellement la console CloudWatch Logs.",
-        "explanation": "Cette méthode ne permet pas de créer un branchement conditionnel automatique."
+        "text": "Définir le nom de sortie du PropertyFile sur report.json et utiliser JsonGet pour lire metrics.score.",
+        "explanation": "Le nom du fichier doit être indiqué dans le chemin. Comme il ne correspond pas au nom de sortie de l’étape Processing, la cible ne peut pas être référencée correctement."
       },
       {
         "id": "D",
-        "text": "Raccourcir la sortie du modèle.",
-        "explanation": "Cela n’a aucun rapport avec la transmission des valeurs de contrôle du prétraitement à une étape ultérieure."
+        "text": "Définir le nom de sortie du PropertyFile sur evaluation et utiliser JsonGet pour lire score.",
+        "explanation": "Cette syntaxe vise un score situé à la racine et ne peut pas récupérer la valeur située sous metrics dans ce cas."
       }
     ],
     "correct": [
@@ -8184,7 +8184,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelines peut référencer le JSON d’une sortie Processing dans un ConditionStep et d’autres étapes au moyen d’un PropertyFile.",
+      "reason": "PropertyFile distingue le nom de sortie du chemin du fichier. Enregistrer evaluation pour report.json, puis utiliser JsonGet pour récupérer metrics.score et le transmettre à l’expression de condition.",
       "concept": "Contrat de condition du pipeline fondé sur les résultats des contrôles qualité Processing"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -8670,33 +8670,33 @@
   },
   {
     "id": "aip-c01-d2-049",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-jsonata-transform",
     "title": "Transformer l’entrée d’une Task avec JSONata",
-    "prompt": "Step Functions doit créer un nouveau JSON pour une API externe à partir de plusieurs champs de l’état précédent. Vous voulez implémenter une concaténation de chaînes et une expression conditionnelle dans la définition de l’état, plutôt que de simplement copier des champs avec un Pass. Quelle option faut-il choisir ?",
+    "prompt": "Dans un état Task de Step Functions utilisant JSONata, vous devez créer une requête pour une API cible à partir du numéro de commande et de la catégorie du client présents dans l’entrée. Vous souhaitez modifier le préfixe selon la catégorie du client, le concaténer au numéro de commande et utiliser le résultat comme argument de cet appel d’API. Où l’expression doit-elle être évaluée ?",
     "choices": [
       {
         "id": "A",
-        "text": "Écrire le JSON dans CloudTrail",
-        "explanation": "Cela ne transforme pas les données d’état."
+        "text": "Traiter $states.input dans l’Output de ce Task.",
+        "explanation": "L’entrée peut être référencée, mais l’Output détermine le contenu transmis par cet état aux états suivants."
       },
       {
         "id": "B",
-        "text": "Demander à un modèle de générer le JSON",
-        "explanation": "Il ne s’agit pas d’une transformation déterministe du workflow."
+        "text": "Traiter $states.input dans l’Assign de ce Task.",
+        "explanation": "La variable peut être utilisée par les états suivants. Assign ne permet pas de remplacer un argument pour l’appel effectué par le même Task."
       },
       {
         "id": "C",
-        "text": "Utiliser un Wait state",
-        "explanation": "Cela ne transforme pas les données."
+        "text": "Traiter $states.input dans les Arguments de l’état suivant.",
+        "explanation": "Cette option sert à créer les arguments de l’opération suivante. L’API cible a déjà été appelée."
       },
       {
         "id": "D",
-        "text": "Utiliser des expressions dans Arguments/Output d’une Task avec le langage de requête JSONata",
-        "explanation": "JSONata permet de transformer les données à l’aide d’expressions."
+        "text": "Traiter $states.input dans les Arguments de ce Task.",
+        "explanation": "Les arguments transmis à la cible d’intégration sont évalués avant l’appel. L’entrée de l’état peut être utilisée à ce moment pour évaluer des conditions et concaténer des chaînes."
       }
     ],
     "correct": [
@@ -8707,7 +8707,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "JSONata permet de transformer l’entrée et la sortie d’un état à l’aide d’expressions.",
+      "reason": "Il faut distinguer le moment où la requête est créée de celui où le résultat de l’état est mis en forme. Utilisez Arguments pour cet appel et Output pour mettre en forme les données transmises aux états suivants.",
       "concept": "JSONata dans Step Functions"
     },
     "categoryLabel": "Mise en œuvre et intégration",
@@ -8905,33 +8905,33 @@
   },
   {
     "id": "aip-c01-d2-054",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-parameter-store-integration",
     "title": "Récupérer des valeurs de configuration dans un workflow",
-    "prompt": "Une machine à états doit récupérer l’URL de base d’une API externe propre à l’environnement. Quelle solution évite d’inscrire cette valeur en dur dans la définition de l’état et d’ajouter une fonction Lambda ?",
+    "prompt": "Les points de terminaison d’une API externe, différents selon l’environnement, sont stockés dans Systems Manager Parameter Store. Step Functions doit utiliser le nom complet du paramètre reçu lors de l’exécution pour lire une seule valeur actuelle. Il ne faut accorder ni autorisation d’accès aux hiérarchies de paramètres ni autorisation de consultation de l’historique, et aucune fonction supplémentaire ne doit être gérée. Quelle configuration est la plus appropriée ?",
     "choices": [
       {
         "id": "A",
-        "text": "Inscrire l’URL dans le prompt",
-        "explanation": "Cela ne permet pas de gérer la configuration par environnement."
+        "text": "Utiliser l’intégration AWS SDK pour appeler GetParametersByPath et filtrer les valeurs de la hiérarchie cible.",
+        "explanation": "Cette méthode convient pour lire ensemble les paramètres d’une même hiérarchie, mais le scénario n’accorde pas l’autorisation d’accéder à une hiérarchie."
       },
       {
         "id": "B",
-        "text": "Lire la configuration depuis CloudTrail",
-        "explanation": "CloudTrail n’est pas un magasin de configuration."
+        "text": "Utiliser l’intégration AWS SDK pour appeler GetParameterHistory et sélectionner la valeur la plus récente dans l’historique.",
+        "explanation": "Cette méthode est utilisée lorsqu’il faut également comparer des valeurs antérieures, mais les autorisations accordées dans le scénario ne permettent pas de récupérer l’historique."
       },
       {
         "id": "C",
-        "text": "Utiliser l’intégration AWS SDK GetParameter de Systems Manager Parameter Store",
-        "explanation": "Une Task peut récupérer la valeur de configuration."
+        "text": "Utiliser l’intégration AWS SDK pour appeler GetParameter et lire la valeur correspondant au nom indiqué.",
+        "explanation": "Cette méthode permet de récupérer un seul paramètre à partir de son nom connu. Si aucune version n’est spécifiée, la valeur actuelle est renvoyée."
       },
       {
         "id": "D",
-        "text": "Générer l’URL dans un état Wait",
-        "explanation": "Cela ne récupère pas une valeur de configuration."
+        "text": "Utiliser une intégration Lambda pour appeler une fonction qui exécute GetParameter.",
+        "explanation": "Cette méthode permet de récupérer la même valeur, mais elle impose de gérer une fonction et son environnement d’exécution uniquement pour lire la valeur."
       }
     ],
     "correct": [
@@ -8942,7 +8942,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Une intégration AWS SDK peut appeler l’API Parameter Store.",
+      "reason": "Lorsque le nom cible est connu et que seule la valeur actuelle est nécessaire, GetParameter est approprié. L’appel depuis l’intégration AWS SDK de Step Functions évite de fournir une fonction Lambda dédiée à la récupération.",
       "concept": "Intégration de configuration Step Functions"
     },
     "categoryLabel": "Implémentation et intégration",
@@ -9287,33 +9287,33 @@
   },
   {
     "id": "aip-c01-d3-032",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-content-filter-action",
     "title": "Mesurer les classifications nuisibles avant de les bloquer",
-    "prompt": "Avant d’introduire une nouvelle politique de sécurité, vous voulez mesurer la fréquence à laquelle elle s’appliquerait sans bloquer les usages légitimes. Quelle approche de déploiement convient le mieux ?",
+    "prompt": "La version 3 d’Amazon Bedrock Guardrails est utilisée en production. Un opérateur a modifié les paramètres de détection des contenus nuisibles, mais n’a pas encore créé de nouvelle version. Il veut évaluer de manière répétée la présence éventuelle de faux positifs sans affecter la production avant l’approbation. Quelle configuration faut-il tester ?",
     "choices": [
       {
         "id": "A",
-        "text": "Refuser immédiatement l’accès à tous les utilisateurs",
-        "explanation": "Cela empêche de mesurer l’impact."
+        "text": "Tester la version 3 et conserver la production sur la version 3.",
+        "explanation": "Cela fournit une référence du comportement actuel, mais la version enregistrée n’inclut pas les modifications qui viennent d’être effectuées."
       },
       {
         "id": "B",
-        "text": "Tester le Guardrail, examiner les résultats de détection, puis décider de l’action en production",
-        "explanation": "Vous pouvez évaluer l’impact avant le déploiement."
+        "text": "Tester DRAFT et conserver la production sur la version 3.",
+        "explanation": "Les paramètres en cours de modification peuvent être édités et testés de manière répétée. La version 3 référencée par la production reste inchangée."
       },
       {
         "id": "C",
-        "text": "Désactiver la journalisation",
-        "explanation": "Vous perdez les éléments nécessaires à l’évaluation."
+        "text": "Tester la version 3 et basculer la production vers la nouvelle version.",
+        "explanation": "Tester l’ancienne version ne permet pas d’évaluer les faux positifs après les modifications, et un basculement avant approbation affecterait la production."
       },
       {
         "id": "D",
-        "text": "Supprimer le modèle",
-        "explanation": "Cela ne valide pas la politique."
+        "text": "Tester DRAFT et basculer la production vers la nouvelle version à chaque essai.",
+        "explanation": "Les modifications peuvent être testées, mais les paramètres de chaque essai seraient appliqués aux utilisateurs avant l’approbation."
       }
     ],
     "correct": [
@@ -9324,7 +9324,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Appliquez un contrôle de sécurité après en avoir évalué l’impact.",
+      "reason": "DRAFT contient les modifications en cours. Une version numérotée conserve les paramètres présents lors de sa création ; il est donc possible d’évaluer les modifications tout en maintenant la production sur la version existante.",
       "concept": "Déploiement d’un Guardrail"
     },
     "categoryLabel": "Sécurité, protection et gouvernance de l’IA",
@@ -10051,33 +10051,33 @@
   },
   {
     "id": "aip-c01-d4-021",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-token-burst-anomaly-alarm",
     "title": "Détecter rapidement une hausse anormale des jetons d’entrée",
-    "prompt": "L’application traite normalement des demandes de longueur constante, mais les coûts augmentent fortement si une erreur d’intégration envoie un historique de conversation gigantesque. Un seuil fixe générerait de fausses alertes en raison des variations saisonnières. Quelle approche de surveillance convient ?",
+    "prompt": "Un centre de support utilisant Amazon Bedrock présente un nombre total de jetons d’entrée qui varie régulièrement selon l’heure et le jour de la semaine. Si un problème d’intégration entraîne l’envoi en double de l’historique des conversations, le volume d’entrée peut augmenter fortement même si le nombre d’appels reste identique. Comment détecter cette hausse tout en limitant les fausses alertes pendant les heures de pointe normales ?",
     "choices": [
       {
         "id": "A",
-        "text": "Appliquer CloudWatch anomaly detection à la série temporelle de l’utilisation des jetons d’entrée et déclencher une alarme en cas d’écart par rapport à la plage normale.",
-        "explanation": "Cela permet de détecter une hausse anormale par rapport à la plage normale, y compris en tenant compte de la saisonnalité."
+        "text": "Appliquer la détection d’anomalies CloudWatch au nombre total de jetons d’entrée et envoyer une alerte lorsqu’il dépasse la limite supérieure de la plage attendue.",
+        "explanation": "Le nombre réel de jetons d’entrée peut être comparé à une limite supérieure qui tient compte de la tendance observée à la même heure et le même jour de la semaine."
       },
       {
         "id": "B",
-        "text": "Supprimer tous les prompts.",
-        "explanation": "Cela arrête le service sans analyser la cause."
+        "text": "Définir un seuil fixe pour le nombre total de jetons d’entrée sur la base de la moyenne des jours normaux et envoyer une alerte en cas de dépassement.",
+        "explanation": "Une limite uniforme fondée sur la moyenne déclenchera des alertes même pendant les heures de pointe normales. Elle convient à la surveillance d’une limite d’utilisation fixe."
       },
       {
         "id": "C",
-        "text": "Surveiller uniquement les jetons de sortie.",
-        "explanation": "Dans ce scénario, l’augmentation provient de l’historique de conversation en entrée."
+        "text": "Appliquer la détection d’anomalies CloudWatch au nombre total de jetons de sortie et envoyer une alerte lorsqu’il dépasse la limite supérieure de la plage attendue.",
+        "explanation": "La hausse concerne l’historique envoyé. Si la longueur de la réponse ne change pas, aucune anomalie n’apparaîtra du côté de la sortie."
       },
       {
         "id": "D",
-        "text": "Lire les journaux manuellement chaque jour.",
-        "explanation": "Cela ne permet pas une détection précoce et continue."
+        "text": "Appliquer la détection d’anomalies CloudWatch au nombre d’appels du modèle et envoyer une alerte lorsqu’il dépasse la limite supérieure de la plage attendue.",
+        "explanation": "Même si le nombre de jetons d’entrée par appel augmente, cette métrique ne le montrera pas si le nombre d’appels reste identique."
       }
     ],
     "correct": [
@@ -10088,7 +10088,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudWatch anomaly detection calcule une plage normale à partir des métriques historiques et détecte les écarts.",
+      "reason": "La métrique qui permet de détecter directement l’augmentation de l’entrée est InputTokenCount. La détection d’anomalies CloudWatch permet de déterminer une plage tenant compte des variations périodiques et d’envoyer une alerte lorsque sa limite supérieure est dépassée.",
       "concept": "Surveillance de référence dynamique des anomalies d’utilisation des jetons"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -10098,33 +10098,33 @@
   },
   {
     "id": "aip-c01-d4-022",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-data-capture-disk-threshold",
     "title": "Prévenir la saturation du disque de Data Capture",
-    "prompt": "Vous souhaitez surveiller de manière préventive Data Capture d’un endpoint SageMaker afin de détecter la saturation du disque local avant qu’elle ne devienne critique. Quelle mesure convient ?",
+    "prompt": "Un point de terminaison en temps réel de SageMaker AI utilise Data Capture. Vous voulez détecter une augmentation de l’utilisation du disque local sur certaines instances d’une variante, même si la moyenne reste faible. Quelle métrique et quelle statistique faut-il combiner pour configurer une alarme CloudWatch ?",
     "choices": [
       {
         "id": "A",
-        "text": "Réduire la temperature.",
-        "explanation": "Cela ne surveille pas l’utilisation du disque."
+        "text": "Déclencher une notification lorsque la statistique Average de DiskUtilization dépasse le seuil.",
+        "explanation": "Cette mesure indique l’utilisation moyenne globale, mais certaines valeurs élevées peuvent être masquées par d’autres valeurs faibles."
       },
       {
         "id": "B",
-        "text": "Supprimer les données S3.",
-        "explanation": "Supprimer les enregistrements S3 ne surveille pas l'usage du disque local de l'endpoint."
+        "text": "Déclencher une notification lorsque la statistique Maximum de MemoryUtilization dépasse le seuil.",
+        "explanation": "Cela convient pour détecter un manque de mémoire sur une instance donnée, mais ne permet pas de mesurer l’utilisation du disque local."
       },
       {
         "id": "C",
-        "text": "Configurer une alarme CloudWatch sur la métrique `DiskUtilization` de l’endpoint.",
-        "explanation": "Data Capture arrête la capture des requêtes lorsque l’utilisation de l’espace disque des conteneurs est élevée. Une alarme qui surveille cette utilisation de l’espace disque aide à détecter cette situation à l’avance."
+        "text": "Déclencher une notification lorsque la statistique Maximum de DiskUtilization dépasse le seuil.",
+        "explanation": "Comme elle compare la valeur maximale de l’utilisation du disque pendant la période, elle évite qu’une valeur élevée soit masquée par la moyenne de valeurs plus faibles."
       },
       {
         "id": "D",
-        "text": "Réentraîner le modèle.",
-        "explanation": "Cela n’a aucun rapport avec la capacité de capture."
+        "text": "Déclencher une notification lorsque la statistique Maximum de CPUUtilization dépasse le seuil.",
+        "explanation": "Cela permet de détecter une concentration de la charge de calcul sur certaines instances, mais il s’agit d’un phénomène différent d’un manque de capacité disque."
       }
     ],
     "correct": [
@@ -10135,7 +10135,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "`DiskUtilization` est une métrique d’hôte de l’endpoint dans l’espace de noms `/aws/sagemaker/Endpoints` ; elle n’est pas propre à Data Capture.",
+      "reason": "L’utilisation du disque se vérifie avec la métrique d’hôte DiskUtilization. Pour détecter les valeurs élevées sur certaines instances, utilisez Maximum au niveau de la variante.",
       "concept": "Surveillance de la capacité de Data Capture pour l’inférence"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -10339,33 +10339,33 @@
   },
   {
     "id": "aip-c01-d4-027",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-batch-job-stop-control",
     "title": "Arrêter une tâche d’inférence par lots devenue inutile",
-    "prompt": "Vous détectez une erreur dans l’entrée d’une tâche nocturne de Batch inference et souhaitez arrêter le traitement inutile avant qu’il soit terminé. Quelle action convient ?",
+    "prompt": "Plusieurs tâches d’inférence par lots utilisant le même modèle s’exécutent pendant la nuit dans Amazon Bedrock. La réponse renvoyée lors de la création de la tâche dont l’entrée était incorrecte a été enregistrée, mais d’autres tâches ont été lancées par la suite. Comment demander l’arrêt de la tâche incorrecte sans affecter les autres tâches ?",
     "choices": [
       {
         "id": "A",
-        "text": "Arrêter la tâche Batch inference avec StopModelInvocationJob.",
-        "explanation": "Cela permet d’arrêter une tâche Batch inference en cours d’exécution."
+        "text": "Exécuter StopModelInvocationJob en indiquant le jobArn renvoyé lors de la création.",
+        "explanation": "Le jobArn inclus dans la réponse de création identifie de manière unique la tâche cible et peut être indiqué dans le jobIdentifier de la demande d’arrêt."
       },
       {
         "id": "B",
-        "text": "Supprimer uniquement la sortie dans S3.",
-        "explanation": "Cela n’arrête pas la tâche en cours."
+        "text": "Sélectionner la dernière tâche en cours d’exécution qui utilise le même modèle, puis exécuter StopModelInvocationJob.",
+        "explanation": "D’autres tâches ayant été lancées ensuite, sélectionner la dernière pourrait arrêter une tâche valide."
       },
       {
         "id": "C",
-        "text": "Soumettre à nouveau la même entrée.",
-        "explanation": "Cela augmenterait le volume de traitement erroné."
+        "text": "Exécuter StopModelInvocationJob en indiquant le clientRequestToken de la demande de création.",
+        "explanation": "Ce jeton empêche les doublons lorsque la demande de création est renvoyée ; il ne s’agit pas de l’identifiant ni de l’ARN de la tâche à arrêter."
       },
       {
         "id": "D",
-        "text": "Désactiver la journalisation.",
-        "explanation": "Cela n’arrête pas l’exécution de la tâche."
+        "text": "Exécuter StopModelInvocationJob pour l’ARN de chaque tâche en cours d’exécution utilisant le même modèle.",
+        "explanation": "Cette méthode conviendrait si l’objectif était d’arrêter toutes les tâches utilisant le modèle, mais elle arrêterait aussi les tâches qui traitent une entrée valide dans ce cas."
       }
     ],
     "correct": [
@@ -10376,8 +10376,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Batch inference fournit une opération pour arrêter une tâche en cours d’exécution.",
-      "concept": "Arrêt d’une tâche Batch inference lorsque son entrée est erronée"
+      "reason": "Le jobIdentifier de la demande d’arrêt doit contenir l’ID ou l’ARN de la tâche cible. Il faut consulter la réponse de la demande de création concernée plutôt que d’inférer la tâche à partir du modèle ou de l’heure de lancement, afin d’éviter toute confusion.",
+      "concept": "Arrêt d’une tâche d’inférence par lots lorsque son entrée est erronée"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
     "examDomainLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -10480,33 +10480,33 @@
   },
   {
     "id": "aip-c01-d5-019",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-sagemaker-container-health-endpoint",
     "title": "Diagnostiquer l’échec du contrôle de santé du conteneur d’inférence",
-    "prompt": "Un nouveau conteneur d’inférence d’un point de terminaison SageMaker peut traiter les inférences, mais passe à l’état Unhealthy pendant le déploiement. Quel est le premier contrôle du contrat du conteneur le plus approprié ?",
+    "prompt": "Un conteneur d’inférence en temps réel SageMaker a réussi les tests unitaires d’inférence. Comme le contrôle d’état échoue pendant le déploiement, il faut vérifier le port sur lequel le conteneur écoute et le chemin qui renvoie l’état de préparation du modèle. Quelle combinaison respecte le contrat SageMaker ?",
     "choices": [
       {
         "id": "A",
-        "text": "Modifier la temperature du modèle.",
-        "explanation": "Cela ne corrige pas le contrat HTTP de contrôle de santé du conteneur."
+        "text": "Vérifier la réponse sur /invocations au port 8080.",
+        "explanation": "Il s’agit du chemin qui traite les requêtes d’inférence. Même si l’inférence réussit, la réponse au contrôle d’état doit être vérifiée séparément."
       },
       {
         "id": "B",
-        "text": "Vérifier que le conteneur peut traiter le contrôle de santé /ping et la requête d’inférence /invocations conformément au contrat HTTP spécifié.",
-        "explanation": "Les conteneurs d’inférence SageMaker doivent traiter les requêtes ping et invocations."
+        "text": "Vérifier la réponse sur /ping au port 8080.",
+        "explanation": "Le chemin utilisé par SageMaker pour vérifier l’état de préparation du conteneur et le port sur lequel il écoute conviennent tous deux."
       },
       {
         "id": "C",
-        "text": "Activer CORS sur le compartiment S3 d’évaluation.",
-        "explanation": "Cela n’a aucun rapport avec l’état de santé du conteneur du point de terminaison."
+        "text": "Vérifier la réponse sur /ping au port 443.",
+        "explanation": "Le chemin est correct, mais le port couramment utilisé pour les connexions HTTPS externes diffère du port d’écoute du conteneur."
       },
       {
         "id": "D",
-        "text": "Prolonger la période de conservation de CloudTrail.",
-        "explanation": "Cela ne permettra pas au contrôle de santé de réussir."
+        "text": "Vérifier la réponse sur /invocations au port 443.",
+        "explanation": "Cette option vérifie le chemin d’inférence et utilise aussi un port incorrect pour l’écoute du conteneur."
       }
     ],
     "correct": [
@@ -10517,7 +10517,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Les conteneurs d’inférence SageMaker implémentent le contrat des points de terminaison /ping et /invocations.",
+      "reason": "Le conteneur écoute sur le port 8080. /invocations traite l’inférence, tandis que /ping répond aux contrôles d’état ; ils doivent donc être vérifiés séparément.",
       "concept": "Test du contrat de santé et d’invocation d’un conteneur d’inférence SageMaker"
     },
     "categoryLabel": "Tests, validation et dépannage",
@@ -10621,33 +10621,33 @@
   },
   {
     "id": "aip-c01-d5-022",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-invocation-log-request-id-correlation",
-    "title": "Corréler une invocation en échec avec les journaux",
-    "prompt": "Vous souhaitez relier un échec signalé par un utilisateur aux journaux de l’application et aux journaux d’invocation de Bedrock. Quelle valeur faut-il enregistrer dans les deux ?",
+    "title": "Retrouver un appel de modèle dans les journaux",
+    "prompt": "Plusieurs workers utilisant les mêmes informations d’identification exécutent simultanément Converse sur le même modèle Amazon Bedrock dans la même Région. Un utilisateur demande des informations sur une réponse. Sans conserver le texte de la réponse dans l’application, quelle valeur l’application doit-elle également enregistrer pour limiter à un seul enregistrement la recherche dans les journaux d’invocation du modèle à partir des informations renvoyées par le SDK ?",
     "choices": [
       {
         "id": "A",
-        "text": "Enregistrer uniquement la couleur de l’écran.",
-        "explanation": "Cela n’identifie pas l’invocation."
+        "text": "modelId",
+        "explanation": "Cette valeur permet une agrégation par modèle, mais plusieurs appels au même modèle correspondent."
       },
       {
         "id": "B",
-        "text": "Ne pas enregistrer la température.",
-        "explanation": "Cela ne remplace pas un ID de corrélation."
+        "text": "identity.arn",
+        "explanation": "Elle aide à retrouver le rôle ayant exécuté la requête, mais elle ne permet pas de distinguer plusieurs traitements utilisant les mêmes informations d’identification."
       },
       {
         "id": "C",
-        "text": "Enregistrer l’ID de requête de la réponse Bedrock dans les journaux de l’application.",
-        "explanation": "L’ID de requête permet de corréler l’investigation avec la même invocation."
+        "text": "requestId",
+        "explanation": "La comparaison de la valeur attribuée par le service à chaque requête individuelle permet de distinguer des appels simultanés du même type."
       },
       {
         "id": "D",
-        "text": "Supprimer les journaux.",
-        "explanation": "Cela rend l’investigation de l’échec impossible."
+        "text": "operation",
+        "explanation": "Cette valeur permet de distinguer Converse d’autres opérations, mais elle est commune à toutes les requêtes dans ce cas."
       }
     ],
     "correct": [
@@ -10658,8 +10658,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model invocation logging enregistre requestId.",
-      "concept": "Corréler les investigations sur les incidents d’IA générative à l’aide d’un ID de requête"
+      "reason": "Le modèle, l’appelant et le nom de l’opération sont chacun communs à plusieurs enregistrements. Il faut comparer, dans les deux enregistrements, l’identifiant de requête attribué par le service.",
+      "concept": "Rapprochement des journaux de l’application et des journaux d’invocation de modèles Amazon Bedrock"
     },
     "categoryLabel": "Tests, vérification et dépannage",
     "examDomainLabel": "Tests, vérification et dépannage",
@@ -12267,33 +12267,33 @@
   },
   {
     "id": "aip-c01-d2-069",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-scheduler-sfn-input",
     "title": "Transmettre des données métier à une machine à états selon un calendrier",
-    "prompt": "Vous souhaitez démarrer Step Functions les matins du lundi au vendredi et transmettre un mode de traitement fixe en entrée JSON. Quelle configuration évite de gérer une fonction Lambda qui sert uniquement à démarrer le workflow ?",
+    "prompt": "Sur un site situé dans l’est des États-Unis, démarrez Step Functions à 8 h, heure locale, du lundi au vendredi. La planification doit tenir compte de l’heure d’été, et le même mode de traitement doit être transmis au workflow existant au format JSON à chaque exécution. Le rôle d’exécution d’EventBridge Scheduler dispose déjà des autorisations nécessaires. Comment configurer cela sans ajouter de code pour démarrer le workflow ?",
     "choices": [
       {
         "id": "A",
-        "text": "Interroger CloudTrail à 9 h",
-        "explanation": "Cela ne permet pas de démarrages planifiés."
+        "text": "Utiliser une expression rate avec une période de 24 heures et spécifier le mode de traitement dans Input de la cible StartExecution.",
+        "explanation": "L’exécution à intervalle fixe a également lieu le week-end. L’heure de démarrage locale se décale aussi lors du passage à l’heure d’été ou à l’heure standard."
       },
       {
         "id": "B",
-        "text": "Exécuter indéfiniment un état Wait",
-        "explanation": "Cette solution ne convient pas à la gestion des calendriers."
+        "text": "Évaluer un cron de 8 h les jours ouvrés en UTC et spécifier le mode de traitement dans Input de la cible StartExecution.",
+        "explanation": "Cette configuration démarre à 8 h les jours ouvrés en UTC, et non à 8 h dans l’est des États-Unis."
       },
       {
         "id": "C",
-        "text": "Indiquer l’heure dans le prompt",
-        "explanation": "Cela ne démarre pas d’exécution."
+        "text": "Évaluer un cron de 8 h les jours ouvrés dans America/New_York et spécifier le mode de traitement dans la description de la planification.",
+        "explanation": "Les conditions de jour et d’heure sont correctes, mais la description de la planification n’est pas transmise comme entrée d’exécution du workflow."
       },
       {
         "id": "D",
-        "text": "Définir la machine à états et l’entrée JSON comme cible d’EventBridge Scheduler",
-        "explanation": "Le workflow démarre avec l’entrée à l’heure spécifiée."
+        "text": "Évaluer un cron de 8 h les jours ouvrés dans America/New_York et spécifier le mode de traitement dans Input de la cible StartExecution.",
+        "explanation": "L’exécution se base sur le jour et l’heure locaux et suit les changements d’heure d’été. Le JSON spécifié dans l’entrée de la cible est transmis au workflow."
       }
     ],
     "correct": [
@@ -12304,7 +12304,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Scheduler peut démarrer une cible Step Functions en lui transmettant une entrée.",
+      "reason": "Spécifiez l’heure d’exécution avec un cron évalué dans le fuseau horaire local. Séparez le mode de traitement des métadonnées de la planification et définissez-le dans Input de la cible StartExecution.",
       "concept": "EventBridge Scheduler avec Step Functions"
     },
     "categoryLabel": "Implémentation et intégration",
@@ -12737,33 +12737,33 @@
   },
   {
     "id": "aip-c01-d2-079",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-pipes-lambda-enrichment",
-    "title": "Enrichir les événements avec Lambda avant de les envoyer à la cible",
-    "prompt": "Un événement de demande arrive dans SQS. Une fonction Lambda existante doit compléter les informations sur le niveau du client avant de transmettre l’événement à Step Functions. Vous souhaitez une gestion des échecs assurée par un service géré, sans créer de service d’interrogation périodique personnalisé. Quelle option répond à ces exigences ?",
+    "title": "Enrichir les événements de commande et démarrer un workflow",
+    "prompt": "Une commande reçue par Amazon SQS doit être enrichie avec la catégorie du client par une fonction Lambda existante, puis traitée par Step Functions. Sans modifier la fonction ni la machine à états et sans ajouter de mécanisme d’interrogation personnalisé, comment configurer l’enrichissement et la cible dans EventBridge Pipes lorsque SQS est la source ?",
     "choices": [
       {
         "id": "A",
-        "text": "Faire interroger SQS par Lambda dans une boucle infinie.",
-        "explanation": "Cette option n’utilise pas l’intégration gérée de Pipes."
+        "text": "Définir Lambda comme enrichissement et le bus d’événements comme cible.",
+        "explanation": "Cette configuration convient pour distribuer les commandes enrichies à plusieurs règles, mais elle ne démarre pas la machine à états à elle seule."
       },
       {
         "id": "B",
-        "text": "Configurer EventBridge Pipes avec SQS comme source, Lambda comme enrichissement et Step Functions comme cible.",
-        "explanation": "Pipes peut relier la source, l’enrichissement et la cible au moyen d’un service géré."
+        "text": "Définir Lambda comme enrichissement et Step Functions comme cible.",
+        "explanation": "Le pipe récupère la commande et transmet la valeur renvoyée par la fonction à la machine à états, ce qui respecte l’ordre de traitement et les exigences d’exploitation."
       },
       {
         "id": "C",
-        "text": "Récupérer le corps du message SQS depuis CloudTrail.",
-        "explanation": "CloudTrail n’est pas un pipeline de traitement des messages."
+        "text": "Définir Step Functions Express comme enrichissement et Lambda comme cible.",
+        "explanation": "La machine à états serait alors chargée de l’enrichissement ; la fonction existante ne pourrait donc pas ajouter d’abord la catégorie du client."
       },
       {
         "id": "D",
-        "text": "Demander à un prompt de déduire le niveau du client.",
-        "explanation": "Cela ne garantit pas l’enrichissement à partir des données client existantes."
+        "text": "Supprimer l’enrichissement et définir Step Functions comme cible.",
+        "explanation": "La commande peut être transmise directement, mais aucun traitement n’ajoute la catégorie du client avant son envoi à la machine à états existante."
       }
     ],
     "correct": [
@@ -12774,7 +12774,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "EventBridge Pipes relie une source, un enrichissement et une cible.",
+      "reason": "Un pipe récupère les événements depuis sa source, applique un enrichissement facultatif, puis les transmet à la cible. Il faut configurer la fonction existante comme enrichissement et la machine à états qui démarre le traitement comme cible.",
       "concept": "Enrichissement avec EventBridge Pipes"
     },
     "categoryLabel": "Mise en œuvre et intégration",
@@ -13930,33 +13930,33 @@
   },
   {
     "id": "aip-c01-d4-036",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4r-d4-s3-lifecycle-log-cost",
     "title": "Optimiser le coût de stockage des anciens journaux d’inférence",
-    "prompt": "Les journaux d’inférence doivent être conservés à des fins d’audit. Ils sont consultés fréquemment uniquement pendant le premier mois, puis presque plus du tout. Quel paramètre permet de réduire les coûts S3 ?",
+    "prompt": "Un fichier de journal d’audit d’inférence de quelques Mo sera conservé dans S3 Standard pendant un an. Il sera analysé chaque jour pendant les 30 premiers jours, puis consulté environ une fois par an. Toutefois, lors d’un audit, il doit être lisible en quelques millisecondes sans opération de restauration. Quelle règle de transition convient pour réduire les coûts de stockage à partir du 31e jour ?",
     "choices": [
       {
         "id": "A",
-        "text": "Utiliser S3 Lifecycle pour faire passer les objets vers un stockage à accès peu fréquent ou d’archivage en fonction de leur ancienneté.",
-        "explanation": "Les objets peuvent être transférés entre les classes de stockage selon leur fréquence d’accès."
+        "text": "Le transférer vers S3 Glacier Instant Retrieval après 30 jours.",
+        "explanation": "Cette classe convient au stockage à long terme avec des accès très rares et permet une lecture en quelques millisecondes sans demande de restauration."
       },
       {
         "id": "B",
-        "text": "Supprimer immédiatement tous les journaux.",
-        "explanation": "Cela enfreint l’exigence de conservation pour l’audit."
+        "text": "Le transférer vers S3 Glacier Flexible Retrieval après 30 jours.",
+        "explanation": "Cette classe convient lorsque l’on peut accepter une récupération prenant de quelques minutes à plusieurs heures. Une restauration est nécessaire avant la lecture."
       },
       {
         "id": "C",
-        "text": "Réentraîner le modèle.",
-        "explanation": "Cela n’a aucun rapport avec le coût de stockage des journaux."
+        "text": "Le transférer vers S3 Glacier Deep Archive après 30 jours.",
+        "explanation": "Cette classe convient lorsque l’on peut accepter une longue durée de restauration, mais les données ne peuvent pas être lues directement au début de l’audit."
       },
       {
         "id": "D",
-        "text": "Modifier la température.",
-        "explanation": "Cela ne change pas le coût de stockage S3."
+        "text": "Le transférer vers S3 Glacier Instant Retrieval après 180 jours.",
+        "explanation": "La lecture est immédiate, mais les données restent dans la classe de stockage plus coûteuse pendant 150 jours supplémentaires après la baisse de leur fréquence d’accès."
       }
     ],
     "correct": [
@@ -13967,7 +13967,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "S3 Lifecycle peut automatiser les transitions de classes de stockage en fonction de l’ancienneté des objets.",
+      "reason": "Il faut faire coïncider le moment de transition de S3 Lifecycle avec la baisse de la fréquence d’accès. Parmi les classes S3 Glacier destinées au stockage à long terme, S3 Glacier Instant Retrieval est celle qui permet une lecture immédiate sans restauration.",
       "concept": "Optimisation du coût du cycle de vie des journaux d’audit d’inférence"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -13977,33 +13977,33 @@
   },
   {
     "id": "aip-c01-d5-025",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4-d5-sagemaker-model-monitor-baseline",
     "title": "Détecter les changements de distribution des données de production",
-    "prompt": "SageMaker Model Monitor est déjà utilisé dans l’environnement. La distribution des entrées d’inférence a changé par rapport à celle des données d’entraînement et une baisse de qualité est suspectée. Quelle fonctionnalité existante faut-il configurer pour comparer régulièrement le baseline aux caractéristiques des entrées de production ?",
+    "prompt": "La collecte des données d’entrée est activée pour un point de terminaison SageMaker AI. On soupçonne que les valeurs manquantes, qui étaient très rares pendant l’entraînement, ont augmenté ce mois-ci. Les étiquettes de vérité terrain ne seront disponibles que le mois prochain. Comment configurer Model Monitor pour détecter chaque jour l’écart par rapport aux données d’entraînement ?",
     "choices": [
       {
         "id": "A",
-        "text": "Utiliser un baseline et un calendrier de surveillance Model Monitor.",
-        "explanation": "Le baseline peut être comparé aux données capturées pour détecter les dérives."
+        "text": "Créer une référence à partir des caractéristiques d’entraînement et surveiller la qualité des données des entrées de production.",
+        "explanation": "Les statistiques et les contraintes des caractéristiques d’entraînement permettent de vérifier chaque jour les entrées collectées. Les étiquettes de vérité terrain des résultats d’inférence ne sont pas nécessaires pour vérifier les valeurs manquantes."
       },
       {
         "id": "B",
-        "text": "Fixer la temperature.",
-        "explanation": "Cela ne compare pas les distributions des données."
+        "text": "Créer une référence à partir des métriques d’évaluation des données de validation et surveiller la qualité du modèle pour les prédictions de production.",
+        "explanation": "Pour examiner une baisse de la précision des prédictions, il faut comparer les valeurs réelles aux prédictions. Les valeurs réelles de ce mois ne sont pas encore disponibles, et cette approche ne vise pas non plus à vérifier le taux de valeurs manquantes dans les entrées."
       },
       {
         "id": "C",
-        "text": "Supprimer les journaux.",
-        "explanation": "La surveillance devient impossible."
+        "text": "Recréer chaque jour la référence à partir des entrées de la veille et surveiller la qualité des données des entrées du jour.",
+        "explanation": "Cette approche permet de détecter les écarts entre les jours, mais la référence change chaque jour. Si les valeurs manquantes augmentent progressivement, l’évolution cumulée par rapport aux données d’entraînement peut passer inaperçue."
       },
       {
         "id": "D",
-        "text": "Supprimer immédiatement le modèle.",
-        "explanation": "Cela ne permet pas d’identifier la cause."
+        "text": "Créer une référence à partir de la contribution des caractéristiques d’entraînement et surveiller les changements de contribution dans les prédictions de production.",
+        "explanation": "Cette approche permet de suivre l’évolution de l’influence des caractéristiques sur les prédictions. Son objectif diffère d’une comparaison directe du taux de valeurs manquantes dans les colonnes d’entrée."
       }
     ],
     "correct": [
@@ -14014,8 +14014,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model Monitor utilise un baseline et les données de production pour surveiller la qualité et les dérives.",
-      "concept": "Comparaison au baseline pour détecter la dérive des données"
+      "reason": "La comparaison porte sur le taux de valeurs manquantes dans les entrées, en prenant les données d’entraînement comme référence. Il faut figer les contraintes définies à partir des données d’entraînement et comparer chaque jour les entrées d’inférence collectées à ces contraintes.",
+      "concept": "Comparaison à une référence pour détecter la dérive des données"
     },
     "categoryLabel": "Tests, validation et dépannage",
     "examDomainLabel": "Tests, validation et dépannage",
@@ -14024,33 +14024,33 @@
   },
   {
     "id": "aip-c01-d5-026",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4-d5-agent-trace-request-id",
     "title": "Reproduire les exécutions d’un agent par session",
-    "prompt": "Le comportement d’un agent ne change que sur plusieurs tours d’un même utilisateur. Lors de l’investigation, quel identifiant est le plus important pour relier une série d’exécutions ?",
+    "prompt": "Avec le même agent et le même alias Amazon Bedrock, un utilisateur mène plusieurs consultations en parallèle. L’application commence une nouvelle conversation pour chaque consultation et appelle InvokeAgent à chaque tour. Quelle valeur faut-il utiliser pour regrouper les journaux lors de l’analyse d’une panne due à l’historique d’une consultation précise ?",
     "choices": [
       {
         "id": "A",
-        "text": "Enregistrer la couleur du navigateur.",
-        "explanation": "Cela n’identifie pas une exécution."
+        "text": "L’ID utilisateur attribué par l’application à chaque utilisateur",
+        "explanation": "Il est utile pour examiner les tendances globales d’un utilisateur, mais il inclut aussi ses autres consultations menées en parallèle."
       },
       {
         "id": "B",
-        "text": "Enregistrer uniquement la température.",
-        "explanation": "Cela ne relie pas la conversation."
+        "text": "L’ID de requête attribué à chaque appel",
+        "explanation": "Il permet d’identifier un appel, mais le tour suivant possède un autre ID de requête."
       },
       {
         "id": "C",
-        "text": "Enregistrer le même sessionId d’agent dans les journaux de l’application et les traces.",
-        "explanation": "L’ID de session permet de corréler les exécutions au sein d’une conversation."
+        "text": "Le sessionId transmis à InvokeAgent",
+        "explanation": "Il est attribué au début de la consultation et reste identique pendant la conversation, ce qui permet de regrouper plusieurs tours."
       },
       {
         "id": "D",
-        "text": "Désactiver la journalisation.",
-        "explanation": "Cela empêche toute reproduction et investigation."
+        "text": "L’agentAliasId transmis à InvokeAgent",
+        "explanation": "Il permet d’agréger les données par alias, mais inclut aussi les autres consultations qui utilisent le même alias."
       }
     ],
     "correct": [
@@ -14061,7 +14061,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Bedrock Agents utilise sessionId pour gérer les sessions de conversation.",
+      "reason": "Lorsque le même sessionId est utilisé pour les appels, le contexte de la conversation est conservé d’un tour à l’autre. Le suivi peut ainsi être effectué au niveau de la consultation, même si l’utilisateur et l’alias sont communs.",
       "concept": "Corrélation des défaillances d’agent par session"
     },
     "categoryLabel": "Tests, validation et dépannage",
@@ -14500,33 +14500,33 @@
   },
   {
     "id": "aip-c01-d1-096",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "transcribe-batch-word-confidence-preprocessing",
     "title": "Repérer les segments à corriger sans écarter toute la transcription",
-    "prompt": "Transcrivez par lots un enregistrement de réunion avec Amazon Transcribe et préparez les interventions pour le RAG. Faites vérifier par une personne uniquement les segments audio correspondant aux mots dont le niveau de confiance est faible, tout en conservant les éléments de ponctuation et le reste de la transcription. Quel traitement convient ?",
+    "prompt": "Effectuez la transcription par lots d’un enregistrement de réunion avec Amazon Transcribe et mettez en forme les énoncés pour le RAG. Une personne doit vérifier uniquement les mots à faible niveau de confiance dans les segments correspondants de l’audio d’origine, tout en conservant les éléments de ponctuation et le reste de la transcription. Quel traitement convient-il ?",
     "choices": [
       {
         "id": "A",
-        "text": "Parmi les éléments pronunciation de items dans la sortie, comparez numériquement les valeurs confidence des hypothèses et soumettez à vérification les mots sous le seuil en vous appuyant sur start_time et end_time.",
-        "explanation": "Le niveau de confiance de chaque hypothèse pronunciation peut être associé au segment temporel correspondant dans l’enregistrement."
+        "text": "Parmi les éléments pronunciation du tableau items de la sortie, comparez numériquement les valeurs du champ confidence des candidats et ciblez, pour vérification, les start_time et end_time des mots dont le score de confiance est inférieur au seuil.",
+        "explanation": "La valeur du champ confidence de chaque élément pronunciation permet d’identifier les mots peu fiables, et les start_time et end_time de ce mot permettent de spécifier le segment correspondant de l’audio d’origine, afin de le vérifier tout en conservant les autres éléments et le reste de la transcription."
       },
       {
         "id": "B",
-        "text": "Utilisez les étiquettes de locuteur pour identifier les participants à la réunion et attribuez le même niveau de confiance à tous les mots prononcés par une même personne.",
-        "explanation": "Les étiquettes de locuteur n’indiquent pas le niveau de confiance de reconnaissance de chaque mot et ne permettent pas de cibler les mots à corriger."
+        "text": "Parmi les éléments pronunciation du tableau items de la sortie, comparez numériquement les valeurs du champ confidence des candidats et ciblez, pour vérification, les start_time et end_time de l’énoncé entier contenant les mots dont le score de confiance est inférieur au seuil.",
+        "explanation": "Les mots peu fiables peuvent être identifiés, mais le segment audio s’étend à l’énoncé entier ; la cible est donc plus large que l’exigence consistant à vérifier uniquement le segment correspondant à chaque mot."
       },
       {
         "id": "C",
-        "text": "Comptez les signes de ponctuation dans la chaîne complète et considérez comme peu fiables toutes les phrases qui en contiennent.",
-        "explanation": "La ponctuation ne correspond pas au niveau de confiance de reconnaissance des mots et ne permet pas d’identifier un segment audio."
+        "text": "Filtrez les éléments pronunciation du tableau items de la sortie selon la durée des mots et ciblez, pour vérification, les start_time et end_time des mots courts.",
+        "explanation": "Cette méthode permet d’extraire les mots courts, mais la durée d’un énoncé ne permet pas de déterminer la fiabilité de la reconnaissance."
       },
       {
         "id": "D",
-        "text": "Ignorez les horodatages de l’enregistrement et relancez le traitement de toute la réunion dès qu’une seule valeur de confiance est faible.",
-        "explanation": "Cela ne répond pas à la demande de vérifier les horodatages des mots peu fiables et de ne contrôler qu’une partie de l’enregistrement."
+        "text": "Parmi les éléments pronunciation du tableau items de la sortie, comparez numériquement les valeurs du champ confidence des candidats et ciblez uniquement l’id des mots dont le score de confiance est inférieur au seuil pour vérification.",
+        "explanation": "Les mots peu fiables peuvent être identifiés, mais un id seul ne permet pas de spécifier le segment correspondant de l’audio d’origine ; il est donc insuffisant pour la vérification audio humaine requise."
       }
     ],
     "correct": [
@@ -14537,7 +14537,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Les éléments pronunciation comprennent des heures de début et de fin ainsi que le niveau de confiance des hypothèses. Traiter la ponctuation séparément permet de cibler les segments à écouter tout en conservant le reste pour son utilisation.",
+      "reason": "Filtrez les mots à l’aide de la valeur du champ confidence de leurs éléments pronunciation, puis utilisez les start_time et end_time de ces éléments pour vérifier uniquement les mots peu fiables dans l’audio d’origine, tout en conservant la ponctuation et le reste de la transcription.",
       "concept": "Prétraitement à l’aide des éléments pronunciation, des niveaux de confiance et des horodatages audio d’Amazon Transcribe"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -15123,33 +15123,33 @@
   },
   {
     "id": "aip-c01-d1-109",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5d1-glue-streaming-kinesis",
     "title": "Transformer en continu les événements de conversation entrants",
-    "prompt": "Des événements de conversation arrivent en continu dans Kinesis Data Streams. Il faut transformer leur schéma et les écrire dans S3 sans attendre un traitement par lots. Quel job AWS Glue convient ?",
+    "prompt": "Agréger des événements de conversation provenant de Kinesis Data Streams avec AWS Glue streaming ETL, puis les envoyer vers Amazon S3. Avec l’intervalle de traitement par défaut, les résultats sont répercutés trop lentement. Il faut conserver la position de lecture après un redémarrage tout en privilégiant la rapidité de mise à disposition des résultats plutôt que la précision de l’agrégation. Quelle configuration convient ?",
     "choices": [
       {
         "id": "A",
-        "text": "Créer manuellement des fichiers CSV chaque jour.",
-        "explanation": "Cela ne suit pas le flux continu d’événements."
+        "text": "Prolonger la fenêtre et conserver les points de contrôle.",
+        "explanation": "La position de lecture peut être reprise, mais l’attente plus longue des données arrivant en retard ne convient pas lorsque la rapidité de mise à disposition est prioritaire."
       },
       {
         "id": "B",
-        "text": "Exécuter AWS Glue streaming ETL avec Kinesis comme source.",
-        "explanation": "Cette solution peut transformer en continu des données de flux."
+        "text": "Raccourcir la fenêtre et conserver les points de contrôle.",
+        "explanation": "Cela réduit l’intervalle entre le traitement et l’écriture, tout en permettant de reprendre à partir de la position enregistrée dans les points de contrôle."
       },
       {
         "id": "C",
-        "text": "Réentraîner le modèle.",
-        "explanation": "Cela ne transforme pas un flux."
+        "text": "Raccourcir la fenêtre et passer aux signets de tâche.",
+        "explanation": "L’intervalle de sortie est réduit, mais la position de lecture d’un processus d’écriture en continu est gérée par les points de contrôle."
       },
       {
         "id": "D",
-        "text": "Supprimer les journaux.",
-        "explanation": "Cela ne traite pas les données."
+        "text": "Prolonger la fenêtre et passer aux signets de tâche.",
+        "explanation": "Le temps d’attente avant la mise à disposition des résultats augmente, et la méthode de suivi de progression diffère également de celle utilisée par un processus d’écriture en continu."
       }
     ],
     "correct": [
@@ -15160,7 +15160,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Glue streaming ETL peut utiliser des flux tels que Kinesis comme source.",
+      "reason": "AWS Glue streaming ETL utilise par défaut une fenêtre de 100 secondes. Pour répercuter les résultats plus rapidement, il faut raccourcir cet intervalle et gérer la position de reprise avec des points de contrôle.",
       "concept": "ETL en flux pour les événements de conversation"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -15499,33 +15499,33 @@
   },
   {
     "id": "aip-c01-d2-082",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "apigateway-rest-binary-media",
     "title": "Transmettre des données binaires à Lambda via une API REST",
-    "prompt": "Une API REST transmet une image à Lambda. Quelle option utilise la prise en charge des médias binaires d’API Gateway sans altérer l’image en la convertissant en chaîne JSON ?",
+    "prompt": "Un client d’API REST envoie les octets bruts d’un fichier PNG avec Content-Type défini sur image/png. L’API utilise une intégration proxy Lambda d’API Gateway et la réponse est au format JSON. Lorsque la valeur isBase64Encoded de l’événement reçu par la fonction est true, comment transmettre les octets d’origine à la bibliothèque d’images ?",
     "choices": [
       {
         "id": "A",
-        "text": "Configurer binary media types et décoder le corps base64 de l’événement Lambda proxy",
-        "explanation": "API Gateway transmet le corps binaire à Lambda sous forme base64."
+        "text": "Enregistrer image/png comme type de média binaire et décoder le contenu du champ body à partir de sa représentation Base64.",
+        "explanation": "Le type de média d’entrée correspond à la configuration. Cela restaure l’image convertie en chaîne dans l’événement afin de transmettre les octets d’origine à la bibliothèque."
       },
       {
         "id": "B",
-        "text": "Définir l’image comme modelId",
-        "explanation": "Cela n’a aucun rapport avec le traitement des charges utiles d’API Gateway."
+        "text": "Enregistrer image/png comme type de média binaire et convertir le body en octets UTF-8.",
+        "explanation": "Convertir directement la chaîne en octets transmet les caractères Base64 et d’autres caractères de texte, et non les données PNG."
       },
       {
         "id": "C",
-        "text": "Décoder le corps CloudTrail",
-        "explanation": "Ce n’est pas le corps de la requête API."
+        "text": "Enregistrer image/png comme type de média binaire et encoder le body en Base64.",
+        "explanation": "Le body déjà encodé est encodé une deuxième fois ; les octets attendus par la bibliothèque d’images ne sont donc pas restaurés."
       },
       {
         "id": "D",
-        "text": "Supprimer content-type",
-        "explanation": "Cela ne configure pas le traitement binaire."
+        "text": "Enregistrer uniquement application/json comme type de média binaire et décoder le contenu du champ body à partir de sa représentation Base64.",
+        "explanation": "Enregistrer le format de la réponse ne configure pas la requête image/png reçue pour être traitée comme des données binaires."
       }
     ],
     "correct": [
@@ -15536,7 +15536,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Associez un binary media type au corps base64 de l’événement pour intégrer des données binaires.",
+      "reason": "Le type de média reçu sert à déterminer si les données sont binaires. Lorsque l’indicateur de l’événement proxy est true, décoder une seule fois le body dans la fonction pour restaurer l’image.",
       "concept": "Charge utile binaire d’API Gateway"
     },
     "categoryLabel": "Mise en œuvre et intégration",
@@ -15546,33 +15546,33 @@
   },
   {
     "id": "aip-c01-d2-083",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-choice-numeric-threshold",
     "title": "Effectuer une branche selon un seuil numérique avec Choice",
-    "prompt": "Si amount dans l’entrée du workflow dépasse 100000, passez à une Task d’approbation ; sinon, traitez automatiquement la demande. Quelle option répond à ce besoin ?",
+    "prompt": "Le montant de la demande de remboursement est stocké sous forme numérique dans $.amount. Dans un Choice state JSONPath de Step Functions, les demandes qui correspondent à une condition sont envoyées à une tâche d’approbation, tandis que les autres sont réglées automatiquement. Une demande de 100 000 yens doit être réglée automatiquement, et une approbation doit être demandée à partir de 100 001 yens. Si la valeur de comparaison est fixée à 100000, quelle condition faut-il utiliser ?",
     "choices": [
       {
         "id": "A",
-        "text": "Utiliser un état Wait pour évaluer le montant",
-        "explanation": "Un état Wait n’évalue pas les conditions."
+        "text": "Appliquer NumericGreaterThanEquals à $.amount.",
+        "explanation": "Un seuil numérique peut être évalué dans un Choice state, mais NumericGreaterThanEquals inclut 100000. Cela ne respecte pas la condition limite selon laquelle les montants inférieurs ou égaux à 100000 sont traités automatiquement."
       },
       {
         "id": "B",
-        "text": "Évaluer $.amount avec NumericGreaterThan dans un état Choice",
-        "explanation": "Cela permet une branche déterministe à partir d’un nombre JSON."
+        "text": "Appliquer NumericGreaterThan à $.amount.",
+        "explanation": "NumericGreaterThan est vrai uniquement lorsque $.amount est supérieur à la valeur indiquée. Il exclut 100000 et permet de diriger les montants inférieurs ou égaux vers un autre traitement automatique."
       },
       {
         "id": "C",
-        "text": "Demander à un modèle de classer le montant",
-        "explanation": "C’est inutile et incertain pour un seuil numérique."
+        "text": "Appliquer NumericLessThanEquals à $.amount.",
+        "explanation": "La condition est vraie pour 100000 ou moins. Elle pourrait être utilisée si la branche correspondante était changée pour effectuer le règlement automatique, mais ici les demandes de faible montant sont envoyées à l’approbation."
       },
       {
         "id": "D",
-        "text": "Comparer des identifiants d’événement CloudTrail",
-        "explanation": "Les identifiants d’événement ne représentent pas des montants métier."
+        "text": "Appliquer NumericLessThan à $.amount.",
+        "explanation": "Cette condition permet une comparaison numérique, mais NumericLessThan est vrai uniquement pour les valeurs inférieures à 100000. La branche menant à la tâche d’approbation est donc inverse de l’exigence."
       }
     ],
     "correct": [
@@ -15583,7 +15583,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Un opérateur de comparaison numérique dans Choice permet de créer une branche selon le seuil.",
+      "reason": "Lorsque le montant est égal à la limite supérieure incluse dans le règlement automatique, la condition d’approbation doit être fausse. NumericGreaterThan, qui effectue une comparaison strictement supérieure, respecte cette limite.",
       "concept": "Choix numérique Step Functions"
     },
     "categoryLabel": "Mise en œuvre et intégration",
@@ -15834,33 +15834,33 @@
   },
   {
     "id": "aip-c01-d2-089",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-assign-workflow-variable",
-    "title": "Enregistrer une valeur intermédiaire dans une variable de workflow de la State Machine",
-    "prompt": "Vous souhaitez réutiliser un segment de clientèle calculé dans plusieurs états du workflow sans alourdir l’entrée de l’état. Quelle approche devez-vous choisir ?",
+    "title": "Utiliser une catégorie de client calculée dans une branche ultérieure",
+    "prompt": "Un workflow de traitement des commandes utilise JSONata dans Step Functions. Une catégorie de client déterminée au début doit être utilisée par une branche ultérieure située dans le même périmètre, sans être transmise par plusieurs tâches intermédiaires. Chaque tâche intermédiaire remplace la sortie immédiatement précédente. Comment réutiliser cette valeur sans la stocker à l’extérieur ?",
     "choices": [
       {
         "id": "A",
-        "text": "Écrire la valeur dans CloudTrail",
-        "explanation": "Elle ne peut pas être référencée lors des transitions d’état."
+        "text": "Ajouter la catégorie à l’Output du premier état, puis lire la sortie immédiatement précédente dans la branche.",
+        "explanation": "Output peut transmettre la valeur si elle est nécessaire à l’état suivant. Ici, la sortie est remplacée en cours de route et la valeur ne restera donc pas disponible jusqu’à la branche."
       },
       {
         "id": "B",
-        "text": "Ajouter le segment à modelId",
-        "explanation": "Il ne s’agit pas d’une variable de workflow."
+        "text": "Lire la catégorie calculée depuis $states.context.Execution.Input, qui fait référence à l’entrée au début de l’exécution.",
+        "explanation": "L’entrée initiale ne contient pas de valeur calculée après le démarrage du workflow."
       },
       {
         "id": "C",
-        "text": "Enregistrer la valeur dans un état Wait",
-        "explanation": "Un état Wait ne permet pas de stocker des données."
+        "text": "Lire dans $states.input de l’état de branche la catégorie renvoyée par la première tâche.",
+        "explanation": "$states.input représente l’entrée transmise à cet état. Il ne peut pas récupérer la valeur si la tâche précédente ne l’a pas transmise."
       },
       {
         "id": "D",
-        "text": "Utiliser JSONata Assign pour enregistrer la valeur dans une variable de workflow, puis la référencer dans les états suivants",
-        "explanation": "Cette approche permet d’utiliser une variable à l’échelle du workflow."
+        "text": "Enregistrer la catégorie dans une variable avec Assign dans le premier état, puis lire cette variable dans la branche.",
+        "explanation": "Les variables peuvent être référencées par les états suivants dans le même périmètre. Il n’est pas nécessaire de continuer à transmettre la catégorie aux tâches intermédiaires."
       }
     ],
     "correct": [
@@ -15871,7 +15871,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Assign crée ou met à jour des variables de workflow.",
+      "reason": "Les variables de workflow peuvent conserver des valeurs indépendamment des entrées et sorties des états. Même si une sortie intermédiaire est remplacée, la branche ultérieure peut utiliser la valeur enregistrée auparavant.",
       "concept": "Variables de workflow Step Functions"
     },
     "categoryLabel": "Implémentation et intégration",
@@ -16557,33 +16557,33 @@
   },
   {
     "id": "aip-c01-d3-064",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-agent-knowledge-base-access",
     "title": "Limiter les connaissances de référence d’un agent aux bases de connaissances approuvées",
-    "prompt": "Quelle conception permet le mieux de limiter aux bases de connaissances approuvées les connaissances recherchées qu’un agent utilise pour répondre aux questions métier ?",
+    "prompt": "Un agent Amazon Bedrock Agents Classic existant est associé à des bases de connaissances internes et publiques. Seuls les documents publics ont été approuvés pour le support client. Les documents internes continueront d’être utilisés par d’autres agents. Quelle modification limite le périmètre de recherche de cet agent ?",
     "choices": [
       {
         "id": "A",
-        "text": "Laisser l’agent déduire les réponses à partir de l’invite",
-        "explanation": "Cela n’impose aucune limite au périmètre de recherche."
+        "text": "Conserver les deux associations et indiquer que les documents publics doivent être utilisés en priorité.",
+        "explanation": "Même avec des consignes d’utilisation, les documents internes resteraient accessibles par la recherche."
       },
       {
         "id": "B",
-        "text": "Associer uniquement les bases de connaissances approuvées à l’agent",
-        "explanation": "Cela limite explicitement le périmètre de recherche de l’agent."
+        "text": "Activer uniquement la base de connaissances publique et désactiver l’association avec la base de connaissances interne.",
+        "explanation": "Les recherches destinées au support client sont ainsi limitées aux documents approuvés, tandis que les autres agents peuvent continuer à utiliser les documents internes."
       },
       {
         "id": "C",
-        "text": "Associer toutes les bases de connaissances à l’agent",
-        "explanation": "L’agent peut aussi consulter des connaissances non approuvées."
+        "text": "Activer uniquement la base de connaissances interne et désactiver l’association avec la base de connaissances publique.",
+        "explanation": "Le périmètre de recherche serait limité à une seule base, mais les documents destinés au support client et les documents internes seraient inversés."
       },
       {
         "id": "D",
-        "text": "Désactiver la journalisation",
-        "explanation": "Les paramètres de journalisation ne limitent pas les bases accessibles à l'agent."
+        "text": "Désactiver les deux associations et faire répondre l’agent sans utiliser la recherche.",
+        "explanation": "Cela empêche la recherche dans les documents internes, mais empêche également l’agent de consulter les documents publics approuvés."
       }
     ],
     "correct": [
@@ -16594,7 +16594,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Contrôler quelles sources approuvées peuvent servir de fondement aux résultats de recherche.",
+      "reason": "Le fait d’indiquer quelle source consulter en priorité ne limite pas les sources pouvant faire l’objet d’une recherche. Il faut activer uniquement l’association approuvée pour l’agent concerné.",
       "concept": "Périmètre des bases de connaissances d’un agent"
     },
     "categoryLabel": "Sécurité, sûreté et gouvernance de l’IA",
@@ -17709,33 +17709,33 @@
   },
   {
     "id": "aip-c01-d5-036",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5-d5-cloudwatch-synthetics-endpoint",
     "title": "Vérifier régulièrement une API d’inférence du point de vue de l’utilisateur",
-    "prompt": "Vous souhaitez vérifier régulièrement, avant les utilisateurs réels, si une API d’inférence de production répond depuis l’extérieur. Quelle fonctionnalité CloudWatch convient ?",
+    "prompt": "Une API d’inférence n’a aucun utilisateur pendant la nuit. Pour détecter une panne du chemin d’authentification avant le début de la journée de travail, vous souhaitez envoyer une requête de test toutes les 5 minutes par le même chemin qu’en production et en inspecter la réponse. Quelle fonctionnalité CloudWatch faut-il utiliser et comment ?",
     "choices": [
       {
         "id": "A",
-        "text": "Supprimer les journaux.",
-        "explanation": "Cela ne permet pas de vérifier la disponibilité."
+        "text": "Agréger les erreurs d’authentification avec un filtre de métriques dans CloudWatch Logs.",
+        "explanation": "Cette méthode permet de compter les échecs d’authentification dans les journaux reçus, mais elle ne permet pas de tester le chemin d’authentification lorsqu’aucune requête n’est envoyée."
       },
       {
         "id": "B",
-        "text": "Exécuter des appels API périodiques avec un canari CloudWatch Synthetics.",
-        "explanation": "Un canari peut effectuer une surveillance externe régulière."
+        "text": "Utiliser un canary de CloudWatch Synthetics pour exécuter des appels d’API avec authentification.",
+        "explanation": "Un script utilisant des informations d’identification de test peut être exécuté périodiquement et vérifier que la réponse est conforme aux attentes."
       },
       {
         "id": "C",
-        "text": "Supprimer le modèle.",
-        "explanation": "Cela ne permet pas de tester l’API."
+        "text": "Utiliser CloudWatch RUM pour suivre le taux d’échec des appels d’API effectués depuis des navigateurs.",
+        "explanation": "Cette méthode permet d’identifier les pannes lors de l’utilisation par de vrais utilisateurs, mais elle ne vérifie pas l’API la nuit lorsqu’il n’y a aucun utilisateur."
       },
       {
         "id": "D",
-        "text": "Randomiser les entrées.",
-        "explanation": "La surveillance ne serait pas reproductible."
+        "text": "Surveiller le nombre de requêtes réussies de l’API avec une alarme CloudWatch et envoyer une notification en cas de données manquantes.",
+        "explanation": "Des données sont également absentes lorsqu’aucune requête n’est envoyée ; il est donc impossible de distinguer une panne d’une absence normale de trafic."
       }
     ],
     "correct": [
@@ -17746,7 +17746,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Un canari CloudWatch Synthetics peut surveiller un point de terminaison à intervalles réguliers.",
+      "reason": "Les historiques d’accès passés ne permettent pas de savoir comment le système fonctionne lorsque personne ne l’utilise. Un canary envoie des requêtes à intervalles réguliers à la place des utilisateurs et peut en inspecter les résultats.",
       "concept": "Surveillance externe d’une API d’inférence"
     },
     "categoryLabel": "Tests, validation et dépannage",
@@ -17756,33 +17756,33 @@
   },
   {
     "id": "aip-c01-d5-037",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5r-d5-bedrock-service-health-diagnosis",
     "title": "Vérifier les problèmes généralisés du service Bedrock",
-    "prompt": "Les appels à Bedrock ont commencé à échouer simultanément dans plusieurs applications, modèles et jeux d’entrées. Quelle source primaire d’informations opérationnelles AWS faut-il consulter avant de modifier les paramètres de votre compte ?",
+    "prompt": "Les appels vers différents modèles Amazon Bedrock depuis plusieurs applications de la même Région ont commencé à échouer simultanément. Avant de modifier nos propres paramètres, vous voulez vérifier si AWS a annoncé une interruption de service dans cette Région. Où faut-il regarder en premier ?",
     "choices": [
       {
         "id": "A",
-        "text": "Supprimer toutes les invites.",
-        "explanation": "Cela ne permet pas de diagnostiquer un problème de service."
+        "text": "Vérifier dans CloudWatch le nombre d’erreurs des appels Bedrock de l’organisation.",
+        "explanation": "Cela permet de connaître l’ampleur et l’heure de début de l’impact, mais ces informations doivent être distinguées des informations sur l’interruption du service dans cette Région publiées par AWS."
       },
       {
         "id": "B",
-        "text": "Changer de modèle au hasard.",
-        "explanation": "Cela pourrait masquer la cause."
+        "text": "Consulter dans CloudTrail l’historique des modifications de configuration du compte de l’organisation.",
+        "explanation": "Cette méthode convient pour établir le lien entre les modifications de l’organisation et le moment où l’interruption a commencé. Elle n’affiche pas les annonces d’interruption de service d’AWS."
       },
       {
         "id": "C",
-        "text": "Supprimer les journaux.",
-        "explanation": "Cela ferait perdre des éléments utiles à l’enquête."
+        "text": "Vérifier dans Service Quotas les limites de quota Bedrock applicables à l’organisation.",
+        "explanation": "Cela aide à examiner les cas où l’utilisation est proche d’un quota, mais ne fournit pas d’annonces concernant les interruptions de service à l’échelle du service."
       },
       {
         "id": "D",
-        "text": "Consulter les événements de service Bedrock dans l’AWS Health Dashboard.",
-        "explanation": "Vous pouvez y consulter les informations sur les interruptions et la maintenance côté AWS."
+        "text": "Vérifier les événements de service Bedrock dans AWS Health Dashboard.",
+        "explanation": "Il est possible de faire correspondre le service et la Région, puis de confirmer l’heure de l’événement et l’étendue de l’impact pour les événements publiés."
       }
     ],
     "correct": [
@@ -17793,7 +17793,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "AWS Health signale et affiche les événements de service qui affectent votre compte.",
+      "reason": "Pour examiner un événement commun à plusieurs applications, il faut d’abord vérifier les événements publiés. S’il n’y en a pas, il faut également examiner les appels de l’organisation et ses modifications récentes.",
       "concept": "Diagnostiquer l’état du service lorsque plusieurs charges de travail d’IA générative échouent simultanément"
     },
     "categoryLabel": "Tests, validation et dépannage",
@@ -17897,33 +17897,33 @@
   },
   {
     "id": "aip-c01-d5-040",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5f-d5-xray-sampling-diagnosis",
     "title": "Suivre des parcours d’inférence représentatifs sous forte charge",
-    "prompt": "Vous utilisez X-Ray pour analyser la latence entre l’API d’une application d’IA générative et les traitements en aval, mais l’enregistrement de chaque requête produirait trop de données de trace. Quel paramètre devez-vous utiliser pour conserver des parcours représentatifs utiles à l’analyse des causes racines ?",
+    "prompt": "Une API d’inférence est surveillée avec des règles d’échantillonnage centralisées dans AWS X-Ray. Vous voulez réserver une capacité permettant d’enregistrer la première requête de chaque seconde, même lorsque la charge est faible, et enregistrer les requêtes au-delà de cette réservation à raison d’une requête sur 50 en moyenne. Comment configurer le réservoir et le taux d’échantillonnage supplémentaire ?",
     "choices": [
       {
         "id": "A",
-        "text": "Désactiver X-Ray.",
-        "explanation": "Vous ne pourriez pas analyser les parcours."
+        "text": "Définir le réservoir à 1 requête par seconde et le taux d’échantillonnage supplémentaire à 5 %.",
+        "explanation": "La réservation en cas de faible charge est correcte, mais les requêtes supplémentaires seraient enregistrées en moyenne à raison d’une sur 20."
       },
       {
         "id": "B",
-        "text": "Utiliser une règle d’échantillonnage X-Ray pour échantillonner une partie des requêtes.",
-        "explanation": "Les règles d’échantillonnage permettent de contrôler le volume de données enregistré tout en analysant les traces distribuées."
+        "text": "Définir le réservoir à 1 requête par seconde et le taux d’échantillonnage supplémentaire à 2 %.",
+        "explanation": "Avec une réservation d’une requête par seconde, les requêtes au-delà de cette réservation peuvent être enregistrées à 2 %, soit l’équivalent de 1/50."
       },
       {
         "id": "C",
-        "text": "Supprimer les journaux.",
-        "explanation": "Cela réduit les éléments disponibles pour l’investigation."
+        "text": "Définir le réservoir à 0 requête par seconde et le taux d’échantillonnage supplémentaire à 2 %.",
+        "explanation": "Cette configuration échantillonne toutes les requêtes selon une probabilité fixe et ne réserve aucune place pour enregistrer la première requête lorsque la charge est faible."
       },
       {
         "id": "D",
-        "text": "Réentraîner le modèle.",
-        "explanation": "Cela n’a aucun rapport avec la maîtrise du volume de traces."
+        "text": "Définir le réservoir à 2 requêtes par seconde et le taux d’échantillonnage supplémentaire à 1 %.",
+        "explanation": "La réservation par seconde est supérieure au besoin, et l’échantillonnage au-delà de la réservation diminue à une requête sur 100 en moyenne."
       }
     ],
     "correct": [
@@ -17934,7 +17934,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Les règles d’échantillonnage X-Ray contrôlent le volume de requêtes enregistrées.",
+      "reason": "Le réservoir détermine la réservation d’échantillonnage par seconde, tandis que le taux fixe détermine la proportion de requêtes échantillonnées au-delà de la réservation. Cela diffère d’une spécification imposant d’enregistrer systématiquement une requête pour un nombre fixe de requêtes.",
       "concept": "Optimiser l’observabilité grâce à l’échantillonnage des traces distribuées."
     },
     "categoryLabel": "Tests, validation et dépannage",

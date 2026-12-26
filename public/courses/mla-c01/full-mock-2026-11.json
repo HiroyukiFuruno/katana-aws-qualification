@@ -4424,33 +4424,33 @@
   },
   {
     "id": "mla-c01-d3-016",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-pipeline-step-cache-ttl",
     "title": "同じ前処理をキャッシュして再利用する",
-    "prompt": "同じ入力と設定でPipelineを繰り返す。一定期間だけProcessing結果を再利用し、期限後は再実行したい。適切な設定はどれか。",
+    "prompt": "SageMaker Pipelines で毎日実行する前処理と学習に、それぞれ Processing ステップと Training ステップを使う。入力と設定が同じ場合、前処理は直近72時間の成功結果を再利用し、学習は毎回やり直したい。ステップキャッシュをどう設定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "step cacheを有効にしExpireAfterのTTLを設定する。",
-        "explanation": "キャッシュ有効期限を設定できる。"
+        "text": "Processing だけで有効にし、ExpireAfter を 3d にする。",
+        "explanation": "再利用の対象を前処理に限り、72時間に相当する3日間の有効期限を設けられる。"
       },
       {
         "id": "B",
-        "text": "S3を削除する。",
-        "explanation": "再利用できない。"
+        "text": "Processing だけで有効にし、ExpireAfter を 1d にする。",
+        "explanation": "学習は毎回実行されるが、前処理の成功結果は24時間を超えると再利用できなくなる。"
       },
       {
         "id": "C",
-        "text": "ログを停止する。",
-        "explanation": "step結果を再利用しない。"
+        "text": "Processing と Training で有効にし、両方の ExpireAfter を 3d にする。",
+        "explanation": "入力などが一致すれば学習結果も再利用されるため、毎回新たに学習する要件に合わない。"
       },
       {
         "id": "D",
-        "text": "モデル名を変更する。",
-        "explanation": "TTLを設定しない。"
+        "text": "Training だけで有効にし、ExpireAfter を 3d にする。",
+        "explanation": "再利用の対象が学習であり、前処理は入力が同じでも毎回実行される。"
       }
     ],
     "correct": [
@@ -4461,7 +4461,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelinesはstep cacheとExpireAfterを提供する。",
+      "reason": "キャッシュはステップごとに設定する。Processing ステップでは有効期限内に条件が一致する成功結果を使い、Training ステップではキャッシュを無効にして毎回学習する。",
       "concept": "Pipeline step cacheのTTL管理"
     }
   },
@@ -4553,33 +4553,33 @@
   },
   {
     "id": "mla-c01-d3-019",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-cloudformation-endpoint-config-reference",
     "title": "IaCでendpoint構成を明示参照する",
-    "prompt": "CloudFormationでSageMaker endpointを作る。登録済みモデルの承認とは別に、どのEndpointConfigを使うかを明示して再現可能にしたい。適切なリソース参照はどれか。",
+    "prompt": "CloudFormation の同じテンプレートで、モデル Model とエンドポイント設定 ServingConfig を作成する。物理名は自動生成される。パラメータ ExistingConfigName には旧環境の設定名がある。今回は新しい設定を使い、エンドポイントの作成順も参照関係から決めたい。EndpointConfigName には何を指定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "モデル名だけをendpointへ書く。",
-        "explanation": "endpoint構成を指定しない。"
+        "text": "EndpointConfigName に !GetAtt Model.ModelName を指定する。",
+        "explanation": "モデル名を取得する記述である。エンドポイントに必要なのは、モデルやインスタンス構成をまとめた設定の名前である。"
       },
       {
         "id": "B",
-        "text": "CloudTrailログを参照する。",
-        "explanation": "IaC構成ではない。"
+        "text": "EndpointConfigName に !Ref ExistingConfigName を指定する。",
+        "explanation": "別の環境で作成済みの設定を再利用するときはパラメータで名前を渡せるが、今回作成する新しい設定への参照にはならない。"
       },
       {
         "id": "C",
-        "text": "成果物を上書きする。",
-        "explanation": "構成の再現性を損なう。"
+        "text": "EndpointConfigName に !Ref ServingConfig を指定する。",
+        "explanation": "このリソースの Ref が返すのは設定の ARN である。設定名が必要なプロパティには使えない。"
       },
       {
         "id": "D",
-        "text": "AWS::SageMaker::EndpointのEndpointConfigNameへEndpointConfigを参照する。",
-        "explanation": "endpointはEndpointConfigを指定して作成する。"
+        "text": "EndpointConfigName に !GetAtt ServingConfig.EndpointConfigName を指定する。",
+        "explanation": "設定の EndpointConfigName 属性は自動生成された設定名を返す。GetAtt による参照で作成順の依存関係も伝わる。"
       }
     ],
     "correct": [
@@ -4590,7 +4590,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudFormation EndpointリソースはEndpointConfigNameを要求する。",
+      "reason": "AWS::SageMaker::EndpointConfig の Ref は ARN を返す。設定名が必要な場合は Fn::GetAtt で EndpointConfigName 属性を取得する。",
       "concept": "CloudFormationによるendpoint構成参照"
     }
   },
@@ -4639,33 +4639,33 @@
   },
   {
     "id": "mla-c01-d3-021",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-target-variant-header",
     "title": "指定variantへ推論を送る",
-    "prompt": "同一endpointの特定production variantだけを統合試験したい。適切な指定はどれか。",
+    "prompt": "SageMaker AI の同じリアルタイムエンドポイントに、現行版と候補版を別々の本稼働バリアントとして配置した。本番の配分は変えずに、統合テストの各リクエストを必ず候補版へ送りたい。InvokeEndpoint でどの値を指定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "S3を削除する。",
-        "explanation": "推論先を選ばない。"
+        "text": "TargetModel にテストするモデルのファイル名を指定する。",
+        "explanation": "マルチモデルエンドポイント内でモデルを選ぶ指定である。同じエンドポイントにある本稼働バリアントを選ぶ指定とは異なる。"
       },
       {
         "id": "B",
-        "text": "InvokeEndpointのTargetVariantを指定する。",
-        "explanation": "特定variantを選べる。"
+        "text": "TargetVariant に候補版のバリアント名を指定する。",
+        "explanation": "このリクエストに限って通常の重み付けよりもバリアントの指定が優先され、本番利用者への配分は変わらない。"
       },
       {
         "id": "C",
-        "text": "モデル名だけを変える。",
-        "explanation": "variantを選ばない。"
+        "text": "InferenceId にテストごとに異なる識別子を指定する。",
+        "explanation": "キャプチャしたデータとリクエストを対応付ける値で、送信先バリアントの指定には使えない。"
       },
       {
         "id": "D",
-        "text": "ログを削除する。",
-        "explanation": "配分を変えない。"
+        "text": "TargetContainerHostname に候補版のコンテナ名を指定する。",
+        "explanation": "複数のコンテナを直接呼び出す構成で対象を選ぶ指定であり、バリアント間の配分を上書きしない。"
       }
     ],
     "correct": [
@@ -4676,7 +4676,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "TargetVariantは呼び出すproduction variantを指定する。",
+      "reason": "指定したい対象はエンドポイント内のバリアントである。呼び出しごとに TargetVariant で宛先を指定すれば、通常のトラフィック分配を変更する必要がない。",
       "concept": "endpoint variantの明示的テスト"
     }
   },

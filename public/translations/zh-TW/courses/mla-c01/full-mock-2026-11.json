@@ -4828,33 +4828,33 @@
   },
   {
     "id": "mla-c01-d3-016",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-pipeline-step-cache-ttl",
     "title": "快取並重複使用相同的前處理結果",
-    "prompt": "使用相同的輸入和設定重複執行 Pipeline。希望只在一段期間內重複使用 Processing 結果，期限過後重新執行該步驟。應使用哪項設定？",
+    "prompt": "SageMaker Pipelines 使用 Processing 步驟和 Training 步驟，分別執行每天執行的前處理和訓練。在輸入和設定相同時，希望前處理重複使用最近 72 小時內的成功結果，而訓練每次都重新執行。應如何設定步驟快取？",
     "choices": [
       {
         "id": "A",
-        "text": "啟用 step cache，並設定 ExpireAfter TTL。",
-        "explanation": "可以設定快取的到期時間。"
+        "text": "僅對 Processing 啟用，並將 ExpireAfter 設為 3d。",
+        "explanation": "這會將重複使用限制在前處理，並設定相當於 72 小時的 3 天到期時間。"
       },
       {
         "id": "B",
-        "text": "刪除 S3。",
-        "explanation": "如此便無法重複使用結果。"
+        "text": "僅對 Processing 啟用，並將 ExpireAfter 設為 1d。",
+        "explanation": "訓練每次都會執行，但前處理的成功結果超過 24 小時後便無法再重複使用。"
       },
       {
         "id": "C",
-        "text": "停止記錄日誌。",
-        "explanation": "如此不會重複使用 step 結果。"
+        "text": "同時對 Processing 和 Training 啟用，並將兩者的 ExpireAfter 都設為 3d。",
+        "explanation": "輸入和其他設定相符時，訓練結果也會被重複使用，因此不符合每次都重新訓練的要求。"
       },
       {
         "id": "D",
-        "text": "變更模型名稱。",
-        "explanation": "如此不會設定 TTL。"
+        "text": "僅對 Training 啟用，並將 ExpireAfter 設為 3d。",
+        "explanation": "重複使用的對象是訓練，而前處理即使輸入相同也會每次執行。"
       }
     ],
     "correct": [
@@ -4865,7 +4865,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelines 提供 step cache 和 ExpireAfter。",
+      "reason": "快取是依步驟分別設定的。應為 Processing 步驟啟用快取，以便在到期期間內重複使用相符的成功結果；為 Training 步驟停用快取，讓訓練每次都執行。",
       "concept": "管理 Pipeline step cache 的 TTL"
     },
     "categoryLabel": "部署與編排 ML 工作流程",
@@ -4969,33 +4969,33 @@
   },
   {
     "id": "mla-c01-d3-019",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-cloudformation-endpoint-config-reference",
     "title": "使用 IaC 明確參照 endpoint 組態",
-    "prompt": "使用 CloudFormation 建立 SageMaker endpoint。除了已註冊模型的核准之外，還希望明確指定要使用的 EndpointConfig，以確保部署具有可重現性。應使用哪項資源參照？",
+    "prompt": "在同一個 CloudFormation 範本中建立名為 Model 的模型和名為 ServingConfig 的端點組態。實體名稱會自動產生。ExistingConfigName 參數中包含舊環境的組態名稱。這次要使用新的組態，並根據參照關係決定端點的建立順序。EndpointConfigName 應指定什麼？",
     "choices": [
       {
         "id": "A",
-        "text": "只將模型名稱寫入 endpoint。",
-        "explanation": "未指定 endpoint 組態。"
+        "text": "為 EndpointConfigName 指定 !GetAtt Model.ModelName。",
+        "explanation": "這會擷取模型名稱。端點需要的是彙整模型和執行個體組態的組態名稱，而不是模型名稱本身。"
       },
       {
         "id": "B",
-        "text": "參照 CloudTrail 日誌。",
-        "explanation": "這不是 IaC 組態。"
+        "text": "為 EndpointConfigName 指定 !Ref ExistingConfigName。",
+        "explanation": "參數可以傳入另一個環境中已建立的組態名稱以便重複使用，但它不會參照這次建立的新組態。"
       },
       {
         "id": "C",
-        "text": "覆寫成品。",
-        "explanation": "這會降低組態的可重現性。"
+        "text": "為 EndpointConfigName 指定 !Ref ServingConfig。",
+        "explanation": "此資源的 Ref 會傳回組態的 ARN，不能用於需要組態名稱的屬性。"
       },
       {
         "id": "D",
-        "text": "在 AWS::SageMaker::Endpoint 的 EndpointConfigName 中參照 EndpointConfig。",
-        "explanation": "建立 endpoint 時需要指定 EndpointConfig。"
+        "text": "為 EndpointConfigName 指定 !GetAtt ServingConfig.EndpointConfigName。",
+        "explanation": "組態的 EndpointConfigName 屬性會傳回自動產生的組態名稱。透過 GetAtt 參照也會傳遞建立順序的相依性。"
       }
     ],
     "correct": [
@@ -5006,7 +5006,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudFormation Endpoint 資源要求提供 EndpointConfigName。",
+      "reason": "AWS::SageMaker::EndpointConfig 的 Ref 會傳回 ARN。需要組態名稱時，應使用 Fn::GetAtt 擷取 EndpointConfigName 屬性。",
       "concept": "使用 CloudFormation 參照 endpoint 組態"
     },
     "categoryLabel": "部署與編排 ML 工作流程",
@@ -5063,33 +5063,33 @@
   },
   {
     "id": "mla-c01-d3-021",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-target-variant-header",
     "title": "將推論傳送至指定變體",
-    "prompt": "你想只對相同 endpoint 的特定 production variant 進行整合測試。適當的指定方式是哪一項？",
+    "prompt": "已將目前版本和候選版本部署為同一個 SageMaker AI 即時端點上的不同生產變體。在不變更生產流量分配的情況下，整合測試的每個請求都必須傳送至候選版本。應在 InvokeEndpoint 中指定哪個值？",
     "choices": [
       {
         "id": "A",
-        "text": "刪除 S3。",
-        "explanation": "這不會選取推論目的地。"
+        "text": "在 TargetModel 中指定要測試之模型的檔案名稱。",
+        "explanation": "這是在多模型端點內選取模型的指定方式，不是選取同一端點中生產變體的指定方式。"
       },
       {
         "id": "B",
-        "text": "在 InvokeEndpoint 中指定 TargetVariant。",
-        "explanation": "這可以選取特定變體。"
+        "text": "在 TargetVariant 中指定候選變體的名稱。",
+        "explanation": "對此請求而言，指定的變體優先於一般的權重分配，同時不會改變提供給生產使用者的流量分配。"
       },
       {
         "id": "C",
-        "text": "只變更模型名稱。",
-        "explanation": "這不會選取變體。"
+        "text": "在 InferenceId 中為每次測試指定不同的識別碼。",
+        "explanation": "此值用於將擷取的資料與請求建立關聯，不能用來指定目標變體。"
       },
       {
         "id": "D",
-        "text": "刪除日誌。",
-        "explanation": "這不會變更流量分配。"
+        "text": "在 TargetContainerHostname 中指定候選容器的名稱。",
+        "explanation": "這是在直接呼叫多個容器的組態中選取目標的指定方式，不會覆寫變體之間的流量分配。"
       }
     ],
     "correct": [
@@ -5100,7 +5100,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "TargetVariant 用來指定要呼叫的 production variant。",
+      "reason": "所需的目標是端點內的變體。針對每次呼叫使用 TargetVariant 指定目的地，即可不必變更一般的流量分配。",
       "concept": "明確測試 endpoint 變體"
     },
     "categoryLabel": "ML 工作流程部署與編排",

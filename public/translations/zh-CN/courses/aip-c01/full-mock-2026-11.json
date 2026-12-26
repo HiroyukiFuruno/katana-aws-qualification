@@ -3075,33 +3075,33 @@
   },
   {
     "id": "aip-c01-d4-007",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-invocation-log-delivery-alarm",
     "title": "检测调用日志传输失败",
-    "prompt": "为审计和运营质量分析启用了 Model invocation logging。即使模型调用本身成功，如果日志没有送达 CloudWatch Logs 或 S3，调查证据仍会缺失。哪种监控方式最直接？",
+    "prompt": "将 Amazon Bedrock 模型调用日志传送到 CloudWatch Logs 和 S3。没有调用的时间段应视为正常；如果向任一目标传送失败，则发送通知。不使用单独传送大容量数据。请选择一组应监控的 AWS/Bedrock 命名空间指标。",
     "choices": [
       {
         "id": "A",
-        "text": "只监控模型的输入令牌数是否不为 0。",
-        "explanation": "输入令牌数可以反映调用内容，但不能表明日志是否成功送达目标。"
+        "text": "ModelInvocationLogsCloudWatchDeliverySuccess 和 ModelInvocationLogsS3DeliverySuccess",
+        "explanation": "它们表示传送成功的次数。没有调用的时间段不会增加成功次数，因此无法据此判断是否发生传送失败。"
       },
       {
         "id": "B",
-        "text": "针对 CloudTrail 控制台登录次数设置告警。",
-        "explanation": "控制台登录与 Bedrock 调用日志的传输状态无关。"
+        "text": "InvocationClientErrors 和 InvocationServerErrors",
+        "explanation": "它们按原因显示调用失败的次数。即使调用本身成功，日志传送仍可能失败。"
       },
       {
         "id": "C",
-        "text": "针对 AWS/Bedrock 命名空间中的 ModelInvocationLogsCloudWatchDeliveryFailure 和 ModelInvocationLogsS3DeliveryFailure 设置告警。",
-        "explanation": "这些 CloudWatch 指标分别表示模型调用日志向不同目标传输失败。"
+        "text": "ModelInvocationLogsCloudWatchDeliveryFailure 和 ModelInvocationLogsS3DeliveryFailure",
+        "explanation": "它们分别统计向 CloudWatch Logs 和 S3 传送失败的次数。当任一目标的失败次数达到 1 次或更多时即可发送通知。"
       },
       {
         "id": "D",
-        "text": "只监控应用程序的平均响应时间。",
-        "explanation": "即使响应时间正常，日志传输仍可能失败。"
+        "text": "ModelInvocationLogsCloudWatchDeliveryFailure 和 ModelInvocationLargeDataS3DeliveryFailure",
+        "explanation": "后者表示向 S3 发送大容量数据时发生的失败。向 S3 传送普通日志时的失败会被遗漏。"
       }
     ],
     "correct": [
@@ -3112,7 +3112,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Bedrock 会在 AWS/Bedrock 中发布 Model invocation logging 向 CloudWatch Logs 和 S3 成功或失败传输的指标。",
+      "reason": "模型调用与调用日志传送是两个独立的处理过程。监控各目标的失败次数，可以避免将没有使用的时间段误判为传送故障。",
       "concept": "监控生成式 AI 审计日志的传输状况"
     },
     "categoryLabel": "生成式 AI 应用的运营效率与优化",
@@ -4562,33 +4562,33 @@
   },
   {
     "id": "aip-c01-d1-044",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-transcribe-content-redaction-output",
     "title": "从语音转录中生成已遮蔽敏感词的训练数据",
-    "prompt": "您需要转录通话录音，以验证摘要质量。不得保留原始转录文本；只能将已替换信用卡号等敏感信息的转录结果传给下游。最合适的 Transcribe 设置是什么？",
+    "prompt": "使用 Amazon Transcribe 批处理任务转录一段美式英语通话录音。屏蔽检测到的所有类型的个人身份信息（PII），并且不要生成屏蔽前的文件。已将 ContentRedaction.RedactionType 设置为 PII。其余设置应如何配置？",
     "choices": [
       {
         "id": "A",
-        "text": "仅启用声道识别。",
-        "explanation": "分离声道不会替换敏感信息。"
+        "text": "将 RedactionOutput 设置为 redacted_and_unredacted，并省略 PiiEntityTypes。",
+        "explanation": "所有检测到的类型都会被涵盖，但还会生成一个单独的未屏蔽转录文件。"
       },
       {
         "id": "B",
-        "text": "仅使用自定义词汇表。",
-        "explanation": "它有助于识别特定词语，但不会遮蔽 PII。"
+        "text": "将 RedactionOutput 设置为 redacted，并将 PiiEntityTypes 设置为 NAME。",
+        "explanation": "只生成屏蔽后的文件，但涵盖范围仅限于姓名，因此卡号等信息仍未被屏蔽。"
       },
       {
         "id": "C",
-        "text": "稍后请生成式模型删除敏感信息。",
-        "explanation": "这不符合不得将原始转录文本传给下游的要求。"
+        "text": "将 RedactionOutput 设置为 redacted_and_unredacted，并将 PiiEntityTypes 设置为 NAME。",
+        "explanation": "除姓名以外的类型不会被屏蔽，而且还会生成一个未屏蔽文件。"
       },
       {
         "id": "D",
-        "text": "在 Amazon Transcribe 中启用 ContentRedaction，并将已遮蔽的转录结果用作输出。",
-        "explanation": "ContentRedaction 可以提供已替换所识别 PII 的转录输出。"
+        "text": "将 RedactionOutput 设置为 redacted，并省略 PiiEntityTypes。",
+        "explanation": "由于未指定类型，因此只生成一个屏蔽了所有检测到的 PII 类型的文件。"
       }
     ],
     "correct": [
@@ -4599,7 +4599,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Transcribe ContentRedaction 可以生成已替换 PII 的转录结果。",
+      "reason": "RedactionOutput 决定生成哪些类型的输出文件，而 PiiEntityTypes 决定屏蔽哪些类型的信息。应将 redacted 与省略类型列表结合使用。由于检测可能遗漏某些信息，因此无法保证输出已完全匿名化。",
       "concept": "语音数据预处理中的 PII 遮蔽输出"
     },
     "categoryLabel": "基础模型集成、数据管理与合规",
@@ -8905,33 +8905,33 @@
   },
   {
     "id": "aip-c01-d2-054",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-parameter-store-integration",
     "title": "在工作流中获取配置值",
-    "prompt": "某状态机需要获取外部 API 的环境专属基础 URL。哪种设计既不将该值硬编码在状态定义中，也不需要新增 Lambda 函数？",
+    "prompt": "不同环境使用的外部 API 终端节点存储在 Systems Manager Parameter Store 中。Step Functions 需要使用运行时接收的完整参数名称读取一个当前值。不授予访问参数层级或历史记录的权限，也不管理额外的函数。哪种配置最合适？",
     "choices": [
       {
         "id": "A",
-        "text": "将 URL 嵌入提示词",
-        "explanation": "这无法实现环境专属的配置管理。"
+        "text": "使用 AWS SDK 集成调用 GetParametersByPath，并从目标层级中筛选值。",
+        "explanation": "适合一起读取同一层级中的设置，但本题没有访问层级的权限。"
       },
       {
         "id": "B",
-        "text": "从 CloudTrail 读取配置",
-        "explanation": "CloudTrail 不是配置存储服务。"
+        "text": "使用 AWS SDK 集成调用 GetParameterHistory，并从历史记录中选择最新值。",
+        "explanation": "适用于还需要比较过去值的情况，但本题允许的权限无法获取历史记录。"
       },
       {
         "id": "C",
-        "text": "使用 Systems Manager Parameter Store GetParameter AWS SDK 集成",
-        "explanation": "Task 可以获取该配置值。"
+        "text": "使用 AWS SDK 集成调用 GetParameter，并读取指定名称的值。",
+        "explanation": "可以通过已知名称获取一个参数。如果未指定版本，则返回当前值。"
       },
       {
         "id": "D",
-        "text": "在 Wait 状态中生成 URL",
-        "explanation": "这不会获取配置值。"
+        "text": "使用 Lambda 集成调用一个函数，并在函数中执行 GetParameter。",
+        "explanation": "虽然可以获取相同的值，但仅为读取该值就需要管理函数及其执行环境。"
       }
     ],
     "correct": [
@@ -8942,7 +8942,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "AWS SDK 集成可以调用 Parameter Store API。",
+      "reason": "如果已知目标名称且只需要当前值，GetParameter 最合适。通过 Step Functions 的 AWS SDK 集成调用它，无需准备专门用于读取的 Lambda 函数。",
       "concept": "Step Functions 配置集成"
     },
     "categoryLabel": "实施与集成",
@@ -10051,33 +10051,33 @@
   },
   {
     "id": "aip-c01-d4-021",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-token-burst-anomaly-alarm",
     "title": "尽早检测输入令牌异常激增",
-    "prompt": "应用通常只处理长度较为固定的询问，但如果集成错误发送了巨大的对话历史记录，费用就会急剧上升。仅使用固定阈值会因季节性变化而产生误报。应采用哪种监控方式？",
+    "prompt": "在使用 Amazon Bedrock 的咨询服务中，输入令牌总数会随一天中的时间和星期几按规律变化。如果集成故障导致对话历史记录被重复发送，即使调用次数不变，输入量也会激增。如何在抑制正常繁忙时段误报的同时检测这种增长？",
     "choices": [
       {
         "id": "A",
-        "text": "对输入令牌使用量的时间序列应用 CloudWatch anomaly detection，并在偏离正常范围时发出警报。",
-        "explanation": "它可以检测相对于正常范围的异常激增，并考虑季节性。"
+        "text": "对输入令牌总数应用 CloudWatch 异常检测，并在超过预期范围的上限时发送通知。",
+        "explanation": "可以将实际输入令牌数与考虑相同时间段和星期几趋势的上限进行比较。"
       },
       {
         "id": "B",
-        "text": "删除所有提示词。",
-        "explanation": "这会在未分析原因的情况下停止服务。"
+        "text": "根据正常日期的平均值，为输入令牌总数设置固定阈值，并在超过阈值时发送通知。",
+        "explanation": "基于平均值的统一上限会在正常繁忙时段也触发通知。它适合监控固定的使用上限。"
       },
       {
         "id": "C",
-        "text": "只监控输出令牌。",
-        "explanation": "本场景中的增量来自输入对话历史记录。"
+        "text": "对输出令牌总数应用 CloudWatch 异常检测，并在超过预期范围的上限时发送通知。",
+        "explanation": "增加的是发送出去的历史记录。如果响应长度没有变化，输出侧不会出现异常。"
       },
       {
         "id": "D",
-        "text": "每天手动阅读日志。",
-        "explanation": "这无法实现及时、持续的检测。"
+        "text": "对模型调用次数应用 CloudWatch 异常检测，并在超过预期范围的上限时发送通知。",
+        "explanation": "即使每次调用的输入增加，只要调用次数不变，该指标就不会反映这一变化。"
       }
     ],
     "correct": [
@@ -10088,7 +10088,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudWatch anomaly detection 根据历史指标计算正常范围，并检测偏离情况。",
+      "reason": "直接捕捉输入增长的指标是 InputTokenCount。CloudWatch 异常检测可以计算出考虑周期性变化的范围，并在超过其上限时发送通知。",
       "concept": "针对令牌使用异常的动态基线监控"
     },
     "categoryLabel": "生成式 AI 应用的运营效率与优化",
@@ -10098,33 +10098,33 @@
   },
   {
     "id": "aip-c01-d4-022",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-data-capture-disk-threshold",
     "title": "防止 Data Capture 磁盘空间紧张",
-    "prompt": "使用 SageMaker endpoint Data Capture 时，你希望通过防御性监控，在本地磁盘空间变得紧张之前发现问题。应采取哪项措施？",
+    "prompt": "SageMaker AI 的实时终端节点正在使用 Data Capture。即使平均值较低，您也希望检测变体中部分实例的本地磁盘使用率升高。配置 CloudWatch 警报时，应组合使用哪个指标和统计量？",
     "choices": [
       {
         "id": "A",
-        "text": "降低 temperature。",
-        "explanation": "这不会监控磁盘使用率。"
+        "text": "当 DiskUtilization 的 Average 超过阈值时发送通知。",
+        "explanation": "这可以显示总体平均使用情况，但某些较高的值可能会被其他较低的值掩盖。"
       },
       {
         "id": "B",
-        "text": "删除 S3 数据。",
-        "explanation": "删除保存在 S3 中的记录也无法监控端点本地磁盘的使用率。"
+        "text": "当 MemoryUtilization 的 Maximum 超过阈值时发送通知。",
+        "explanation": "这适合检测特定实例的内存不足，但无法测量本地磁盘使用率。"
       },
       {
         "id": "C",
-        "text": "为端点的 `DiskUtilization` 指标设置 CloudWatch 警报。",
-        "explanation": "当容器的磁盘空间使用率较高时，Data Capture 会停止捕获请求。监控该磁盘空间使用率的警报有助于提前发现这种情况。"
+        "text": "当 DiskUtilization 的 Maximum 超过阈值时发送通知。",
+        "explanation": "由于比较的是该时间段内的最高磁盘使用率，因此可以避免高值被较低值平均后遗漏。"
       },
       {
         "id": "D",
-        "text": "重新训练模型。",
-        "explanation": "这与捕获容量无关。"
+        "text": "当 CPUUtilization 的 Maximum 超过阈值时发送通知。",
+        "explanation": "这可以捕获部分实例上的计算负载集中，但这与磁盘容量不足是不同的现象。"
       }
     ],
     "correct": [
@@ -10135,7 +10135,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "`DiskUtilization` 是命名空间 `/aws/sagemaker/Endpoints` 中的端点主机指标，并非 Data Capture 专用指标。",
+      "reason": "使用主机指标 DiskUtilization 检查磁盘使用情况。要检测部分实例上的高值，应在变体级别使用 Maximum。",
       "concept": "推理 Data Capture 的容量监控"
     },
     "categoryLabel": "生成式 AI 应用的运营效率与优化",
@@ -10339,33 +10339,33 @@
   },
   {
     "id": "aip-c01-d4-027",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-batch-job-stop-control",
     "title": "停止不再需要的批量推理作业",
-    "prompt": "您发现夜间 Batch inference 作业的输入有误，希望在作业完成前停止不再需要的处理。哪项操作合适？",
+    "prompt": "Amazon Bedrock 中有多个使用同一模型的批量推理作业在夜间运行。输入有误的作业在创建时返回的响应已保存，但之后又启动了其他作业。如何请求停止输入有误的作业，同时不影响其他作业？",
     "choices": [
       {
         "id": "A",
-        "text": "使用 StopModelInvocationJob 停止 Batch inference 作业。",
-        "explanation": "此操作可停止正在运行的 Batch inference 作业。"
+        "text": "指定创建作业时返回的 jobArn，执行 StopModelInvocationJob。",
+        "explanation": "创建响应中的 jobArn 可以唯一标识目标作业，并可作为停止请求中的 jobIdentifier 指定。"
       },
       {
         "id": "B",
-        "text": "仅删除 S3 中的输出。",
-        "explanation": "这不会停止正在运行的作业。"
+        "text": "选择使用同一模型且正在运行的最新作业，然后执行 StopModelInvocationJob。",
+        "explanation": "由于之后又启动了其他作业，选择最新作业可能会停止正常的作业。"
       },
       {
         "id": "C",
-        "text": "再次提交相同的输入。",
-        "explanation": "这会增加错误处理的数量。"
+        "text": "指定创建请求中的 clientRequestToken，执行 StopModelInvocationJob。",
+        "explanation": "此令牌用于在重新发送创建请求时防止重复创建，并不是要停止的作业的 ID 或 ARN。"
       },
       {
         "id": "D",
-        "text": "禁用日志记录。",
-        "explanation": "这不会停止作业运行。"
+        "text": "针对使用同一模型的每个正在运行的作业的 ARN，分别执行 StopModelInvocationJob。",
+        "explanation": "如果目的是停止使用该模型的所有作业，这种方法才合适；但在本题中也会停止处理正确输入的作业。"
       }
     ],
     "correct": [
@@ -10376,7 +10376,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Batch inference 提供了停止正在运行的作业的操作。",
+      "reason": "停止请求的 jobIdentifier 应使用目标作业的 ID 或 ARN。应参考相关创建请求的响应，而不是根据模型或启动时间推断目标，这样可以避免停止错误的作业。",
       "concept": "输入错误时停止 Batch inference 作业"
     },
     "categoryLabel": "生成式 AI 应用的运营效率与优化",
@@ -13930,33 +13930,33 @@
   },
   {
     "id": "aip-c01-d4-036",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4r-d4-s3-lifecycle-log-cost",
     "title": "优化旧推理日志的存储成本",
-    "prompt": "推理日志需要为审计而保留。日志仅在第一个月频繁访问，此后几乎不再访问。应采用哪项设置来降低 S3 成本？",
+    "prompt": "一个大小为几 MB 的推理审计日志文件将在 S3 Standard 中保存 1 年。前 30 天每天分析一次，之后大约每年访问一次。但是，进行审计时必须无需恢复操作即可在毫秒级读取。要降低第 31 天起的存储成本，应采用哪条转换规则？",
     "choices": [
       {
         "id": "A",
-        "text": "使用 S3 Lifecycle，根据对象存放时间将其转移到低频访问或归档存储类。",
-        "explanation": "可以根据访问频率在存储类之间转移对象。"
+        "text": "30 天后转换到 S3 Glacier Instant Retrieval。",
+        "explanation": "它适合访问频率极低的长期存储，并且无需恢复请求即可在毫秒级读取。"
       },
       {
         "id": "B",
-        "text": "立即删除所有日志。",
-        "explanation": "这违反了审计保留要求。"
+        "text": "30 天后转换到 S3 Glacier Flexible Retrieval。",
+        "explanation": "它适合可以接受数分钟到数小时检索时间的情况。读取数据前需要先恢复。"
       },
       {
         "id": "C",
-        "text": "重新训练模型。",
-        "explanation": "这与日志存储成本无关。"
+        "text": "30 天后转换到 S3 Glacier Deep Archive。",
+        "explanation": "它适合可以接受较长恢复时间的存储场景，但审计开始时无法直接读取数据。"
       },
       {
         "id": "D",
-        "text": "更改温度参数。",
-        "explanation": "这不会改变 S3 存储成本。"
+        "text": "180 天后转换到 S3 Glacier Instant Retrieval。",
+        "explanation": "虽然可以立即读取，但访问减少后仍会在成本更高的存储类别中继续保存 150 天。"
       }
     ],
     "correct": [
@@ -13967,7 +13967,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "S3 Lifecycle 可以根据对象存放时间自动完成存储类转换。",
+      "reason": "应将 S3 Lifecycle 的转换时间设置为访问频率下降的时间点。在适用于长期存储的各个 S3 Glacier 存储类别中，S3 Glacier Instant Retrieval 可以无需恢复即可立即读取。",
       "concept": "优化推理审计日志的生命周期成本"
     },
     "categoryLabel": "生成式 AI 应用的运营效率与优化",
@@ -17709,33 +17709,33 @@
   },
   {
     "id": "aip-c01-d5-036",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5-d5-cloudwatch-synthetics-endpoint",
     "title": "从用户视角定期验证推理 API",
-    "prompt": "希望在真实用户调用前，定期从外部检查生产推理 API 是否能够响应。适合使用哪项 CloudWatch 功能？",
+    "prompt": "有一个夜间没有用户使用的推理 API。为了在开始工作前检测身份验证路径的故障，希望每 5 分钟通过与生产环境相同的路径发送测试请求并检查响应。应使用 CloudWatch 的哪项功能，以及如何使用？",
     "choices": [
       {
         "id": "A",
-        "text": "删除日志。",
-        "explanation": "这无法验证可用性。"
+        "text": "使用 CloudWatch Logs 的指标筛选器汇总身份验证错误。",
+        "explanation": "可以根据收到的日志统计身份验证失败次数，但在没有请求的时间无法测试身份验证路径。"
       },
       {
         "id": "B",
-        "text": "使用 CloudWatch Synthetics canary 定期调用 API。",
-        "explanation": "canary 可以执行定期外部监控。"
+        "text": "使用 CloudWatch Synthetics canary 执行包含身份验证的 API 调用。",
+        "explanation": "可以定期运行使用测试凭证的脚本，并确认响应是否符合预期。"
       },
       {
         "id": "C",
-        "text": "删除模型。",
-        "explanation": "这无法验证 API。"
+        "text": "使用 CloudWatch RUM 跟踪从浏览器发出的 API 调用失败率。",
+        "explanation": "可以了解实际用户操作时发生的故障，但无法检查夜间没有用户时的 API。"
       },
       {
         "id": "D",
-        "text": "随机化输入。",
-        "explanation": "这无法形成可重复的监控。"
+        "text": "使用 CloudWatch 告警监控 API 成功请求数，并在数据缺失时发送通知。",
+        "explanation": "没有请求的时间也会缺少数据，因此无法区分故障和正常的无通信状态。"
       }
     ],
     "correct": [
@@ -17746,7 +17746,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudWatch Synthetics canary 可以定期监控端点。",
+      "reason": "过去的访问记录无法说明没有人使用时系统的运行情况。canary 可以代替用户按固定间隔发送请求，并检查请求结果。",
       "concept": "推理 API 的外部监控"
     },
     "categoryLabel": "测试、验证与故障排查",

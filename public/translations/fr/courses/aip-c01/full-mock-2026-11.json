@@ -3075,33 +3075,33 @@
   },
   {
     "id": "aip-c01-d4-007",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-invocation-log-delivery-alarm",
     "title": "Détecter les échecs de livraison des journaux d’invocation",
-    "prompt": "Model invocation logging a été activé pour l’audit et l’analyse de la qualité opérationnelle. Même si l’invocation du modèle réussit, les éléments nécessaires à l’investigation manquent si les journaux n’atteignent pas CloudWatch Logs ou S3. Quelle est la méthode de surveillance la plus directe ?",
+    "prompt": "Les journaux d’invocation de modèles Amazon Bedrock sont acheminés vers CloudWatch Logs et S3. Les périodes sans invocation doivent être considérées comme normales, et une notification doit être envoyée si l’acheminement vers l’une ou l’autre destination échoue. Aucun envoi séparé de données volumineuses n’est utilisé. Quelle paire de métriques de l’espace de noms AWS/Bedrock faut-il surveiller ? Sélectionnez une paire.",
     "choices": [
       {
         "id": "A",
-        "text": "Surveiller uniquement si le nombre de jetons d’entrée du modèle est différent de zéro.",
-        "explanation": "Le nombre de jetons d’entrée peut décrire l’invocation, mais n’indique pas si les journaux ont été livrés avec succès à leur destination."
+        "text": "ModelInvocationLogsCloudWatchDeliverySuccess et ModelInvocationLogsS3DeliverySuccess",
+        "explanation": "Ils indiquent le nombre d’acheminements réussis. Comme ce nombre n’augmente pas pendant les périodes sans invocation, ils ne permettent pas de déterminer si un acheminement a échoué."
       },
       {
         "id": "B",
-        "text": "Définir une alarme sur le nombre de connexions à la console enregistré par CloudTrail.",
-        "explanation": "Les connexions à la console ne sont pas liées à l’état de livraison des journaux d’invocation de Bedrock."
+        "text": "InvocationClientErrors et InvocationServerErrors",
+        "explanation": "Ils indiquent le nombre d’invocations échouées par cause. L’acheminement des journaux peut échouer même si l’invocation elle-même réussit."
       },
       {
         "id": "C",
-        "text": "Définir des alarmes sur ModelInvocationLogsCloudWatchDeliveryFailure et ModelInvocationLogsS3DeliveryFailure dans l’espace de noms AWS/Bedrock.",
-        "explanation": "Ces métriques CloudWatch représentent les échecs de livraison des journaux d’invocation du modèle, par destination."
+        "text": "ModelInvocationLogsCloudWatchDeliveryFailure et ModelInvocationLogsS3DeliveryFailure",
+        "explanation": "Ils comptent séparément les échecs d’acheminement vers CloudWatch Logs et S3. Une notification peut être envoyée lorsque le nombre d’échecs de l’une ou l’autre destination atteint au moins 1."
       },
       {
         "id": "D",
-        "text": "Surveiller uniquement le temps de réponse moyen de l’application.",
-        "explanation": "La livraison des journaux peut échouer même si le temps de réponse est normal."
+        "text": "ModelInvocationLogsCloudWatchDeliveryFailure et ModelInvocationLargeDataS3DeliveryFailure",
+        "explanation": "Le second indique un échec lors de l’envoi de données volumineuses vers S3. Les échecs d’acheminement des journaux ordinaires vers S3 ne sont pas couverts."
       }
     ],
     "correct": [
@@ -3112,7 +3112,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Bedrock publie dans AWS/Bedrock des métriques de réussite et d’échec de livraison de Model invocation logging vers CloudWatch Logs et S3.",
+      "reason": "L’invocation du modèle et l’acheminement des journaux d’invocation sont deux processus distincts. La surveillance du nombre d’échecs pour chaque destination évite de confondre une période sans utilisation avec une panne d’acheminement.",
       "concept": "Surveiller l’état de livraison des journaux d’audit d’IA générative"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -4562,33 +4562,33 @@
   },
   {
     "id": "aip-c01-d1-044",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-transcribe-content-redaction-output",
     "title": "Créer des données d’entraînement avec les termes sensibles masqués dans les transcriptions audio",
-    "prompt": "Vous devez transcrire des enregistrements d’appels afin de valider la qualité des résumés. Vous ne devez pas conserver la transcription brute ; seule une transcription dans laquelle les informations sensibles, comme les numéros de carte de crédit, ont été remplacées doit être transmise aux systèmes en aval. Quel paramètre Transcribe convient le mieux ?",
+    "prompt": "Transcrire un enregistrement d’appel en anglais américain à l’aide d’un traitement par lots Amazon Transcribe. Masquer tous les types détectés d’informations permettant d’identifier une personne (PII) et ne générer aucun fichier avant le masquage. ContentRedaction.RedactionType est défini sur PII. Quels doivent être les autres paramètres ?",
     "choices": [
       {
         "id": "A",
-        "text": "Activer uniquement l’identification des canaux.",
-        "explanation": "La séparation des canaux ne remplace pas les informations sensibles."
+        "text": "Définir RedactionOutput sur redacted_and_unredacted et omettre PiiEntityTypes.",
+        "explanation": "Tous les types détectés sont couverts, mais une transcription non masquée est également générée dans un fichier distinct."
       },
       {
         "id": "B",
-        "text": "Utiliser uniquement un vocabulaire personnalisé.",
-        "explanation": "Cela aide à reconnaître des termes précis, mais ne masque pas les PII."
+        "text": "Définir RedactionOutput sur redacted et définir PiiEntityTypes sur NAME.",
+        "explanation": "Seul le fichier masqué est généré, mais la couverture est limitée aux noms ; des éléments comme les numéros de carte restent donc non masqués."
       },
       {
         "id": "C",
-        "text": "Demander à un modèle génératif de supprimer les informations ultérieurement.",
-        "explanation": "Cela ne respecte pas l’exigence de ne pas transmettre la transcription brute aux systèmes en aval."
+        "text": "Définir RedactionOutput sur redacted_and_unredacted et définir PiiEntityTypes sur NAME.",
+        "explanation": "Les types autres que les noms ne sont pas masqués et un fichier non masqué est également généré."
       },
       {
         "id": "D",
-        "text": "Activer ContentRedaction dans Amazon Transcribe et utiliser la transcription masquée comme sortie.",
-        "explanation": "ContentRedaction fournit une transcription de sortie dans laquelle les PII identifiées ont été remplacées."
+        "text": "Définir RedactionOutput sur redacted et omettre PiiEntityTypes.",
+        "explanation": "Comme aucun type n’est spécifié, seul un fichier dans lequel tous les types détectés de PII sont masqués est généré."
       }
     ],
     "correct": [
@@ -4599,7 +4599,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Transcribe ContentRedaction peut produire une transcription où les PII ont été remplacées.",
+      "reason": "RedactionOutput détermine les types de fichiers de sortie générés, tandis que PiiEntityTypes détermine les types d’informations masqués. Il faut combiner redacted avec l’omission de la liste des types. La détection pouvant manquer certaines informations, l’anonymisation complète de la sortie n’est pas garantie.",
       "concept": "Sortie avec PII masquées lors du prétraitement des données vocales"
     },
     "categoryLabel": "Intégration des modèles de fondation, gestion des données et conformité",
@@ -8905,33 +8905,33 @@
   },
   {
     "id": "aip-c01-d2-054",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-parameter-store-integration",
     "title": "Récupérer des valeurs de configuration dans un workflow",
-    "prompt": "Une machine à états doit récupérer l’URL de base d’une API externe propre à l’environnement. Quelle solution évite d’inscrire cette valeur en dur dans la définition de l’état et d’ajouter une fonction Lambda ?",
+    "prompt": "Les points de terminaison d’une API externe, différents selon l’environnement, sont stockés dans Systems Manager Parameter Store. Step Functions doit utiliser le nom complet du paramètre reçu lors de l’exécution pour lire une seule valeur actuelle. Il ne faut accorder ni autorisation d’accès aux hiérarchies de paramètres ni autorisation de consultation de l’historique, et aucune fonction supplémentaire ne doit être gérée. Quelle configuration est la plus appropriée ?",
     "choices": [
       {
         "id": "A",
-        "text": "Inscrire l’URL dans le prompt",
-        "explanation": "Cela ne permet pas de gérer la configuration par environnement."
+        "text": "Utiliser l’intégration AWS SDK pour appeler GetParametersByPath et filtrer les valeurs de la hiérarchie cible.",
+        "explanation": "Cette méthode convient pour lire ensemble les paramètres d’une même hiérarchie, mais le scénario n’accorde pas l’autorisation d’accéder à une hiérarchie."
       },
       {
         "id": "B",
-        "text": "Lire la configuration depuis CloudTrail",
-        "explanation": "CloudTrail n’est pas un magasin de configuration."
+        "text": "Utiliser l’intégration AWS SDK pour appeler GetParameterHistory et sélectionner la valeur la plus récente dans l’historique.",
+        "explanation": "Cette méthode est utilisée lorsqu’il faut également comparer des valeurs antérieures, mais les autorisations accordées dans le scénario ne permettent pas de récupérer l’historique."
       },
       {
         "id": "C",
-        "text": "Utiliser l’intégration AWS SDK GetParameter de Systems Manager Parameter Store",
-        "explanation": "Une Task peut récupérer la valeur de configuration."
+        "text": "Utiliser l’intégration AWS SDK pour appeler GetParameter et lire la valeur correspondant au nom indiqué.",
+        "explanation": "Cette méthode permet de récupérer un seul paramètre à partir de son nom connu. Si aucune version n’est spécifiée, la valeur actuelle est renvoyée."
       },
       {
         "id": "D",
-        "text": "Générer l’URL dans un état Wait",
-        "explanation": "Cela ne récupère pas une valeur de configuration."
+        "text": "Utiliser une intégration Lambda pour appeler une fonction qui exécute GetParameter.",
+        "explanation": "Cette méthode permet de récupérer la même valeur, mais elle impose de gérer une fonction et son environnement d’exécution uniquement pour lire la valeur."
       }
     ],
     "correct": [
@@ -8942,7 +8942,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Une intégration AWS SDK peut appeler l’API Parameter Store.",
+      "reason": "Lorsque le nom cible est connu et que seule la valeur actuelle est nécessaire, GetParameter est approprié. L’appel depuis l’intégration AWS SDK de Step Functions évite de fournir une fonction Lambda dédiée à la récupération.",
       "concept": "Intégration de configuration Step Functions"
     },
     "categoryLabel": "Implémentation et intégration",
@@ -10051,33 +10051,33 @@
   },
   {
     "id": "aip-c01-d4-021",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-token-burst-anomaly-alarm",
     "title": "Détecter rapidement une hausse anormale des jetons d’entrée",
-    "prompt": "L’application traite normalement des demandes de longueur constante, mais les coûts augmentent fortement si une erreur d’intégration envoie un historique de conversation gigantesque. Un seuil fixe générerait de fausses alertes en raison des variations saisonnières. Quelle approche de surveillance convient ?",
+    "prompt": "Un centre de support utilisant Amazon Bedrock présente un nombre total de jetons d’entrée qui varie régulièrement selon l’heure et le jour de la semaine. Si un problème d’intégration entraîne l’envoi en double de l’historique des conversations, le volume d’entrée peut augmenter fortement même si le nombre d’appels reste identique. Comment détecter cette hausse tout en limitant les fausses alertes pendant les heures de pointe normales ?",
     "choices": [
       {
         "id": "A",
-        "text": "Appliquer CloudWatch anomaly detection à la série temporelle de l’utilisation des jetons d’entrée et déclencher une alarme en cas d’écart par rapport à la plage normale.",
-        "explanation": "Cela permet de détecter une hausse anormale par rapport à la plage normale, y compris en tenant compte de la saisonnalité."
+        "text": "Appliquer la détection d’anomalies CloudWatch au nombre total de jetons d’entrée et envoyer une alerte lorsqu’il dépasse la limite supérieure de la plage attendue.",
+        "explanation": "Le nombre réel de jetons d’entrée peut être comparé à une limite supérieure qui tient compte de la tendance observée à la même heure et le même jour de la semaine."
       },
       {
         "id": "B",
-        "text": "Supprimer tous les prompts.",
-        "explanation": "Cela arrête le service sans analyser la cause."
+        "text": "Définir un seuil fixe pour le nombre total de jetons d’entrée sur la base de la moyenne des jours normaux et envoyer une alerte en cas de dépassement.",
+        "explanation": "Une limite uniforme fondée sur la moyenne déclenchera des alertes même pendant les heures de pointe normales. Elle convient à la surveillance d’une limite d’utilisation fixe."
       },
       {
         "id": "C",
-        "text": "Surveiller uniquement les jetons de sortie.",
-        "explanation": "Dans ce scénario, l’augmentation provient de l’historique de conversation en entrée."
+        "text": "Appliquer la détection d’anomalies CloudWatch au nombre total de jetons de sortie et envoyer une alerte lorsqu’il dépasse la limite supérieure de la plage attendue.",
+        "explanation": "La hausse concerne l’historique envoyé. Si la longueur de la réponse ne change pas, aucune anomalie n’apparaîtra du côté de la sortie."
       },
       {
         "id": "D",
-        "text": "Lire les journaux manuellement chaque jour.",
-        "explanation": "Cela ne permet pas une détection précoce et continue."
+        "text": "Appliquer la détection d’anomalies CloudWatch au nombre d’appels du modèle et envoyer une alerte lorsqu’il dépasse la limite supérieure de la plage attendue.",
+        "explanation": "Même si le nombre de jetons d’entrée par appel augmente, cette métrique ne le montrera pas si le nombre d’appels reste identique."
       }
     ],
     "correct": [
@@ -10088,7 +10088,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CloudWatch anomaly detection calcule une plage normale à partir des métriques historiques et détecte les écarts.",
+      "reason": "La métrique qui permet de détecter directement l’augmentation de l’entrée est InputTokenCount. La détection d’anomalies CloudWatch permet de déterminer une plage tenant compte des variations périodiques et d’envoyer une alerte lorsque sa limite supérieure est dépassée.",
       "concept": "Surveillance de référence dynamique des anomalies d’utilisation des jetons"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -10098,33 +10098,33 @@
   },
   {
     "id": "aip-c01-d4-022",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-data-capture-disk-threshold",
     "title": "Prévenir la saturation du disque de Data Capture",
-    "prompt": "Vous souhaitez surveiller de manière préventive Data Capture d’un endpoint SageMaker afin de détecter la saturation du disque local avant qu’elle ne devienne critique. Quelle mesure convient ?",
+    "prompt": "Un point de terminaison en temps réel de SageMaker AI utilise Data Capture. Vous voulez détecter une augmentation de l’utilisation du disque local sur certaines instances d’une variante, même si la moyenne reste faible. Quelle métrique et quelle statistique faut-il combiner pour configurer une alarme CloudWatch ?",
     "choices": [
       {
         "id": "A",
-        "text": "Réduire la temperature.",
-        "explanation": "Cela ne surveille pas l’utilisation du disque."
+        "text": "Déclencher une notification lorsque la statistique Average de DiskUtilization dépasse le seuil.",
+        "explanation": "Cette mesure indique l’utilisation moyenne globale, mais certaines valeurs élevées peuvent être masquées par d’autres valeurs faibles."
       },
       {
         "id": "B",
-        "text": "Supprimer les données S3.",
-        "explanation": "Supprimer les enregistrements S3 ne surveille pas l'usage du disque local de l'endpoint."
+        "text": "Déclencher une notification lorsque la statistique Maximum de MemoryUtilization dépasse le seuil.",
+        "explanation": "Cela convient pour détecter un manque de mémoire sur une instance donnée, mais ne permet pas de mesurer l’utilisation du disque local."
       },
       {
         "id": "C",
-        "text": "Configurer une alarme CloudWatch sur la métrique `DiskUtilization` de l’endpoint.",
-        "explanation": "Data Capture arrête la capture des requêtes lorsque l’utilisation de l’espace disque des conteneurs est élevée. Une alarme qui surveille cette utilisation de l’espace disque aide à détecter cette situation à l’avance."
+        "text": "Déclencher une notification lorsque la statistique Maximum de DiskUtilization dépasse le seuil.",
+        "explanation": "Comme elle compare la valeur maximale de l’utilisation du disque pendant la période, elle évite qu’une valeur élevée soit masquée par la moyenne de valeurs plus faibles."
       },
       {
         "id": "D",
-        "text": "Réentraîner le modèle.",
-        "explanation": "Cela n’a aucun rapport avec la capacité de capture."
+        "text": "Déclencher une notification lorsque la statistique Maximum de CPUUtilization dépasse le seuil.",
+        "explanation": "Cela permet de détecter une concentration de la charge de calcul sur certaines instances, mais il s’agit d’un phénomène différent d’un manque de capacité disque."
       }
     ],
     "correct": [
@@ -10135,7 +10135,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "`DiskUtilization` est une métrique d’hôte de l’endpoint dans l’espace de noms `/aws/sagemaker/Endpoints` ; elle n’est pas propre à Data Capture.",
+      "reason": "L’utilisation du disque se vérifie avec la métrique d’hôte DiskUtilization. Pour détecter les valeurs élevées sur certaines instances, utilisez Maximum au niveau de la variante.",
       "concept": "Surveillance de la capacité de Data Capture pour l’inférence"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -10339,33 +10339,33 @@
   },
   {
     "id": "aip-c01-d4-027",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-batch-job-stop-control",
     "title": "Arrêter une tâche d’inférence par lots devenue inutile",
-    "prompt": "Vous détectez une erreur dans l’entrée d’une tâche nocturne de Batch inference et souhaitez arrêter le traitement inutile avant qu’il soit terminé. Quelle action convient ?",
+    "prompt": "Plusieurs tâches d’inférence par lots utilisant le même modèle s’exécutent pendant la nuit dans Amazon Bedrock. La réponse renvoyée lors de la création de la tâche dont l’entrée était incorrecte a été enregistrée, mais d’autres tâches ont été lancées par la suite. Comment demander l’arrêt de la tâche incorrecte sans affecter les autres tâches ?",
     "choices": [
       {
         "id": "A",
-        "text": "Arrêter la tâche Batch inference avec StopModelInvocationJob.",
-        "explanation": "Cela permet d’arrêter une tâche Batch inference en cours d’exécution."
+        "text": "Exécuter StopModelInvocationJob en indiquant le jobArn renvoyé lors de la création.",
+        "explanation": "Le jobArn inclus dans la réponse de création identifie de manière unique la tâche cible et peut être indiqué dans le jobIdentifier de la demande d’arrêt."
       },
       {
         "id": "B",
-        "text": "Supprimer uniquement la sortie dans S3.",
-        "explanation": "Cela n’arrête pas la tâche en cours."
+        "text": "Sélectionner la dernière tâche en cours d’exécution qui utilise le même modèle, puis exécuter StopModelInvocationJob.",
+        "explanation": "D’autres tâches ayant été lancées ensuite, sélectionner la dernière pourrait arrêter une tâche valide."
       },
       {
         "id": "C",
-        "text": "Soumettre à nouveau la même entrée.",
-        "explanation": "Cela augmenterait le volume de traitement erroné."
+        "text": "Exécuter StopModelInvocationJob en indiquant le clientRequestToken de la demande de création.",
+        "explanation": "Ce jeton empêche les doublons lorsque la demande de création est renvoyée ; il ne s’agit pas de l’identifiant ni de l’ARN de la tâche à arrêter."
       },
       {
         "id": "D",
-        "text": "Désactiver la journalisation.",
-        "explanation": "Cela n’arrête pas l’exécution de la tâche."
+        "text": "Exécuter StopModelInvocationJob pour l’ARN de chaque tâche en cours d’exécution utilisant le même modèle.",
+        "explanation": "Cette méthode conviendrait si l’objectif était d’arrêter toutes les tâches utilisant le modèle, mais elle arrêterait aussi les tâches qui traitent une entrée valide dans ce cas."
       }
     ],
     "correct": [
@@ -10376,8 +10376,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Batch inference fournit une opération pour arrêter une tâche en cours d’exécution.",
-      "concept": "Arrêt d’une tâche Batch inference lorsque son entrée est erronée"
+      "reason": "Le jobIdentifier de la demande d’arrêt doit contenir l’ID ou l’ARN de la tâche cible. Il faut consulter la réponse de la demande de création concernée plutôt que d’inférer la tâche à partir du modèle ou de l’heure de lancement, afin d’éviter toute confusion.",
+      "concept": "Arrêt d’une tâche d’inférence par lots lorsque son entrée est erronée"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
     "examDomainLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -13930,33 +13930,33 @@
   },
   {
     "id": "aip-c01-d4-036",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4r-d4-s3-lifecycle-log-cost",
     "title": "Optimiser le coût de stockage des anciens journaux d’inférence",
-    "prompt": "Les journaux d’inférence doivent être conservés à des fins d’audit. Ils sont consultés fréquemment uniquement pendant le premier mois, puis presque plus du tout. Quel paramètre permet de réduire les coûts S3 ?",
+    "prompt": "Un fichier de journal d’audit d’inférence de quelques Mo sera conservé dans S3 Standard pendant un an. Il sera analysé chaque jour pendant les 30 premiers jours, puis consulté environ une fois par an. Toutefois, lors d’un audit, il doit être lisible en quelques millisecondes sans opération de restauration. Quelle règle de transition convient pour réduire les coûts de stockage à partir du 31e jour ?",
     "choices": [
       {
         "id": "A",
-        "text": "Utiliser S3 Lifecycle pour faire passer les objets vers un stockage à accès peu fréquent ou d’archivage en fonction de leur ancienneté.",
-        "explanation": "Les objets peuvent être transférés entre les classes de stockage selon leur fréquence d’accès."
+        "text": "Le transférer vers S3 Glacier Instant Retrieval après 30 jours.",
+        "explanation": "Cette classe convient au stockage à long terme avec des accès très rares et permet une lecture en quelques millisecondes sans demande de restauration."
       },
       {
         "id": "B",
-        "text": "Supprimer immédiatement tous les journaux.",
-        "explanation": "Cela enfreint l’exigence de conservation pour l’audit."
+        "text": "Le transférer vers S3 Glacier Flexible Retrieval après 30 jours.",
+        "explanation": "Cette classe convient lorsque l’on peut accepter une récupération prenant de quelques minutes à plusieurs heures. Une restauration est nécessaire avant la lecture."
       },
       {
         "id": "C",
-        "text": "Réentraîner le modèle.",
-        "explanation": "Cela n’a aucun rapport avec le coût de stockage des journaux."
+        "text": "Le transférer vers S3 Glacier Deep Archive après 30 jours.",
+        "explanation": "Cette classe convient lorsque l’on peut accepter une longue durée de restauration, mais les données ne peuvent pas être lues directement au début de l’audit."
       },
       {
         "id": "D",
-        "text": "Modifier la température.",
-        "explanation": "Cela ne change pas le coût de stockage S3."
+        "text": "Le transférer vers S3 Glacier Instant Retrieval après 180 jours.",
+        "explanation": "La lecture est immédiate, mais les données restent dans la classe de stockage plus coûteuse pendant 150 jours supplémentaires après la baisse de leur fréquence d’accès."
       }
     ],
     "correct": [
@@ -13967,7 +13967,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "S3 Lifecycle peut automatiser les transitions de classes de stockage en fonction de l’ancienneté des objets.",
+      "reason": "Il faut faire coïncider le moment de transition de S3 Lifecycle avec la baisse de la fréquence d’accès. Parmi les classes S3 Glacier destinées au stockage à long terme, S3 Glacier Instant Retrieval est celle qui permet une lecture immédiate sans restauration.",
       "concept": "Optimisation du coût du cycle de vie des journaux d’audit d’inférence"
     },
     "categoryLabel": "Efficacité opérationnelle et optimisation des applications d’IA générative",
@@ -17709,33 +17709,33 @@
   },
   {
     "id": "aip-c01-d5-036",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5-d5-cloudwatch-synthetics-endpoint",
     "title": "Vérifier régulièrement une API d’inférence du point de vue de l’utilisateur",
-    "prompt": "Vous souhaitez vérifier régulièrement, avant les utilisateurs réels, si une API d’inférence de production répond depuis l’extérieur. Quelle fonctionnalité CloudWatch convient ?",
+    "prompt": "Une API d’inférence n’a aucun utilisateur pendant la nuit. Pour détecter une panne du chemin d’authentification avant le début de la journée de travail, vous souhaitez envoyer une requête de test toutes les 5 minutes par le même chemin qu’en production et en inspecter la réponse. Quelle fonctionnalité CloudWatch faut-il utiliser et comment ?",
     "choices": [
       {
         "id": "A",
-        "text": "Supprimer les journaux.",
-        "explanation": "Cela ne permet pas de vérifier la disponibilité."
+        "text": "Agréger les erreurs d’authentification avec un filtre de métriques dans CloudWatch Logs.",
+        "explanation": "Cette méthode permet de compter les échecs d’authentification dans les journaux reçus, mais elle ne permet pas de tester le chemin d’authentification lorsqu’aucune requête n’est envoyée."
       },
       {
         "id": "B",
-        "text": "Exécuter des appels API périodiques avec un canari CloudWatch Synthetics.",
-        "explanation": "Un canari peut effectuer une surveillance externe régulière."
+        "text": "Utiliser un canary de CloudWatch Synthetics pour exécuter des appels d’API avec authentification.",
+        "explanation": "Un script utilisant des informations d’identification de test peut être exécuté périodiquement et vérifier que la réponse est conforme aux attentes."
       },
       {
         "id": "C",
-        "text": "Supprimer le modèle.",
-        "explanation": "Cela ne permet pas de tester l’API."
+        "text": "Utiliser CloudWatch RUM pour suivre le taux d’échec des appels d’API effectués depuis des navigateurs.",
+        "explanation": "Cette méthode permet d’identifier les pannes lors de l’utilisation par de vrais utilisateurs, mais elle ne vérifie pas l’API la nuit lorsqu’il n’y a aucun utilisateur."
       },
       {
         "id": "D",
-        "text": "Randomiser les entrées.",
-        "explanation": "La surveillance ne serait pas reproductible."
+        "text": "Surveiller le nombre de requêtes réussies de l’API avec une alarme CloudWatch et envoyer une notification en cas de données manquantes.",
+        "explanation": "Des données sont également absentes lorsqu’aucune requête n’est envoyée ; il est donc impossible de distinguer une panne d’une absence normale de trafic."
       }
     ],
     "correct": [
@@ -17746,7 +17746,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Un canari CloudWatch Synthetics peut surveiller un point de terminaison à intervalles réguliers.",
+      "reason": "Les historiques d’accès passés ne permettent pas de savoir comment le système fonctionne lorsque personne ne l’utilise. Un canary envoie des requêtes à intervalles réguliers à la place des utilisateurs et peut en inspecter les résultats.",
       "concept": "Surveillance externe d’une API d’inférence"
     },
     "categoryLabel": "Tests, validation et dépannage",

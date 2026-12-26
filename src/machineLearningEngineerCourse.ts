@@ -9,6 +9,7 @@ export const machineLearningEngineerCourse: Course = {
     'courses/mla-c01/questions.json',
     'courses/mla-c01/mock-2026-11.json',
     'courses/mla-c01/archive-2026-12-26-depth.json',
+    'courses/mla-c01/archive-2026-12-26-full.json',
   ],
   examStorageId: 'mla-c01',
   exam: {

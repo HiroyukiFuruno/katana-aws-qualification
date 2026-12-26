@@ -4828,33 +4828,33 @@
   },
   {
     "id": "mla-c01-d3-016",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-pipeline-step-cache-ttl",
     "title": "Almacenar en caché y reutilizar el mismo preprocesamiento",
-    "prompt": "Ejecuta un Pipeline repetidamente con las mismas entradas y configuraciones. Desea reutilizar los resultados de Processing solo durante un período determinado y volver a ejecutar el paso cuando dicho período expire. ¿Qué configuración es adecuada?",
+    "prompt": "SageMaker Pipelines utiliza un paso Processing y un paso Training, respectivamente, para el preprocesamiento y el entrenamiento que se ejecutan a diario. Cuando las entradas y la configuración son iguales, el preprocesamiento debe reutilizar los resultados de ejecuciones satisfactorias de las últimas 72 horas, mientras que el entrenamiento debe ejecutarse de nuevo cada vez. ¿Cómo se debe configurar la caché de los pasos?",
     "choices": [
       {
         "id": "A",
-        "text": "Habilitar step cache y establecer un TTL de ExpireAfter.",
-        "explanation": "Se puede configurar el período de expiración de la caché."
+        "text": "Activarla solo para Processing y establecer ExpireAfter en 3d.",
+        "explanation": "La reutilización se limita al preprocesamiento y se establece una caducidad de tres días, equivalente a 72 horas."
       },
       {
         "id": "B",
-        "text": "Eliminar S3.",
-        "explanation": "Los resultados no se podrán reutilizar."
+        "text": "Activarla solo para Processing y establecer ExpireAfter en 1d.",
+        "explanation": "El entrenamiento se ejecuta cada vez, pero los resultados de ejecuciones satisfactorias del preprocesamiento dejan de poder reutilizarse después de 24 horas."
       },
       {
         "id": "C",
-        "text": "Detener el registro.",
-        "explanation": "Esto no reutiliza los resultados del paso."
+        "text": "Activarla para Processing y Training, y establecer ExpireAfter en 3d para ambos.",
+        "explanation": "También se reutilizan los resultados del entrenamiento cuando coinciden las entradas y la configuración, por lo que no se cumple el requisito de entrenar cada vez."
       },
       {
         "id": "D",
-        "text": "Cambiar el nombre del modelo.",
-        "explanation": "Esto no configura un TTL."
+        "text": "Activarla solo para Training y establecer ExpireAfter en 3d.",
+        "explanation": "Se reutiliza el entrenamiento, mientras que el preprocesamiento se ejecuta cada vez aunque las entradas sean iguales."
       }
     ],
     "correct": [
@@ -4865,7 +4865,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelines proporciona step cache y ExpireAfter.",
+      "reason": "La caché se configura por separado para cada paso. Se debe activar para el paso Processing con el fin de reutilizar un resultado de una ejecución satisfactoria coincidente dentro del periodo de caducidad, y desactivar para el paso Training para que el entrenamiento se ejecute cada vez.",
       "concept": "Administración del TTL de Pipeline step cache"
     },
     "categoryLabel": "Implementación y orquestación de flujos de trabajo de ML",
@@ -4969,33 +4969,33 @@
   },
   {
     "id": "mla-c01-d3-019",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-cloudformation-endpoint-config-reference",
     "title": "Referenciar explícitamente una configuración de endpoint con IaC",
-    "prompt": "Está creando un endpoint de SageMaker con CloudFormation. De forma independiente de la aprobación del modelo registrado, desea especificar explícitamente qué EndpointConfig utilizar para que la implementación sea reproducible. ¿Qué referencia de recurso es adecuada?",
+    "prompt": "En la misma plantilla de CloudFormation, cree un modelo llamado Model y una configuración de punto de conexión llamada ServingConfig. Los nombres físicos se generan automáticamente. El parámetro ExistingConfigName contiene el nombre de una configuración del entorno anterior. Esta vez se debe usar la nueva configuración y determinar el orden de creación del punto de conexión a partir de la relación de referencia. ¿Qué se debe especificar para EndpointConfigName?",
     "choices": [
       {
         "id": "A",
-        "text": "Especificar solo el nombre del modelo para el endpoint.",
-        "explanation": "No especifica la configuración del endpoint."
+        "text": "Especifique !GetAtt Model.ModelName para EndpointConfigName.",
+        "explanation": "Esto recupera el nombre del modelo. El punto de conexión necesita el nombre de la configuración que agrupa el modelo y la configuración de la instancia, no el nombre del modelo."
       },
       {
         "id": "B",
-        "text": "Referenciar los registros de CloudTrail.",
-        "explanation": "Esto no es una configuración de IaC."
+        "text": "Especifique !Ref ExistingConfigName para EndpointConfigName.",
+        "explanation": "Un parámetro puede proporcionar el nombre de una configuración ya creada en otro entorno para reutilizarla, pero no hace referencia a la nueva configuración que se crea esta vez."
       },
       {
         "id": "C",
-        "text": "Sobrescribir los artefactos.",
-        "explanation": "Esto reduce la reproducibilidad de la configuración."
+        "text": "Especifique !Ref ServingConfig para EndpointConfigName.",
+        "explanation": "Ref para este recurso devuelve el ARN de la configuración. No se puede usar para una propiedad que requiere el nombre de la configuración."
       },
       {
         "id": "D",
-        "text": "Referenciar EndpointConfig en EndpointConfigName de AWS::SageMaker::Endpoint.",
-        "explanation": "El endpoint se crea especificando un EndpointConfig."
+        "text": "Especifique !GetAtt ServingConfig.EndpointConfigName para EndpointConfigName.",
+        "explanation": "El atributo EndpointConfigName de la configuración devuelve el nombre de configuración generado automáticamente. La referencia GetAtt también transmite la dependencia del orden de creación."
       }
     ],
     "correct": [
@@ -5006,7 +5006,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "El recurso Endpoint de CloudFormation requiere EndpointConfigName.",
+      "reason": "Ref de AWS::SageMaker::EndpointConfig devuelve un ARN. Cuando se necesita un nombre de configuración, se debe obtener el atributo EndpointConfigName mediante Fn::GetAtt.",
       "concept": "Referenciar la configuración de un endpoint con CloudFormation"
     },
     "categoryLabel": "Implementación y orquestación de flujos de trabajo de ML",
@@ -5063,33 +5063,33 @@
   },
   {
     "id": "mla-c01-d3-021",
-    "revision": 1,
+    "revision": 2,
     "category": "MLワークフローのデプロイとオーケストレーション",
     "examDomain": "MLワークフローのデプロイとオーケストレーション",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla2-target-variant-header",
     "title": "Enviar inferencia a una variante especificada",
-    "prompt": "Quieres probar mediante integración únicamente una production variant específica del mismo endpoint. ¿Qué especificación es adecuada?",
+    "prompt": "La versión actual y una versión candidata se han implementado como variantes de producción independientes en el mismo punto de conexión en tiempo real de SageMaker AI. Sin cambiar la distribución del tráfico de producción, cada solicitud de prueba de integración debe enviarse a la versión candidata. ¿Qué valor se debe especificar con InvokeEndpoint?",
     "choices": [
       {
         "id": "A",
-        "text": "Eliminar S3.",
-        "explanation": "Esto no selecciona un destino de inferencia."
+        "text": "Especificar en TargetModel el nombre de archivo del modelo que se va a probar.",
+        "explanation": "Esto selecciona un modelo dentro de un punto de conexión multimodelo. No selecciona una variante de producción del mismo punto de conexión."
       },
       {
         "id": "B",
-        "text": "Especificar TargetVariant en InvokeEndpoint.",
-        "explanation": "Permite seleccionar una variante específica."
+        "text": "Especificar en TargetVariant el nombre de la variante candidata.",
+        "explanation": "Para esta solicitud, la variante especificada tiene prioridad sobre la ponderación normal, sin cambiar la distribución para los usuarios de producción."
       },
       {
         "id": "C",
-        "text": "Cambiar únicamente el nombre del modelo.",
-        "explanation": "Esto no selecciona una variante."
+        "text": "Especificar un identificador diferente para cada prueba en InferenceId.",
+        "explanation": "Este valor relaciona los datos capturados con las solicitudes; no se utiliza para especificar la variante de destino."
       },
       {
         "id": "D",
-        "text": "Eliminar los registros.",
-        "explanation": "Esto no cambia la distribución del tráfico."
+        "text": "Especificar en TargetContainerHostname el nombre del contenedor candidato.",
+        "explanation": "Esto selecciona un destino en una configuración que llama directamente a varios contenedores; no anula la distribución entre variantes."
       }
     ],
     "correct": [
@@ -5100,7 +5100,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "TargetVariant especifica la production variant que se va a invocar.",
+      "reason": "El destino deseado es una variante dentro del punto de conexión. Especificar el destino con TargetVariant en cada invocación permite mantener la distribución normal del tráfico.",
       "concept": "Pruebas explícitas de una variante de endpoint"
     },
     "categoryLabel": "Implementación y orquestación de flujos de trabajo de ML",

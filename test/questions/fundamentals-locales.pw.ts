@@ -4,7 +4,12 @@ import type { DeliveryUnitAsset } from '../../src/fundamentals/delivery/artifact
 import { stepHref } from '../../src/fundamentals/delivery/planNavigation';
 import { locales } from '../../src/locales';
 import { messages } from '../../src/messages';
-import { lessonAssets, nextButton, selectLessonAnswer } from '../progress/fundamentals.helpers';
+import {
+  lessonAssets,
+  nextButton,
+  selectLessonAnswer,
+  visibleLessonSteps,
+} from '../progress/fundamentals.helpers';
 import { openLocalizedLessonFixture } from './fundamentals-locale-helpers';
 
 for (const locale of locales) {
@@ -36,7 +41,15 @@ for (const locale of locales) {
     await expect(page.locator('.lesson-slide-content h1')).toHaveText(reading.label);
     for (const block of reading.blocks)
       await expect(page.locator('.lesson-reading')).toContainText(block.text);
-    for (const step of asset.steps) {
+    const objectives = localized.steps.filter((step) => step.kind === 'intro' && step.position > 1);
+    if (objectives.length) {
+      const details = page.locator('details.lesson-related-reading');
+      await expect(details.locator('summary')).toHaveText(objectives[0].label);
+      await details.locator('summary').click();
+      for (const objective of objectives)
+        for (const block of objective.blocks) await expect(details).toContainText(block.text);
+    }
+    for (const step of visibleLessonSteps(asset)) {
       if (step.id === checkpoint.id) break;
       await expect(page).toHaveURL(new RegExp(`${stepHref(locale, step, asset)}$`));
       await nextButton(page).click();

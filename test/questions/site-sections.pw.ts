@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { localePath, locales } from '../../src/locales';
 import { type Message, messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from '../progress/course';
+import { acceptNecessaryCookies } from '../progress/fundamentals-mobile.helpers';
 
 const sections: [string, Message][] = [
   ['assessment', 'skillsAssessment'],
@@ -8,7 +10,7 @@ const sections: [string, Message][] = [
   ['glossary', 'glossary'],
   ['privacy', 'privacy'],
   ['study', 'study'],
-  ['study/questions', 'learnFromQuestions'],
+  ['study/questions', 'qualificationStudy'],
   ['login', 'accountSignIn'],
   ['dashboard', 'dashboardTitle'],
 ];
@@ -21,6 +23,10 @@ for (const locale of locales) {
     page.on('pageerror', (error) => errors.push(error.message));
     for (const [path, heading] of sections) {
       await page.goto(localePath(locale, path));
+      if (path === 'assessment') {
+        await acceptNecessaryCookies(page);
+        await acceptTermsIfNeeded(page);
+      }
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(messages[locale][heading]);
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       const text = await page.locator('main').textContent();

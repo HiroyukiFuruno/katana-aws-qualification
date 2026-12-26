@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { type Locale, locales } from '../../src/locales';
 import { messages } from '../../src/messages';
 import { type Question, questionKey } from '../../src/questions';
+import { acceptTermsIfNeeded } from '../progress/course';
 
 test('DVA natural translations preserve choices and grading across all ten languages', async ({
   page,
@@ -14,8 +15,9 @@ test('DVA natural translations preserve choices and grading across all ten langu
     const root = locale === 'ja' ? 'public' : `public/translations/${locale}`;
     banks.set(locale, JSON.parse(await readFile(`${root}/courses/dva-c03/mock-2026-11.json`, 'utf8')));
   }
-  await page.goto('/ja/study/dva-c03/');
+  await page.goto('/ja/study/dva-c03/?mode=study');
   await page.getByRole('button', { name: messages.ja.cookieNecessary, exact: true }).click();
+  await acceptTermsIfNeeded(page);
   await page.getByRole('combobox', { name: messages.ja.selection, exact: true }).selectOption('0');
   await page.getByRole('button', { name: messages.ja.startStudy, exact: true }).click();
   const card = page.locator('section[aria-labelledby="question-title"]');

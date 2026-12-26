@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { localePath } from '../../src/locales';
 import { messages } from '../../src/messages';
+import { acceptTermsIfNeeded } from '../progress/course';
+import { acceptNecessaryCookies } from '../progress/fundamentals-mobile.helpers';
 
 for (const scenario of [
   {
@@ -40,7 +42,10 @@ for (const scenario of [
     const translatedQuestions = JSON.parse(
       await readFile(new URL(scenario.translationPath, import.meta.url), 'utf8'),
     ) as { id: string; revision: number; prompt: string }[];
-    await page.goto(localePath(ui, `study/${course}`));
+    const route = localePath(ui, `study/${course}`);
+    await page.goto(`${route}?mode=study`);
+    await acceptNecessaryCookies(page);
+    await acceptTermsIfNeeded(page);
     await expect(page.getByText(notice(ui), { exact: true })).toHaveCount(0);
     if (ui !== 'ja')
       await expect(page.getByText(messages[ui].contentLanguage, { exact: true })).toBeVisible();

@@ -12173,33 +12173,33 @@
   },
   {
     "id": "aip-c01-d2-067",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-openai-compatible-base-url",
     "title": "Point the OpenAI SDK to a Bedrock-compatible endpoint",
-    "prompt": "An existing Python application uses an OpenAI-compatible SDK and must be migrated to a compatible Bedrock model. Which option changes the destination without substantially changing the application's chat completion call format?",
+    "prompt": "A Python application uses OpenAI SDK's chat.completions.create. It is being migrated to Amazon Bedrock, and the existing bedrock-runtime model-specific quotas must be used for processing. The target model is available through both bedrock-runtime and bedrock-mantle, and the latter's model list shows /v1. When each hostname is configured correctly, which combination of host and path should be used for the client's base_url?",
     "choices": [
       {
         "id": "A",
-        "text": "Write the AWS access key in the system prompt",
-        "explanation": "This is not a secure way to integrate credentials."
+        "text": "bedrock-mantle host and /v1",
+        "explanation": "This can be used as the compatible route for the model, but it consumes the bedrock-mantle quota."
       },
       {
         "id": "B",
-        "text": "Set the model name to an S3 URI",
-        "explanation": "This is not a model specification."
+        "text": "bedrock-runtime host and /v1",
+        "explanation": "The host selection is correct, but this path is the setting for the specified model on the bedrock-mantle side."
       },
       {
         "id": "C",
-        "text": "Use CloudTrail as the SDK endpoint",
-        "explanation": "CloudTrail does not call the inference API."
+        "text": "bedrock-mantle host and /openai/v1",
+        "explanation": "Some models on bedrock-mantle use this path. The specified model uses /v1, and this also does not meet the quota requirement."
       },
       {
         "id": "D",
-        "text": "Set the OpenAI client's base_url to the Bedrock OpenAI-compatible endpoint",
-        "explanation": "This points the SDK to the compatible API endpoint."
+        "text": "bedrock-runtime host and /openai/v1",
+        "explanation": "The bedrock-runtime compatible route uses /openai/v1. The SDK appends /chat/completions and sends the request to the specified endpoint."
       }
     ],
     "correct": [
@@ -12210,7 +12210,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "The existing SDK can be integrated by pointing its base URL to the OpenAI-compatible endpoint.",
+      "reason": "Quotas are managed separately for each endpoint. Select the host based on the quota to be used, then specify the base path corresponding to that host.",
       "concept": "Bedrock OpenAI compatibility"
     },
     "categoryLabel": "Implementation and integration",
@@ -12925,33 +12925,33 @@
   },
   {
     "id": "aip-c01-d3-048",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-blocked-message",
     "title": "Return a Safe Alternative When Content Is Blocked",
-    "prompt": "If a Guardrail blocks output, the application needs to return safe guidance to the user. Which handling is most appropriate?",
+    "prompt": "A chat application is implemented with Amazon Bedrock Converse. When a guardrail intervenes in a response, the application displays an internally approved alternative message. A different procedure is used when the model generates up to its limit or stops because of the model-side content filter. Under which condition should the alternative message be displayed?",
     "choices": [
       {
         "id": "A",
-        "text": "Return the blocked content unchanged",
-        "explanation": "This bypasses the safety control."
+        "text": "When stopReason is content_filtered.",
+        "explanation": "This indicates a stop caused by content filtering, which is different from an intervention by the guardrail."
       },
       {
         "id": "B",
-        "text": "Detect the Guardrail intervened result and return an alternative message",
-        "explanation": "The application can safely handle the intervention result."
+        "text": "When stopReason is guardrail_intervened.",
+        "explanation": "This indicates that the configured guardrail intervened. The application displays the approved guidance instead of the generated content."
       },
       {
         "id": "C",
-        "text": "Keep retrying the model",
-        "explanation": "This does not address the reason for the intervention."
+        "text": "When stopReason is max_tokens.",
+        "explanation": "This indicates that the output-token limit was reached. Use the procedure for response length."
       },
       {
         "id": "D",
-        "text": "Disable logging",
-        "explanation": "Stopping logs makes later tracing of operations after a problem difficult."
+        "text": "When stopReason is stop_sequence.",
+        "explanation": "This results from reaching the specified stop sequence and does not indicate that the guardrail blocked the response."
       }
     ],
     "correct": [
@@ -12962,7 +12962,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Reflect the result of the safety control in the user experience safely.",
+      "reason": "The fact that a response ended prematurely alone does not identify the reason. Distinguish the stop reasons using the stopReason returned by Converse and select the guidance for an intervention.",
       "concept": "Guardrail intervention handling"
     },
     "categoryLabel": "AI Safety, Security, and Governance",
@@ -15593,33 +15593,33 @@
   },
   {
     "id": "aip-c01-d2-084",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "lambda-sqs-maximum-concurrency",
     "title": "Limit concurrency for SQS event processing",
-    "prompt": "An AI workload processed from SQS by Lambda must not exceed a downstream API's concurrent execution limit. You want to limit concurrency for only a specific event source mapping. Which option should you choose?",
+    "prompt": "Two standard SQS queues are processed by one Lambda function. Each invocation makes one synchronous call to an external API. A surge in one queue consumes the function's concurrency capacity, delaying processing of the other queue. The function-wide capacity and batch size must remain unchanged. Neither queue uses provisioned mode. Which value should be adjusted to set a limit only on invocations from the busy queue?",
     "choices": [
       {
         "id": "A",
-        "text": "Set the Lambda function's reserved concurrency to 0.",
-        "explanation": "This stops the entire function."
+        "text": "Lambda function ReservedConcurrentExecutions",
+        "explanation": "This sets the function-wide concurrency. Invocations from both queues continue to share that capacity."
       },
       {
         "id": "B",
-        "text": "Set the SQS visibility timeout to the shortest possible value.",
-        "explanation": "This does not control concurrency."
+        "text": "MaximumBatchingWindowInSeconds on the event source mapping",
+        "explanation": "This changes how long messages are collected into a batch. It cannot limit the parallelism of invocations that have already started."
       },
       {
         "id": "C",
-        "text": "Set MaximumConcurrency on the event source mapping.",
-        "explanation": "This limits concurrency for that SQS mapping."
+        "text": "MaximumConcurrency on the event source mapping",
+        "explanation": "This limits the number of concurrent invocations started by the mapping for the target queue. The other mapping and the function-wide setting can remain unchanged."
       },
       {
         "id": "D",
-        "text": "Lower the model temperature.",
-        "explanation": "This has no effect on Lambda concurrency."
+        "text": "SQS queue VisibilityTimeout",
+        "explanation": "This controls how long received messages remain hidden from other consumers. It does not limit the number of other messages that can be processed concurrently."
       }
     ],
     "correct": [
@@ -15630,7 +15630,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "MaximumConcurrency controls scaling for an SQS event source mapping.",
+      "reason": "Distinguish the function's execution capacity from the limit available to each queue. When a particular queue occupies the capacity, set MaximumConcurrency on that queue's mapping.",
       "concept": "SQS event source concurrency"
     },
     "categoryLabel": "Implementation and Integration",

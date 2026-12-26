@@ -11157,33 +11157,33 @@
   },
   {
     "id": "aip-c01-d2-067",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-openai-compatible-base-url",
-    "title": "OpenAI SDKをBedrock互換endpointへ向ける",
-    "prompt": "既存のPythonアプリのOpenAI互換SDKをBedrockの対応モデルへ移行する。アプリのchat completionの呼び出し形式を大きく変えずに接続先を変えるにはどうすればよいか。",
+    "title": "OpenAI SDK から Amazon Bedrock のエンドポイントに接続する",
+    "prompt": "Python アプリでは OpenAI SDK の chat.completions.create を使っている。Amazon Bedrock へ移行し、既存の bedrock-runtime のモデル別クォータで処理したい。対象モデルは bedrock-runtime と bedrock-mantle の両方で利用でき、後者のモデル一覧には /v1 とある。各ホスト名が正しく設定されているとき、クライアントの base_url に使うホストとパスの組み合わせはどれか。",
     "choices": [
       {
         "id": "A",
-        "text": "AWSアクセスキーをsystem promptへ書く",
-        "explanation": "認証情報の安全な統合ではない。"
+        "text": "bedrock-mantle のホストと /v1",
+        "explanation": "このモデルの互換ルートとして使えるが、消費するクォータは bedrock-mantle 側のものになる。"
       },
       {
         "id": "B",
-        "text": "model名をS3 URIにする",
-        "explanation": "model指定ではない。"
+        "text": "bedrock-runtime のホストと /v1",
+        "explanation": "ホストの選択は合っているが、このパスは指定されたモデルの bedrock-mantle 側の設定である。"
       },
       {
         "id": "C",
-        "text": "CloudTrailをSDK endpointにする",
-        "explanation": "推論APIを呼ばない。"
+        "text": "bedrock-mantle のホストと /openai/v1",
+        "explanation": "bedrock-mantle でこのパスを使うモデルもある。対象モデルの指定は /v1 で、クォータの条件も満たさない。"
       },
       {
         "id": "D",
-        "text": "OpenAI clientのbase_urlをBedrockのOpenAI互換endpointに設定する",
-        "explanation": "互換API endpointへSDKを向けられる。"
+        "text": "bedrock-runtime のホストと /openai/v1",
+        "explanation": "bedrock-runtime の互換ルートは /openai/v1 を使う。SDK が後ろに /chat/completions を付け、指定のエンドポイントへ送信する。"
       }
     ],
     "correct": [
@@ -11194,8 +11194,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "OpenAI互換endpointへbase URLを向けて既存SDKを統合できる。",
-      "concept": "Bedrock OpenAI compatibility"
+      "reason": "クォータはエンドポイントごとに別に管理される。使用するクォータからホストを選んだ上で、そのホストに対応したベースパスを指定する。",
+      "concept": "Amazon Bedrock と OpenAI SDK の互換性"
     }
   },
   {
@@ -11845,33 +11845,33 @@
   },
   {
     "id": "aip-c01-d3-048",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-blocked-message",
     "title": "遮断時に安全な代替案内を返す",
-    "prompt": "Guardrailが出力を遮断した場合、アプリで利用者へ安全な案内を返したい。最も適切な処理はどれか。",
+    "prompt": "Amazon Bedrock の Converse でチャットを実装する。ガードレールが介入した応答には、社内で承認した代替メッセージを表示する。モデルが上限まで生成した場合や、モデル側のコンテンツフィルターで停止した場合は別の手順を使う。代替メッセージを表示する条件はどれか。",
     "choices": [
       {
         "id": "A",
-        "text": "遮断された本文をそのまま返す",
-        "explanation": "安全制御を迂回する。"
+        "text": "stopReason が content_filtered の場合。",
+        "explanation": "コンテンツのフィルタリングによる停止であり、ガードレールの介入とは異なる理由が返っている。"
       },
       {
         "id": "B",
-        "text": "Guardrailのintervened結果を検出して代替メッセージを返す",
-        "explanation": "介入結果をアプリ側で安全に処理できる。"
+        "text": "stopReason が guardrail_intervened の場合。",
+        "explanation": "設定したガードレールが介入したことを示す。アプリは生成内容の代わりに承認済みの案内を表示する。"
       },
       {
         "id": "C",
-        "text": "モデルを再試行し続ける",
-        "explanation": "介入理由を解決しない。"
+        "text": "stopReason が max_tokens の場合。",
+        "explanation": "出力トークン数の上限に達した場合の停止を示す。応答の長さに関する手順を選ぶ。"
       },
       {
         "id": "D",
-        "text": "ログを無効化する",
-        "explanation": "ログを止めると、問題が発生した時点の操作を後から追跡しにくくなる。"
+        "text": "stopReason が stop_sequence の場合。",
+        "explanation": "指定された停止文字列に到達した結果であり、ガードレールが遮断したことは示さない。"
       }
     ],
     "correct": [
@@ -11882,8 +11882,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "安全制御の結果をUXへ安全に反映する。",
-      "concept": "Guardrail intervention handling"
+      "reason": "応答が途中で終わったという現象だけでは理由を特定できない。Converse が返す stopReason で停止理由を区別し、介入に対応する案内を選ぶ。",
+      "concept": "ガードレール介入時の処理"
     }
   },
   {
@@ -14289,33 +14289,33 @@
   },
   {
     "id": "aip-c01-d2-084",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "lambda-sqs-maximum-concurrency",
     "title": "SQSイベントソースの並列処理を制限する",
-    "prompt": "SQSからLambdaへ処理するAI要求が下流APIの同時実行上限を超えないよう、特定event source mappingだけの同時実行を制限したい。この要件を満たすのはどれか。",
+    "prompt": "二つの標準 SQS キューを一つの Lambda 関数で処理している。各呼び出しは外部 API を一度だけ同期的に呼び出す。片方のキューへの集中で関数の枠が埋まり、もう片方の処理が遅れる。関数全体の枠とバッチの大きさは維持したい。どちらのキューもプロビジョンドモードを使っていない。集中するキューからの呼び出しだけに上限を設けるには、どの値を調整するか。",
     "choices": [
       {
         "id": "A",
-        "text": "Lambda予約済み同時実行を0にする",
-        "explanation": "関数全体を停止してしまう。"
+        "text": "Lambda 関数の ReservedConcurrentExecutions",
+        "explanation": "関数全体の同時実行数を設定する。両方のキューからの呼び出しがその枠を共有したままである。"
       },
       {
         "id": "B",
-        "text": "SQS visibility timeoutを最短にする",
-        "explanation": "同時実行上限を制御しない。"
+        "text": "イベントソースマッピングの MaximumBatchingWindowInSeconds",
+        "explanation": "バッチにメッセージを集める待機時間が変わる。すでに開始した呼び出しの並列数には上限を設けられない。"
       },
       {
         "id": "C",
-        "text": "event source mappingのMaximumConcurrencyを設定する",
-        "explanation": "そのSQSマッピングの同時実行を制限できる。"
+        "text": "イベントソースマッピングの MaximumConcurrency",
+        "explanation": "対象キューのマッピングが起動する同時実行数を抑えられる。もう一方のマッピングと関数全体の設定は維持できる。"
       },
       {
         "id": "D",
-        "text": "モデル温度を下げる",
-        "explanation": "Lambda並列度に無関係。"
+        "text": "SQS キューの VisibilityTimeout",
+        "explanation": "受信したメッセージがほかのコンシューマーに見えなくなる時間を管理する。同時に処理できる別のメッセージ数は制限しない。"
       }
     ],
     "correct": [
@@ -14326,8 +14326,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "MaximumConcurrencyがSQS event source mappingのスケーリングを制御する。",
-      "concept": "SQS event source concurrency"
+      "reason": "関数の実行枠と、個々のキューが利用できる上限を区別する。特定のキューが枠を占有する場合は、そのマッピングに MaximumConcurrency を設定する。",
+      "concept": "SQS イベントソースの同時実行数"
     }
   },
   {

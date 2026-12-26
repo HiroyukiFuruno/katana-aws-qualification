@@ -12173,33 +12173,33 @@
   },
   {
     "id": "aip-c01-d2-067",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-openai-compatible-base-url",
     "title": "將 OpenAI SDK 指向相容 Bedrock 的端點",
-    "prompt": "現有 Python 應用程式使用相容 OpenAI 的 SDK，必須遷移至 Bedrock 的相容模型。若要在不大幅變更應用程式 chat completion 呼叫格式的情況下切換目標端點，應選擇哪種做法？",
+    "prompt": "Python 應用程式使用 OpenAI SDK 的 chat.completions.create。現在要遷移至 Amazon Bedrock，並使用現有 bedrock-runtime 的模型專屬配額進行處理。目標模型可在 bedrock-runtime 和 bedrock-mantle 中使用，而後者的模型清單顯示 /v1。在各主機名稱都已正確設定的情況下，客戶端的 base_url 應使用哪一種主機與路徑組合？",
     "choices": [
       {
         "id": "A",
-        "text": "將 AWS 存取金鑰寫入 system prompt",
-        "explanation": "這不是安全整合憑證的方式。"
+        "text": "bedrock-mantle 主機和 /v1",
+        "explanation": "這可作為此模型的相容路由，但會使用 bedrock-mantle 端的配額。"
       },
       {
         "id": "B",
-        "text": "將模型名稱設為 S3 URI",
-        "explanation": "這不是模型指定方式。"
+        "text": "bedrock-runtime 主機和 /v1",
+        "explanation": "主機選擇正確，但此路徑是指定模型在 bedrock-mantle 端的設定。"
       },
       {
         "id": "C",
-        "text": "將 CloudTrail 用作 SDK 端點",
-        "explanation": "CloudTrail 不會呼叫推論 API。"
+        "text": "bedrock-mantle 主機和 /openai/v1",
+        "explanation": "bedrock-mantle 中有些模型使用此路徑。指定模型使用 /v1，而且此選項也不符合配額條件。"
       },
       {
         "id": "D",
-        "text": "將 OpenAI 用戶端的 base_url 設為 Bedrock 的 OpenAI 相容端點",
-        "explanation": "這樣可將 SDK 指向相容 API 端點。"
+        "text": "bedrock-runtime 主機和 /openai/v1",
+        "explanation": "bedrock-runtime 的相容路由使用 /openai/v1。SDK 會附加 /chat/completions，並將請求傳送至指定的端點。"
       }
     ],
     "correct": [
@@ -12210,7 +12210,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "將基礎 URL 指向 OpenAI 相容端點，即可整合現有 SDK。",
+      "reason": "配額會依端點分別管理。應根據要使用的配額選擇主機，然後指定與該主機相對應的基礎路徑。",
       "concept": "Bedrock OpenAI 相容性"
     },
     "categoryLabel": "實作與整合",
@@ -12925,33 +12925,33 @@
   },
   {
     "id": "aip-c01-d3-048",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-blocked-message",
     "title": "輸出遭封鎖時提供安全的替代指引",
-    "prompt": "如果 Guardrail 封鎖輸出，應用程式需要向使用者提供安全的指引。哪種處理方式最適當？",
+    "prompt": "使用 Amazon Bedrock Converse 實作聊天功能。當防護機制介入回應時，應用程式會顯示公司內部核准的替代訊息。當模型產生內容達到上限，或因模型端的內容篩選器而停止時，則使用不同的處理流程。應在什麼條件下顯示替代訊息？",
     "choices": [
       {
         "id": "A",
-        "text": "原樣傳回遭封鎖的內容",
-        "explanation": "這會繞過安全控制。"
+        "text": "當 stopReason 為 content_filtered 時。",
+        "explanation": "這表示因內容篩選而停止，與防護機制介入是不同的原因。"
       },
       {
         "id": "B",
-        "text": "偵測 Guardrail 的 intervened 結果，並傳回替代訊息",
-        "explanation": "應用程式可以安全地處理介入結果。"
+        "text": "當 stopReason 為 guardrail_intervened 時。",
+        "explanation": "這表示已設定的防護機制介入。應用程式會顯示已核准的指引，而不是模型產生的內容。"
       },
       {
         "id": "C",
-        "text": "持續重試模型",
-        "explanation": "這無法解決觸發介入的原因。"
+        "text": "當 stopReason 為 max_tokens 時。",
+        "explanation": "這表示已達到輸出權杖數上限，應採用與回應長度相關的處理流程。"
       },
       {
         "id": "D",
-        "text": "停用日誌記錄",
-        "explanation": "停止日誌後，很難事後追蹤問題發生時的操作。"
+        "text": "當 stopReason 為 stop_sequence 時。",
+        "explanation": "這是因為到達指定的停止序列，並不表示防護機制阻擋了回應。"
       }
     ],
     "correct": [
@@ -12962,7 +12962,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "安全地將安全控制的結果反映在使用者體驗中。",
+      "reason": "回應提前結束這個現象本身無法判定原因。應使用 Converse 傳回的 stopReason 區分停止原因，並選擇對應防護機制介入的指引。",
       "concept": "Guardrail 介入結果處理"
     },
     "categoryLabel": "AI 安全性、安全防護與治理",
@@ -15593,33 +15593,33 @@
   },
   {
     "id": "aip-c01-d2-084",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "lambda-sqs-maximum-concurrency",
     "title": "限制 SQS 事件處理的並行數",
-    "prompt": "透過 Lambda 處理 SQS 中的 AI 請求時，並行執行數不得超過下游 API 的並行上限。你希望只限制特定事件來源對應的並行數。應選擇哪一項？",
+    "prompt": "兩個標準 SQS 佇列由一個 Lambda 函數處理。每次叫用都會同步呼叫一次外部 API。其中一個佇列的訊息集中後，會耗用函數的並行容量，導致另一個佇列的處理延遲。函數整體容量和批次大小都必須維持不變。兩個佇列都未使用佈建模式。若只要限制來自集中佇列的叫用，應調整哪個值？",
     "choices": [
       {
         "id": "A",
-        "text": "將 Lambda 函數的保留並行數設為 0。",
-        "explanation": "這會停止整個函數。"
+        "text": "Lambda 函數的 ReservedConcurrentExecutions",
+        "explanation": "此值會設定函數整體的並行數。兩個佇列的叫用仍會共用這項容量。"
       },
       {
         "id": "B",
-        "text": "將 SQS 可見性逾時設為最短值。",
-        "explanation": "這無法控制並行數。"
+        "text": "事件來源映射的 MaximumBatchingWindowInSeconds",
+        "explanation": "此值會變更收集訊息形成批次的等待時間，但無法限制已開始叫用的平行數。"
       },
       {
         "id": "C",
-        "text": "為事件來源對應設定 MaximumConcurrency。",
-        "explanation": "這可以限制該 SQS 對應的並行數。"
+        "text": "事件來源映射的 MaximumConcurrency",
+        "explanation": "此值會限制目標佇列的映射所啟動的並行叫用數。另一個映射和函數整體設定可以維持不變。"
       },
       {
         "id": "D",
-        "text": "降低模型溫度。",
-        "explanation": "這與 Lambda 並行數無關。"
+        "text": "SQS 佇列的 VisibilityTimeout",
+        "explanation": "此值會控制已接收訊息對其他取用者保持不可見的時間，但不會限制可同時處理的其他訊息數。"
       }
     ],
     "correct": [
@@ -15630,7 +15630,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "MaximumConcurrency 可控制 SQS 事件來源對應的擴展。",
+      "reason": "應區分函數的執行容量與每個佇列可使用的限制。當特定佇列佔用容量時，應在該佇列的映射上設定 MaximumConcurrency。",
       "concept": "SQS 事件來源並行處理"
     },
     "categoryLabel": "實作與整合",

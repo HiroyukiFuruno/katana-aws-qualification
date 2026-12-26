@@ -12173,33 +12173,33 @@
   },
   {
     "id": "aip-c01-d2-067",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-openai-compatible-base-url",
     "title": "Dirigir el SDK de OpenAI a un endpoint compatible con Bedrock",
-    "prompt": "Una aplicación Python existente usa un SDK compatible con OpenAI y debe migrarse a un modelo compatible de Bedrock. ¿Qué opción cambia el destino sin modificar sustancialmente el formato de las llamadas de chat completion de la aplicación?",
+    "prompt": "Una aplicación de Python utiliza chat.completions.create del SDK de OpenAI. Se va a migrar a Amazon Bedrock y debe procesar las solicitudes con las cuotas existentes específicas del modelo de bedrock-runtime. El modelo de destino está disponible tanto en bedrock-runtime como en bedrock-mantle, y la lista de modelos de este último indica /v1. Cuando cada nombre de host está configurado correctamente, ¿qué combinación de host y ruta debe utilizarse para base_url del cliente?",
     "choices": [
       {
         "id": "A",
-        "text": "Escribir la clave de acceso de AWS en el system prompt",
-        "explanation": "No es una forma segura de integrar las credenciales."
+        "text": "host de bedrock-mantle y /v1",
+        "explanation": "Puede utilizarse como ruta compatible para el modelo, pero consume la cuota de bedrock-mantle."
       },
       {
         "id": "B",
-        "text": "Establecer el nombre del modelo como un URI de S3",
-        "explanation": "Eso no especifica un modelo."
+        "text": "host de bedrock-runtime y /v1",
+        "explanation": "La elección del host es correcta, pero esta ruta corresponde a la configuración del modelo especificado en bedrock-mantle."
       },
       {
         "id": "C",
-        "text": "Usar CloudTrail como endpoint del SDK",
-        "explanation": "CloudTrail no llama a la API de inferencia."
+        "text": "host de bedrock-mantle y /openai/v1",
+        "explanation": "Algunos modelos de bedrock-mantle utilizan esta ruta. El modelo especificado utiliza /v1 y, además, esta opción no cumple la condición de cuota."
       },
       {
         "id": "D",
-        "text": "Establecer base_url del cliente de OpenAI en el endpoint compatible con OpenAI de Bedrock",
-        "explanation": "Así, el SDK apunta al endpoint de API compatible."
+        "text": "host de bedrock-runtime y /openai/v1",
+        "explanation": "La ruta compatible de bedrock-runtime utiliza /openai/v1. El SDK añade /chat/completions y envía la solicitud al endpoint especificado."
       }
     ],
     "correct": [
@@ -12210,7 +12210,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "El SDK existente se puede integrar apuntando su URL base al endpoint compatible con OpenAI.",
+      "reason": "Las cuotas se administran por separado para cada endpoint. Hay que elegir el host según la cuota que se vaya a utilizar y especificar la ruta base correspondiente a ese host.",
       "concept": "Compatibilidad de Bedrock con OpenAI"
     },
     "categoryLabel": "Implementación e integración",
@@ -12925,33 +12925,33 @@
   },
   {
     "id": "aip-c01-d3-048",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-blocked-message",
     "title": "Devolver una alternativa segura cuando se bloquee el contenido",
-    "prompt": "Si un Guardrail bloquea la salida, la aplicación debe proporcionar al usuario indicaciones seguras. ¿Cuál es la forma más adecuada de gestionarlo?",
+    "prompt": "Se implementa un chat con Amazon Bedrock Converse. Cuando un guardrail interviene en una respuesta, la aplicación muestra un mensaje alternativo aprobado internamente. Se utiliza otro procedimiento cuando el modelo genera hasta su límite o se detiene debido al filtro de contenido del modelo. ¿En qué condición se debe mostrar el mensaje alternativo?",
     "choices": [
       {
         "id": "A",
-        "text": "Devolver el contenido bloqueado sin cambios",
-        "explanation": "Esto elude el control de seguridad."
+        "text": "Cuando stopReason es content_filtered.",
+        "explanation": "Esto indica una detención causada por el filtrado de contenido, diferente de una intervención del guardrail."
       },
       {
         "id": "B",
-        "text": "Detectar el resultado intervened de Guardrail y devolver un mensaje alternativo",
-        "explanation": "La aplicación puede gestionar de forma segura el resultado de la intervención."
+        "text": "Cuando stopReason es guardrail_intervened.",
+        "explanation": "Esto indica que intervino el guardrail configurado. La aplicación muestra las indicaciones aprobadas en lugar del contenido generado."
       },
       {
         "id": "C",
-        "text": "Seguir reintentando con el modelo",
-        "explanation": "Esto no resuelve el motivo de la intervención."
+        "text": "Cuando stopReason es max_tokens.",
+        "explanation": "Esto indica que se alcanzó el límite de tokens de salida. Debe utilizarse el procedimiento relacionado con la longitud de la respuesta."
       },
       {
         "id": "D",
-        "text": "Desactivar el registro",
-        "explanation": "Al desactivar los registros, resulta más difícil reconstruir las acciones realizadas cuando ocurrió el problema."
+        "text": "Cuando stopReason es stop_sequence.",
+        "explanation": "Esto se debe a que se alcanzó la secuencia de detención especificada y no indica que el guardrail haya bloqueado la respuesta."
       }
     ],
     "correct": [
@@ -12962,7 +12962,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Reflejar de forma segura el resultado del control de seguridad en la experiencia del usuario.",
+      "reason": "El hecho de que una respuesta termine antes de tiempo no permite identificar por sí solo la razón. Hay que distinguir las razones de detención mediante stopReason, que devuelve Converse, y seleccionar las indicaciones correspondientes a una intervención.",
       "concept": "Gestión de las intervenciones de Guardrail"
     },
     "categoryLabel": "Seguridad, protección y gobernanza de la IA",
@@ -15593,33 +15593,33 @@
   },
   {
     "id": "aip-c01-d2-084",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "lambda-sqs-maximum-concurrency",
     "title": "Limitar la simultaneidad del procesamiento de eventos de SQS",
-    "prompt": "Las solicitudes de IA que Lambda procesa desde SQS no deben superar el límite de ejecuciones simultáneas de la API posterior. Quieres limitar la simultaneidad de una asignación de origen de eventos concreta. ¿Qué opción debes elegir?",
+    "prompt": "Dos colas SQS estándar se procesan mediante una sola función de Lambda. Cada invocación realiza una única llamada síncrona a una API externa. La concentración de mensajes en una cola consume la capacidad de concurrencia de la función y retrasa el procesamiento de la otra cola. La capacidad total de la función y el tamaño de los lotes deben mantenerse sin cambios. Ninguna de las dos colas utiliza el modo aprovisionado. ¿Qué valor se debe ajustar para limitar únicamente las invocaciones procedentes de la cola con mayor carga?",
     "choices": [
       {
         "id": "A",
-        "text": "Establecer en 0 la simultaneidad reservada de la función Lambda.",
-        "explanation": "Esto detiene toda la función."
+        "text": "ReservedConcurrentExecutions de la función de Lambda",
+        "explanation": "Establece la concurrencia total de la función. Las invocaciones de ambas colas siguen compartiendo esa capacidad."
       },
       {
         "id": "B",
-        "text": "Establecer el tiempo de espera de visibilidad de SQS en el valor mínimo.",
-        "explanation": "Esto no controla la simultaneidad."
+        "text": "MaximumBatchingWindowInSeconds de la asignación de origen de eventos",
+        "explanation": "Cambia cuánto tiempo se esperan mensajes para reunirlos en un lote. No puede limitar el paralelismo de las invocaciones que ya se han iniciado."
       },
       {
         "id": "C",
-        "text": "Establecer MaximumConcurrency en la asignación de origen de eventos.",
-        "explanation": "Esto limita la simultaneidad de esa asignación de SQS."
+        "text": "MaximumConcurrency de la asignación de origen de eventos",
+        "explanation": "Limita el número de invocaciones simultáneas que la asignación inicia para la cola objetivo. La otra asignación y la configuración total de la función pueden mantenerse sin cambios."
       },
       {
         "id": "D",
-        "text": "Reducir la temperatura del modelo.",
-        "explanation": "Esto no afecta a la simultaneidad de Lambda."
+        "text": "VisibilityTimeout de la cola SQS",
+        "explanation": "Controla cuánto tiempo permanecen ocultos para otros consumidores los mensajes recibidos. No limita el número de mensajes adicionales que pueden procesarse simultáneamente."
       }
     ],
     "correct": [
@@ -15630,7 +15630,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "MaximumConcurrency controla el escalado de una asignación de origen de eventos de SQS.",
+      "reason": "Hay que distinguir entre la capacidad de ejecución de la función y el límite disponible para cada cola. Cuando una cola concreta ocupa la capacidad, se debe establecer MaximumConcurrency en la asignación de esa cola.",
       "concept": "Simultaneidad del origen de eventos de SQS"
     },
     "categoryLabel": "Implementación e integración",

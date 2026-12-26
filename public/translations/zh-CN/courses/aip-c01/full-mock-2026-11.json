@@ -12173,33 +12173,33 @@
   },
   {
     "id": "aip-c01-d2-067",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-openai-compatible-base-url",
     "title": "将 OpenAI SDK 指向兼容 Bedrock 的端点",
-    "prompt": "现有 Python 应用使用兼容 OpenAI 的 SDK，需要迁移到 Bedrock 的兼容模型。要在不大幅更改应用程序 chat completion 调用格式的情况下切换目标端点，应选择哪种做法？",
+    "prompt": "一个 Python 应用使用 OpenAI SDK 的 chat.completions.create。现在要迁移到 Amazon Bedrock，并使用现有 bedrock-runtime 的模型级配额进行处理。目标模型既可通过 bedrock-runtime 使用，也可通过 bedrock-mantle 使用，后者的模型列表显示 /v1。在每个主机名都已正确配置的情况下，客户端的 base_url 应使用哪种主机和路径组合？",
     "choices": [
       {
         "id": "A",
-        "text": "将 AWS 访问密钥写入 system prompt",
-        "explanation": "这不是安全集成凭证的方式。"
+        "text": "bedrock-mantle 主机和 /v1",
+        "explanation": "这可以作为该模型的兼容路由，但消耗的是 bedrock-mantle 侧的配额。"
       },
       {
         "id": "B",
-        "text": "将模型名称设置为 S3 URI",
-        "explanation": "这不是模型指定方式。"
+        "text": "bedrock-runtime 主机和 /v1",
+        "explanation": "主机选择正确，但此路径是指定模型在 bedrock-mantle 侧的设置。"
       },
       {
         "id": "C",
-        "text": "将 CloudTrail 用作 SDK 端点",
-        "explanation": "CloudTrail 不会调用推理 API。"
+        "text": "bedrock-mantle 主机和 /openai/v1",
+        "explanation": "bedrock-mantle 中有些模型使用此路径。指定模型使用 /v1，而且该选项也不满足配额条件。"
       },
       {
         "id": "D",
-        "text": "将 OpenAI 客户端的 base_url 设置为 Bedrock 的 OpenAI 兼容端点",
-        "explanation": "这样可将 SDK 指向兼容 API 端点。"
+        "text": "bedrock-runtime 主机和 /openai/v1",
+        "explanation": "bedrock-runtime 的兼容路由使用 /openai/v1。SDK 会追加 /chat/completions，并将请求发送到指定的端点。"
       }
     ],
     "correct": [
@@ -12210,7 +12210,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "将基础 URL 指向 OpenAI 兼容端点，即可集成现有 SDK。",
+      "reason": "配额按端点分别管理。应根据要使用的配额选择主机，然后指定与该主机对应的基础路径。",
       "concept": "Bedrock OpenAI 兼容性"
     },
     "categoryLabel": "实施与集成",
@@ -12925,33 +12925,33 @@
   },
   {
     "id": "aip-c01-d3-048",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-blocked-message",
     "title": "内容被拦截时返回安全的替代提示",
-    "prompt": "如果 Guardrail 拦截了输出，应用需要向用户返回安全的引导信息。哪种处理方式最合适？",
+    "prompt": "使用 Amazon Bedrock Converse 实现聊天功能。当护栏介入响应时，应用程序会显示公司内部批准的替代消息。当模型生成达到上限，或因模型侧内容过滤器而停止时，则使用其他处理流程。应在什么条件下显示替代消息？",
     "choices": [
       {
         "id": "A",
-        "text": "原样返回被拦截的内容",
-        "explanation": "这会绕过安全控制。"
+        "text": "当 stopReason 为 content_filtered 时。",
+        "explanation": "这表示因内容过滤而停止，与护栏介入是不同的原因。"
       },
       {
         "id": "B",
-        "text": "检测到 Guardrail 的 intervened 结果后，返回替代消息",
-        "explanation": "应用可以安全地处理介入结果。"
+        "text": "当 stopReason 为 guardrail_intervened 时。",
+        "explanation": "这表示已配置的护栏介入。应用程序会显示已批准的提示，而不是模型生成的内容。"
       },
       {
         "id": "C",
-        "text": "持续重试模型",
-        "explanation": "这无法解决触发介入的原因。"
+        "text": "当 stopReason 为 max_tokens 时。",
+        "explanation": "这表示已达到输出令牌数上限，应采用与响应长度相关的处理流程。"
       },
       {
         "id": "D",
-        "text": "禁用日志记录",
-        "explanation": "停止日志后，很难事后追踪问题发生时的操作。"
+        "text": "当 stopReason 为 stop_sequence 时。",
+        "explanation": "这表示已到达指定的停止序列，并不表示护栏阻止了响应。"
       }
     ],
     "correct": [
@@ -12962,7 +12962,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "将安全控制的结果安全地反映到用户体验中。",
+      "reason": "响应提前结束这一现象本身无法确定停止原因。应使用 Converse 返回的 stopReason 区分停止原因，并选择针对护栏介入的提示。",
       "concept": "Guardrail 介入结果处理"
     },
     "categoryLabel": "AI 安全、保障与治理",
@@ -15593,33 +15593,33 @@
   },
   {
     "id": "aip-c01-d2-084",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "lambda-sqs-maximum-concurrency",
     "title": "限制 SQS 事件处理的并发数",
-    "prompt": "通过 Lambda 处理 SQS 中 AI 请求时，并发执行数不得超过下游 API 的并发上限。你希望只限制某个特定事件源映射的并发数。应选择哪项？",
+    "prompt": "两个标准 SQS 队列由一个 Lambda 函数处理。每次调用都会同步调用一次外部 API。由于消息集中到其中一个队列，函数的并发容量被占满，导致另一个队列的处理延迟。函数的整体容量和批处理大小都必须保持不变。两个队列都未使用预置模式。要仅限制来自集中队列的调用，应调整哪个值？",
     "choices": [
       {
         "id": "A",
-        "text": "将 Lambda 函数的预留并发数设为 0。",
-        "explanation": "这会停止整个函数。"
+        "text": "Lambda 函数的 ReservedConcurrentExecutions",
+        "explanation": "此值设置函数整体的并发数。两个队列的调用仍会共享该容量。"
       },
       {
         "id": "B",
-        "text": "将 SQS 可见性超时设为最短值。",
-        "explanation": "这无法控制并发数。"
+        "text": "事件源映射的 MaximumBatchingWindowInSeconds",
+        "explanation": "此值会改变收集消息组成批次的等待时间，但无法限制已经开始的调用的并行数。"
       },
       {
         "id": "C",
-        "text": "为事件源映射设置 MaximumConcurrency。",
-        "explanation": "这可以限制该 SQS 映射的并发数。"
+        "text": "事件源映射的 MaximumConcurrency",
+        "explanation": "此值会限制目标队列的映射所启动的并发调用数。另一个映射和函数整体设置可以保持不变。"
       },
       {
         "id": "D",
-        "text": "降低模型温度。",
-        "explanation": "这与 Lambda 并发数无关。"
+        "text": "SQS 队列的 VisibilityTimeout",
+        "explanation": "此值控制接收到的消息对其他使用者保持不可见的时间，但不会限制可同时处理的其他消息数。"
       }
     ],
     "correct": [
@@ -15630,7 +15630,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "MaximumConcurrency 可控制 SQS 事件源映射的扩缩容。",
+      "reason": "应区分函数的执行容量和每个队列可使用的限制。当某个特定队列占用容量时，应在该队列的映射上设置 MaximumConcurrency。",
       "concept": "SQS 事件源并发"
     },
     "categoryLabel": "实施与集成",

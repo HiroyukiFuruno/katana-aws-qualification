@@ -6875,31 +6875,31 @@
   },
   {
     "id": "saa-c03-cost03-005",
-    "revision": 2,
+    "revision": 3,
     "category": "コスト最適化",
     "version": "SAA-C03 オリジナル模試 2026-11",
     "title": "Réduire les hôtes dans chaque AZ tout en maintenant la répartition pour tolérer les pannes",
-    "prompt": "Placez un service ECS dans plusieurs AZ. Pour vous préparer à une panne d’AZ, maintenez le nombre de tâches dans chaque AZ aussi équilibré que possible et, au sein de chaque AZ, placez les tâches sur les hôtes disposant du moins de mémoire disponible. Les hôtes vides pourront ainsi être supprimés par le processus de scale-in existant. Comment la stratégie de placement des tâches doit-elle être configurée ?",
+    "prompt": "Amazon ECS utilise le type de lancement EC2. Deux zones de disponibilité disposent de groupes d’hôtes de tailles différentes. Vous souhaitez réduire au minimum l’écart entre les nombres de tâches restantes en cas de perte de l’une des zones et, dans cette limite, augmenter le nombre d’hôtes qui utilisent pleinement leur mémoire. Dans quel ordre les stratégies de placement doivent-elles être appliquées ?",
     "choices": [
       {
         "id": "A",
-        "text": "Traiter toutes les AZ comme un seul groupe et toujours utiliser en premier l’hôte disposant du moins de mémoire disponible.",
-        "explanation": "Cette option concentre les tâches dans certaines AZ et ne préserve pas la disponibilité au niveau des AZ."
+        "text": "spread (attribute:ecs.availability-zone), puis spread (instanceId).",
+        "explanation": "Même après la répartition entre les zones, les tâches sont réparties uniformément entre les hôtes, ce qui ne permet pas de les concentrer sur les hôtes disposant du moins de mémoire disponible."
       },
       {
         "id": "B",
-        "text": "Répartir d’abord les tâches uniformément entre les hôtes, puis regrouper les tâches restantes dans une seule AZ.",
-        "explanation": "Cette option est contraire aux deux exigences de placement."
+        "text": "binpack (memory), puis spread (attribute:ecs.availability-zone).",
+        "explanation": "La réduction de la mémoire disponible est prioritaire. La répartition entre les zones est prise en compte ensuite."
       },
       {
         "id": "C",
-        "text": "Répartir les tâches uniformément entre les AZ et les hôtes.",
-        "explanation": "Cette option répartit les tâches entre les AZ, mais rend difficile le maintien d’hôtes vides."
+        "text": "spread (instanceId), puis binpack (memory).",
+        "explanation": "Une répartition uniforme entre chaque hôte peut entraîner un nombre de tâches plus élevé dans la zone qui compte le plus d’hôtes."
       },
       {
         "id": "D",
-        "text": "Répartir d’abord les tâches uniformément entre les AZ, puis, dans chaque AZ, donner la priorité, parmi les hôtes disposant d’une capacité suffisante, à celui qui a le moins de mémoire disponible.",
-        "explanation": "Cette option sépare les domaines de défaillance tout en augmentant la densité des tâches dans chaque AZ."
+        "text": "spread (attribute:ecs.availability-zone), puis binpack (memory).",
+        "explanation": "La stratégie rapproche d’abord autant que possible le nombre de tâches dans chaque zone de l’égalité, puis donne la priorité aux hôtes qui disposent du moins de mémoire restante après le placement."
       }
     ],
     "correct": [
@@ -6910,7 +6910,7 @@
       "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
     },
     "learning": {
-      "reason": "Cette option sépare les domaines de défaillance tout en augmentant la densité des tâches dans chaque AZ.",
+      "reason": "Les stratégies de placement sont appliquées dans l’ordre indiqué. Comme les hôtes disponibles peuvent être limités par les ressources et les contraintes de placement, la répartition et le bin packing sont des approches au mieux des possibilités ; une répartition parfaitement égale n’est pas garantie.",
       "concept": "Cette option sépare les domaines de défaillance tout en augmentant la densité des tâches dans chaque AZ."
     },
     "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts",

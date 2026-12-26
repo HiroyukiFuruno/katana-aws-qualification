@@ -6875,31 +6875,31 @@
   },
   {
     "id": "saa-c03-cost03-005",
-    "revision": 2,
+    "revision": 3,
     "category": "コスト最適化",
     "version": "SAA-C03 オリジナル模試 2026-11",
     "title": "在維持故障隔離的同時減少各可用區內的主機",
-    "prompt": "將 ECS 服務部署到多個可用區。為因應可用區故障，應盡可能平均分配各可用區中的任務數量，同時在每個可用區內優先將任務放置到可用記憶體最少的主機上。如此一來，現有的縮減處理就能減少空閒主機。應如何設定任務放置策略？",
+    "prompt": "Amazon ECS 使用 EC2 啟動類型。兩個可用區中的主機群組，其主機數量不同。如果遺失其中一個可用區，希望盡量減小剩餘任務數量的差異，並在此範圍內增加充分使用記憶體的主機數量。應依照什麼順序套用放置策略？",
     "choices": [
       {
         "id": "A",
-        "text": "將所有可用區視為一個群組，永遠先使用可用記憶體最少的主機。",
-        "explanation": "這會使任務偏向特定可用區，無法維持可用區層級的可用性。"
+        "text": "spread (attribute:ecs.availability-zone)，接著是 spread (instanceId)。",
+        "explanation": "即使先在可用區之間分散，任務仍會在主機之間平均放置，因此無法達到將任務集中到可用記憶體較少主機上的效果。"
       },
       {
         "id": "B",
-        "text": "先在主機之間平均分配任務，再將剩餘任務集中到一個可用區。",
-        "explanation": "這違反兩項放置需求。"
+        "text": "binpack (memory)，接著是 spread (attribute:ecs.availability-zone)。",
+        "explanation": "會先優先減少可用記憶體。之後才考慮在可用區之間分散。"
       },
       {
         "id": "C",
-        "text": "在可用區和主機之間都平均分散任務。",
-        "explanation": "這能分散到各可用區，但不利於保留空閒主機。"
+        "text": "spread (instanceId)，接著是 binpack (memory)。",
+        "explanation": "如果在每台主機之間平均放置任務，主機數量較多的可用區可能會有較多任務。"
       },
       {
         "id": "D",
-        "text": "先在可用區之間平均分配任務，再在每個可用區內，從容量足夠的主機中優先選擇可用記憶體最少的主機。",
-        "explanation": "這能分隔故障範圍，同時提高各可用區內的任務密度。"
+        "text": "spread (attribute:ecs.availability-zone)，接著是 binpack (memory)。",
+        "explanation": "首先讓每個可用區中的任務數量盡可能接近，接著優先選擇放置後剩餘記憶體較少的主機。"
       }
     ],
     "correct": [
@@ -6910,7 +6910,7 @@
       "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
     },
     "learning": {
-      "reason": "這能分隔故障範圍，同時提高各可用區內的任務密度。",
+      "reason": "放置策略會依指定順序套用。由於資源和放置限制可能會限制可用主機，因此分散和 bin packing 都採取盡力而為的方式，並不保證平均放置。",
       "concept": "這能分隔故障範圍，同時提高各可用區內的任務密度。"
     },
     "similarityGroup": "ecs-ec2-binpack-after-az-spread-for-fewer-hosts",

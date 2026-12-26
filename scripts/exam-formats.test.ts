@@ -83,7 +83,7 @@ test('DVA-C03 provides five distinct full mocks and keeps DVA-C02 saved question
     .filter((path) => path.startsWith('courses/dva-c02/'))
     .flatMap(load);
   expect(new Set(legacyArchived.map(questionKey)).size).toBe(16);
-  expect(new Set(archived.map(questionKey)).size).toBe(22);
+  expect(new Set(archived.map(questionKey)).size).toBe(23);
   expect(certifications.some(({ id }) => id === 'dva-c02')).toBe(false);
   for (const previous of archived) {
     const current = questions.find((question) => questionKey(question) === questionKey(previous));

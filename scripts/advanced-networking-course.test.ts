@@ -25,6 +25,6 @@ test('ANS-C01 starts full exams and retains all archived question banks for save
   expect(bank).toHaveLength(325);
   expect(draft.order).toHaveLength(65);
   expect(draft.deadline).toBe(170 * 60_000);
-  expect(new Set(archived.map(questionKey)).size).toBe(26);
+  expect(new Set(archived.map(questionKey)).size).toBe(27);
   expect(archived.every((question) => isCorrectAnswer(question, question.correct))).toBe(true);
 });

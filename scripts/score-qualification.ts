@@ -6,6 +6,7 @@ import { sourceLocaleOf } from '../src/questionSourceLocale';
 import type { Question } from '../src/questions';
 import { checkDepth } from './question-depth';
 import { assess, minimum } from './question-editorial';
+import { checkTranslatedValues } from './question-translation-values';
 
 const banks = new Set(
   studyCourses.flatMap(({ course }) =>
@@ -22,12 +23,14 @@ const rows = [];
 for (const path of banks) {
   const original = read(path, sourceLocaleOf(path));
   assert(original.length, path);
+  const sourceJa = sourceLocaleOf(path) === 'ja' ? original : read(path, 'ja');
   for (const locale of locales) {
     if (japanese && locale !== 'ja') continue;
     const translated = read(path, locale);
     if (locale === 'ja') manuscripts.set(path, translated);
     assert.equal(translated.length, original.length, `${path} ${locale}`);
     for (const [index, q] of translated.entries()) {
+      if (locale !== 'ja') checkTranslatedValues(sourceJa[index], q, locale);
       const score = assess(q, original[index], locale);
       rows.push({ path, locale, id: q.id, revision: q.revision, ...score });
     }

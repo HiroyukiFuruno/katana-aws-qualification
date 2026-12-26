@@ -283,31 +283,31 @@
   },
   {
     "id": "dea-c01-practice-07",
-    "revision": 1,
+    "revision": 2,
     "category": "データ取り込み・変換・運用",
     "version": "オリジナル模試 2026-11",
     "title": "Aggiornamenti fuori ordine per la stessa chiave",
-    "prompt": "Gli eventi di modifica provenienti da un'origine vengono acquisiti in Apache Iceberg. Le chiavi primarie possono essere duplicate, gli eventi possono arrivare fuori ordine e ogni riga contiene una sequenza monotonicamente crescente lato origine. Come si può impedire che una vecchia ritrasmissione ripristini un valore precedente a quello aggiornato?",
+    "prompt": "In Athena, si applicano gli eventi di modifica degli ordini a una tabella Iceberg. Ogni ordine ha un numero di versione che aumenta a ogni aggiornamento. Un batch contenente più ordini può includere più modifiche dello stesso ordine e vecchi eventi già applicati il giorno precedente. Come si deve mantenere lo stato più recente di ogni ordine?",
     "choices": [
       {
         "id": "A",
-        "text": "Deduplicare usando solo la chiave e mantenere la prima modifica arrivata",
-        "explanation": "In questo modo verrebbe scartata una modifica valida arrivata successivamente."
+        "text": "Aggiornare con MERGE la riga Iceberg corrispondente all’ID dell’ordine solo quando l’ora di elaborazione dell’evento arrivato è più recente.",
+        "explanation": "Usare l’ora di elaborazione per determinare la novità può accettare erroneamente un vecchio evento arrivato in ritardo. È appropriato solo quando l’ordine di arrivo può essere considerato l’ordine corretto degli aggiornamenti."
       },
       {
         "id": "B",
-        "text": "Nello staging, mantenere la sequenza massima per chiave e aggiornare con MERGE solo quando è più recente della sequenza esistente",
-        "explanation": "Questo gestisce sia i conflitti all'interno dello stesso batch sia le vecchie ritrasmissioni tra batch."
+        "text": "Nello staging, conservare il numero di versione massimo per ogni ID dell’ordine e aggiornare con MERGE solo quando è più recente del numero di versione esistente.",
+        "explanation": "Questo confronta il numero di versione aziendale per ogni ID dell’ordine e applica solo le modifiche più recenti del valore esistente, impedendo rollback causati da arrivi fuori ordine o dalla riconsegna di vecchi eventi."
       },
       {
         "id": "C",
-        "text": "Eseguire ogni volta INSERT di tutto senza modificare le query dei lettori",
-        "explanation": "I lettori non potrebbero distinguere il valore precedente da quello nuovo per la stessa chiave."
+        "text": "Usare la sorgente così com’è, inclusi gli eventi duplicati, e aggiornare sempre con MERGE la riga corrispondente.",
+        "explanation": "Athena fallisce quando più righe sorgente corrispondono alla stessa riga di destinazione in MERGE. Inoltre, non esiste alcuna condizione che impedisca a una riga vecchia di sovrascrivere la destinazione in un’esecuzione successiva."
       },
       {
         "id": "D",
-        "text": "Applicare senza condizioni il record con l'orario di ricezione più recente",
-        "explanation": "L'arrivo più recente non è necessariamente la modifica più recente nell'origine."
+        "text": "Conservare solo il numero di versione massimo per tutti gli ID degli ordini e aggiornare con MERGE solo quando tale versione è più recente del valore esistente.",
+        "explanation": "Il confronto con il valore massimo può essere utilizzato, ma aggregare tutti gli ID degli ordini fa perdere gli eventi degli altri ID. È appropriato quando tutti gli eventi appartengono a un unico ID dell’ordine."
       }
     ],
     "correct": [
@@ -318,7 +318,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Questo gestisce sia i conflitti all'interno dello stesso batch sia le vecchie ritrasmissioni tra batch.",
+      "reason": "Per prima cosa, bisogna ridurre a un solo evento gli aggiornamenti di ogni ordine nel batch, quindi confrontarlo con la versione memorizzata. Usando il numero di versione in entrambe le fasi invece dell’ordine di arrivo, si impedisce a un evento arrivato in ritardo di riportare indietro la riga più recente.",
       "concept": "È necessario separare l'orario di elaborazione dall'ordine degli aggiornamenti aziendali e conservare la versione applicata a ogni riga di destinazione."
     },
     "examDomain": "データの取り込みと変換",
@@ -14352,33 +14352,33 @@
   },
   {
     "id": "dea-c01-d3-057",
-    "revision": 1,
+    "revision": 2,
     "category": "データ運用とサポート",
     "examDomain": "データ運用とサポート",
     "version": "DEA-C01 オリジナル問題 2026-11",
     "similarityGroup": "athena-get-query-execution-queue-versus-engine-time",
     "title": "Separare il tempo di attesa della query dal tempo di elaborazione",
-    "prompt": "Una query SQL impiega molto tempo nella console Athena. Prima di riscrivere l’SQL, vuoi determinare, usando le informazioni dello stesso ID di esecuzione, se è aumentato il tempo di attesa prima dell’avvio o il tempo effettivo di elaborazione. Che cosa devi confrontare?",
+    "prompt": "In Athena viene eseguito lo stesso SQL ogni mattina. Questa mattina è aumentato il tempo fino al completamento. Si vuole distinguere l’effetto della congestione da un rallentamento dell’elaborazione del SQL stesso. Il tempo di pianificazione deve essere incluso nel tempo di elaborazione, mentre va esclusa la post-elaborazione usata per restituire i risultati. Quale coppia di valori di QueryExecutionStatistics occorre confrontare tra le esecuzioni?",
     "choices": [
       {
         "id": "A",
-        "text": "Rimuovere solo l’ora di avvio visualizzata dalla cronologia delle query.",
-        "explanation": "Questo non misura né il tempo di attesa in coda né il tempo di esecuzione."
+        "text": "QueryQueueTimeInMillis e QueryPlanningTimeInMillis",
+        "explanation": "Separano il tempo di attesa nella coda dal tempo di pianificazione, ma non includono il tempo di elaborazione secondo il piano."
       },
       {
         "id": "B",
-        "text": "Considerare solo la dimensione del file di output S3 come tempo di attesa.",
-        "explanation": "Questo non fornisce il tempo trascorso di ogni fase dell’esecuzione."
+        "text": "ServicePreProcessingTimeInMillis e EngineExecutionTimeInMillis",
+        "explanation": "Consentono di determinare il tempo di elaborazione del motore, ma il tempo di pre-elaborazione del servizio e il tempo trascorso in coda sono registrati separatamente."
       },
       {
         "id": "C",
-        "text": "Confrontare QueryQueueTimeInMillis ed EngineExecutionTimeInMillis nelle statistiche dell’esecuzione interessata.",
-        "explanation": "Questo separa l’attesa prima dell’elaborazione dal tempo di elaborazione del motore."
+        "text": "QueryQueueTimeInMillis e EngineExecutionTimeInMillis",
+        "explanation": "Consentono di confrontare separatamente il tempo di attesa per l’esecuzione e il tempo di elaborazione del motore, che include la pianificazione."
       },
       {
         "id": "D",
-        "text": "Confrontare solo il numero di tabelle lette.",
-        "explanation": "Questo non mostra i ritardi nella pianificazione dell’esecuzione."
+        "text": "QueryQueueTimeInMillis e TotalExecutionTimeInMillis",
+        "explanation": "Il tempo totale include l’attesa nella coda e l’elaborazione necessaria per restituire i risultati, quindi non rappresenta solo il tempo di elaborazione del motore."
       }
     ],
     "correct": [
@@ -14389,7 +14389,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Le statistiche di esecuzione delle query Athena includono il tempo nella coda delle query e il tempo di esecuzione del motore.",
+      "reason": "Per ogni esecuzione, acquisire il tempo di attesa nella coda e il tempo di elaborazione del motore. La pianificazione è inclusa nel tempo di elaborazione del motore; aggiungerla separatamente la conterebbe due volte.",
       "concept": "La sola dimensione del risultato non consente di misurare quanto tempo la query abbia atteso prima di iniziare."
     },
     "categoryLabel": "Operazioni e supporto dei dati",

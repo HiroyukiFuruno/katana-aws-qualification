@@ -4662,33 +4662,33 @@
   },
   {
     "id": "aip-c01-d1-046",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-image-preprocess-resize-normalize",
     "title": "在图像分类前统一输入尺寸",
-    "prompt": "来自多个站点的设备照片在分辨率和色彩空间方面各不相同，而分类容器要求固定的张量形状。在不更改模型本身的情况下，哪种预处理方法可以减少推理失败？",
+    "prompt": "使用 SageMaker Processing 中的自定义脚本，将宽 640 像素、高 480 像素的检查图像转换为分类器所需的格式。训练时，在保持宽高比的前提下，将整幅图像尽可能大地放入 224 × 224 的正方形中，并均匀填充剩余空间。现在只希望将处理后的图像自动传输到 S3。应使用哪种处理方式和路径组合？",
     "choices": [
       {
         "id": "A",
-        "text": "将图像文件名改为相同格式。",
-        "explanation": "这不会改变像素数组或色彩空间。"
+        "text": "将图像直接缩放到 224 × 224，并保存到 ProcessingOutput 指定的目录中。",
+        "explanation": "目标路径正确，但水平和垂直缩放比例不同。与训练时相比，组件的形状会发生变化。"
       },
       {
         "id": "B",
-        "text": "降低模型的 temperature。",
-        "explanation": "这与图像张量形状无关。"
+        "text": "将图像缩小到 224 × 168，在上方和下方各添加 28 个像素，并保存到 ProcessingInput 专用目录中。",
+        "explanation": "图像形状正确，但写入输入专用路径的结果不会作为配置的输出传输到 S3。"
       },
       {
         "id": "C",
-        "text": "使用 Processing 作业将图像调整为所需尺寸，并根据模型输入契约规范化色彩空间和像素值。",
-        "explanation": "通过预处理统一输入表示，可以生成现有模型所需的张量形状。"
+        "text": "将图像缩小到 224 × 168，在上方和下方各添加 28 个像素，并保存到 ProcessingOutput 指定的目录中。",
+        "explanation": "按宽度计算的缩放比例为 224 ÷ 640，因此高度为 168。添加上下留白并保存到输出路径后，同时满足训练时的形状和传输条件。"
       },
       {
         "id": "D",
-        "text": "将图像原样输出到日志中。",
-        "explanation": "这无法解决输入契约不匹配的问题。"
+        "text": "将图像缩小到高度为 224，裁剪出中央正方形，并保存到 ProcessingOutput 指定的目录中。",
+        "explanation": "输出目标路径正确，但左右边缘会被裁掉。训练时保留的边缘特征会丢失。"
       }
     ],
     "correct": [
@@ -4699,7 +4699,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Processing 可以运行独立的预处理容器，用于在模型接收数据之前转换数据。",
+      "reason": "预处理时保持 4:3 的比例，宽度为 224 时高度为 168。将剩余的 56 个像素均分到上方和下方，并将结果写入映射到 S3 目标的 ProcessingOutput 路径。",
       "concept": "通过调整尺寸和规范化来满足图像输入契约"
     },
     "categoryLabel": "基础模型集成、数据管理与合规",
@@ -5426,33 +5426,33 @@
   },
   {
     "id": "aip-c01-d2-036",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-lambda-invoke-outputpath",
     "title": "仅将 Lambda 集成响应中的所需值传递给后续步骤",
-    "prompt": "Step Functions 使用 Lambda 查询订单。您希望仅将响应 payload 中的 orderStatus 传递给下一个 Task，而不是传递 Lambda 集成的全部元数据。应选择哪项？",
+    "prompt": "在 Step Functions 中，使用 JSONPath 的 Task 通过优化的 Lambda 集成查询订单。结果的顶层有 StatusCode 和 Payload，Payload 是包含 orderId 和 orderStatus 的对象。ResultPath 保持默认值，后续状态只需要接收订单状态字符串。应使用哪项设置？",
     "choices": [
       {
         "id": "A",
-        "text": "在 Lambda invoke Task 中使用 ResultSelector 或 OutputPath 选择 Payload.orderStatus",
-        "explanation": "可以从集成结果中仅选出后续状态需要的 JSON 部分。"
+        "text": "将 OutputPath 设置为 $.Payload.orderStatus。",
+        "explanation": "只从任务结果的 Payload 中提取订单状态值，该字符串将成为下一个输入。"
       },
       {
         "id": "B",
-        "text": "让下一个 Task 搜索 Lambda 日志",
-        "explanation": "这不是工作流数据传递。"
+        "text": "将 OutputPath 设置为 $.Payload。",
+        "explanation": "当需要不含集成元数据的完整订单信息时使用此设置。在本例中，订单 ID 也会保留。"
       },
       {
         "id": "C",
-        "text": "将订单状态写入状态机 ARN",
-        "explanation": "ARN 不是存储执行数据的位置。"
+        "text": "将 InputPath 设置为 $.Payload.orderStatus。",
+        "explanation": "这会在调用前筛选输入，因此尚不能选择函数返回的值。"
       },
       {
         "id": "D",
-        "text": "使用 Choice state 调用 Lambda",
-        "explanation": "Choice 不会从 Lambda 响应中投影字段。"
+        "text": "将 OutputPath 设置为 $.StatusCode。",
+        "explanation": "这会取得 Lambda 调用的状态代码。订单的业务状态包含在 Payload 中。"
       }
     ],
     "correct": [
@@ -5463,7 +5463,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "ResultSelector/OutputPath 可以将 Lambda 集成结果整理为供后续状态使用的 JSON；ResultSelector 在合并结果前选择字段，而 OutputPath 会筛选最终状态输出。",
+      "reason": "OutputPath 会在 ResultPath 处理之后应用。默认情况下，任务结果会替换整个输入，因此必须从根路径开始，经过 Payload，指定到 orderStatus 的路径。",
       "concept": "Step Functions Lambda 输出整形"
     },
     "categoryLabel": "实现与集成",
@@ -8670,33 +8670,33 @@
   },
   {
     "id": "aip-c01-d2-049",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-jsonata-transform",
     "title": "使用 JSONata 转换 Task 输入",
-    "prompt": "Step Functions 需要根据前一状态中的多个字段，为外部 API 创建新的 JSON。你希望在状态定义中实现字符串拼接和条件表达式，而不是只用 Pass 复制字段。应选择哪种方式？",
+    "prompt": "在使用 JSONata 的 Step Functions Task 状态中，需要根据输入中的订单号和客户类别创建目标 API 的请求。希望根据客户类别更改前缀，将其与订单号拼接，并将结果作为本次 API 调用的参数。应在哪里计算表达式？",
     "choices": [
       {
         "id": "A",
-        "text": "将 JSON 写入 CloudTrail",
-        "explanation": "这不会转换状态数据。"
+        "text": "在此 Task 的 Output 中处理 $states.input。",
+        "explanation": "可以引用输入，但 Output 决定此状态传递给后续状态的内容。"
       },
       {
         "id": "B",
-        "text": "让模型生成 JSON",
-        "explanation": "这不是确定性的工作流转换。"
+        "text": "在此 Task 的 Assign 中处理 $states.input。",
+        "explanation": "变量可以供后续状态使用。Assign 不能替换同一 Task 调用所使用的参数。"
       },
       {
         "id": "C",
-        "text": "使用 Wait state",
-        "explanation": "这不会转换数据。"
+        "text": "在下一个状态的 Arguments 中处理 $states.input。",
+        "explanation": "这用于创建下一步处理所需的参数。目标 API 已经被调用。"
       },
       {
         "id": "D",
-        "text": "使用 JSONata query language，在 Task 的 Arguments/Output 中编写表达式进行转换",
-        "explanation": "JSONata 支持基于表达式的数据转换。"
+        "text": "在此 Task 的 Arguments 中处理 $states.input。",
+        "explanation": "传递给集成目标的参数会在调用之前计算。此时可以使用状态输入执行条件判断和字符串拼接。"
       }
     ],
     "correct": [
@@ -8707,7 +8707,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "JSONata 可通过表达式转换状态输入和输出。",
+      "reason": "需要区分创建请求的时点和整理状态结果的时点。本次调用应使用 Arguments；整理传递给后续状态的数据时应使用 Output。",
       "concept": "Step Functions JSONata"
     },
     "categoryLabel": "实现与集成",
@@ -10621,33 +10621,33 @@
   },
   {
     "id": "aip-c01-d5-022",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-invocation-log-request-id-correlation",
-    "title": "通过日志关联失败的调用",
-    "prompt": "您希望将用户报告的一次失败与应用程序日志和 Bedrock 调用日志关联起来。两边都应记录哪个值？",
+    "title": "在日志中定位一次模型调用",
+    "prompt": "多个使用相同凭证的工作线程在同一 Region 中同时对 Amazon Bedrock 的同一模型执行 Converse。用户询问其中一条响应。为了不在应用程序中保存响应正文，并利用 SDK 返回的信息将模型调用日志中的相关记录缩小到一条，应用程序还应记录哪个值？",
     "choices": [
       {
         "id": "A",
-        "text": "只记录屏幕颜色。",
-        "explanation": "这无法标识该次调用。"
+        "text": "modelId",
+        "explanation": "可以用于按模型聚合，但对同一模型的多次调用都会匹配。"
       },
       {
         "id": "B",
-        "text": "不记录温度。",
-        "explanation": "这不能替代关联 ID。"
+        "text": "identity.arn",
+        "explanation": "可以帮助查找执行请求的角色，但无法区分使用相同凭证的多个处理过程。"
       },
       {
         "id": "C",
-        "text": "将 Bedrock 响应中的请求 ID 记录到应用程序日志中。",
-        "explanation": "请求 ID 可帮助您将调查与同一次调用关联起来。"
+        "text": "requestId",
+        "explanation": "对照服务为每个单独请求分配的值，即可区分同时发出的同类调用。"
       },
       {
         "id": "D",
-        "text": "删除日志。",
-        "explanation": "这样就无法调查这次故障。"
+        "text": "operation",
+        "explanation": "可以将 Converse 与其他操作区分开，但在本题中所有请求都使用相同的操作。"
       }
     ],
     "correct": [
@@ -10658,8 +10658,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model invocation logging 会记录 requestId。",
-      "concept": "使用请求 ID 关联生成式 AI 故障调查"
+      "reason": "模型、调用方和操作名称分别会在多条记录中相同。应在两条记录中对照服务分配的请求级 ID。",
+      "concept": "将应用程序记录与 Amazon Bedrock 模型调用日志关联起来"
     },
     "categoryLabel": "测试、验证与故障排查",
     "examDomainLabel": "测试、验证与故障排查",
@@ -12267,33 +12267,33 @@
   },
   {
     "id": "aip-c01-d2-069",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-scheduler-sfn-input",
     "title": "按计划向状态机传递业务输入",
-    "prompt": "希望在周一至周五的早晨启动 Step Functions，并以 JSON 输入传递固定的处理模式。哪种配置无需管理仅用于启动工作流的 Lambda 函数？",
+    "prompt": "在美国东部的站点，从周一到周五按当地时间上午 8:00 启动 Step Functions。调度必须适应夏令时，并且每次执行都要以 JSON 形式将相同的处理模式传递给现有工作流。EventBridge Scheduler 的执行角色已经拥有所需权限。如何在不添加启动工作流的代码的情况下进行配置？",
     "choices": [
       {
         "id": "A",
-        "text": "在 9:00 轮询 CloudTrail",
-        "explanation": "它不提供定时启动功能。"
+        "text": "使用间隔为 24 小时的 rate 表达式，并在 StartExecution 目标的 Input 中指定处理模式。",
+        "explanation": "由于按固定间隔执行，周末也会启动。夏令时切换时，当地启动时间也会发生偏移。"
       },
       {
         "id": "B",
-        "text": "永久运行 Wait 状态",
-        "explanation": "这不适合管理计划任务。"
+        "text": "在 UTC 中评估工作日 8:00 的 cron，并在 StartExecution 目标的 Input 中指定处理模式。",
+        "explanation": "此配置会在 UTC 工作日 8:00 启动，而不是在美国东部当地时间上午 8:00 启动。"
       },
       {
         "id": "C",
-        "text": "在提示词中写入时间",
-        "explanation": "这不会启动执行。"
+        "text": "在 America/New_York 中评估工作日 8:00 的 cron，并在调度说明中指定处理模式。",
+        "explanation": "日期和时间条件符合要求，但调度说明不会作为工作流执行输入传递。"
       },
       {
         "id": "D",
-        "text": "将状态机和 JSON 输入设为 EventBridge Scheduler 的目标",
-        "explanation": "这样可在指定时间使用输入启动工作流。"
+        "text": "在 America/New_York 中评估工作日 8:00 的 cron，并在 StartExecution 目标的 Input 中指定处理模式。",
+        "explanation": "它以当地工作日和时间为基准执行，并随夏令时变化而调整。目标输入中指定的 JSON 会传递给工作流。"
       }
     ],
     "correct": [
@@ -12304,7 +12304,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Scheduler 可以启动 Step Functions 目标并传递输入。",
+      "reason": "使用在当地时区评估的 cron 指定执行时间。将处理模式与调度元数据分开，并在 StartExecution 目标的 Input 中设置它。",
       "concept": "EventBridge Scheduler 与 Step Functions"
     },
     "categoryLabel": "实施与集成",
@@ -13977,33 +13977,33 @@
   },
   {
     "id": "aip-c01-d5-025",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4-d5-sagemaker-model-monitor-baseline",
     "title": "检测生产数据的分布变化",
-    "prompt": "当前环境已在使用 SageMaker Model Monitor。推理输入的分布与训练时相比发生了变化，并且怀疑模型质量有所下降。应配置哪项现有功能，定期比较基准与生产输入的数据特征？",
+    "prompt": "已为 SageMaker AI 端点启用输入数据收集。训练期间几乎没有出现的缺失值疑似在本月增加。真实标签要到下个月才能获得。若要每天检测与训练数据的差异，应如何配置 Model Monitor？",
     "choices": [
       {
         "id": "A",
-        "text": "使用 Model Monitor 基线和监控计划。",
-        "explanation": "可以将基线与捕获的数据进行比较，以检测偏移。"
+        "text": "根据训练特征创建基线，并监控生产输入的数据质量。",
+        "explanation": "可以根据训练特征的统计信息和约束每天检查收集到的输入。检查缺失值不需要推理结果的真实标签。"
       },
       {
         "id": "B",
-        "text": "固定 temperature。",
-        "explanation": "这不会比较数据分布。"
+        "text": "根据验证数据的评估指标创建基线，并监控生产预测的模型质量。",
+        "explanation": "要调查预测准确率下降，需要将实际值与预测值进行比较。本月的实际值尚不可用，而且这与检查输入缺失率的目的不同。"
       },
       {
         "id": "C",
-        "text": "删除日志。",
-        "explanation": "这将导致无法监控。"
+        "text": "每天根据前一天的输入重新创建基线，并监控当天输入的数据质量。",
+        "explanation": "这种方法可以发现日间差异，但比较基准每天都会变化。如果缺失值逐渐增加，可能会忽略相对于训练数据的累计变化。"
       },
       {
         "id": "D",
-        "text": "立即删除模型。",
-        "explanation": "这无法查明原因。"
+        "text": "根据训练特征的贡献度创建基线，并监控生产预测中的贡献度变化。",
+        "explanation": "这种方法可以跟踪特征对预测影响的变化。其目的不同于直接比较输入列中的值缺失了多少。"
       }
     ],
     "correct": [
@@ -14014,7 +14014,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model Monitor 使用基线和生产数据监控质量与偏移。",
+      "reason": "比较的是输入的缺失率，参照的是训练数据。应固定根据训练数据确定的约束，并每天将收集到的推理输入与这些约束进行比较。",
       "concept": "通过基线比较检测数据偏移"
     },
     "categoryLabel": "测试、验证与故障排查",
@@ -14500,33 +14500,33 @@
   },
   {
     "id": "aip-c01-d1-096",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "transcribe-batch-word-confidence-preprocessing",
     "title": "保留完整转录稿并定位需要修正的发言片段",
-    "prompt": "使用 Amazon Transcribe 对会议录音进行批量转录，并为 RAG 整理发言内容。只让人工复核与低置信度单词对应的音频片段，同时保留标点项目和转录稿的其余部分。哪种处理方式合适？",
+    "prompt": "使用 Amazon Transcribe 对会议录音进行批量转录，并为 RAG 整理发言内容。希望仅由人工在原始音频的对应区间复核低置信度的词语，同时保留标点项和其余转录内容。应采用哪种处理方式？",
     "choices": [
       {
         "id": "A",
-        "text": "检查输出 items 中的 pronunciation 项，以数值比较候选项的 confidence，并根据 start_time 和 end_time 将低于阈值的单词列入复核范围。",
-        "explanation": "可以将每个 pronunciation 候选项的置信度对应到录音中的时间片段。"
+        "text": "在输出结果的 items 数组中，比较 pronunciation 项的候选项的 confidence 数值，并将低于阈值的词语的 start_time 和 end_time 作为复核目标。",
+        "explanation": "通过 pronunciation 项的 confidence 可以识别低置信度的词语，并使用该词语的 start_time 和 end_time 指定原始音频中的对应区间，从而在保留其他项和其余转录内容的同时进行复核。"
       },
       {
         "id": "B",
-        "text": "利用说话人标签识别会议参与者，并为同一说话人的所有单词统一赋予相同的置信度。",
-        "explanation": "说话人标签不能表明每个单词的识别置信度，也不能缩小需要修正的单词范围。"
+        "text": "在输出结果的 items 数组中，比较 pronunciation 项的候选项的 confidence 数值，并将包含低于阈值词语的整个发言区间的 start_time 和 end_time 作为复核目标。",
+        "explanation": "虽然可以识别低置信度的词语，但音频区间会扩大到整个发言，因此相比仅复核与词语对应的区间这一要求，目标范围过于粗略。"
       },
       {
         "id": "C",
-        "text": "统计完整文本中的标点数量，并将所有包含标点的句子都视为低置信度。",
-        "explanation": "标点与单词识别置信度没有对应关系，也无法确定音频片段。"
+        "text": "根据词语的持续时间筛选输出结果的 items 数组中的 pronunciation 项，并将持续时间较短的词语的 start_time 和 end_time 作为复核目标。",
+        "explanation": "可以提取持续时间较短的词语，但无法根据发言的长度判断识别的可靠性。"
       },
       {
         "id": "D",
-        "text": "不考虑录音时间戳，只要出现一个低置信度值，就重新处理整场会议。",
-        "explanation": "这不符合查看低置信度单词时间戳并仅复核部分录音的要求。"
+        "text": "在输出结果的 items 数组中，比较 pronunciation 项的候选项的 confidence 数值，并仅将低于阈值的词语的 id 作为复核目标。",
+        "explanation": "虽然可以识别低置信度的词语，但仅凭 id 无法指定原始音频中的对应区间，因此无法满足人工复核音频的要求。"
       }
     ],
     "correct": [
@@ -14537,7 +14537,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "pronunciation 项目包含开始时间、结束时间和候选置信度。将标点单独处理，就能缩小需要听录音的范围，同时保留其余内容供使用。",
+      "reason": "根据 pronunciation 项的 confidence 筛选词语，并使用该项的 start_time 和 end_time，即可仅在原始音频中复核低置信度的词语，同时保留标点和其余转录内容。",
       "concept": "使用 Amazon Transcribe 的 pronunciation 项目、置信度和音频时间戳进行预处理"
     },
     "categoryLabel": "基础模型集成、数据管理与合规",
@@ -15499,33 +15499,33 @@
   },
   {
     "id": "aip-c01-d2-082",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "apigateway-rest-binary-media",
     "title": "通过 REST API 将二进制数据传递给 Lambda",
-    "prompt": "REST API 将图像传递给 Lambda。要使用 API Gateway 的二进制媒体支持，同时避免图像被破坏为 JSON 字符串，应采用哪种方式？",
+    "prompt": "REST API 客户端以 Content-Type 为 image/png 发送原始 PNG 字节。API 使用 API Gateway 的 Lambda 代理集成，响应为 JSON。当函数接收到的事件中的 isBase64Encoded 为 true 时，应如何将原始字节传递给图像库？",
     "choices": [
       {
         "id": "A",
-        "text": "配置 binary media types，并解码 Lambda proxy event 中的 base64 正文",
-        "explanation": "API Gateway 会以 base64 形式将二进制正文传递给 Lambda。"
+        "text": "将 image/png 注册为二进制媒体类型，并对 body 进行 Base64 解码。",
+        "explanation": "输入媒体类型与配置相匹配。这会还原事件中被转换为字符串的图像，并将原始字节传递给图像库。"
       },
       {
         "id": "B",
-        "text": "将图像设置为 modelId",
-        "explanation": "这与 API Gateway 的负载处理无关。"
+        "text": "将 image/png 注册为二进制媒体类型，并将 body 转换为 UTF-8 字节。",
+        "explanation": "直接将字符串转换为字节会传递 Base64 字符和其他文本，而不是 PNG 数据。"
       },
       {
         "id": "C",
-        "text": "解码 CloudTrail 正文",
-        "explanation": "那不是 API 请求正文。"
+        "text": "将 image/png 注册为二进制媒体类型，并对 body 进行 Base64 编码。",
+        "explanation": "这会再次编码已经编码的 body，因此无法还原图像库所需的字节。"
       },
       {
         "id": "D",
-        "text": "删除 content-type",
-        "explanation": "这不会配置二进制处理。"
+        "text": "仅将 application/json 注册为二进制媒体类型，并对 body 进行 Base64 解码。",
+        "explanation": "注册响应格式并不会将接收到的 image/png 请求配置为按二进制数据处理。"
       }
     ],
     "correct": [
@@ -15536,7 +15536,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "结合 binary media type 和 base64 event 正文来集成二进制数据。",
+      "reason": "使用接收的媒体类型来判断数据是否为二进制。当代理事件标志为 true 时，应在函数内对 body 解码一次，以还原图像。",
       "concept": "API Gateway 二进制负载"
     },
     "categoryLabel": "实施与集成",
@@ -15546,33 +15546,33 @@
   },
   {
     "id": "aip-c01-d2-083",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-choice-numeric-threshold",
     "title": "使用 Choice 按数值阈值分支",
-    "prompt": "当工作流输入中的 amount 超过 100000 时，转到审批 Task；否则自动处理。应采用哪种方式？",
+    "prompt": "费用申请金额以数值形式存储在 $.amount 中。在 Step Functions 的 JSONPath Choice state 中，匹配某一条件的申请会被发送到审批任务，其余申请会自动结算。100,000 日元的申请必须自动结算，从 100,001 日元起必须请求审批。比较值固定为 100000 时，应使用哪个条件？",
     "choices": [
       {
         "id": "A",
-        "text": "使用 Wait state 判断金额",
-        "explanation": "Wait state 不会评估条件。"
+        "text": "对 $.amount 应用 NumericGreaterThanEquals。",
+        "explanation": "可以在 Choice state 中评估数值阈值，但 NumericGreaterThanEquals 包含 100000。这不符合 100000 及以下金额自动处理的边界条件。"
       },
       {
         "id": "B",
-        "text": "在 Choice state 中使用 NumericGreaterThan 评估 $.amount",
-        "explanation": "这可以对 JSON 数值进行确定性分支。"
+        "text": "对 $.amount 应用 NumericGreaterThan。",
+        "explanation": "仅当 $.amount 大于指定值时，NumericGreaterThan 才为 true。它不包含 100000，因此可以将该值及以下的金额分流到单独的自动处理流程。"
       },
       {
         "id": "C",
-        "text": "让模型对金额分类",
-        "explanation": "对于数值阈值，这种做法既没必要又不确定。"
+        "text": "对 $.amount 应用 NumericLessThanEquals。",
+        "explanation": "该条件在 100000 及以下时成立。如果将匹配分支改为自动结算，则可以使用它；但在此处，金额较小的申请会被发送去审批。"
       },
       {
         "id": "D",
-        "text": "比较 CloudTrail event ID",
-        "explanation": "事件 ID 不代表业务金额。"
+        "text": "对 $.amount 应用 NumericLessThan。",
+        "explanation": "它可以执行数值比较，但 NumericLessThan 仅在数值小于 100000 时为 true。通往审批任务的分支与要求相反。"
       }
     ],
     "correct": [
@@ -15583,7 +15583,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Choice 的数值比较运算符可用于按阈值分支。",
+      "reason": "当金额等于自动结算所包含的上限值时，审批条件必须为 false。执行严格大于比较的 NumericGreaterThan 满足此边界条件。",
       "concept": "Step Functions 数值选择"
     },
     "categoryLabel": "实施与集成",

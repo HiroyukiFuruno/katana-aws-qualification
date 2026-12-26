@@ -4274,33 +4274,33 @@
   },
   {
     "id": "aip-c01-d1-046",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-image-preprocess-resize-normalize",
     "title": "画像分類前の入力形状を統一する",
-    "prompt": "複数の拠点から届く設備写真は解像度と色空間がばらばらで、分類コンテナが一定のテンソル形状を要求する。モデル自体を変更せずに推論失敗を減らす前処理はどれか。",
+    "prompt": "SageMaker Processing の自作スクリプトで、幅 640、高さ 480 の検査画像を分類器用に変換する。学習時は画像全体を縦横比を保って 224 四方に最大限収め、余白を均等に埋めた。処理後の画像だけを S3 に自動転送したい。どの処理とパスの組み合わせを使うか。",
     "choices": [
       {
         "id": "A",
-        "text": "画像のファイル名を同じ形式に変更する。",
-        "explanation": "画素配列や色空間は変わらない。"
+        "text": "画像を 224 × 224 に直接伸縮し、ProcessingOutput に指定したディレクトリに保存する。",
+        "explanation": "保存先は合うが、横と縦の縮尺が異なる。学習時に比べて部品の形が変わる。"
       },
       {
         "id": "B",
-        "text": "モデルのtemperatureを下げる。",
-        "explanation": "画像テンソルの形状問題に関係しない。"
+        "text": "画像を 224 × 168 に縮小して上下に各 28 画素を加え、ProcessingInput 専用のディレクトリに保存する。",
+        "explanation": "画像の形は合うが、入力専用のパスに書いた結果は、設定した出力として S3 に転送されない。"
       },
       {
         "id": "C",
-        "text": "Processingジョブで画像を要求サイズへリサイズし、色空間・画素値をモデル入力契約に合わせて正規化する。",
-        "explanation": "前処理で入力表現を統一すれば、既存モデルが期待するテンソル形状にできる。"
+        "text": "画像を 224 × 168 に縮小して上下に各 28 画素を加え、ProcessingOutput に指定したディレクトリに保存する。",
+        "explanation": "幅に合わせた縮尺は 224 ÷ 640 で、高さは 168 になる。上下の余白を加えて出力用のパスに保存すると、学習時の形と転送条件を満たす。"
       },
       {
         "id": "D",
-        "text": "画像をそのままログへ出力する。",
-        "explanation": "入力契約の不一致を解決しない。"
+        "text": "高さが 224 になるように縮小して中央の正方形を切り出し、ProcessingOutput に指定したディレクトリに保存する。",
+        "explanation": "出力先は合うが、左右の端が切り落とされる。学習時に残した周辺の特徴が失われる。"
       }
     ],
     "correct": [
@@ -4311,7 +4311,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Processingは独立した前処理コンテナを実行し、モデル前のデータ変換に使える。",
+      "reason": "前処理で 4 対 3 の比率を保つと、幅 224 に対して高さは 168 になる。残りの 56 画素を上下に分け、S3 の宛先に対応付けた ProcessingOutput のパスへ書く。",
       "concept": "画像入力契約に合わせるリサイズ・正規化前処理"
     }
   },
@@ -4974,33 +4974,33 @@
   },
   {
     "id": "aip-c01-d2-036",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-lambda-invoke-outputpath",
     "title": "Lambda統合の応答から必要な値だけを後段へ渡す",
-    "prompt": "Step FunctionsがLambdaで注文を照会する。Lambda統合のメタデータ全体ではなく、応答payloadのorderStatusだけを次のTaskへ渡したい。この要件を満たすのはどれか。",
+    "prompt": "Step Functions の JSONPath を使う Task が最適化された Lambda 統合で注文を照会する。結果の直下に StatusCode と Payload があり、Payload は orderId と orderStatus を含むオブジェクトである。ResultPath は既定値のまま、後続には注文状態の文字列だけを渡す。どの設定にするか。",
     "choices": [
       {
         "id": "A",
-        "text": "Lambda invoke TaskのResultSelectorまたはOutputPathでPayload.orderStatusを選択する",
-        "explanation": "統合結果から後段が使うJSON部分だけを選べる。"
+        "text": "OutputPath に $.Payload.orderStatus を指定する。",
+        "explanation": "タスク結果の Payload の中から注文状態の値だけが抽出され、文字列が次の入力になる。"
       },
       {
         "id": "B",
-        "text": "Lambdaのログを次Taskが検索する",
-        "explanation": "workflowのデータ受け渡しではない。"
+        "text": "OutputPath に $.Payload を指定する。",
+        "explanation": "統合メタデータを除いた注文情報一式が必要な場合に使う。今回は注文 ID も残ってしまう。"
       },
       {
         "id": "C",
-        "text": "state machine ARNへ注文状態を書き込む",
-        "explanation": "ARNは実行データの格納先ではない。"
+        "text": "InputPath に $.Payload.orderStatus を指定する。",
+        "explanation": "呼び出し前の入力を絞る処理であり、関数から戻る値はまだ選択できない。"
       },
       {
         "id": "D",
-        "text": "Choice stateでLambdaを呼び出す",
-        "explanation": "ChoiceはLambda応答の射影を行わない。"
+        "text": "OutputPath に $.StatusCode を指定する。",
+        "explanation": "取得できるのは Lambda 呼び出し側のステータスコードである。注文の業務上の状態は Payload に含まれる。"
       }
     ],
     "correct": [
@@ -5011,7 +5011,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "ResultSelector/OutputPathでLambda統合結果を後段用のJSONに整形できる。",
+      "reason": "結果を絞る OutputPath は ResultPath の処理後に適用される。既定ではタスク結果が全体を置き換えるため、そのルートから Payload 内の orderStatus まで指定する。",
       "concept": "Step Functions Lambda output shaping"
     }
   },
@@ -7946,33 +7946,33 @@
   },
   {
     "id": "aip-c01-d2-049",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-jsonata-transform",
     "title": "JSONataでTask入力を変換する",
-    "prompt": "Step Functionsが前状態の複数フィールドから外部API用の新しいJSONを作る。単純なPassでのコピーではなく文字列結合と条件式をstate definitionで実装したい。この要件を満たすのはどれか。",
+    "prompt": "Step Functions の JSONata を使う Task ステートで、入力の注文番号と顧客区分から送信先 API のリクエストを作る。顧客区分ごとに接頭辞を変えて注文番号につなげ、今回の API 呼び出しの引数にしたい。どこで式を評価するか。",
     "choices": [
       {
         "id": "A",
-        "text": "CloudTrailへJSONを書く",
-        "explanation": "状態データを変換しない。"
+        "text": "この Task の Output で $states.input を加工する。",
+        "explanation": "入力は参照できるが、Output が決めるのはこのステートから後続へ渡す内容である。"
       },
       {
         "id": "B",
-        "text": "モデルにJSONを生成させる",
-        "explanation": "決定的なworkflow変換ではない。"
+        "text": "この Task の Assign で $states.input を加工する。",
+        "explanation": "変数は後続ステートで利用できる。同じ Task の呼び出しに使う引数を Assign で差し替えることはできない。"
       },
       {
         "id": "C",
-        "text": "Wait stateを使う",
-        "explanation": "データ変換をしない。"
+        "text": "次のステートの Arguments で $states.input を加工する。",
+        "explanation": "次の処理に渡す引数を作る場合に使う。対象の API は既に呼び出されている。"
       },
       {
         "id": "D",
-        "text": "JSONata query languageを使うTaskのArguments/Outputで式変換する",
-        "explanation": "JSONataで式によるデータ変換ができる。"
+        "text": "この Task の Arguments で $states.input を加工する。",
+        "explanation": "統合先へ渡す引数は呼び出し前に評価される。ステートの入力を使い、この時点で条件分岐と文字列結合を行える。"
       }
     ],
     "correct": [
@@ -7983,7 +7983,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "JSONataはstate入力・出力の式変換を提供する。",
+      "reason": "リクエストを作る時点と、ステートの結果を整える時点を分けて考える。今回の呼び出しには Arguments を使い、後続へ渡すデータの整形には Output を使う。",
       "concept": "Step Functions JSONata"
     }
   },
@@ -9733,33 +9733,33 @@
   },
   {
     "id": "aip-c01-d5-022",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-invocation-log-request-id-correlation",
-    "title": "失敗した呼び出しをログで相関する",
-    "prompt": "利用者が報告した1回の失敗を、アプリログとBedrockの呼び出しログで結び付けたい。両方へ保存すべき値はどれか。",
+    "title": "ログからモデルの呼び出しを1件に絞る",
+    "prompt": "同じ認証情報を使う複数のワーカーが、同じリージョンで Amazon Bedrock の同一モデルに対して同時に Converse を実行する。利用者から一件の応答について問い合わせがあった。本文をアプリに保管せず、SDK が返す情報からモデル呼び出しログの該当レコードを一件に絞るため、どの値をアプリ側にも記録するか。",
     "choices": [
       {
         "id": "A",
-        "text": "画面の色だけを記録する。",
-        "explanation": "呼び出しを識別しない。"
+        "text": "modelId",
+        "explanation": "モデル別の集計には使えるが、同じモデルへの複数の呼び出しが該当する。"
       },
       {
         "id": "B",
-        "text": "温度を記録しない。",
-        "explanation": "相関IDの代替にならない。"
+        "text": "identity.arn",
+        "explanation": "実行したロールを調べる手掛かりになるが、同じ認証情報を使う複数の処理を区別できない。"
       },
       {
         "id": "C",
-        "text": "Bedrock応答のrequest IDをアプリログへ記録する。",
-        "explanation": "request IDで同一呼び出しの調査を相関できる。"
+        "text": "requestId",
+        "explanation": "サービスが個々のリクエストに割り当てる値を照合すれば、並行して送った同じ種類の呼び出しを区別できる。"
       },
       {
         "id": "D",
-        "text": "ログを削除する。",
-        "explanation": "調査不能になる。"
+        "text": "operation",
+        "explanation": "Converse と他の操作を切り分ける場合には使えるが、今回の全リクエストで共通になる。"
       }
     ],
     "correct": [
@@ -9770,8 +9770,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model invocation loggingにはrequestIdが記録される。",
-      "concept": "request IDによる生成AI障害調査の相関"
+      "reason": "モデル、呼び出し元、操作名はそれぞれ複数の記録に共通する。サービスが割り当てたリクエスト単位の ID を両方の記録で照合する。",
+      "concept": "Amazon Bedrock の呼び出しログとアプリの記録を対応付ける方法"
     }
   },
   {
@@ -11243,33 +11243,33 @@
   },
   {
     "id": "aip-c01-d2-069",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-scheduler-sfn-input",
     "title": "定時にState Machineへ業務入力を渡す",
-    "prompt": "月曜から金曜の朝にStep Functionsを開始し、固定の処理モードをJSON入力として渡したい。起動だけを行うLambdaを管理しない構成はどれか。",
+    "prompt": "米国東部の拠点で、月曜から金曜の現地午前 8 時に Step Functions を起動する。夏時間にも対応し、既存のワークフローには実行ごとに同じ処理モードを JSON で渡す。EventBridge Scheduler の実行ロールに必要な許可はある。起動用のコードを追加せずにどう設定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "CloudTrailを9時にpollする",
-        "explanation": "定時起動を提供しない。"
+        "text": "毎日 24 時間間隔の rate を使い、StartExecution ターゲットの Input に処理モードを指定する。",
+        "explanation": "一定間隔で実行するため土日も起動する。夏時間の切り替え時には現地の起動時刻もずれる。"
       },
       {
         "id": "B",
-        "text": "Wait stateを永久に実行する",
-        "explanation": "スケジュール管理に不向き。"
+        "text": "平日 8 時の cron を UTC で評価し、StartExecution ターゲットの Input に処理モードを指定する。",
+        "explanation": "UTC で平日 8 時に起動する設定であり、米国東部の午前 8 時にはならない。"
       },
       {
         "id": "C",
-        "text": "promptへ時刻を書く",
-        "explanation": "実行を開始しない。"
+        "text": "平日 8 時の cron を America/New_York で評価し、処理モードをスケジュールの説明に指定する。",
+        "explanation": "日時の条件は合うが、スケジュールの説明はワークフローの実行入力に渡らない。"
       },
       {
         "id": "D",
-        "text": "EventBridge SchedulerのターゲットにState MachineとJSON inputを設定する",
-        "explanation": "指定時刻に入力付きでworkflowを起動できる。"
+        "text": "平日 8 時の cron を America/New_York で評価し、StartExecution ターゲットの Input に処理モードを指定する。",
+        "explanation": "現地の曜日と時刻を基準に実行し、夏時間の変更にも追随する。ターゲットの入力で指定した JSON がワークフローに渡る。"
       }
     ],
     "correct": [
@@ -11280,7 +11280,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SchedulerはStep Functions targetへ入力を渡して起動できる。",
+      "reason": "実行日時は現地のタイムゾーンで評価する cron で指定する。処理モードはスケジュールの管理情報と分けて、StartExecution ターゲットの Input に設定する。",
       "concept": "EventBridge Scheduler Step Functions"
     }
   },
@@ -12809,33 +12809,33 @@
   },
   {
     "id": "aip-c01-d5-025",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4-d5-sagemaker-model-monitor-baseline",
     "title": "本番データの分布変化を検出する",
-    "prompt": "SageMaker Model Monitorを既に利用している環境で、推論入力の分布が学習時から変化して品質低下が疑われる。既存機能で基準と本番入力のデータ特性を定期比較する設定はどれか。",
+    "prompt": "SageMaker AI のエンドポイントで入力データの収集を有効にしている。学習時にはほとんどなかった欠損値が、今月に入って増えた疑いがある。正解ラベルは翌月まで届かない。学習時との差を毎日検出するには、Model Monitor をどう設定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "Model Monitorのbaselineとmonitoring scheduleを使う。",
-        "explanation": "基準線とキャプチャデータを比較して偏りを検出できる。"
+        "text": "学習用の特徴量から基準を作り、本番の入力に対してデータ品質を監視する。",
+        "explanation": "学習時の特徴量の統計と制約を基に、収集した入力を毎日検査できる。欠損の検査に推論結果の正解ラベルは必要ない。"
       },
       {
         "id": "B",
-        "text": "temperatureを固定する。",
-        "explanation": "データ分布を比較しない。"
+        "text": "検証用データの評価指標から基準を作り、本番の予測に対してモデル品質を監視する。",
+        "explanation": "予測精度の低下を調べる場合は実測値と予測を比較する。今月分の実測値はまだ利用できず、入力の欠損率を調べる目的とも異なる。"
       },
       {
         "id": "C",
-        "text": "ログを削除する。",
-        "explanation": "監視不能になる。"
+        "text": "前日の入力から毎日基準を作り直し、当日の入力に対してデータ品質を監視する。",
+        "explanation": "日ごとの差には気付けるが、比較対象が毎日変わる。少しずつ欠損が増えると学習時からの累積変化を見落とす。"
       },
       {
         "id": "D",
-        "text": "モデルを直ちに削除する。",
-        "explanation": "原因を特定できない。"
+        "text": "学習時の特徴量の寄与度から基準を作り、本番の予測に対して寄与度の変化を監視する。",
+        "explanation": "特徴量が予測に与える影響の変化を追える。入力列の値がどの程度欠けているかを直接比較する検査とは目的が異なる。"
       }
     ],
     "correct": [
@@ -12846,7 +12846,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model Monitorはbaselineと本番データを使い品質・偏りを監視する。",
+      "reason": "比較するのは入力の欠損率で、比較元は学習時のデータである。学習データで決めた制約を固定し、収集済みの推論入力を毎日その制約と照合する。",
       "concept": "データドリフトの基準線比較"
     }
   },
@@ -13288,33 +13288,33 @@
   },
   {
     "id": "aip-c01-d1-096",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "transcribe-batch-word-confidence-preprocessing",
     "title": "文字起こし全体を捨てず要修正の発話区間を特定する",
-    "prompt": "Amazon Transcribeで会議録音をバッチ文字起こしし、RAG用に発話を整形する。低信頼度の語は元音声の対応区間だけを人に確認してもらい、句読点の項目と文字起こしの残りは維持したい。どの処理が適切か。",
+    "prompt": "Amazon Transcribeで会議録音をバッチ文字起こしし、RAG用に発話を整形する。低信頼度の語だけを元音声の対応区間で人が確認し、句読点の項目と文字起こしの残りは維持したい。適切な処理はどれか。",
     "choices": [
       {
         "id": "A",
         "text": "出力のitemsのうちpronunciation項目の候補のconfidenceを数値で比較し、基準未満の語のstart_timeとend_timeをレビュー対象にする。",
-        "explanation": "個別の発音候補の信頼度と録音の時刻区間を対応付けられる。"
+        "explanation": "pronunciation項目のconfidenceで低信頼度の語を特定し、その語のstart_timeとend_timeで元音声の該当区間を指定できるため、他の項目と文字起こしを維持したまま確認できる。"
       },
       {
         "id": "B",
-        "text": "話者ラベルで会議の話者を割り出し、同じ話者のすべての単語に一律の信頼度を付ける。",
-        "explanation": "話者の区別は各語の認識信頼度を示さず、修正対象の語を絞らない。"
+        "text": "出力のitemsのうちpronunciation項目の候補のconfidenceを数値で比較し、基準未満の語を含む発話区間全体のstart_timeとend_timeをレビュー対象にする。",
+        "explanation": "低信頼度の語は特定できるが、音声区間が発話全体へ広がるため、語に対応する区間だけを確認する今回の条件より対象が粗い。"
       },
       {
         "id": "C",
-        "text": "全文文字列から句読点の数を数え、句読点を含む文をすべて低信頼度とする。",
-        "explanation": "句読点の出現は語の認識信頼度と対応せず、録音区間も特定できない。"
+        "text": "出力の items のうち pronunciation 項目を語の継続時間で絞り、時間の短い語の start_time と end_time をレビュー対象にする。",
+        "explanation": "音の短い語を抽出できるが、発話の長さから認識の確からしさは判断できない。"
       },
       {
         "id": "D",
-        "text": "録音中の時刻は参照せず、低信頼度を示す値が一件でもあれば会議全体を再処理対象にする。",
-        "explanation": "低信頼度の語の時刻を確認して部分的にレビューする条件を満たさない。"
+        "text": "出力のitemsのうちpronunciation項目の候補のconfidenceを数値で比較し、基準未満の語のidだけをレビュー対象にする。",
+        "explanation": "低信頼度の語は識別できるが、idだけでは元音声の対応区間を指定できないため、人が音声を確認する今回の条件には不足する。"
       }
     ],
     "correct": [
@@ -13325,7 +13325,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "発音の項目には開始・終了時刻と候補の信頼度がある。句読点を別扱いに保つと、録音を確認すべき区間を絞って残りを利用できる。",
+      "reason": "pronunciation項目のconfidenceで語を絞り込み、その項目のstart_timeとend_timeを使えば、低信頼度の語だけを元音声で確認し、句読点と残りの文字起こしを保持できる。",
       "concept": "Amazon Transcribeの発音項目・信頼度・音声時刻による前処理"
     }
   },
@@ -14203,33 +14203,33 @@
   },
   {
     "id": "aip-c01-d2-082",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "apigateway-rest-binary-media",
     "title": "REST APIでバイナリをLambdaへ渡す",
-    "prompt": "REST APIが画像をLambdaへ渡す。JSON文字列として壊さず、API Gatewayのバイナリメディア対応を使うにはどうすればよいか。",
+    "prompt": "REST API のクライアントが Content-Type を image/png として PNG の生バイト列を送る。API Gateway の Lambda プロキシ統合を使い、応答は JSON にする。関数で受信したイベントの isBase64Encoded が true のときに、画像ライブラリへ元のバイト列を渡すにはどうするか。",
     "choices": [
       {
         "id": "A",
-        "text": "binary media typesを設定し、Lambda proxy eventのbase64本文をデコードする",
-        "explanation": "API Gatewayはバイナリ本文をbase64でLambdaへ渡す。"
+        "text": "image/png をバイナリメディアタイプに登録し、body を Base64 デコードする。",
+        "explanation": "入力のメディアタイプと設定が一致する。イベント内で文字列に変換された画像を復元して渡せる。"
       },
       {
         "id": "B",
-        "text": "画像をmodelIdに設定する",
-        "explanation": "API Gatewayのペイロード処理ではない。"
+        "text": "image/png をバイナリメディアタイプに登録し、body を UTF-8 のバイト列にする。",
+        "explanation": "文字列をそのままバイト列にすると、PNG のデータではなく Base64 の英数字などが渡される。"
       },
       {
         "id": "C",
-        "text": "CloudTrail本文をデコードする",
-        "explanation": "APIリクエスト本文ではない。"
+        "text": "image/png をバイナリメディアタイプに登録し、body を Base64 エンコードする。",
+        "explanation": "既に符号化された本文をもう一度符号化するため、画像ライブラリが期待するバイト列に戻らない。"
       },
       {
         "id": "D",
-        "text": "content-typeを削除する",
-        "explanation": "バイナリ処理を設定しない。"
+        "text": "application/json だけをバイナリメディアタイプに登録し、body を Base64 デコードする。",
+        "explanation": "応答の形式を登録しても、受信した image/png のリクエストをバイナリとして扱う設定にならない。"
       }
     ],
     "correct": [
@@ -14240,39 +14240,39 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "binary media typeとbase64 eventでバイナリを統合する。",
+      "reason": "バイナリの判定には受信するメディアタイプを使う。プロキシイベントのフラグが真なら、関数内で本文を一度だけデコードして画像に戻す。",
       "concept": "API Gateway binary payload"
     }
   },
   {
     "id": "aip-c01-d2-083",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-choice-numeric-threshold",
     "title": "Choiceで数値上限を分岐する",
-    "prompt": "workflow入力のamountが100000を超える時だけ承認Taskへ進め、それ以下は自動処理したい。この要件を満たすのはどれか。",
+    "prompt": "経費申請額は数値として $.amount に入る。Step Functions の JSONPath の Choice ステートでは、一つの条件に一致した申請を承認タスクへ送り、残りを自動精算する。100,000 円の申請は自動精算し、100,001 円から承認を求める。比較値を 100000 に固定した場合、どの条件を使うか。",
     "choices": [
       {
         "id": "A",
-        "text": "Wait stateで金額を判定する",
-        "explanation": "待機は条件評価しない。"
+        "text": "$.amount に NumericGreaterThanEquals を適用する。",
+        "explanation": "数値の上限をChoice stateで評価できますが、NumericGreaterThanEqualsは100000を含みます。100000以下を自動処理するという境界条件に合いません。"
       },
       {
         "id": "B",
-        "text": "Choice stateのNumericGreaterThanで$.amountを評価する",
-        "explanation": "JSON数値を決定的に分岐できる。"
+        "text": "$.amount に NumericGreaterThan を適用する。",
+        "explanation": "NumericGreaterThanは$.amountが指定値より大きい場合だけ真になります。100000を含めず、それ以下を別の自動処理へ分岐できます。"
       },
       {
         "id": "C",
-        "text": "モデルに金額を分類させる",
-        "explanation": "数値しきい値に不要で不確実。"
+        "text": "$.amount に NumericLessThanEquals を適用する。",
+        "explanation": "100000 以下で条件が成立する。条件に一致する側を自動精算に変更するなら使えるが、ここでは少額の申請が承認に回る。"
       },
       {
         "id": "D",
-        "text": "CloudTrail event IDを比較する",
-        "explanation": "業務金額を表さない。"
+        "text": "$.amount に NumericLessThan を適用する。",
+        "explanation": "数値比較はできますが、NumericLessThanは100000未満を真にします。承認Taskへ進める分岐が要件と逆になります。"
       }
     ],
     "correct": [
@@ -14283,7 +14283,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Choiceの数値比較演算子で上限分岐できる。",
+      "reason": "自動精算に含める上限値と等しいとき、承認への条件は偽になる必要がある。数値を厳密な大小関係で比較する NumericGreaterThan がこの境界を満たす。",
       "concept": "Step Functions numeric choice"
     }
   },

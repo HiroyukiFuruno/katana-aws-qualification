@@ -39,7 +39,7 @@ test('MLA-C01 retains the storage identity and all archived banks', () => {
     'courses/mla-c01/archive-2026-12-26-full.json',
   ]);
   const archivedKeys = new Set(archives.flatMap(readBank).map(questionKey));
-  expect(archivedKeys.size).toBe(25);
+  expect(archivedKeys.size).toBe(26);
   expect(readBank(mock).some((question) => archivedKeys.has(questionKey(question)))).toBe(false);
 });
 

@@ -1,5 +1,5 @@
-import sourceContent from './content/ja.json' with { type: 'json' };
 import type { Certification } from './certificationTypes';
+import sourceContent from './content/ja.json' with { type: 'json' };
 
 const mock = 'courses/mla-c02/mock-2026-11.json';
 
@@ -13,7 +13,10 @@ export const machineLearningEngineerBeta: Certification = {
   course: {
     practice: [{ path: mock, label: 'saaFull' }],
     mock,
-    archives: ['courses/mla-c02/archive-2026-12-26-depth.json'],
+    archives: [
+      'courses/mla-c02/archive-2026-12-26-depth.json',
+      'courses/mla-c02/archive-2026-12-26-full.json',
+    ],
     examStorageId: 'mla-c02',
     studyLocale: 'en',
     exam: {

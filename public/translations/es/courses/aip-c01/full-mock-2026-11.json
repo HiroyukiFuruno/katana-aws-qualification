@@ -4662,33 +4662,33 @@
   },
   {
     "id": "aip-c01-d1-046",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-image-preprocess-resize-normalize",
     "title": "Uniformar las dimensiones de entrada antes de clasificar imágenes",
-    "prompt": "Las fotos de equipos que llegan de varias ubicaciones tienen distintas resoluciones y espacios de color, mientras que el contenedor de clasificación requiere una forma de tensor fija. ¿Qué preprocesamiento puede reducir los fallos de inferencia sin modificar el modelo?",
+    "prompt": "Un script personalizado en SageMaker Processing convierte imágenes de inspección de 640 × 480 píxeles para un clasificador. Durante el entrenamiento, la imagen completa se ajustó lo máximo posible dentro de un cuadrado de 224 × 224, conservando la relación de aspecto, y el espacio restante se rellenó uniformemente. Se desea transferir automáticamente a S3 solo las imágenes procesadas. ¿Qué combinación de procesamiento y ruta se debe utilizar?",
     "choices": [
       {
         "id": "A",
-        "text": "Cambiar el nombre de los archivos de imagen para que usen el mismo formato.",
-        "explanation": "Esto no modifica las matrices de píxeles ni el espacio de color."
+        "text": "Redimensionar directamente la imagen a 224 × 224 y guardarla en el directorio especificado en ProcessingOutput.",
+        "explanation": "El destino es correcto, pero las escalas horizontal y vertical son diferentes. La forma de los componentes cambia respecto al entrenamiento."
       },
       {
         "id": "B",
-        "text": "Reducir la temperature del modelo.",
-        "explanation": "Esto no está relacionado con la forma del tensor de imagen."
+        "text": "Reducir la imagen a 224 × 168, añadir 28 píxeles arriba y abajo, y guardarla en el directorio exclusivo de ProcessingInput.",
+        "explanation": "La forma de la imagen es correcta, pero el resultado escrito en una ruta exclusiva de entrada no se transfiere a S3 como salida configurada."
       },
       {
         "id": "C",
-        "text": "Usar un trabajo de Processing para cambiar las imágenes al tamaño requerido y normalizar el espacio de color y los valores de píxel según el contrato de entrada del modelo.",
-        "explanation": "El preprocesamiento puede uniformar la representación de entrada para producir la forma de tensor que espera el modelo existente."
+        "text": "Reducir la imagen a 224 × 168, añadir 28 píxeles arriba y abajo, y guardarla en el directorio especificado en ProcessingOutput.",
+        "explanation": "La escala basada en el ancho es 224 ÷ 640, por lo que la altura es 168. Añadir el margen arriba y abajo y guardar el resultado en la ruta de salida cumple tanto la forma usada en el entrenamiento como la condición de transferencia."
       },
       {
         "id": "D",
-        "text": "Enviar las imágenes directamente a los registros.",
-        "explanation": "Esto no resuelve la incompatibilidad con el contrato de entrada."
+        "text": "Reducir la imagen hasta que su altura sea 224, recortar el cuadrado central y guardarla en el directorio especificado en ProcessingOutput.",
+        "explanation": "El destino de salida es correcto, pero se recortan los bordes izquierdo y derecho. Se pierden las características periféricas conservadas durante el entrenamiento."
       }
     ],
     "correct": [
@@ -4699,7 +4699,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Processing puede ejecutar un contenedor de preprocesamiento independiente y utilizarse para transformar los datos antes de que lleguen al modelo.",
+      "reason": "Al conservar la proporción 4:3 durante el preprocesamiento, la altura es 168 cuando el ancho es 224. Distribuya los 56 píxeles restantes entre la parte superior y la inferior, y escriba el resultado en la ruta de ProcessingOutput asociada al destino de S3.",
       "concept": "Cambio de tamaño y normalización para cumplir el contrato de entrada de imágenes"
     },
     "categoryLabel": "Integración de modelos fundacionales, administración de datos y cumplimiento",
@@ -5426,33 +5426,33 @@
   },
   {
     "id": "aip-c01-d2-036",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-lambda-invoke-outputpath",
     "title": "Pasar solo el valor necesario de la respuesta de integración de Lambda a la etapa posterior",
-    "prompt": "Step Functions utiliza Lambda para consultar un pedido. Quiere pasar solo orderStatus del payload de respuesta a la siguiente Task, en lugar de todos los metadatos de la integración de Lambda. ¿Qué opción debe elegir?",
+    "prompt": "Un Task que usa JSONPath en Step Functions consulta un pedido mediante una integración optimizada de Lambda. El resultado tiene StatusCode y Payload en el nivel raíz, y Payload es un objeto que contiene orderId y orderStatus. Con ResultPath en su valor predeterminado, solo se debe pasar la cadena del estado del pedido a los estados posteriores. ¿Qué configuración se debe usar?",
     "choices": [
       {
         "id": "A",
-        "text": "Seleccionar Payload.orderStatus con ResultSelector u OutputPath en la Task de invocación de Lambda",
-        "explanation": "Puede seleccionar del resultado de la integración únicamente la parte JSON que necesitan los estados posteriores."
+        "text": "Establecer OutputPath en $.Payload.orderStatus.",
+        "explanation": "Solo se extrae del Payload del resultado de la tarea el valor del estado del pedido, y la cadena se convierte en la siguiente entrada."
       },
       {
         "id": "B",
-        "text": "Hacer que la siguiente Task busque en los registros de Lambda",
-        "explanation": "Esto no es transferencia de datos del flujo de trabajo."
+        "text": "Establecer OutputPath en $.Payload.",
+        "explanation": "Se usa cuando se necesita toda la información del pedido sin los metadatos de integración. En este caso, también se conservaría el ID del pedido."
       },
       {
         "id": "C",
-        "text": "Escribir el estado del pedido en el ARN de la máquina de estados",
-        "explanation": "Un ARN no es un lugar para almacenar datos de ejecución."
+        "text": "Establecer InputPath en $.Payload.orderStatus.",
+        "explanation": "Esto filtra la entrada antes de la llamada y todavía no permite seleccionar el valor que devuelve la función."
       },
       {
         "id": "D",
-        "text": "Invocar Lambda desde un Choice state",
-        "explanation": "Un Choice no proyecta campos de una respuesta de Lambda."
+        "text": "Establecer OutputPath en $.StatusCode.",
+        "explanation": "Esto obtiene el código de estado de la invocación de Lambda. El estado empresarial del pedido está en Payload."
       }
     ],
     "correct": [
@@ -5463,7 +5463,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "ResultSelector/OutputPath pueden dar forma al resultado de la integración de Lambda como JSON para los estados posteriores; ResultSelector selecciona campos antes de combinar el resultado, mientras que OutputPath filtra la salida final del estado.",
+      "reason": "OutputPath se aplica después de procesar ResultPath. De forma predeterminada, el resultado de la tarea reemplaza toda la entrada, por lo que se debe especificar la ruta desde la raíz, pasando por Payload, hasta orderStatus.",
       "concept": "Transformación de la salida de Lambda en Step Functions"
     },
     "categoryLabel": "Implementación e integración",
@@ -8670,33 +8670,33 @@
   },
   {
     "id": "aip-c01-d2-049",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-jsonata-transform",
     "title": "Transformar la entrada de una Task con JSONata",
-    "prompt": "Step Functions debe crear un JSON nuevo para una API externa a partir de varios campos del estado anterior. Quieres implementar la concatenación de cadenas y una expresión condicional en la definición del estado, en vez de limitarte a copiar campos con un Pass. ¿Qué opción debes elegir?",
+    "prompt": "En un estado Task de Step Functions que usa JSONata, se debe crear una solicitud para una API de destino a partir del número de pedido y la categoría del cliente de la entrada. Se desea cambiar el prefijo según la categoría del cliente, concatenarlo con el número de pedido y usar el resultado como argumento de esta llamada a la API. ¿Dónde debe evaluarse la expresión?",
     "choices": [
       {
         "id": "A",
-        "text": "Escribir JSON en CloudTrail",
-        "explanation": "Esto no transforma los datos del estado."
+        "text": "Procesar $states.input en el Output de este Task.",
+        "explanation": "La entrada se puede referenciar, pero Output determina el contenido que este estado pasa a los estados posteriores."
       },
       {
         "id": "B",
-        "text": "Pedir a un modelo que genere el JSON",
-        "explanation": "No es una transformación determinista del flujo de trabajo."
+        "text": "Procesar $states.input en el Assign de este Task.",
+        "explanation": "La variable puede utilizarse en estados posteriores. Assign no puede sustituir un argumento de la llamada realizada por el mismo Task."
       },
       {
         "id": "C",
-        "text": "Usar un Wait state",
-        "explanation": "Esto no transforma los datos."
+        "text": "Procesar $states.input en los Arguments del estado siguiente.",
+        "explanation": "Se utiliza para crear argumentos para la siguiente operación. La API de destino ya se ha invocado."
       },
       {
         "id": "D",
-        "text": "Usar expresiones en Arguments/Output de una Task con el lenguaje de consulta JSONata",
-        "explanation": "JSONata permite transformar datos mediante expresiones."
+        "text": "Procesar $states.input en los Arguments de este Task.",
+        "explanation": "Los argumentos enviados al destino de integración se evalúan antes de la llamada. En este punto se puede usar la entrada del estado para evaluar condiciones y concatenar cadenas."
       }
     ],
     "correct": [
@@ -8707,7 +8707,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "JSONata permite transformar la entrada y la salida del estado mediante expresiones.",
+      "reason": "Hay que distinguir entre el momento de crear la solicitud y el de dar forma al resultado del estado. Use Arguments para esta llamada y Output para dar forma a los datos que se pasan a los estados posteriores.",
       "concept": "JSONata en Step Functions"
     },
     "categoryLabel": "Implementación e integración",
@@ -10621,33 +10621,33 @@
   },
   {
     "id": "aip-c01-d5-022",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-invocation-log-request-id-correlation",
-    "title": "Correlacionar una invocación fallida con los registros",
-    "prompt": "Quiere vincular un fallo notificado por un usuario con los registros de la aplicación y los registros de invocación de Bedrock. ¿Qué valor debe registrarse en ambos?",
+    "title": "Identificar una invocación del modelo en los registros",
+    "prompt": "Varios workers que utilizan las mismas credenciales ejecutan Converse simultáneamente para el mismo modelo de Amazon Bedrock en la misma Región. Un usuario ha preguntado por una respuesta concreta. Sin almacenar el texto de la respuesta en la aplicación, ¿qué valor debe registrar también la aplicación para reducir a un único registro la búsqueda del registro correspondiente en los logs de invocación del modelo, usando la información que devuelve el SDK?",
     "choices": [
       {
         "id": "A",
-        "text": "Registrar solo el color de la pantalla.",
-        "explanation": "Esto no identifica la invocación."
+        "text": "modelId",
+        "explanation": "Permite agregar por modelo, pero coincidirían varias invocaciones del mismo modelo."
       },
       {
         "id": "B",
-        "text": "No registrar la temperatura.",
-        "explanation": "Esto no sustituye a un ID de correlación."
+        "text": "identity.arn",
+        "explanation": "Ayuda a identificar el rol que ejecutó la solicitud, pero no permite distinguir varios procesos que usan las mismas credenciales."
       },
       {
         "id": "C",
-        "text": "Registrar el ID de solicitud de la respuesta de Bedrock en los registros de la aplicación.",
-        "explanation": "El ID de solicitud permite correlacionar la investigación con la misma invocación."
+        "text": "requestId",
+        "explanation": "Comparar el valor que el servicio asigna a cada solicitud individual permite distinguir llamadas simultáneas del mismo tipo."
       },
       {
         "id": "D",
-        "text": "Eliminar los registros.",
-        "explanation": "Esto impide investigar el fallo."
+        "text": "operation",
+        "explanation": "Permite distinguir Converse de otras operaciones, pero en este caso es común a todas las solicitudes."
       }
     ],
     "correct": [
@@ -10658,8 +10658,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model invocation logging registra requestId.",
-      "concept": "Correlacionar investigaciones de incidentes de IA generativa mediante un ID de solicitud"
+      "reason": "El modelo, el invocador y el nombre de la operación son comunes a varios registros. Se debe comparar en ambos registros el ID de solicitud asignado por el servicio.",
+      "concept": "Cómo relacionar los registros de la aplicación con los de invocación de modelos de Amazon Bedrock"
     },
     "categoryLabel": "Pruebas, verificación y solución de problemas",
     "examDomainLabel": "Pruebas, verificación y solución de problemas",
@@ -12267,33 +12267,33 @@
   },
   {
     "id": "aip-c01-d2-069",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-scheduler-sfn-input",
     "title": "Pasar datos de negocio a una máquina de estados según un horario",
-    "prompt": "Quieres iniciar Step Functions por las mañanas de lunes a viernes y pasar un modo de procesamiento fijo como entrada JSON. ¿Qué configuración evita administrar una función Lambda cuya única finalidad es iniciar el workflow?",
+    "prompt": "En una ubicación del este de Estados Unidos, inicie Step Functions a las 8:00 a. m., hora local, de lunes a viernes. La programación debe tener en cuenta el horario de verano y, en cada ejecución, se debe pasar el mismo modo de procesamiento como JSON al flujo de trabajo existente. El rol de ejecución de EventBridge Scheduler ya tiene los permisos necesarios. ¿Cómo se debe configurar sin añadir código para iniciar el flujo de trabajo?",
     "choices": [
       {
         "id": "A",
-        "text": "Consultar CloudTrail a las 9:00",
-        "explanation": "No proporciona inicios programados."
+        "text": "Usar una expresión rate con un intervalo de 24 horas y especificar el modo de procesamiento en Input del destino StartExecution.",
+        "explanation": "Como se ejecuta a intervalos fijos, también se inicia los fines de semana. Además, la hora de inicio local cambia cuando cambia el horario de verano."
       },
       {
         "id": "B",
-        "text": "Ejecutar un estado Wait indefinidamente",
-        "explanation": "No es adecuado para administrar horarios."
+        "text": "Evaluar un cron de las 8:00 en días laborables en UTC y especificar el modo de procesamiento en Input del destino StartExecution.",
+        "explanation": "Esta configuración se inicia a las 8:00 en días laborables según UTC, no a las 8:00 a. m. en el este de Estados Unidos."
       },
       {
         "id": "C",
-        "text": "Escribir la hora en el prompt",
-        "explanation": "No inicia una ejecución."
+        "text": "Evaluar un cron de las 8:00 en días laborables en America/New_York y especificar el modo de procesamiento en la descripción de la programación.",
+        "explanation": "Las condiciones de fecha y hora son correctas, pero la descripción de la programación no se pasa como entrada de ejecución del flujo de trabajo."
       },
       {
         "id": "D",
-        "text": "Configurar la máquina de estados y la entrada JSON como destino de EventBridge Scheduler",
-        "explanation": "Inicia el workflow con la entrada a la hora especificada."
+        "text": "Evaluar un cron de las 8:00 en días laborables en America/New_York y especificar el modo de procesamiento en Input del destino StartExecution.",
+        "explanation": "Se ejecuta según el día laborable y la hora locales, y sigue los cambios del horario de verano. El JSON especificado en la entrada del destino se pasa al flujo de trabajo."
       }
     ],
     "correct": [
@@ -12304,7 +12304,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Scheduler puede iniciar un destino de Step Functions y pasarle datos de entrada.",
+      "reason": "Especifique la hora de ejecución mediante un cron evaluado en la zona horaria local. Mantenga el modo de procesamiento separado de los metadatos de la programación y configúrelo en Input del destino StartExecution.",
       "concept": "EventBridge Scheduler con Step Functions"
     },
     "categoryLabel": "Implementación e integración",
@@ -13977,33 +13977,33 @@
   },
   {
     "id": "aip-c01-d5-025",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4-d5-sagemaker-model-monitor-baseline",
     "title": "Detectar cambios en la distribución de los datos de producción",
-    "prompt": "El entorno ya utiliza SageMaker Model Monitor. La distribución de las entradas de inferencia ha cambiado con respecto a la de los datos de entrenamiento, y se sospecha una disminución de la calidad. ¿Qué función existente se debe configurar para comparar periódicamente el baseline con las características de las entradas de producción?",
+    "prompt": "La recopilación de datos de entrada está habilitada para un punto de conexión de SageMaker AI. Se sospecha que los valores faltantes, que eran poco frecuentes durante el entrenamiento, han aumentado este mes. Las etiquetas de referencia no estarán disponibles hasta el mes que viene. ¿Cómo se debe configurar Model Monitor para detectar cada día la diferencia con respecto a los datos de entrenamiento?",
     "choices": [
       {
         "id": "A",
-        "text": "Usar un baseline y un cronograma de monitoreo de Model Monitor.",
-        "explanation": "Se puede comparar el baseline con los datos capturados para detectar desviaciones."
+        "text": "Crear una línea base a partir de las características de entrenamiento y supervisar la calidad de los datos de las entradas de producción.",
+        "explanation": "Las estadísticas y restricciones de las características de entrenamiento permiten comprobar cada día las entradas recopiladas. No se necesitan etiquetas de referencia de los resultados de inferencia para comprobar los valores faltantes."
       },
       {
         "id": "B",
-        "text": "Fijar la temperature.",
-        "explanation": "Esto no compara las distribuciones de los datos."
+        "text": "Crear una línea base a partir de las métricas de evaluación de los datos de validación y supervisar la calidad del modelo de las predicciones de producción.",
+        "explanation": "Para investigar una disminución de la precisión de las predicciones, se deben comparar los valores reales con las predicciones. Los valores reales de este mes aún no están disponibles, y esto tampoco sirve para comprobar la tasa de valores faltantes de las entradas."
       },
       {
         "id": "C",
-        "text": "Eliminar los registros.",
-        "explanation": "Esto imposibilita la supervisión."
+        "text": "Recrear cada día la línea base a partir de las entradas del día anterior y supervisar la calidad de los datos de las entradas del día actual.",
+        "explanation": "Permite detectar diferencias entre días, pero el objetivo de comparación cambia cada día. Si los valores faltantes aumentan poco a poco, se puede pasar por alto el cambio acumulado con respecto a los datos de entrenamiento."
       },
       {
         "id": "D",
-        "text": "Eliminar el modelo de inmediato.",
-        "explanation": "Esto no permite identificar la causa."
+        "text": "Crear una línea base a partir de la contribución de las características de entrenamiento y supervisar los cambios de contribución en las predicciones de producción.",
+        "explanation": "Permite seguir los cambios en la influencia de las características sobre las predicciones. Su objetivo es distinto de comparar directamente la proporción de valores faltantes en las columnas de entrada."
       }
     ],
     "correct": [
@@ -14014,8 +14014,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Model Monitor utiliza un baseline y datos de producción para supervisar la calidad y las desviaciones.",
-      "concept": "Comparación con un baseline para detectar la deriva de datos"
+      "reason": "La comparación se refiere a la tasa de valores faltantes de las entradas y usa los datos de entrenamiento como referencia. Se deben fijar las restricciones determinadas a partir de los datos de entrenamiento y comparar cada día las entradas de inferencia recopiladas con esas restricciones.",
+      "concept": "Comparación con una línea base para detectar la deriva de datos"
     },
     "categoryLabel": "Pruebas, validación y solución de problemas",
     "examDomainLabel": "Pruebas, validación y solución de problemas",
@@ -14500,33 +14500,33 @@
   },
   {
     "id": "aip-c01-d1-096",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "transcribe-batch-word-confidence-preprocessing",
     "title": "Identificar los segmentos que necesitan corrección sin descartar toda la transcripción",
-    "prompt": "Transcriba por lotes una grabación de una reunión con Amazon Transcribe y prepare las intervenciones para RAG. Pida a una persona que revise solo los segmentos de audio correspondientes a las palabras con baja confianza, y conserve los elementos de puntuación y el resto de la transcripción. ¿Qué procesamiento es adecuado?",
+    "prompt": "Transcriba por lotes una grabación de una reunión con Amazon Transcribe y formatee las intervenciones para RAG. Una persona debe revisar solo las palabras con baja confianza en los segmentos correspondientes del audio original, conservando los elementos de puntuación y el resto de la transcripción. ¿Qué procesamiento es adecuado?",
     "choices": [
       {
         "id": "A",
-        "text": "En los elementos pronunciation de items de la salida, compare numéricamente los valores confidence de los candidatos y marque para revisión las palabras por debajo del umbral mediante start_time y end_time.",
-        "explanation": "La confianza de cada candidato pronunciation puede asociarse con el segmento temporal correspondiente de la grabación."
+        "text": "Entre los elementos pronunciation de output items, compare numéricamente los valores confidence de los candidatos y seleccione para revisión los start_time y end_time de las palabras que estén por debajo del umbral.",
+        "explanation": "La confidence del elemento pronunciation permite identificar las palabras con baja confianza, y los start_time y end_time de esa palabra permiten especificar el segmento correspondiente del audio original para revisarlo, conservando los demás elementos y el resto de la transcripción."
       },
       {
         "id": "B",
-        "text": "Use las etiquetas de hablante para identificar a los participantes de la reunión y asigne el mismo nivel de confianza a todas las palabras de cada hablante.",
-        "explanation": "Las etiquetas de hablante no indican la confianza del reconocimiento de cada palabra ni permiten acotar cuáles necesitan corrección."
+        "text": "Entre los elementos pronunciation de output items, compare numéricamente los valores confidence de los candidatos y seleccione para revisión los start_time y end_time de toda la intervención que contenga palabras por debajo del umbral.",
+        "explanation": "Aunque se pueden identificar las palabras con baja confianza, el segmento de audio se amplía a toda la intervención, por lo que el objetivo es más amplio que el requisito de revisar solo el segmento correspondiente a cada palabra."
       },
       {
         "id": "C",
-        "text": "Cuente los signos de puntuación de la cadena completa y considere de baja confianza todas las oraciones que contengan signos de puntuación.",
-        "explanation": "La puntuación no se corresponde con la confianza del reconocimiento de palabras ni permite identificar un segmento de audio."
+        "text": "Filtre los elementos pronunciation de output items según la duración de las palabras y seleccione para revisión los start_time y end_time de las palabras cortas.",
+        "explanation": "Esto permite extraer palabras cortas, pero la fiabilidad del reconocimiento no puede determinarse a partir de la duración de una intervención."
       },
       {
         "id": "D",
-        "text": "Ignore las marcas de tiempo de la grabación y vuelva a procesar toda la reunión si aparece aunque sea un valor de baja confianza.",
-        "explanation": "Esto no cumple el requisito de consultar las marcas de tiempo de las palabras con baja confianza y revisar solo una parte de la grabación."
+        "text": "Entre los elementos pronunciation de output items, compare numéricamente los valores confidence de los candidatos y seleccione para revisión solo el id de las palabras que estén por debajo del umbral.",
+        "explanation": "Aunque se pueden identificar las palabras con baja confianza, un id por sí solo no permite especificar el segmento correspondiente del audio original, por lo que no basta para la revisión humana del audio requerida."
       }
     ],
     "correct": [
@@ -14537,7 +14537,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Los elementos pronunciation incluyen horas de inicio y fin y la confianza de los candidatos. Si se trata la puntuación por separado, se pueden acotar los segmentos que hay que revisar en el audio y conservar el resto para su uso.",
+      "reason": "Filtre las palabras mediante la confidence de sus elementos pronunciation y use los start_time y end_time de esos elementos para revisar solo las palabras con baja confianza en el audio original, conservando la puntuación y el resto de la transcripción.",
       "concept": "Preprocesamiento con los elementos pronunciation, la confianza y las marcas de tiempo de audio de Amazon Transcribe"
     },
     "categoryLabel": "Integración de modelos fundacionales, administración de datos y cumplimiento",
@@ -15499,33 +15499,33 @@
   },
   {
     "id": "aip-c01-d2-082",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "apigateway-rest-binary-media",
     "title": "Pasar datos binarios a Lambda mediante una API REST",
-    "prompt": "Una API REST pasa una imagen a Lambda. ¿Qué opción utiliza la compatibilidad con medios binarios de API Gateway sin dañar la imagen al convertirla en una cadena JSON?",
+    "prompt": "Un cliente de una API REST envía bytes PNG sin procesar con Content-Type establecido en image/png. La API utiliza una integración de proxy de Lambda de API Gateway y la respuesta es JSON. Cuando el valor de isBase64Encoded del evento recibido por la función es true, ¿cómo se deben pasar los bytes originales a la biblioteca de imágenes?",
     "choices": [
       {
         "id": "A",
-        "text": "Configurar binary media types y decodificar el cuerpo base64 del Lambda proxy event",
-        "explanation": "API Gateway pasa el cuerpo binario a Lambda en formato base64."
+        "text": "Registrar image/png como tipo de medio binario y decodificar el body desde Base64.",
+        "explanation": "El tipo de medio de entrada coincide con la configuración. Esto restaura la imagen que se convirtió en una cadena dentro del evento y permite pasar los bytes originales a la biblioteca."
       },
       {
         "id": "B",
-        "text": "Establecer la imagen como modelId",
-        "explanation": "Esto no está relacionado con el procesamiento de cargas de API Gateway."
+        "text": "Registrar image/png como tipo de medio binario y convertir el body en bytes UTF-8.",
+        "explanation": "Convertir la cadena directamente en bytes pasa caracteres Base64 y otro texto, no datos PNG."
       },
       {
         "id": "C",
-        "text": "Decodificar el cuerpo de CloudTrail",
-        "explanation": "Ese no es el cuerpo de la solicitud de la API."
+        "text": "Registrar image/png como tipo de medio binario y codificar el body en Base64.",
+        "explanation": "El body, que ya está codificado, se codifica una segunda vez, por lo que no se restauran los bytes que espera la biblioteca de imágenes."
       },
       {
         "id": "D",
-        "text": "Eliminar content-type",
-        "explanation": "Esto no configura el procesamiento binario."
+        "text": "Registrar únicamente application/json como tipo de medio binario y decodificar el body desde Base64.",
+        "explanation": "Registrar el formato de respuesta no configura la solicitud image/png recibida para que se trate como datos binarios."
       }
     ],
     "correct": [
@@ -15536,7 +15536,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Usa un binary media type y el cuerpo base64 del evento para integrar datos binarios.",
+      "reason": "El tipo de medio recibido se utiliza para determinar si los datos son binarios. Cuando el indicador del evento de proxy es true, se debe decodificar el body una sola vez dentro de la función para restaurar la imagen.",
       "concept": "Carga binaria de API Gateway"
     },
     "categoryLabel": "Implementación e integración",
@@ -15546,33 +15546,33 @@
   },
   {
     "id": "aip-c01-d2-083",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-choice-numeric-threshold",
     "title": "Crear una rama según un umbral numérico con Choice",
-    "prompt": "Cuando amount en la entrada del flujo de trabajo supere 100000, avanza a una Task de aprobación; de lo contrario, procesa automáticamente. ¿Qué opción lo permite?",
+    "prompt": "El importe de la solicitud de gastos se almacena como número en $.amount. En un Choice state de JSONPath de Step Functions, las solicitudes que coinciden con una condición se envían a una tarea de aprobación y el resto se liquida automáticamente. Una solicitud de 100.000 yenes debe liquidarse automáticamente y se debe solicitar aprobación a partir de 100.001 yenes. Si el valor de comparación se fija en 100000, ¿qué condición se debe usar?",
     "choices": [
       {
         "id": "A",
-        "text": "Usar un estado Wait para evaluar el importe",
-        "explanation": "Un estado Wait no evalúa condiciones."
+        "text": "Aplicar NumericGreaterThanEquals a $.amount.",
+        "explanation": "En un Choice state se puede evaluar un límite numérico, pero NumericGreaterThanEquals incluye 100000. No cumple la condición límite según la cual los importes de 100000 o menos se procesan automáticamente."
       },
       {
         "id": "B",
-        "text": "Evaluar $.amount con NumericGreaterThan en un estado Choice",
-        "explanation": "Esto permite crear ramas deterministas basadas en un número JSON."
+        "text": "Aplicar NumericGreaterThan a $.amount.",
+        "explanation": "NumericGreaterThan solo es verdadero cuando $.amount es mayor que el valor especificado. Excluye 100000 y permite dirigir los importes de ese valor o inferiores a otro procesamiento automático."
       },
       {
         "id": "C",
-        "text": "Pedir a un modelo que clasifique el importe",
-        "explanation": "Es innecesario e incierto para un umbral numérico."
+        "text": "Aplicar NumericLessThanEquals a $.amount.",
+        "explanation": "La condición es verdadera para 100000 o menos. Podría usarse si la rama coincidente se cambiara para realizar la liquidación automática, pero aquí las solicitudes de menor importe se envían a aprobación."
       },
       {
         "id": "D",
-        "text": "Comparar los ID de eventos de CloudTrail",
-        "explanation": "Los ID de eventos no representan importes del negocio."
+        "text": "Aplicar NumericLessThan a $.amount.",
+        "explanation": "Permite realizar una comparación numérica, pero NumericLessThan solo es verdadero para valores inferiores a 100000. La rama que lleva a la tarea de aprobación sería contraria al requisito."
       }
     ],
     "correct": [
@@ -15583,7 +15583,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Un operador de comparación numérica en Choice permite crear ramas según el umbral.",
+      "reason": "Cuando el importe es igual al límite superior incluido en la liquidación automática, la condición de aprobación debe ser falsa. NumericGreaterThan realiza una comparación estrictamente mayor y cumple este límite.",
       "concept": "Selección numérica de Step Functions"
     },
     "categoryLabel": "Implementación e integración",

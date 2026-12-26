@@ -2591,33 +2591,33 @@
   },
   {
     "id": "mla-c01-d4-006",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-training-volume-kms-encryption",
     "title": "Crittografare il volume temporaneo dell’istanza di addestramento con una chiave gestita dal cliente",
-    "prompt": "Per un processo di addestramento SageMaker che utilizza dati soggetti a normative, vuoi crittografare il volume di storage ML collegato all’istanza con la chiave KMS dell’organizzazione. Qual è l’impostazione più appropriata?",
+    "prompt": "Un’azienda esegue un processo di addestramento in Amazon SageMaker AI. Il volume EBS utilizzato per l’addestramento è crittografato con la chiave del reparto di gestione dei dati, mentre gli artefatti del modello archiviati in S3 sono crittografati con la chiave del reparto di distribuzione. Gli ARN delle chiavi gestite dal cliente dei due reparti sono rispettivamente X e Y. Quando sono disponibili le autorizzazioni per usare entrambe le chiavi, quale combinazione deve essere specificata in CreateTrainingJob?",
     "choices": [
       {
         "id": "A",
-        "text": "Aggiungere «crittografato» al nome del modello",
-        "explanation": "Il nome non configura la crittografia del volume di storage."
+        "text": "X per ResourceConfig.VolumeKmsKeyId e X per OutputDataConfig.KmsKeyId",
+        "explanation": "La chiave del reparto di gestione dei dati può essere usata per il volume di lavoro, ma anche gli artefatti gestiti dal reparto di distribuzione vengono crittografati con la stessa chiave."
       },
       {
         "id": "B",
-        "text": "Abilitare solo la convalida dei file di log di CloudTrail",
-        "explanation": "L’integrità dei log di audit non configura la crittografia a riposo del volume di addestramento."
+        "text": "Y per ResourceConfig.VolumeKmsKeyId e X per OutputDataConfig.KmsKeyId",
+        "explanation": "La chiave del reparto di distribuzione viene applicata al volume di lavoro e quella del reparto di gestione dei dati agli artefatti, invertendo le responsabilità dei due reparti."
       },
       {
         "id": "C",
-        "text": "Modificare il tipo di istanza",
-        "explanation": "La selezione della risorsa di calcolo non specifica una chiave di crittografia."
+        "text": "Y per ResourceConfig.VolumeKmsKeyId e Y per OutputDataConfig.KmsKeyId",
+        "explanation": "La chiave del reparto di distribuzione può essere usata per gli artefatti del modello, ma viene applicata anche al volume di lavoro durante l’addestramento."
       },
       {
         "id": "D",
-        "text": "Specificare la chiave KMS gestita dal cliente in VolumeKmsKeyId nella ResourceConfig del processo di addestramento",
-        "explanation": "ResourceConfig.VolumeKmsKeyId specifica la chiave KMS utilizzata per crittografare il volume di storage ML del processo di addestramento."
+        "text": "X per ResourceConfig.VolumeKmsKeyId e Y per OutputDataConfig.KmsKeyId",
+        "explanation": "Le chiavi gestite dai rispettivi reparti possono essere specificate rispettivamente per il volume di lavoro dell’istanza di addestramento e per gli artefatti inviati a S3."
       }
     ],
     "correct": [
@@ -2628,7 +2628,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "VolumeKmsKeyId consente di crittografare lo storage ML temporaneo di un processo di addestramento con una chiave gestita dal cliente.",
+      "reason": "La posizione in cui viene specificata una chiave dipende dalla destinazione da crittografare. Lo storage collegato all’istanza di addestramento viene configurato in ResourceConfig, mentre gli artefatti del modello archiviati in S3 vengono configurati in OutputDataConfig.",
       "concept": "Crittografia KMS del volume di addestramento SageMaker"
     },
     "categoryLabel": "Monitoraggio, manutenzione e sicurezza delle soluzioni ML",
@@ -5860,33 +5860,33 @@
   },
   {
     "id": "mla-c01-d4-026",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-processing-failed-eventbridge-notification",
-    "title": "Notificare solo quando l'esecuzione di un processo non riesce, non quando l'API accetta la richiesta",
-    "prompt": "Un controllo quotidiano della qualità dei dati viene eseguito come processo SageMaker Processing. Dopo che CreateProcessingJob è stato accettato, l'elaborazione può comunque non riuscire durante l'esecuzione. Quale metodo invia una notifica a SNS quando lo stato del processo diventa non riuscito, senza interrogare periodicamente l'API?",
+    "title": "Identificazione degli stati finali dei processi candidati a una nuova esecuzione",
+    "prompt": "Amazon SageMaker Processing viene utilizzato per i controlli dei dati notturni. Si desidera notificare al personale i processi terminati a causa di un errore di esecuzione e i processi per i quali l’operazione di arresto eseguita da un operatore è completata, così da considerarli candidati a una nuova esecuzione. In EventBridge, selezionare l’evento SageMaker Processing Job State Change e inviarlo a un argomento SNS. Quale array deve essere specificato per ProcessingJobStatus in detail?",
     "choices": [
       {
         "id": "A",
-        "text": "Inoltrare a SNS un evento riuscito CloudTrail CreateProcessingJob.",
-        "explanation": "Questo indica che la creazione del processo è stata accettata, ma non che l'esecuzione sia successivamente fallita."
+        "text": "[\"Failed\", \"Completed\"]",
+        "explanation": "Vengono notificati i processi terminati a causa di un errore di esecuzione e quelli completati correttamente. I processi per i quali l’operazione di arresto è completata vengono esclusi."
       },
       {
         "id": "B",
-        "text": "Usare una regola pianificata di EventBridge per inviare ogni mattina una notifica a SNS indipendentemente dallo stato del processo.",
-        "explanation": "La notifica viene inviata a un'ora prestabilita, ma non esiste una condizione che reagisca solo agli errori."
+        "text": "[\"Failed\", \"Stopping\"]",
+        "explanation": "Corrisponde agli errori di esecuzione e ai processi per i quali l’operazione di arresto è in corso. Un processo ancora in fase di arresto non è ancora pronto per essere considerato candidato a una nuova esecuzione."
       },
       {
         "id": "C",
-        "text": "Monitorare l'evento di creazione del file di output S3 prodotto in caso di successo e inviare una notifica di errore quando il file compare.",
-        "explanation": "La creazione del file di output prodotto in caso di successo non indica uno stato di errore."
+        "text": "[\"Completed\", \"Stopped\"]",
+        "explanation": "Corrisponde ai processi per i quali l’operazione di arresto è completata e ai processi completati correttamente. I processi terminati a causa di un errore di esecuzione non vengono inclusi."
       },
       {
         "id": "D",
-        "text": "Selezionare gli eventi SageMaker Processing Job State Change con ProcessingJobStatus uguale a Failed e indirizzarli a un argomento SNS.",
-        "explanation": "Questo utilizza le modifiche di stato del processo in esecuzione, indipendentemente dall'esito dell'accettazione dell'API, per inviare la notifica."
+        "text": "[\"Failed\", \"Stopped\"]",
+        "explanation": "Corrisponde ai processi terminati a causa di un errore di esecuzione e ai processi per i quali l’operazione di arresto è completata. Quando l’operazione di arresto è in corso o un processo viene completato correttamente, questa regola non invia alcuna notifica all’argomento SNS."
       }
     ],
     "correct": [
@@ -5897,8 +5897,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker invia le modifiche di stato dei processi di elaborazione a EventBridge. ProcessingJobStatus nei dettagli dell'evento può essere utilizzato per filtrare gli errori di esecuzione.",
-      "concept": "Eventi dello stato di errore di SageMaker Processing"
+      "reason": "In EventBridge, se il valore di un evento corrisponde a uno qualsiasi dei valori elencati in un array per lo stesso campo, viene incluso nella destinazione della notifica. È necessario distinguere Stopping, che indica che l’arresto è in corso, da Stopped, che indica che l’arresto è completato.",
+      "concept": "Pattern di eventi per identificare gli errori di esecuzione e gli arresti completati in SageMaker Processing"
     },
     "categoryLabel": "Monitoraggio, manutenzione e sicurezza delle soluzioni ML",
     "examDomainLabel": "Monitoraggio, manutenzione e sicurezza delle soluzioni ML",

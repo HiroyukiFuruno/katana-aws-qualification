@@ -2591,33 +2591,33 @@
   },
   {
     "id": "mla-c01-d4-006",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-training-volume-kms-encryption",
     "title": "使用客戶管理金鑰加密訓練執行個體的暫存磁碟區",
-    "prompt": "對於使用受監管資料的 SageMaker 訓練任務，你希望使用組織的 KMS 金鑰加密連接至執行個體的 ML 儲存磁碟區。最適合的設定是哪一項？",
+    "prompt": "某企業在 Amazon SageMaker AI 中執行訓練工作。用於訓練的 EBS 磁碟區使用資料管理部門的金鑰加密，儲存在 S3 中的模型成品使用發佈部門的金鑰加密。假設兩個部門的客戶管理金鑰 ARN 分別為 X 和 Y。在擁有使用這兩個金鑰的權限時，應在 CreateTrainingJob 中指定哪種組合？",
     "choices": [
       {
         "id": "A",
-        "text": "在模型名稱中加入「已加密」",
-        "explanation": "名稱不會設定儲存磁碟區的加密。"
+        "text": "ResourceConfig.VolumeKmsKeyId 指定 X，OutputDataConfig.KmsKeyId 指定 X",
+        "explanation": "工作磁碟區可以使用資料管理部門的金鑰，但由發佈部門管理的成品也會使用相同的金鑰加密。"
       },
       {
         "id": "B",
-        "text": "只啟用 CloudTrail 日誌檔案驗證",
-        "explanation": "稽核日誌完整性不會設定訓練磁碟區的靜態加密。"
+        "text": "ResourceConfig.VolumeKmsKeyId 指定 Y，OutputDataConfig.KmsKeyId 指定 X",
+        "explanation": "工作磁碟區套用發佈部門的金鑰，成品套用資料管理部門的金鑰，因此兩個部門的職責對調了。"
       },
       {
         "id": "C",
-        "text": "變更執行個體類型",
-        "explanation": "選擇運算資源不會指定加密金鑰。"
+        "text": "ResourceConfig.VolumeKmsKeyId 指定 Y，OutputDataConfig.KmsKeyId 指定 Y",
+        "explanation": "模型成品可以使用發佈部門的金鑰，但訓練期間的工作磁碟區也會套用發佈部門的金鑰。"
       },
       {
         "id": "D",
-        "text": "在訓練任務的 ResourceConfig 中，將客戶管理的 KMS 金鑰指定給 VolumeKmsKeyId",
-        "explanation": "ResourceConfig 的 VolumeKmsKeyId 指定用於加密訓練任務 ML 儲存磁碟區的 KMS 金鑰。"
+        "text": "ResourceConfig.VolumeKmsKeyId 指定 X，OutputDataConfig.KmsKeyId 指定 Y",
+        "explanation": "可以分別為訓練執行個體的工作磁碟區，以及輸出至 S3 的成品指定由相應部門管理的金鑰。"
       }
     ],
     "correct": [
@@ -2628,7 +2628,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "VolumeKmsKeyId 可使用客戶管理金鑰加密訓練任務的暫存 ML 儲存空間。",
+      "reason": "指定金鑰的位置取決於要加密的目標。連接至訓練執行個體的儲存體在 ResourceConfig 中設定，而儲存在 S3 中的模型成品則在 OutputDataConfig 中設定。",
       "concept": "SageMaker 訓練磁碟區 KMS 加密"
     },
     "categoryLabel": "ML 解決方案的監控、維護與安全性",
@@ -5860,33 +5860,33 @@
   },
   {
     "id": "mla-c01-d4-026",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-processing-failed-eventbridge-notification",
-    "title": "僅在處理任務執行失敗時通知，而不是在 API 接受請求時通知",
-    "prompt": "每天的資料品質檢查透過 SageMaker Processing 任務執行。CreateProcessingJob 被接受後，處理仍可能在執行期間發生錯誤。哪種方法可以在任務狀態變為失敗時向 SNS 傳送通知，而不必定期查詢 API？",
+    "title": "識別可重新執行之處理工作的結束狀態",
+    "prompt": "Amazon SageMaker Processing 用於每晚的資料檢查。對於因執行錯誤而結束的工作，以及已依操作人員的要求完成停止操作的工作，您希望收到通知，以便考慮重新執行這些工作。在 EventBridge 中選取 SageMaker Processing Job State Change 事件，並將其傳送至 SNS 主題。應在 detail 中為 ProcessingJobStatus 指定哪個陣列？",
     "choices": [
       {
         "id": "A",
-        "text": "將成功的 CloudTrail CreateProcessingJob 事件轉送到 SNS。",
-        "explanation": "這只能表示任務建立請求已被接受，不能表示執行之後失敗。"
+        "text": "[\"Failed\", \"Completed\"]",
+        "explanation": "因執行錯誤而結束的工作和成功完成的工作都會收到通知。停止操作已完成的工作會從目標中排除。"
       },
       {
         "id": "B",
-        "text": "使用 EventBridge 排程規則，不論狀態如何每天早上向 SNS 傳送通知。",
-        "explanation": "這只能依排程傳送通知，沒有只對失敗做出反應的條件。"
+        "text": "[\"Failed\", \"Stopping\"]",
+        "explanation": "這會符合執行錯誤，以及停止操作仍在進行中的工作。仍在停止中的工作尚未達到可視為重新執行候選工作的階段。"
       },
       {
         "id": "C",
-        "text": "監控成功時產生的 S3 輸出檔案建立事件，並在檔案出現時傳送失敗通知。",
-        "explanation": "成功輸出檔案的產生不能表示任務處於失敗狀態。"
+        "text": "[\"Completed\", \"Stopped\"]",
+        "explanation": "這會符合停止操作已完成的工作和成功完成的工作。因執行錯誤而結束的工作會被遺漏。"
       },
       {
         "id": "D",
-        "text": "篩選ProcessingJobStatus為Failed的SageMaker Processing Job State Change事件，並將其路由至 SNS 主題。",
-        "explanation": "這使用執行中任務的狀態變更，而不是 API 接受結果來傳送通知。"
+        "text": "[\"Failed\", \"Stopped\"]",
+        "explanation": "這會符合因執行錯誤而結束的工作，以及停止操作已完成的工作。停止操作正在進行中或工作成功完成時，此規則不會將通知傳送至 SNS 主題。"
       }
     ],
     "correct": [
@@ -5897,8 +5897,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker 會將處理任務的狀態變更傳送至 EventBridge。可以使用事件詳細資訊中的ProcessingJobStatus篩選執行失敗。",
-      "concept": "SageMaker Processing 失敗狀態事件"
+      "reason": "在 EventBridge 中，如果事件值符合同一欄位陣列中列出的任一值，就會成為通知目標。必須區分 Stopping（表示停止操作正在進行）與 Stopped（表示停止操作已完成）。",
+      "concept": "用於識別 SageMaker Processing 中執行錯誤與停止完成的事件模式"
     },
     "categoryLabel": "ML 解決方案的監控、維護與安全性",
     "examDomainLabel": "ML 解決方案的監控、維護與安全性",

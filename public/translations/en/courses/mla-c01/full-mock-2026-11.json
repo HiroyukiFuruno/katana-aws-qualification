@@ -2591,33 +2591,33 @@
   },
   {
     "id": "mla-c01-d4-006",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-training-volume-kms-encryption",
     "title": "Encrypting a training instance's temporary volume with a customer-managed key",
-    "prompt": "For a SageMaker training job that uses regulated data, you want to encrypt the ML storage volume attached to the instance with the organization's KMS key. Which setting is most appropriate?",
+    "prompt": "A company runs a training job in Amazon SageMaker AI. The EBS volume used for training is encrypted with the data management department's key, and the model artifacts stored in S3 are encrypted with the distribution department's key. Let the ARNs of the customer managed keys for the two departments be X and Y, respectively. When permissions to use both keys are available, which combination should be specified in CreateTrainingJob?",
     "choices": [
       {
         "id": "A",
-        "text": "Add “encrypted” to the model name",
-        "explanation": "A name does not configure encryption for the storage volume."
+        "text": "X for ResourceConfig.VolumeKmsKeyId and X for OutputDataConfig.KmsKeyId",
+        "explanation": "The data management department's key can be used for the working volume, but the artifacts managed by the distribution department are also encrypted with the same key."
       },
       {
         "id": "B",
-        "text": "Enable only CloudTrail log file validation",
-        "explanation": "Audit-log integrity does not configure encryption at rest for the training volume."
+        "text": "Y for ResourceConfig.VolumeKmsKeyId and X for OutputDataConfig.KmsKeyId",
+        "explanation": "The distribution department's key is applied to the working volume and the data management department's key to the artifacts, reversing the responsibilities of the two departments."
       },
       {
         "id": "C",
-        "text": "Change the instance type",
-        "explanation": "Selecting a compute resource does not specify an encryption key."
+        "text": "Y for ResourceConfig.VolumeKmsKeyId and Y for OutputDataConfig.KmsKeyId",
+        "explanation": "The distribution department's key can be used for the model artifacts, but it is also applied to the working volume during training."
       },
       {
         "id": "D",
-        "text": "Specify the customer-managed KMS key in VolumeKmsKeyId in the training job's ResourceConfig",
-        "explanation": "ResourceConfig.VolumeKmsKeyId specifies the KMS key used to encrypt the ML storage volume for the training job."
+        "text": "X for ResourceConfig.VolumeKmsKeyId and Y for OutputDataConfig.KmsKeyId",
+        "explanation": "The keys managed by the respective departments can be specified for the working volume of the training instance and the artifacts output to S3, respectively."
       }
     ],
     "correct": [
@@ -2628,7 +2628,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "VolumeKmsKeyId can encrypt a training job's temporary ML storage with a customer-managed key.",
+      "reason": "The location where a key is specified depends on the target being encrypted. Storage attached to the training instance is configured in ResourceConfig, while model artifacts stored in S3 are configured in OutputDataConfig.",
       "concept": "SageMaker training volume KMS encryption"
     },
     "categoryLabel": "Monitoring, maintenance, and security of ML solutions",
@@ -5860,33 +5860,33 @@
   },
   {
     "id": "mla-c01-d4-026",
-    "revision": 1,
+    "revision": 2,
     "category": "MLソリューションのモニタリング、保守、セキュリティ",
     "examDomain": "MLソリューションのモニタリング、保守、セキュリティ",
     "version": "MLA-C01 オリジナル問題 2026-11",
     "similarityGroup": "mla-processing-failed-eventbridge-notification",
-    "title": "Notify only when a processing job execution fails, not when the API accepts the request",
-    "prompt": "A daily data quality check runs as a SageMaker Processing job. After CreateProcessingJob is accepted, the processing can still fail during execution. Which method sends a notification to SNS when the job state becomes failed, without querying the API periodically?",
+    "title": "Identifying the terminal states of processing jobs that are candidates for rerunning",
+    "prompt": "Amazon SageMaker Processing is used for nightly data inspections. You want to notify personnel about jobs that ended due to an execution error and jobs for which an operator's stop operation has completed as candidates for rerunning. In EventBridge, select the SageMaker Processing Job State Change event and send it to an SNS topic. Which array should be specified for ProcessingJobStatus in detail?",
     "choices": [
       {
         "id": "A",
-        "text": "Forward a successful CloudTrail CreateProcessingJob event to SNS.",
-        "explanation": "This shows that job creation was accepted, but does not indicate that execution later failed."
+        "text": "[\"Failed\", \"Completed\"]",
+        "explanation": "Jobs that ended due to an execution error and jobs that completed successfully are notified. Jobs for which the stop operation has completed are excluded."
       },
       {
         "id": "B",
-        "text": "Use a scheduled EventBridge rule to send a notification to SNS every morning regardless of the job state.",
-        "explanation": "This sends a notification at a scheduled time but has no condition that reacts only to failures."
+        "text": "[\"Failed\", \"Stopping\"]",
+        "explanation": "This matches execution errors and jobs whose stop operation is in progress. A job that is still stopping is not yet ready to be considered for rerunning."
       },
       {
         "id": "C",
-        "text": "Monitor the creation event for the S3 output file produced on success and send a failure notification when the file appears.",
-        "explanation": "Creation of the success output file does not indicate a failed state."
+        "text": "[\"Completed\", \"Stopped\"]",
+        "explanation": "This matches jobs whose stop operation has completed and jobs that completed successfully. Jobs that ended due to an execution error are missed."
       },
       {
         "id": "D",
-        "text": "Select SageMaker Processing Job State Change events whose ProcessingJobStatus is Failed and route them to an SNS topic.",
-        "explanation": "This uses state changes of the running job, independently of the API acceptance result, to send the notification."
+        "text": "[\"Failed\", \"Stopped\"]",
+        "explanation": "This matches jobs that ended due to an execution error and jobs for which the stop operation has completed. No notification is sent from this rule to the SNS topic while a stop operation is in progress or when a job completes successfully."
       }
     ],
     "correct": [
@@ -5897,8 +5897,8 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker sends processing job state changes to EventBridge. ProcessingJobStatus in the event details can be used to filter execution failures.",
-      "concept": "Failure state events for SageMaker Processing"
+      "reason": "In EventBridge, when an event value matches any of the values listed in an array for the same field, it is included in the notification target. Distinguish Stopping, which means that stopping has started, from Stopped, which means that stopping has completed.",
+      "concept": "Event patterns for identifying execution errors and completed stops in SageMaker Processing"
     },
     "categoryLabel": "Monitoring, maintenance, and security of ML solutions",
     "examDomainLabel": "Monitoring, maintenance, and security of ML solutions",

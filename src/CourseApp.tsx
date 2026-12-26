@@ -13,6 +13,7 @@ import { QuestionTranslationNotice } from './QuestionTranslationNotice';
 import { SiteAdLayout } from './SiteAd';
 import { useCourseBanks } from './useCourseBanks';
 import { useCourseProgress } from './useCourseProgress';
+import './questionText.css';
 
 export function CourseApp({ id, name, course }: { id: string; name: string; course: Course }) {
   const { t } = usePreferences();

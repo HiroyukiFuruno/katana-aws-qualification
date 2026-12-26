@@ -8,20 +8,22 @@
 - selection: first ten mock IDs not present in the existing CLF review documents; `questions.json` was treated as a different bank and was not mixed in.
 - all ten IDs are revision 1. Every locale was read for prompt, every choice text/explanation, correct answer, and learning.reason/concept.
 
+2026年12月26日更新。以下の配信ファイル・各設問のハッシュは校正後の現行版を示す。設問ID・版・正答・選択肢本文の一致を照合した。以前の監査原本とハッシュは同名の台帳と圧縮保存した原稿に残した。
+
 ## Current asset SHA-256
 
 | locale | SHA-256 |
 |---|---|
-| ja | `ca7fb7453eb3a79a42788690adfdfc0bf020791c22c783cdb533e2dc5d6ec6f8` |
-| en | `9148f831b5106c15d3efa04f1bc3b89e231e2b4bfe9bae4d19e5a66184512e1e` |
-| de | `4af5ecd193f67ae851cfcfcded11c9d024f3417f15997538c73bdddb24b237bb` |
-| es | `ac216aa3095a8e125bfe405b16d78beff96aedbb7d6c7fbf6c75f87fdf008ce1` |
-| fr | `bf97204b98d11cf33a847030133e900e0bdcf9ea86ba43cc914c37a07400a07d` |
-| it | `c2f928d86d176254e0b0ee090e38afc539279cc0308db6b1fdbe69e529c6aa03` |
-| ko | `a534f12462fc533bf5211860530be316b5acc2ef60b9cb3bd266177dfe8f3d85` |
-| pt | `9f850b5cd2d337ca3b8da7fd6224761a236fa6540e31135a273b0de4dfb61b3c` |
-| zh-CN | `3759eeb0660b88258421edb8fb1a0e21e832794af8c7d0a12999cc8c83ab71f1` |
-| zh-TW | `16b629f0ae8637ad4790b8e7603432513960ac65a43b7f7955fb51e0ac46c3d9` |
+| ja | `6d5a6578954d682e4d83795184a5660015208fafe8cf9955d80ba3e89e1bb723` |
+| en | `9cb765d5f26b595ef477cb1721b83f6e485eacbdbd4848fac88a64f2815c880a` |
+| de | `be0cbf2b172011ce3a34d41e1de8ed4a0709f6fe3f55704607beb695acb60ac1` |
+| es | `abe9fa7c487243ee6f2190d87a72391083ffcaaf4c4614e96140a1587cc59129` |
+| fr | `fce656a471f818ac15df77833e6f38c527c2c7fa51c943305c884a43c11966bc` |
+| it | `71af8ea717bed679eef77b934cc60e1a98ae0e20f2667bba02af6b4c4b7a1370` |
+| ko | `0b0907e6e827f3bcac5669ff24918c144681c7229e49bf41d7ef358683e61974` |
+| pt | `8b1e3d393b6fb20086e75e39120c064fea579260c7bf92ffa1ab15c9ee313077` |
+| zh-CN | `9192144897642c67d79aad66214178dbe37908622cfcc5ec3b7fd853fbc5d179` |
+| zh-TW | `56d4ed877d2139c854d99f026e4729b148c08a40b79ecede1b899d81003da997` |
 
 ## ID-by-ID result
 
@@ -31,7 +33,7 @@ The question digest below is SHA-256 of the current locale question object after
 
 Boundary read in all ten locales: data-residency requirement and service availability are the two mandatory filters; IAM-password limits and CloudFront proximity are not substitutes. The translations preserve the distinction between required constraints and optional latency/cost considerations. AWS direct fact: Region selection considers available services and regulatory/data-residency requirements. Source: https://docs.aws.amazon.com/whitepapers/latest/establishing-your-cloud-foundation-on-aws/get-started-cloud-services.html
 
-Question SHA: `ja:f95fb3791de76a1b9bad2e5b0b87871d00146c67031b01280bbffcb8872c4c50 en:df938e3e27a05b6989a1827f5481b873d5ef5c1a57b20e2cc8f546eb6414eb4c de:dde88057275b9af50cfcf4c1656055d4946320091c24a273076e1c2403065c40 es:721850d34cd2795e763aa17a89ed58b6c774b76ad7ca2dafb7a78b36cdcd9537 fr:e048b6dfe54bf919b0e42dd9381db91ba688bad97331a957d29c7983c6a3f709 it:58b1a08806a65feeeabb30a793600f4f81999ff2ff4cc19fc888ce9b571ec905 ko:05c4f50965424e296e1a86560da70760ad47ef8a8d7399abeab6374c464978ec pt:ca5ac0bb2c9ab4a37e939da0af7bfb2b040fa75bd580790a2160fa0beef1422b zh-CN:fdd3fbbd17f4d8d8e9682bed67b6fe3184ac3525452117b2da2dac2d54eaeec1 zh-TW:28adda3eb7a153fa4f57c6fd1983b2ee603e28f7032cd5c59b226fd1d2b12f75`
+Question SHA: `ja:0169217207cbd51b3e1007b568322baa61d5ddeae41c566118a9e9d14fad971c en:df938e3e27a05b6989a1827f5481b873d5ef5c1a57b20e2cc8f546eb6414eb4c de:dde88057275b9af50cfcf4c1656055d4946320091c24a273076e1c2403065c40 es:721850d34cd2795e763aa17a89ed58b6c774b76ad7ca2dafb7a78b36cdcd9537 fr:e048b6dfe54bf919b0e42dd9381db91ba688bad97331a957d29c7983c6a3f709 it:58b1a08806a65feeeabb30a793600f4f81999ff2ff4cc19fc888ce9b571ec905 ko:05c4f50965424e296e1a86560da70760ad47ef8a8d7399abeab6374c464978ec pt:ca5ac0bb2c9ab4a37e939da0af7bfb2b040fa75bd580790a2160fa0beef1422b zh-CN:fdd3fbbd17f4d8d8e9682bed67b6fe3184ac3525452117b2da2dac2d54eaeec1 zh-TW:28adda3eb7a153fa4f57c6fd1983b2ee603e28f7032cd5c59b226fd1d2b12f75`
 
 ### `clf-c02-concept01-008` — correct C — PASS
 
@@ -67,19 +69,19 @@ Question SHA: `ja:a906631a0b4205f7e87b2cb743f54ba7cb5aa8e8269b4912d884a12f56f673
 
 All locales preserve the operational-excellence boundary: small reversible changes, automation, and learning from events belong to Operational Excellence, not performance, cost, or sustainability. AWS direct fact: the pillar covers preparing, operating, evolving, and continuous improvement. Source: https://docs.aws.amazon.com/wellarchitected/latest/framework/operational-excellence.html
 
-Question SHA: `ja:af634a5231827cb54b9d093aeed7297b85326f7b5ffb36b4edf3655648aacca7 en:798fe94e270627c39d4ac35b90f916dba45988f15bcfba028d8cbedd931aa25f de:bd952c9c07e8601bab843798ba59aea1ab64f2ec293f6da44b91a15e984b14a5 es:8a1d8991a113fc9325ce66b0052171250e6ccb853a14fb7ebe9b113227914981 fr:aa5e0473c7d96e4dd3de1026f3d24bcd60ca54c1a1c1f5f1ca5cc9626f4837b9 it:28936a1614437d5caf86a0d17f29a68245532be702dd128686108d020680a232 ko:b6d30f86a082de0a6f5ee6f5d4c5ddc647f8b2518a872965bd85fbdc6175730c pt:837c9169d22e25a4768b03ed5d1b605134d4cfa9db77aa51683a905090ae1d95 zh-CN:099f81aa1451311040e202155ace3110b4a3cd0d9d9723182050a13d0060d000 zh-TW:71ae379a112d8d945bc8fb377ee65aa3389fe57019096cc8b11ccf4dd19571ad`
+Question SHA: `ja:224d224d1c7a0d6ef620bfdd1f2df260e57276209fe38a0dc8fc2ae3bace78b3 en:5ad1a2057815a947cc67d4d15ece67fb07b447b6b1b7d6e2bbda30b9a019f1d5 de:9d8f10ed87cb6258911569e7b83ac43b4bbd8062c09be16fd2e457ba92ec9b9b es:3d237a4466590a03c4962186703ae08067755b990c5e077ef2d05187289f8b98 fr:06212102280cc43f3d5c8a454e541f95753cd47f336b03f4ab8260f6a569577e it:f260e0c4b7086266e098c3da9fcf46f68bac38e3c7d3be3cc815c7d1c3f4d1b2 ko:6ec268c2c1df5e07fde46ef40d53b4f5c4ae60962d109e9b9985a300c52677cf pt:e757dd5105512854908e0568a060879142fb917726e664e62bf43dee202121d4 zh-CN:1361a0d31eb5335bff0e70a0f8128e056bdec60d7afc013752a31550991bef41 zh-TW:b74df774578a14c594bab691f9cdb796d21e2b08dfd556b70bad07c350f8e6fa`
 
 ### `clf-c02-concept01-agent-002` — correct B — PASS
 
 All locales preserve the People perspective boundary: employee roles, skills, training, and organizational collaboration are People; Platform is cloud foundation. AWS direct fact: the People perspective covers culture, structure, leadership, workforce, roles, skills, and training. Source: https://docs.aws.amazon.com/whitepapers/latest/overview-aws-cloud-adoption-framework/people-perspective.html
 
-Question SHA: `ja:0bae979840addafd33ebc2c205b6b1f63dc9a972a8431f968e5f085f22702562 en:d8d957e5ff3bdf271b53fdecee39fc57ada449cfddcbb2944994968d8660651b de:27f65f44193b23c1430ee9b49af5b149d1f51276ee3750cad761a2437dc527a7 es:bfd2b93d27ab43332f40b250e29e5a8cd79803edc36719b3843b8e382517de99 fr:8d39ae8052eaafeea61d1856bdde5b41843ded63104591c63ac847a548553ab2 it:a0300f60a3241e8ba54a826d2257e33619ebe2c1ad6838dd0cfd6e8b97e929b5 ko:09f7821766c4b5f9ba9fce75259ef7b759b43712cff3d14620a632a323edb079 pt:6629335c399da747c14a916cc14dcbeb89d0c441e72404b4c5f2b14954188a52 zh-CN:1f2685f4cbed3a4f87a18c403de484a5919e967417fbeb71b260121b5662b917 zh-TW:2f3c366ce9899237fd2a984f5872c36e6a4d57d2e6604069e2d6c50ebcbb561c`
+Question SHA: `ja:2c3243bf426f6649745245fd356004283ebaa53e8671c0e64d7733cb0a4b2197 en:6add34227dcc14f0e5afb8cd790bfb447f84bb15ae3c322702d237c089db1e8d de:257e5337f2498ea3977e4f3240c727deb4d02b51b0ad0aa6f24fb020435b7866 es:82161a8d27e10d159817be8b531091b0ba9e2b02dddaa5b0a5ea77d54b581ff5 fr:7eb3d2bf95bed7cb1bc61a90de94d77d6a6760a184a9545015c06a26894f62ac it:b13ee98fe38e2f59761e137aa296e3f7a9e02d44fee47f2dbb583cbc4dc474be ko:c3042d2d381cf7f43791fbafe86dac5950a2cda28192f7955c6206da8afa896d pt:addc678c9be27f741ee32056e89010bb5db7f5f0b88def92385a329fdb7e3f9b zh-CN:41a9b553ff11a302ae7fb38427f0bc3f2e7a4ed8ba47730e9f7b2cc15f5f2b8e zh-TW:abca1015820932f93085b6988b96dccaf6c744b08c4a06c79a5b9ba9dea77f66`
 
 ### `clf-c02-concept01-agent-003` — correct D — PASS
 
 All locales preserve economies of scale versus fixed capital expenditure and vertical scaling: aggregated provider demand lowers unit cost. AWS direct fact: aggregation across many customers produces lower variable cost. Source: https://docs.aws.amazon.com/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html
 
-Question SHA: `ja:122a50a77901862367238675b83cfc05c0fac12d454ce085367e4fc6f6249cf0 en:f18fd8b3a71a4d6ef1d6c9aa96bdcba8a0888a2628f1a5892e527cecb72b6e56 de:0ea6ee66789b01f553099907f015a9ea1643609fda3240183ee86071938b6eb0 es:fdeaf551316f512fd62c7077ec856396570c3bccf8966897e0070c85ef71d460 fr:796153bea447b39cbc62e1b9f92d80d02b3d390c9565e26ebe969b646701069c it:fe45a9a71af145a2e7a4aee746c8f049a2e59f0161ad3dc648d17a29a77cc4be ko:9be1b2d733f47f997c74b38cf21a448414370a2dd9125a35957979724e02b8be pt:7194e07a75cea76c35d3e8b167ff4ec6451e2c0b0bb55494986ac78a8e38cb54 zh-CN:11136d283ee256e03e62de5525b7206223559c54dcac8b1fc8ae7b5ed6e33a8e zh-TW:f50345491977bf663aea1c45340081b10260ebf55cf869b5dddd844d88ed7d21`
+Question SHA: `ja:6b033e7011dd243d4f5a8056bcc02c522a015a4dd7995efd3d7faf3ba0d2a18f en:62f456225778f9d0b27ab0f11e6ba3c1b04ef1424ff9c96b5c4162c528a2b692 de:450560db1446d72054b88a6e3bac4c4c03110c72ad88fddbb19c4e5ec1f25129 es:966b2e02bece87eb3fd42b1b14225ba9baa74a91138c5725ac4ad3f6f2cd6574 fr:210a6bf934751ed36353565c2193d36dc203eef67400548b85675a751a8ec3f7 it:dde95b1ddab95aba7efbbaf917bb5e72f7f7a41c5f3106fc3b54b6ebd2f3fd38 ko:6af0eacfb71743b9cc26bb5789af67fe183b0bcc7943439b7cf65afad110c759 pt:c88b4cb6a8eff8b1bf3fcc3e9a7992d966b188272be2e98d589852222ac34193 zh-CN:3fd59a9f7f252c13450871e06accda6fdfc04c3f294939150707337f7aa9d2bf zh-TW:07eb37fac58f25ec04506f7b3f4e64a395ee71459e57fbc45aa833dc6c463317`
 
 ### `clf-c02-sec01-001` — correct B — PASS
 

@@ -57,16 +57,16 @@ test('Private CA short-lived guide resolves to its current canonical page', () =
 
 test('Private CA alias leaves current and historical asset bytes unchanged', async () => {
   const expected = {
-    ja: 'aca056dedc16c90cf0a2ebc3f17b3e0424b7229b5bffb6337fd1d243e7e8abd3',
-    en: '9a042019f6afa14cdfca422c81bd0f4f1101c32755fa48a6077771e294abb7b5',
-    de: '8b1f78df630ce420dc28c5c7a69afae0486a3b5b13596b7bd06f1a2adae56b36',
-    es: '597a1505f1e1513f50a554ecd6eda605db77e1ef142687aeb771759bd8b7887d',
-    fr: 'a8eb192961d0980c9c0afa8080c96be6c635add03c6694d2cfd1f7016270eebc',
-    it: 'fae3fa3466f554ef6bdaa0d1674cff42f57eeb10a7591a2fff7cc03476a1fb30',
-    ko: '34f110cb88b5e1b96db94db76c378bb55a0aab913642b3935e692bca06007c06',
-    pt: 'e5953eae71f9d8ceac6a541778ff2d20e49f38c4f13701321192e7820ee93fc5',
-    'zh-CN': '3c7c89475cc8ab5c5d83e40f8998421f1ab1a6a25a13dd0b6d8ec87e1d7eca54',
-    'zh-TW': '2c9ef3f932f774c7a67a904679a4d5ec67a77489daf2db5e8975f4a792ae65ab',
+    ja: '08363011a7f55b032c915cf846a446cb5cce72f90c2c94e1070d210aee70bc52',
+    en: '45f6d98739cdb9b9fc9e5c402344799f34d66c9d822b092bcbd3acada4629953',
+    de: 'f40a0c8f11b27376d5dbf2b71e673c713e689305763fd27b91fc6ec8e423245f',
+    es: '904579ede4604aa5200f444abaf89be417a9f1cd51c9e24777040bff43e0fa23',
+    fr: 'ac5eebbd63307bd80f74de3882b7ed9dd44b1235a1fab846765325636e2029cb',
+    it: 'c19e2c44001e9b9029b2321ba971618e48d52b27c8294007d3b37aa448cb586e',
+    ko: '4cc9f210c464117c4702afcfc91f755aebd1aa1736a9fc751ad2f60a800dbfaa',
+    pt: '3ff8c431d63ca8dfeef6d2310e266f7c1c9f899ba1c756b6e3395f7890029b10',
+    'zh-CN': 'de82c5f418be0672cddef39860ef976ec007b78ccab3918d0ae37279302814df',
+    'zh-TW': '7bb1b81576659e8423b97ac73360b02d14cbb2346d89aad8ae288abc29b01787',
   } as const;
   for (const [locale, sha] of Object.entries(expected)) {
     const path =

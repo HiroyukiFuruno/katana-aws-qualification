@@ -6184,33 +6184,33 @@
   },
   {
     "id": "aip-c01-d4-018",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-batch-job-eventbridge-completion",
     "title": "バッチ推論の完了をポーリングせず連携する",
-    "prompt": "Batch inferenceの夜間ジョブ完了後に、出力を取り込むワークフローを開始したい。短い間隔でジョブ状態を繰り返し問い合わせずに実装する方法はどれか。",
+    "prompt": "Amazon Bedrock のバッチ推論ジョブを毎晩実行している。出力を取り込む処理は、そのジョブが正常完了したときにだけ開始する。状態を繰り返し問い合わせず、別のジョブの完了にも反応しないようにする。EventBridge ルールで、対象ジョブの ARN に加えて何を照合するか。",
     "choices": [
       {
         "id": "A",
-        "text": "クライアントを夜通しストリーミング接続する。",
-        "explanation": "Batch inferenceは対話ストリーミングジョブではない。"
+        "text": "Batch Inference Job State Change で状態を Failed に絞る。",
+        "explanation": "対象はバッチ推論だが、失敗したジョブに対する通知や復旧処理向けの条件である。"
       },
       {
         "id": "B",
-        "text": "出力S3バケットを削除して再作成する。",
-        "explanation": "完了検出にならない。"
+        "text": "Model Customization Job State Change で状態を Completed に絞る。",
+        "explanation": "モデルのカスタマイズが完了したときのイベントであり、バッチ推論の完了ではない。"
       },
       {
         "id": "C",
-        "text": "Amazon EventBridgeでBatch inferenceジョブの状態変更イベントを受け、完了時に後続処理を起動する。",
-        "explanation": "Bedrockはジョブ状態変更の通知にEventBridgeを利用できる。"
+        "text": "Batch Inference Job State Change で状態を Completed に絞る。",
+        "explanation": "対象ジョブの状態変更から完了だけを選んで、出力の取り込み処理を開始できる。"
       },
       {
         "id": "D",
-        "text": "入力JSONLを毎分再送する。",
-        "explanation": "重複処理を生む。"
+        "text": "Batch Inference Job State Change で状態を指定しない。",
+        "explanation": "開始や失敗など、完了以外の状態変更にも反応するため、出力が揃う前に処理を開始する可能性がある。"
       }
     ],
     "correct": [
@@ -6221,7 +6221,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Batch inferenceはEventBridgeでジョブ完了・状態変更通知を受けられる。",
+      "reason": "ジョブの種類と完了状態の両方をイベントパターンで指定する。対象のバッチ推論ジョブが完了したことを通知から判定でき、定期的な状態の問い合わせは不要になる。",
       "concept": "イベント駆動のBatch inference後処理"
     }
   },
@@ -7467,33 +7467,33 @@
   },
   {
     "id": "aip-c01-d1-067",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-processing-propertyfile-contract",
     "title": "前処理の検査結果を後続条件へ渡す",
-    "prompt": "Processingジョブが生成した品質検査JSONの値により、後続のパイプライン工程を実行するか決めたい。ファイル本文を手作業で解析せず、パイプラインの条件として参照する適切な方法はどれか。",
+    "prompt": "SageMaker Pipelines の Processing ステップが、evaluation という出力に report.json を生成する。ファイルには metrics 直下の数値 score がある。出力の場所を固定せず、後続の ConditionStep でこの値をしきい値と比べたい。どの設定が適切か。",
     "choices": [
       {
         "id": "A",
-        "text": "ProcessingOutputのPropertyFileを定義し、ConditionStepからそのJSONプロパティを参照する。",
-        "explanation": "PropertyFileで処理出力JSONをパイプラインの条件式へ公開できる。"
+        "text": "PropertyFile の出力名を evaluation とし、JsonGet で metrics.score を読む。",
+        "explanation": "出力名を処理ステップと対応させ、JSON 内の数値までパスをたどって条件に使える。"
       },
       {
         "id": "B",
-        "text": "検査JSONをコンテナの/tmpだけへ残す。",
-        "explanation": "後続ステップの契約として参照できない。"
+        "text": "PropertyFile の出力名を evaluation とし、JsonGet で metrics を読む。",
+        "explanation": "正しい出力を参照できるが、取得する対象は数値を含むオブジェクト全体になる。"
       },
       {
         "id": "C",
-        "text": "CloudWatch Logsの画面を人手で読む。",
-        "explanation": "自動条件分岐にならない。"
+        "text": "PropertyFile の出力名を report.json とし、JsonGet で metrics.score を読む。",
+        "explanation": "ファイル名は path に指定する。処理ステップの出力名と一致しないため、対象を正しく参照できない。"
       },
       {
         "id": "D",
-        "text": "モデル出力を短くする。",
-        "explanation": "前処理検査値の受け渡しと無関係である。"
+        "text": "PropertyFile の出力名を evaluation とし、JsonGet で score を読む。",
+        "explanation": "最上位に score がある場合の指定であり、今回のように metrics の下にある値を取得できない。"
       }
     ],
     "correct": [
@@ -7504,7 +7504,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker PipelinesはPropertyFileでProcessing出力のJSONをConditionStepなどから参照できる。",
+      "reason": "PropertyFile では出力名とファイルのパスを区別する。evaluation の report.json を登録し、JsonGet で metrics.score を取り出して条件式に渡す。",
       "concept": "Processing品質結果を用いるパイプライン条件契約"
     }
   },
@@ -9604,33 +9604,33 @@
   },
   {
     "id": "aip-c01-d5-019",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-sagemaker-container-health-endpoint",
     "title": "推論コンテナのヘルスチェック失敗を切り分ける",
-    "prompt": "SageMakerエンドポイントの新しい推論コンテナは、推論処理はできるがデプロイ中にUnhealthyとなる。コンテナ契約の最初の確認として最も適切なのはどれか。",
+    "prompt": "SageMaker のリアルタイム推論用コンテナは、推論の単体テストに成功している。配備中にヘルスチェックが失敗するため、コンテナが待ち受けるポートと、モデルの準備状態を返すパスを確認する。どの組み合わせが SageMaker の契約に合うか。",
     "choices": [
       {
         "id": "A",
-        "text": "モデルのtemperatureを変更する。",
-        "explanation": "コンテナのHTTPヘルス契約を直さない。"
+        "text": "ポート 8080 の /invocations で応答を確かめる。",
+        "explanation": "推論要求を処理するパスである。推論が成功しても、ヘルスチェックへの応答は別に確認する必要がある。"
       },
       {
         "id": "B",
-        "text": "コンテナが/pingヘルスチェックと/invocations推論要求を指定のHTTP契約で処理できることを確認する。",
-        "explanation": "SageMaker推論コンテナはpingとinvocationsの要求を処理する必要がある。"
+        "text": "ポート 8080 の /ping で応答を確かめる。",
+        "explanation": "SageMaker がコンテナの準備状態を調べるパスと、コンテナが待ち受けるポートが両方とも合う。"
       },
       {
         "id": "C",
-        "text": "評価用S3バケットのCORSを有効にする。",
-        "explanation": "エンドポイントコンテナのヘルスと無関係である。"
+        "text": "ポート 443 の /ping で応答を確かめる。",
+        "explanation": "パスは合っているが、外部からの HTTPS 接続で一般的なポートとコンテナの待ち受けポートは異なる。"
       },
       {
         "id": "D",
-        "text": "CloudTrailの保持期間を延ばす。",
-        "explanation": "ヘルスチェックを成功させない。"
+        "text": "ポート 443 の /invocations で応答を確かめる。",
+        "explanation": "推論用のパスを調べており、コンテナの待ち受けポートにも合わない。"
       }
     ],
     "correct": [
@@ -9641,7 +9641,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker推論コンテナは/pingと/invocationsエンドポイントの契約を実装する。",
+      "reason": "コンテナはポート 8080 で待ち受ける。推論を処理する /invocations と、ヘルスチェックに応答する /ping はそれぞれ検証する。",
       "concept": "SageMaker推論コンテナのヘルス・呼び出し契約テスト"
     }
   },
@@ -15173,33 +15173,33 @@
   },
   {
     "id": "aip-c01-d3-064",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-agent-knowledge-base-access",
     "title": "Agentの参照知識を承認済みKBに限定する",
-    "prompt": "Agentが業務回答に使う検索知識を承認済みKnowledge Baseだけに限定する最適な設計はどれか。",
+    "prompt": "既存の Amazon Bedrock Agents Classic エージェントに、社内向けと一般向けのナレッジベースを関連付けている。一般向けの資料だけが顧客対応用として承認された。社内向けの資料は他のエージェントで引き続き使う。このエージェントでの検索対象を制限する変更はどれか。",
     "choices": [
       {
         "id": "A",
-        "text": "プロンプトで推測させる",
-        "explanation": "検索範囲を強制しない。"
+        "text": "両方の関連付けを維持し、一般向けの説明に優先利用と記す。",
+        "explanation": "使い分けの指針を示しても、社内向けの資料を検索できる状態が残る。"
       },
       {
         "id": "B",
-        "text": "Agentへ承認済みKnowledge Baseだけを関連付ける",
-        "explanation": "Agentの検索対象を明示的に制限できる。"
+        "text": "一般向けだけを有効にし、社内向けの関連付けを無効にする。",
+        "explanation": "顧客対応の検索先を承認済みの資料に限定し、他のエージェントでの社内向け資料の利用を維持できる。"
       },
       {
         "id": "C",
-        "text": "全KBを関連付ける",
-        "explanation": "未承認知識も参照する。"
+        "text": "社内向けだけを有効にし、一般向けの関連付けを無効にする。",
+        "explanation": "検索先は一つになるが、顧客対応に使える資料と社内向けの資料が逆である。"
       },
       {
         "id": "D",
-        "text": "ログを無効化する",
-        "explanation": "ログの設定を変えても、エージェントが参照できるナレッジベースは制限されない。"
+        "text": "両方の関連付けを無効にし、検索を使わずに応答させる。",
+        "explanation": "社内向けの検索を止められるが、承認済みの一般向け資料も参照できなくなる。"
       }
     ],
     "correct": [
@@ -15210,7 +15210,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "検索根拠の承認範囲を制御する。",
+      "reason": "説明文で参照の優先度を伝えるだけでは、検索できる範囲を限定できない。対象エージェントで承認済みの関連付けだけを有効にする。",
       "concept": "Agent KB scope"
     }
   },

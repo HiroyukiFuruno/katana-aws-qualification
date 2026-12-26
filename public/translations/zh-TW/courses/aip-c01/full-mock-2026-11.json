@@ -6748,33 +6748,33 @@
   },
   {
     "id": "aip-c01-d4-018",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-batch-job-eventbridge-completion",
     "title": "不需輪詢即可觸發批次推論後續流程",
-    "prompt": "夜間 Batch inference 任務完成後，你想啟動一個匯入其輸出的工作流程。如何在不以短間隔反覆查詢任務狀態的情況下實作？",
+    "prompt": "Amazon Bedrock 的批次推論工作每天晚上執行。只有在該工作成功完成時，才開始處理其輸出。為避免重複查詢狀態，並避免對其他工作的完成做出反應，EventBridge 規則除了比對目標工作的 ARN 外，還應比對什麼？",
     "choices": [
       {
         "id": "A",
-        "text": "讓用戶端整夜維持串流連線。",
-        "explanation": "Batch inference 不是互動式串流任務。"
+        "text": "將 Batch Inference Job State Change 的狀態限制為 Failed。",
+        "explanation": "目標是批次推論，但此條件適用於針對失敗工作的通知或復原處理。"
       },
       {
         "id": "B",
-        "text": "刪除並重新建立輸出 S3 儲存貯體。",
-        "explanation": "這無法偵測任務是否完成。"
+        "text": "將 Model Customization Job State Change 的狀態限制為 Completed。",
+        "explanation": "此事件表示模型自訂已完成，而不是批次推論已完成。"
       },
       {
         "id": "C",
-        "text": "透過 Amazon EventBridge 接收 Batch inference 任務的狀態變更事件，並在任務完成時啟動後續處理。",
-        "explanation": "Bedrock 可使用 EventBridge 發出任務狀態變更通知。"
+        "text": "將 Batch Inference Job State Change 的狀態限制為 Completed。",
+        "explanation": "在目標工作的狀態變更中只選取 Completed，即可啟動輸出處理流程。"
       },
       {
         "id": "D",
-        "text": "每分鐘重新傳送輸入 JSONL。",
-        "explanation": "這會造成重複處理。"
+        "text": "不為 Batch Inference Job State Change 指定狀態。",
+        "explanation": "規則也會對啟動或失敗等非完成狀態變更做出反應，因此可能在輸出準備好之前就開始處理。"
       }
     ],
     "correct": [
@@ -6785,7 +6785,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Batch inference 可透過 EventBridge 接收任務完成和狀態變更通知。",
+      "reason": "在事件模式中同時指定工作類型和 Completed 狀態。如此可根據通知判斷目標批次推論工作已完成，無需定期查詢狀態。",
       "concept": "以事件驅動 Batch inference 的後處理"
     },
     "categoryLabel": "生成式 AI 應用的營運效率與最佳化",
@@ -8147,33 +8147,33 @@
   },
   {
     "id": "aip-c01-d1-067",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-processing-propertyfile-contract",
     "title": "將前處理檢查結果傳遞給後續條件",
-    "prompt": "你想根據 Processing 工作產生的品質檢查 JSON 檔案中的值，決定是否執行後續管道步驟。哪種方法可讓你在管道條件中參照這些值，而不必手動剖析檔案內容？",
+    "prompt": "SageMaker Pipelines 的 Processing 步驟會在名為 evaluation 的輸出中產生 report.json。該檔案在 metrics 下直接包含數值 score。若不固定輸出位置，想在後續的 ConditionStep 中將此值與閾值進行比較，應採用哪種設定？",
     "choices": [
       {
         "id": "A",
-        "text": "在 ProcessingOutput 中定義 PropertyFile，並從 ConditionStep 參照其中的 JSON 屬性。",
-        "explanation": "PropertyFile 可將處理輸出的 JSON 提供給管道條件使用。"
+        "text": "將 PropertyFile 的輸出名稱設為 evaluation，並使用 JsonGet 讀取 metrics.score。",
+        "explanation": "輸出名稱與 Processing 步驟對應，並沿 JSON 路徑讀取到數值，因此可以在條件中使用。"
       },
       {
         "id": "B",
-        "text": "只將檢查 JSON 留在容器的 /tmp 中。",
-        "explanation": "後續步驟無法將它當作管道契約的一部分來參照。"
+        "text": "將 PropertyFile 的輸出名稱設為 evaluation，並使用 JsonGet 讀取 metrics。",
+        "explanation": "可以參照正確的輸出，但取得的是包含數值的整個物件。"
       },
       {
         "id": "C",
-        "text": "人工查看 CloudWatch Logs 主控台。",
-        "explanation": "這無法實現自動條件分支。"
+        "text": "將 PropertyFile 的輸出名稱設為 report.json，並使用 JsonGet 讀取 metrics.score。",
+        "explanation": "檔案名稱應在 path 中指定。由於它與 Processing 步驟的輸出名稱不一致，因此無法正確參照目標。"
       },
       {
         "id": "D",
-        "text": "縮短模型輸出。",
-        "explanation": "這與將前處理檢查值傳遞給後續步驟無關。"
+        "text": "將 PropertyFile 的輸出名稱設為 evaluation，並使用 JsonGet 讀取 score。",
+        "explanation": "這是指定頂層 score 的方式，無法取得本例中位於 metrics 下的值。"
       }
     ],
     "correct": [
@@ -8184,7 +8184,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelines 可透過 PropertyFile，在 ConditionStep 等步驟中參照 Processing 輸出的 JSON。",
+      "reason": "PropertyFile 區分輸出名稱與檔案路徑。將 report.json 登錄為 evaluation，然後使用 JsonGet 取得 metrics.score，並將其傳遞給條件運算式。",
       "concept": "使用 Processing 品質檢查結果的管道條件契約"
     },
     "categoryLabel": "基礎模型整合、資料管理與合規",
@@ -10480,33 +10480,33 @@
   },
   {
     "id": "aip-c01-d5-019",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-sagemaker-container-health-endpoint",
-    "title": "排查推論容器的運作狀態檢查失敗",
-    "prompt": "SageMaker 端點的新推論容器能處理推論，但在部署期間會變成 Unhealthy。首先檢查容器契約的哪一項最適當？",
+    "title": "排查推論容器的健康狀態檢查失敗",
+    "prompt": "用於 SageMaker 即時推論的容器已通過推論單元測試。由於部署期間健康狀態檢查失敗，需要確認容器監聽的連接埠，以及回傳模型就緒狀態的路徑。哪種組合符合 SageMaker 契約？",
     "choices": [
       {
         "id": "A",
-        "text": "變更模型的 temperature。",
-        "explanation": "這無法修正容器的 HTTP 運作狀態檢查契約。"
+        "text": "在連接埠 8080 的 /invocations 上檢查回應。",
+        "explanation": "這是處理推論要求的路徑。即使推論成功，也必須另外檢查健康狀態檢查的回應。"
       },
       {
         "id": "B",
-        "text": "確認容器能否依照指定的 HTTP 契約處理 /ping 運作狀態檢查與 /invocations 推論請求。",
-        "explanation": "SageMaker 推論容器必須處理 ping 和 invocations 請求。"
+        "text": "在連接埠 8080 的 /ping 上檢查回應。",
+        "explanation": "SageMaker 用來檢查容器就緒狀態的路徑，以及容器監聽的連接埠都正確。"
       },
       {
         "id": "C",
-        "text": "為評估用 S3 儲存貯體啟用 CORS。",
-        "explanation": "這與端點容器的運作狀態無關。"
+        "text": "在連接埠 443 的 /ping 上檢查回應。",
+        "explanation": "路徑正確，但外部 HTTPS 連線通常使用的連接埠不同於容器監聽的連接埠。"
       },
       {
         "id": "D",
-        "text": "延長 CloudTrail 的保留期間。",
-        "explanation": "這不會讓運作狀態檢查成功。"
+        "text": "在連接埠 443 的 /invocations 上檢查回應。",
+        "explanation": "此設定檢查的是推論路徑，而且容器監聽的連接埠也不正確。"
       }
     ],
     "correct": [
@@ -10517,7 +10517,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker 推論容器必須實作 /ping 和 /invocations 端點契約。",
+      "reason": "容器在連接埠 8080 上監聽。/invocations 用於處理推論，而 /ping 用於回應健康狀態檢查，因此應分別驗證。",
       "concept": "測試 SageMaker 推論容器的運作狀態與呼叫契約"
     },
     "categoryLabel": "測試、驗證與疑難排解",
@@ -16557,33 +16557,33 @@
   },
   {
     "id": "aip-c01-d3-064",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-agent-knowledge-base-access",
     "title": "將 Agent 的參考知識限定為已核准的知識庫",
-    "prompt": "哪種設計最適合將 Agent 用於業務答覆的檢索知識限定為已核准的 Knowledge Base？",
+    "prompt": "現有的 Amazon Bedrock Agents Classic 代理程式已與內部知識庫和公開知識庫建立關聯。只有公開資料獲准用於客戶支援。內部資料會繼續由其他代理程式使用。應進行哪項變更，才能限制此代理程式的搜尋範圍？",
     "choices": [
       {
         "id": "A",
-        "text": "讓 Agent 根據提示詞自行推論",
-        "explanation": "這無法強制限定檢索範圍。"
+        "text": "保留兩個關聯，並註明應優先使用公開資料。",
+        "explanation": "即使提供使用指引，內部資料仍會處於可搜尋狀態。"
       },
       {
         "id": "B",
-        "text": "僅將已核准的 Knowledge Base 與 Agent 建立關聯",
-        "explanation": "這可以明確限制 Agent 的檢索範圍。"
+        "text": "只啟用公開知識庫，並停用與內部知識庫的關聯。",
+        "explanation": "這會將客戶支援搜尋限制在已核准的資料內，同時讓其他代理程式繼續使用內部資料。"
       },
       {
         "id": "C",
-        "text": "將所有知識庫與 Agent 建立關聯",
-        "explanation": "Agent 也會參考未核准的知識。"
+        "text": "只啟用內部知識庫，並停用與公開知識庫的關聯。",
+        "explanation": "搜尋範圍雖會限制為一個知識庫，但客戶支援資料和內部資料的對象顛倒了。"
       },
       {
         "id": "D",
-        "text": "停用日誌記錄",
-        "explanation": "更改日誌設定不會限制代理可以引用的知識庫。"
+        "text": "停用兩個關聯，讓代理程式不使用搜尋來產生回應。",
+        "explanation": "這會停止搜尋內部資料，但也會使代理程式無法參考已核准的公開資料。"
       }
     ],
     "correct": [
@@ -16594,7 +16594,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "控管哪些已核准來源可作為檢索依據。",
+      "reason": "僅說明應優先參考哪個來源，無法限制可搜尋的範圍。應在目標代理程式中只啟用已核准的關聯。",
       "concept": "Agent 的知識庫範圍"
     },
     "categoryLabel": "AI 安全性、安全與治理",

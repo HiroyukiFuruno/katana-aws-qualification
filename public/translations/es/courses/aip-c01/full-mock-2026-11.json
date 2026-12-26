@@ -6748,33 +6748,33 @@
   },
   {
     "id": "aip-c01-d4-018",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-batch-job-eventbridge-completion",
     "title": "Iniciar el procesamiento posterior a la inferencia por lotes sin sondeo",
-    "prompt": "Después de que termine un trabajo nocturno de Batch inference, quieres iniciar un flujo de trabajo para incorporar su salida. ¿Cómo puedes hacerlo sin consultar repetidamente el estado del trabajo a intervalos cortos?",
+    "prompt": "Un trabajo de inferencia por lotes de Amazon Bedrock se ejecuta cada noche. El proceso que incorpora la salida debe iniciarse solo cuando ese trabajo finalice correctamente. Se debe evitar consultar el estado repetidamente y evitar que la regla responda a la finalización de otro trabajo. En la regla de EventBridge, ¿qué se debe hacer coincidir además del ARN del trabajo de destino?",
     "choices": [
       {
         "id": "A",
-        "text": "Mantener el cliente conectado a una sesión de streaming toda la noche.",
-        "explanation": "Batch inference no es un trabajo de streaming interactivo."
+        "text": "Filtrar Batch Inference Job State Change por el estado Failed.",
+        "explanation": "Se refiere a la inferencia por lotes, pero esta condición está destinada a notificaciones o procesos de recuperación para trabajos que han fallado."
       },
       {
         "id": "B",
-        "text": "Eliminar y volver a crear el bucket de salida de S3.",
-        "explanation": "Esto no detecta que el trabajo haya terminado."
+        "text": "Filtrar Model Customization Job State Change por el estado Completed.",
+        "explanation": "Este evento indica que la personalización del modelo ha finalizado, no que la inferencia por lotes haya finalizado."
       },
       {
         "id": "C",
-        "text": "Recibir eventos de cambio de estado del trabajo de Batch inference mediante Amazon EventBridge e iniciar el procesamiento posterior cuando termine el trabajo.",
-        "explanation": "Bedrock puede utilizar EventBridge para notificar los cambios de estado del trabajo."
+        "text": "Filtrar Batch Inference Job State Change por el estado Completed.",
+        "explanation": "Seleccionar únicamente el estado Completed entre los cambios de estado del trabajo de destino permite iniciar el proceso que incorpora la salida."
       },
       {
         "id": "D",
-        "text": "Volver a enviar la entrada JSONL cada minuto.",
-        "explanation": "Esto provocaría un procesamiento duplicado."
+        "text": "No especificar ningún estado para Batch Inference Job State Change.",
+        "explanation": "La regla también respondería a cambios de estado como el inicio o el fallo, por lo que el procesamiento podría comenzar antes de que la salida estuviera lista."
       }
     ],
     "correct": [
@@ -6785,7 +6785,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Batch inference puede usar EventBridge para recibir notificaciones de finalización y de cambio de estado del trabajo.",
+      "reason": "Se deben especificar en el patrón de eventos tanto el tipo de trabajo como el estado Completed. La notificación permite determinar que el trabajo de inferencia por lotes de destino ha finalizado, sin necesidad de consultar periódicamente su estado.",
       "concept": "Procesamiento posterior de Batch inference basado en eventos"
     },
     "categoryLabel": "Eficiencia operativa y optimización de aplicaciones de IA generativa",
@@ -8147,33 +8147,33 @@
   },
   {
     "id": "aip-c01-d1-067",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-processing-propertyfile-contract",
     "title": "Pasar los resultados de las comprobaciones previas a una condición posterior",
-    "prompt": "Quieres decidir si se ejecuta un paso posterior de la canalización según los valores de un archivo JSON de control de calidad generado por un trabajo de Processing. ¿Qué método permite hacer referencia a esos valores en una condición de la canalización sin analizar manualmente el contenido del archivo?",
+    "prompt": "Un paso Processing de SageMaker Pipelines genera report.json como una salida denominada evaluation. El archivo contiene un score numérico directamente bajo metrics. Sin fijar la ubicación de la salida, ¿qué configuración es adecuada para comparar este valor con un umbral en un ConditionStep posterior?",
     "choices": [
       {
         "id": "A",
-        "text": "Definir un PropertyFile en ProcessingOutput y hacer referencia a sus propiedades JSON desde un ConditionStep.",
-        "explanation": "PropertyFile expone el JSON de una salida de procesamiento para que lo utilicen las condiciones de la canalización."
+        "text": "Establecer el nombre de salida de PropertyFile en evaluation y usar JsonGet para leer metrics.score.",
+        "explanation": "El nombre de salida corresponde al paso Processing y la ruta llega hasta el valor numérico del JSON, por lo que puede usarse en la condición."
       },
       {
         "id": "B",
-        "text": "Dejar el JSON de control únicamente en /tmp del contenedor.",
-        "explanation": "Un paso posterior no puede hacer referencia a él como parte del contrato de la canalización."
+        "text": "Establecer el nombre de salida de PropertyFile en evaluation y usar JsonGet para leer metrics.",
+        "explanation": "Se puede referenciar la salida correcta, pero se recupera el objeto completo que contiene el valor numérico."
       },
       {
         "id": "C",
-        "text": "Leer manualmente la consola de CloudWatch Logs.",
-        "explanation": "Esto no permite realizar bifurcaciones condicionales automáticas."
+        "text": "Establecer el nombre de salida de PropertyFile en report.json y usar JsonGet para leer metrics.score.",
+        "explanation": "El nombre del archivo debe especificarse en la ruta. Como no coincide con el nombre de salida del paso Processing, el destino no puede referenciarse correctamente."
       },
       {
         "id": "D",
-        "text": "Acortar la salida del modelo.",
-        "explanation": "Esto no está relacionado con pasar los valores de las comprobaciones previas a un paso posterior."
+        "text": "Establecer el nombre de salida de PropertyFile en evaluation y usar JsonGet para leer score.",
+        "explanation": "Esto especifica un score en el nivel superior y no puede recuperar el valor situado bajo metrics en este caso."
       }
     ],
     "correct": [
@@ -8184,7 +8184,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMaker Pipelines permite hacer referencia al JSON de una salida de Processing mediante PropertyFile en un ConditionStep y otros pasos.",
+      "reason": "PropertyFile distingue el nombre de la salida de la ruta del archivo. Registrar evaluation para report.json y usar JsonGet para recuperar metrics.score y pasarlo a la expresión de condición.",
       "concept": "Contrato de condición de canalización basado en resultados de calidad de Processing"
     },
     "categoryLabel": "Integración de modelos fundacionales, administración de datos y conformidad",
@@ -10480,33 +10480,33 @@
   },
   {
     "id": "aip-c01-d5-019",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d5-sagemaker-container-health-endpoint",
     "title": "Diagnosticar un fallo en la comprobación de estado del contenedor de inferencia",
-    "prompt": "Un nuevo contenedor de inferencia de un endpoint de SageMaker puede procesar inferencias, pero pasa a estado Unhealthy durante el despliegue. ¿Cuál es la comprobación inicial más adecuada del contrato del contenedor?",
+    "prompt": "Un contenedor para inferencia en tiempo real de SageMaker ha superado las pruebas unitarias de inferencia. Como la comprobación de estado falla durante el despliegue, hay que verificar el puerto en el que escucha el contenedor y la ruta que devuelve el estado de preparación del modelo. ¿Qué combinación cumple el contrato de SageMaker?",
     "choices": [
       {
         "id": "A",
-        "text": "Cambiar la temperature del modelo.",
-        "explanation": "Esto no corrige el contrato HTTP de comprobación de estado del contenedor."
+        "text": "Comprobar la respuesta en /invocations en el puerto 8080.",
+        "explanation": "Esta es la ruta que procesa las solicitudes de inferencia. Aunque la inferencia tenga éxito, la respuesta a la comprobación de estado debe verificarse por separado."
       },
       {
         "id": "B",
-        "text": "Verificar que el contenedor pueda procesar la comprobación de estado /ping y la solicitud de inferencia /invocations según el contrato HTTP especificado.",
-        "explanation": "Los contenedores de inferencia de SageMaker deben procesar las solicitudes ping e invocations."
+        "text": "Comprobar la respuesta en /ping en el puerto 8080.",
+        "explanation": "Tanto la ruta que SageMaker usa para comprobar la preparación del contenedor como el puerto en el que escucha el contenedor son correctos."
       },
       {
         "id": "C",
-        "text": "Habilitar CORS en el bucket de S3 de evaluación.",
-        "explanation": "Esto no está relacionado con el estado del contenedor del endpoint."
+        "text": "Comprobar la respuesta en /ping en el puerto 443.",
+        "explanation": "La ruta es correcta, pero el puerto usado habitualmente para conexiones HTTPS externas difiere del puerto en el que escucha el contenedor."
       },
       {
         "id": "D",
-        "text": "Ampliar el período de retención de CloudTrail.",
-        "explanation": "Esto no hará que la comprobación de estado tenga éxito."
+        "text": "Comprobar la respuesta en /invocations en el puerto 443.",
+        "explanation": "Comprueba la ruta de inferencia y además usa un puerto incorrecto para la escucha del contenedor."
       }
     ],
     "correct": [
@@ -10517,7 +10517,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Los contenedores de inferencia de SageMaker implementan el contrato de los endpoints /ping y /invocations.",
+      "reason": "El contenedor escucha en el puerto 8080. /invocations procesa la inferencia, mientras que /ping responde a las comprobaciones de estado; por tanto, deben verificarse por separado.",
       "concept": "Probar el contrato de estado e invocación de un contenedor de inferencia de SageMaker"
     },
     "categoryLabel": "Pruebas, validación y solución de problemas",
@@ -16557,33 +16557,33 @@
   },
   {
     "id": "aip-c01-d3-064",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-agent-knowledge-base-access",
     "title": "Limitar el conocimiento de referencia de un agente a las bases de conocimientos aprobadas",
-    "prompt": "¿Qué diseño limita mejor a las bases de conocimientos aprobadas la información recuperada que un agente utiliza para responder preguntas de negocio?",
+    "prompt": "Un agente existente de Amazon Bedrock Agents Classic está asociado con una base de conocimientos interna y otra pública. Solo los materiales públicos han sido aprobados para la atención al cliente. Otros agentes seguirán utilizando los materiales internos. ¿Qué cambio limita el ámbito de búsqueda de este agente?",
     "choices": [
       {
         "id": "A",
-        "text": "Hacer que el agente infiera la respuesta a partir del prompt",
-        "explanation": "Esto no impone límites al ámbito de búsqueda."
+        "text": "Mantener ambas asociaciones e indicar que se deben priorizar los materiales públicos.",
+        "explanation": "Aunque se proporcionen pautas de uso, los materiales internos seguirían disponibles para las búsquedas."
       },
       {
         "id": "B",
-        "text": "Asociar al agente únicamente las bases de conocimientos aprobadas",
-        "explanation": "Esto limita explícitamente el ámbito de búsqueda del agente."
+        "text": "Habilitar solo la base de conocimientos pública y deshabilitar la asociación con la base de conocimientos interna.",
+        "explanation": "Esto limita las búsquedas de atención al cliente a los materiales aprobados y permite que otros agentes sigan utilizando los materiales internos."
       },
       {
         "id": "C",
-        "text": "Asociar al agente todas las bases de conocimientos",
-        "explanation": "El agente también podrá consultar información no aprobada."
+        "text": "Habilitar solo la base de conocimientos interna y deshabilitar la asociación con la base de conocimientos pública.",
+        "explanation": "El ámbito de búsqueda quedaría limitado a una base de conocimientos, pero los materiales para la atención al cliente y los materiales internos estarían intercambiados."
       },
       {
         "id": "D",
-        "text": "Deshabilitar el registro",
-        "explanation": "La configuración de los registros no limita las bases de conocimientos que puede consultar el agente."
+        "text": "Deshabilitar ambas asociaciones y hacer que el agente responda sin utilizar la búsqueda.",
+        "explanation": "Esto detiene las búsquedas en los materiales internos, pero también impide que el agente consulte los materiales públicos aprobados."
       }
     ],
     "correct": [
@@ -16594,7 +16594,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Controlar qué fuentes aprobadas pueden servir de fundamento para los resultados de búsqueda.",
+      "reason": "Indicar únicamente qué fuente debe consultarse con prioridad no limita las fuentes que se pueden buscar. Para el agente afectado, se debe habilitar solo la asociación aprobada.",
       "concept": "Ámbito de la base de conocimientos del agente"
     },
     "categoryLabel": "Seguridad y gobernanza de la IA",

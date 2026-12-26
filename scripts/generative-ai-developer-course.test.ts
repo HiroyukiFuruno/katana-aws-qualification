@@ -32,9 +32,9 @@ test('AIP-C01 provides five disjoint 75-question mocks and preserves archived sc
   const bank = readBank(course.mock);
   const archived = course.archives.flatMap(readBank);
   expect(bank).toHaveLength(375);
-  expect(archived).toHaveLength(56);
+  expect(archived).toHaveLength(60);
   expect(new Set(bank.map(questionGroupKey)).size).toBe(375);
-  expect(new Set([...bank, ...archived].map(questionKey)).size).toBe(431);
+  expect(new Set([...bank, ...archived].map(questionKey)).size).toBe(435);
   expect(archived.every((question) => isCorrectAnswer(question, question.correct))).toBe(true);
 
   let remaining = bank;

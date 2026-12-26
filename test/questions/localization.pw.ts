@@ -1,3 +1,4 @@
+import { acceptTermsIfNeeded } from '../progress/course';
 import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { type Locale, locales } from '../../src/locales';
@@ -18,7 +19,9 @@ test.afterEach(({ page }) => expect(runtimeErrors.get(page)).toEqual([]));
 test('fixed practice preserves an unsubmitted answer, question and choice order through locale changes', async ({
   page,
 }) => {
-  await page.goto('/ja/study/clf-c02/');
+  await page.goto('/ja/study/clf-c02/?mode=study');
+  await page.getByRole('button', { name: messages.ja.cookieNecessary, exact: true }).click();
+  await acceptTermsIfNeeded(page);
   await page.getByRole('combobox', { name: '出題方法', exact: true }).selectOption('0');
   await page.getByRole('button', { name: '学習を始める', exact: true }).click();
   const prompt = page.locator('.prompt');
@@ -70,6 +73,7 @@ test('assessment preserves canonical choices and presentation order when the lan
 }) => {
   await page.goto('/ja/assessment/');
   await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
+  await acceptTermsIfNeeded(page);
   await page.getByRole('button', { name: /スキル査定を始める/ }).click();
   const choices = page.locator('.roadmap-card input[type=radio]');
   await expect(choices.first()).toBeVisible();

@@ -34,6 +34,9 @@ export function LearningNotes({
     return <QuestionSources question={question} />;
   }
 
+  const separateReason =
+    question.format ||
+    !question.choices.some((choice) => choice.explanation.trim() === notes.reason.trim());
   return (
     <section className="learning-notes" aria-labelledby={heading}>
       <h3 id={heading}>{t('answerReview')}</h3>
@@ -47,15 +50,18 @@ export function LearningNotes({
                   {label} {choiceLabel(question.choices, choice.id)} ·{' '}
                   <span lang={question.locale ?? locale}>{choice.text}</span>
                 </strong>
-                <p lang={question.locale ?? locale}>{choice.explanation}</p>
               </li>
             ))}
           </ul>
         </div>
       )}
       <dl>
-        <dt>{t('reason')}</dt>
-        <dd lang={question.locale ?? locale}>{notes.reason}</dd>
+        {separateReason && (
+          <>
+            <dt>{t('reason')}</dt>
+            <dd lang={question.locale ?? locale}>{notes.reason}</dd>
+          </>
+        )}
         <dt>{t('concept')}</dt>
         <dd lang={question.locale ?? locale}>{notes.concept}</dd>
       </dl>

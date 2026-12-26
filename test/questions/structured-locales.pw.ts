@@ -1,3 +1,4 @@
+import { acceptTermsIfNeeded } from '../progress/course';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { localePath } from '../../src/locales';
@@ -31,8 +32,9 @@ for (const format of ['ordering', 'matching'] as const) {
       choiceOrder = [...choiceOrder.slice(1), choiceOrder[0]];
     }
 
-    await page.goto(localePath('en', 'study/scs-c03'));
+    await page.goto(localePath('en', 'study/scs-c03') + '?mode=study');
     await page.getByRole('button', { name: messages.en.cookieNecessary, exact: true }).click();
+    await acceptTermsIfNeeded(page);
     await page.getByLabel(messages.en.progressStorageAllow, { exact: true }).check();
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('katana.learning-progress-consent.v1')))
@@ -53,11 +55,7 @@ for (const format of ['ordering', 'matching'] as const) {
       },
       { examStorageKey, key, choiceOrder },
     );
-    await page.reload();
-    await page
-      .locator('.course-nav')
-      .getByRole('button', { name: messages.en.exam, exact: true })
-      .click();
+    await page.goto(localePath('en', 'study/scs-c03') + '?mode=exam');
     const prompt = page.locator('.prompt');
     await expect(prompt).toHaveText(englishQuestion.prompt);
     await expect(prompt).toHaveAttribute('lang', 'en');

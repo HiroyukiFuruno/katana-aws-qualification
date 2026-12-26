@@ -1,3 +1,4 @@
+import { allowGuestStorage } from '../progress/guest-exam.helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { additionalRevisionArchives } from '../../scripts/additional-revision-archive.fixture';
@@ -17,7 +18,7 @@ for (const migration of additionalRevisionArchives) {
     const questionKey = JSON.stringify([question.id, question.revision]);
     await page.goto(`/ja/study/${migration.certification}/`);
     await page.getByRole('button', { name: '必要なもののみ', exact: true }).click();
-    await page.getByLabel('ゲストの学習記録をこの端末に保存する', { exact: true }).check();
+    await allowGuestStorage(page);
     await page.evaluate(
       ({ examKey, key, selected }) => {
         localStorage.setItem(
@@ -33,8 +34,7 @@ for (const migration of additionalRevisionArchives) {
       },
       { examKey: migration.examKey, key: questionKey, selected: question.correct },
     );
-    await page.reload();
-    await page.getByRole('button', { name: '模擬試験', exact: true }).click();
+    await page.goto(`/ja/study/${migration.certification}/?mode=exam`);
     await expect(page.locator('.prompt')).toHaveText(question.prompt);
     await expect(page.locator('.question-clarification')).toHaveText(
       (messages.ja as Record<string, string>)[migration.key],

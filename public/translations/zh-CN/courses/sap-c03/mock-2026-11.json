@@ -2863,32 +2863,32 @@
   },
   {
     "id": "sap-c03-full-arch-018",
-    "revision": 2,
+    "revision": 3,
     "category": "クラウドアーキテクチャ",
     "similarityGroup": "centralized-egress-policy",
     "version": "オリジナル模試 2026-11",
-    "title": "面向组织的出站流量筛选",
-    "prompt": "您希望集中控制多个账户中私有子网的互联网出站流量，并采用允许列表方式。您需要进行有状态检查，并基于 TLS SNI 和 HTTP 域名实施控制；还希望将规则和策略自动应用到整个组织，包括新账户。您不希望运维第三方防火墙的操作系统或集群。哪种架构最合适？",
+    "title": "在多个账户的出站路径上集中检查",
+    "prompt": "组织内多个账户发往互联网的流量，已经通过同一个检查 VPC 进行路由。组织希望在检查 VPC 中创建一个新的 AWS Network Firewall，并使用 AWS Firewall Manager 管理其规则。哪种部署方式和目标组合是合适的？",
     "choices": [
       {
         "id": "A",
-        "text": "在每个 EC2 实例的安全组中编写 FQDN 规则",
-        "explanation": "安全组不提供基于域名的出站筛选或 TLS 检查。"
+        "text": "以所有生产 VPC 为目标的分散式部署",
+        "explanation": "这种方式会为每个生产 VPC 提供一个防火墙，无法在检查 VPC 中集中检查。"
       },
       {
         "id": "B",
-        "text": "将 VPC Flow Logs 存储到 S3",
-        "explanation": "这只能提供事后可见性，不能允许或阻止出站流量。"
+        "text": "以检查 VPC 为目标导入现有防火墙",
+        "explanation": "这种方式是将已经在运行的防火墙纳入管理，不满足创建新防火墙的要求。"
       },
       {
         "id": "C",
-        "text": "在检查 VPC 中部署 AWS Network Firewall，并通过 Firewall Manager 的集中式 Network Firewall 策略将其应用于整个组织",
-        "explanation": "Network Firewall 提供有状态检查和基于域名的出站过滤；Firewall Manager 可将一致的 Network Firewall 策略应用于 AWS Organizations 中现有及新加入的目标资源。"
+        "text": "以检查 VPC 为目标的集中式部署",
+        "explanation": "这种方式可以在指定的 VPC 中创建一个防火墙，并在那里检查汇聚的流量。"
       },
       {
         "id": "D",
-        "text": "删除指向 Internet Gateway 的路由",
-        "explanation": "这会阻止所有出站流量，无法根据允许列表放行所需通信。"
+        "text": "以任一生产 VPC 为目标的集中式部署",
+        "explanation": "虽然只会部署一个防火墙，但它不会位于汇聚其他账户流量的路径上。"
       }
     ],
     "correct": [
@@ -2899,8 +2899,8 @@
       "label": "AWS Firewall Manager 開発者ガイド"
     },
     "learning": {
-      "reason": "Network Firewall 提供托管式有状态检查和基于域名的出站过滤，而 Firewall Manager 可帮助在 AWS Organizations 中一致地部署策略。",
-      "concept": "基于域名的允许列表控制不同于解密 TLS 载荷。还需配置经过检查 VPC 的路由、Firewall Manager 策略的适用范围以及自动修复。"
+      "reason": "部署方式取决于是在每个 VPC 中分别检查，还是在一个位置集中检查。本题应将流量路径上的检查 VPC 指定为集中式部署的目标。",
+      "concept": "Firewall Manager 部署方式与检查路径的关系"
     },
     "categoryLabel": "云架构",
     "examDomainLabel": "云架构",
@@ -3691,32 +3691,32 @@
   },
   {
     "id": "sap-c03-full-sec-005",
-    "revision": 1,
+    "revision": 2,
     "category": "セキュリティ・コンプライアンス・ガバナンス",
     "similarityGroup": "sapsec-kms-encryption-context",
     "version": "オリジナル模試 2026-11",
     "title": "设置租户边界的解密",
-    "prompt": "某共享服务使用同一个对称加密 KMS 密钥为许多客户加密文档。解密时，客户 ID 和文档 ID 必须与加密时使用的值一致，否则不得解密。如何在不为每位客户增加密钥的情况下实现这一点？",
+    "prompt": "多个客户的文档使用同一个对称加密 KMS 密钥。只有在加密时使用的客户 ID 和文档 ID 都匹配，并且文档属于调用角色获准访问的客户时，才允许解密。每个 ID 都是可以记录到日志中的标识符。哪种配置合适？",
     "choices": [
       {
         "id": "A",
-        "text": "将客户 ID 和文档 ID 放入加密上下文，并使用 kms:EncryptionContext 条件限制获准使用的上下文值。",
-        "explanation": "KMS 会将加密上下文作为附加认证数据（AAD）与密文绑定，并在解密时要求相同的键值对。策略条件可限制调用方获准使用的上下文值。"
+        "text": "将两个 ID 都包含在加密上下文中，并在策略条件中匹配获准的客户 ID。",
+        "explanation": "解密需要使用与加密时相同的加密上下文。添加客户 ID 条件还可以限制该角色能够访问的客户范围。"
       },
       {
         "id": "B",
-        "text": "在密钥描述中记录客户 ID",
-        "explanation": "密钥描述不会作为授权条件进行评估。"
+        "text": "将客户 ID 包含在加密上下文中，并将文档 ID 记录在应用程序审计日志中。",
+        "explanation": "这样可以识别客户，但写入审计日志的文档 ID 不属于 KMS 在解密时检查的信息。"
       },
       {
         "id": "C",
-        "text": "只在文件名中包含客户 ID",
-        "explanation": "对象名称不是 KMS 解密授权条件。"
+        "text": "将文档 ID 包含在加密上下文中，并将客户 ID 记录在请求审计日志中。",
+        "explanation": "文档 ID 会被检查，但仅将客户 ID 记录在日志中，无法限制该角色可以为哪些客户解密。"
       },
       {
         "id": "D",
-        "text": "为同一个密钥创建多个别名",
-        "explanation": "别名是密钥的另一个名称，不能强制执行每次操作的条件。"
+        "text": "将两个 ID 都包含在加密上下文中，并向所有客户的角色授予相同的解密权限。",
+        "explanation": "只要能够提供相同的值，其他客户的角色也可以解密。仅匹配加密上下文并不能确定角色的允许范围。"
       }
     ],
     "correct": [
@@ -3727,7 +3727,7 @@
       "label": "AWS KMS: 暗号化コンテキスト"
     },
     "learning": {
-      "reason": "KMS 的认证加密会验证加密和解密时的上下文是否一致。策略条件则限制调用方获准使用的上下文值。",
+      "reason": "加密上下文匹配和调用方授权是分别检查的。使用 kms:EncryptionContext:customerId 等条件键限制角色获准使用的客户 ID。",
       "concept": "加密上下文不会被加密，而且会记录在日志中。因此只能使用非敏感且可公开的标识符，不要放入敏感信息。"
     },
     "categoryLabel": "安全性、合规性与治理",

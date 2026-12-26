@@ -16,7 +16,11 @@ export function starterCourse(certification: Certification): Course {
     archives: [
       `courses/${legacyId}/questions.json`,
       ...(professional
-        ? ['courses/sap-c03/archive-2026-11-21.json', 'courses/sap-c03/archive-2026-12-26-depth.json']
+        ? [
+            'courses/sap-c03/archive-2026-11-21.json',
+            'courses/sap-c03/archive-2026-12-26-depth.json',
+            'courses/sap-c03/archive-2026-12-26-full.json',
+          ]
         : []),
     ],
     examStorageId: legacyId,

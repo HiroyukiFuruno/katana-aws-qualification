@@ -2863,32 +2863,32 @@
   },
   {
     "id": "sap-c03-full-arch-018",
-    "revision": 2,
+    "revision": 3,
     "category": "クラウドアーキテクチャ",
     "similarityGroup": "centralized-egress-policy",
     "version": "オリジナル模試 2026-11",
-    "title": "組織層級的輸出流量篩選",
-    "prompt": "您希望集中控管多個帳戶中私有子網路的網際網路輸出流量，並採用允許清單方式。您需要進行具狀態檢查，並依據 TLS SNI 與 HTTP 網域名稱實施控管；也希望將規則與政策自動套用至整個組織，包括新帳戶。您不希望維運第三方防火牆的作業系統或叢集。哪種架構最合適？",
+    "title": "在多個帳戶的對外路徑集中進行檢查",
+    "prompt": "組織內多個帳戶對網際網路的流量，已經透過同一個檢查 VPC 進行路由。組織希望在檢查 VPC 中建立一個新的 AWS Network Firewall，並使用 AWS Firewall Manager 管理其規則。哪一種部署方式與目標的組合最適合？",
     "choices": [
       {
         "id": "A",
-        "text": "在每個 EC2 執行個體的安全群組中撰寫 FQDN 規則",
-        "explanation": "安全群組不提供以網域名稱為基礎的輸出流量篩選或 TLS 檢查。"
+        "text": "以所有生產 VPC 為目標的分散式部署",
+        "explanation": "這會為每個生產 VPC 提供一個防火牆，無法在檢查 VPC 中集中進行檢查。"
       },
       {
         "id": "B",
-        "text": "將 VPC Flow Logs 儲存到 S3",
-        "explanation": "這只提供事後觀測，無法允許或封鎖輸出流量。"
+        "text": "以檢查 VPC 為目標匯入現有防火牆",
+        "explanation": "這種方式會將已在運作中的防火牆納入管理，不符合建立新防火牆的要求。"
       },
       {
         "id": "C",
-        "text": "在檢查 VPC 中部署 AWS Network Firewall，並透過 Firewall Manager 的集中式 Network Firewall 政策套用至整個組織",
-        "explanation": "Network Firewall 提供具狀態檢查與網域名稱型輸出篩選；Firewall Manager 可將一致的 Network Firewall 政策套用至 AWS Organizations 中既有及新加入的目標資源。"
+        "text": "以檢查 VPC 為目標的集中式部署",
+        "explanation": "這可以在指定的 VPC 中建立一個防火牆，並在該處檢查匯聚的流量。"
       },
       {
         "id": "D",
-        "text": "刪除通往 Internet Gateway 的路由",
-        "explanation": "這會停止所有輸出流量，無法依允許清單放行必要通訊。"
+        "text": "以任一生產 VPC 為目標的集中式部署",
+        "explanation": "雖然只會部署一個防火牆，但它不會位於匯聚其他帳戶流量的路徑上。"
       }
     ],
     "correct": [
@@ -2899,8 +2899,8 @@
       "label": "AWS Firewall Manager 開発者ガイド"
     },
     "learning": {
-      "reason": "Network Firewall 提供受管的具狀態檢查與網域名稱型輸出篩選，而 Firewall Manager 可協助在 AWS Organizations 中一致地部署政策。",
-      "concept": "依網域名稱進行允許清單控管，與解密 TLS 承載資料不同。也必須設定經過檢查 VPC 的路由、Firewall Manager 政策的適用範圍，以及自動修復。"
+      "reason": "部署方式取決於是在每個 VPC 中分別檢查，還是在一個位置集中檢查。本題應將流量路徑上的檢查 VPC 指定為集中式部署的目標。",
+      "concept": "Firewall Manager 部署方式與檢查路徑的關係"
     },
     "categoryLabel": "雲端架構",
     "examDomainLabel": "雲端架構",
@@ -3691,32 +3691,32 @@
   },
   {
     "id": "sap-c03-full-sec-005",
-    "revision": 1,
+    "revision": 2,
     "category": "セキュリティ・コンプライアンス・ガバナンス",
     "similarityGroup": "sapsec-kms-encryption-context",
     "version": "オリジナル模試 2026-11",
     "title": "具有租戶邊界的解密",
-    "prompt": "某共用服務使用同一個對稱加密 KMS 金鑰，為許多客戶加密文件。解密時，客戶 ID 和文件 ID 必須與加密時使用的值一致，否則不得解密。如何在不為每位客戶增加金鑰的情況下達成此要求？",
+    "prompt": "多個客戶的文件使用相同的對稱加密 KMS 金鑰。只有在加密時使用的客戶 ID 和文件 ID 都相符，且文件屬於呼叫角色獲准存取的客戶時，才允許解密。每個 ID 都是可以記錄在日誌中的識別碼。哪種設定適合？",
     "choices": [
       {
         "id": "A",
-        "text": "將客戶 ID 和文件 ID 放入加密內容，並使用 kms:EncryptionContext 條件限制獲准使用的內容值。",
-        "explanation": "KMS 會將加密內容作為額外驗證資料（AAD）與密文綁定，並在解密時要求相同的鍵值組。政策條件可限制呼叫者獲准使用的內容值。"
+        "text": "將兩個 ID 都包含在加密內容中，並在政策條件中比對獲准的客戶 ID。",
+        "explanation": "解密需要使用與加密時相同的加密內容。新增客戶 ID 條件也可以限制該角色可存取的客戶範圍。"
       },
       {
         "id": "B",
-        "text": "在金鑰描述中記錄客戶 ID",
-        "explanation": "金鑰描述不會作為授權條件評估。"
+        "text": "將客戶 ID 包含在加密內容中，並將文件 ID 記錄在應用程式的稽核日誌中。",
+        "explanation": "這可以用來識別客戶，但記錄在稽核日誌中的文件 ID 不屬於 KMS 在解密時會檢查的資訊。"
       },
       {
         "id": "C",
-        "text": "只在檔案名稱中包含客戶 ID",
-        "explanation": "物件名稱不是 KMS 解密授權條件。"
+        "text": "將文件 ID 包含在加密內容中，並將客戶 ID 記錄在請求的稽核日誌中。",
+        "explanation": "文件 ID 會被比對，但只將客戶 ID 記錄在日誌中，無法限制該角色可以為哪些客戶解密。"
       },
       {
         "id": "D",
-        "text": "為同一把金鑰建立多個別名",
-        "explanation": "別名是金鑰的另一個名稱，無法強制執行每次操作的條件。"
+        "text": "將兩個 ID 都包含在加密內容中，並授予所有客戶的角色相同的解密權限。",
+        "explanation": "只要能提供相同的值，其他客戶的角色也可以解密。僅比對加密內容並不能決定角色的允許範圍。"
       }
     ],
     "correct": [
@@ -3727,7 +3727,7 @@
       "label": "AWS KMS: 暗号化コンテキスト"
     },
     "learning": {
-      "reason": "KMS 的驗證式加密會確認加密與解密時的內容是否相符；政策條件則限制呼叫者獲准使用的內容值。",
+      "reason": "加密內容的比對與呼叫者授權是分別檢查的。使用 kms:EncryptionContext:customerId 等條件金鑰，限制角色獲准使用的客戶 ID。",
       "concept": "加密內容不會被加密，而且會記錄在日誌中。因此只能使用非敏感且可公開的識別碼，不要放入敏感資訊。"
     },
     "categoryLabel": "安全性、合規性與治理",

@@ -10620,33 +10620,33 @@
   },
   {
     "id": "soa-c03-d3-041",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "ssm-automation-wait-resource-property",
     "title": "Continuare l’elaborazione dopo il completamento di un’operazione asincrona",
-    "prompt": "Un’automazione SSM richiede l’avvio di un’istanza EC2. L’API restituisce una risposta dopo aver accettato la richiesta, quindi l’operazione successiva deve essere eseguita solo quando lo stato diventa running. Che cosa devi aggiungere per evitare di attendere lo stesso numero di secondi ogni volta?",
+    "prompt": "Systems Manager Automation ha richiesto l’avvio di un’istanza EC2. Anche se l’API di avvio restituisce esito positivo, subito dopo l’istanza potrebbe essere ancora in fase di avvio. Si vuole che il runbook passi al passaggio successivo quando la destinazione raggiunge lo stato running, senza impostare un tempo di attesa fisso. Quale azione bisogna aggiungere al runbook?",
     "choices": [
       {
         "id": "A",
-        "text": "Eseguire l’operazione successiva subito dopo il completamento con successo della chiamata API.",
-        "explanation": "L’avvio effettivo potrebbe non essere ancora terminato."
+        "text": "Usare aws:assertAwsResourceProperty per verificare che lo stato attuale sia running.",
+        "explanation": "È appropriato quando l’esecuzione presuppone che la condizione sia già soddisfatta. Non tratta una mancata corrispondenza subito dopo l’avvio come condizione di attesa."
       },
       {
         "id": "B",
-        "text": "Usare aws:waitForAwsResourceProperty per attendere che il risultato di DescribeInstances diventi running.",
-        "explanation": "In questo modo si verifica lo stato effettivo dell’avvio prima di procedere con l’operazione successiva."
+        "text": "Usare aws:waitForAwsResourceProperty per attendere che lo stato cambi in running.",
+        "explanation": "Può ottenere lo stato della destinazione dal risultato di DescribeInstances e attendere il valore specificato entro il timeout."
       },
       {
         "id": "C",
-        "text": "Registrare che l’API ha accettato la richiesta e rimuovere tutti i controlli dello stato.",
-        "explanation": "Questo non verifica che la risorsa sia pronta."
+        "text": "Usare aws:executeAwsApi per chiamare DescribeInstances e visualizzare lo stato attuale.",
+        "explanation": "Recupera lo stato in quel momento, ma una singola chiamata non attende finché non viene raggiunto lo stato specificato."
       },
       {
         "id": "D",
-        "text": "Aggiungere un’attesa fissa di 30 secondi per ogni istanza.",
-        "explanation": "Il flusso potrebbe proseguire anche se questo avvio richiede più di 30 secondi."
+        "text": "Usare aws:sleep per attendere un periodo pari al tempo medio storico di avvio.",
+        "explanation": "Poiché la condizione di fine è il trascorrere del periodo specificato, se l’avvio è lento il runbook può procedere prima che l’istanza sia pronta."
       }
     ],
     "correct": [
@@ -10657,7 +10657,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "È possibile eseguire il polling dello stato di una risorsa e attendere fino al raggiungimento dello stato desiderato.",
+      "reason": "L’accettazione della richiesta di avvio e la transizione di stato sono eventi distinti. La condizione di attesa deve essere lo stato dell’istanza di destinazione, non il tempo trascorso.",
       "concept": "Distingui l’accettazione della richiesta da parte dell’API dalla disponibilità della risorsa."
     },
     "categoryLabel": "Distribuzione, provisioning e automazione",
@@ -10761,33 +10761,33 @@
   },
   {
     "id": "soa-c03-d3-044",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "cdk-assertions-template-has-resource-properties-test",
     "title": "Testare la configurazione del modello sintetizzato prima della distribuzione",
-    "prompt": "Si vuole garantire nel CI che la configurazione di crittografia di un bucket S3 creato con CDK continui a essere inclusa nel modello sintetizzato dopo un aggiornamento della libreria. Che cosa si deve usare per controllare la configurazione predefinita senza creare risorse reali in AWS?",
+    "prompt": "Uno stack AWS CDK contiene un solo bucket S3. In CI, si vuole far fallire un test se nella sintesi del template manca la dichiarazione del metodo di crittografia specificato, consentendo però modifiche alle altre proprietà. Quale controllo va eseguito sul template ottenuto con Template.fromStack?",
     "choices": [
       {
         "id": "A",
-        "text": "Considerare il bucket crittografato quando la distribuzione ha esito positivo.",
-        "explanation": "Questo non verifica in modo indipendente la presenza della proprietà richiesta."
+        "text": "Usare resourceCountIs per verificare che il numero di bucket sia 1.",
+        "explanation": "Se il numero non cambia, il controllo passa anche se la dichiarazione della crittografia viene rimossa."
       },
       {
         "id": "B",
-        "text": "Aggiungere Encrypted al nome dello stack.",
-        "explanation": "Il nome non garantisce la crittografia della risorsa sintetizzata."
+        "text": "Usare findResources per elencare i bucket e verificare l’ID logico.",
+        "explanation": "Il confronto non rileva un cambiamento del metodo di crittografia finché l’ID logico rimane invariato."
       },
       {
         "id": "C",
-        "text": "Usare Template.fromStack e hasResourceProperties per controllare la configurazione di crittografia del bucket di destinazione.",
-        "explanation": "Questo consente di verificare prima della distribuzione che il risultato sintetizzato contenga la configurazione richiesta."
+        "text": "Usare hasResourceProperties per verificare le proprietà necessarie alla crittografia.",
+        "explanation": "Controlla solo le proprietà necessarie con una corrispondenza parziale e consente modifiche alle altre proprietà."
       },
       {
         "id": "D",
-        "text": "Confrontare solo gli output dello stack di produzione con quelli dell'esecuzione precedente.",
-        "explanation": "Questo non controlla il modello corrente, che non è stato distribuito."
+        "text": "Usare uno snapshot per confrontare l’intero template con una versione approvata.",
+        "explanation": "Rileva il cambiamento del metodo di crittografia, ma anche le modifiche a proprietà non correlate producono una differenza."
       }
     ],
     "correct": [
@@ -10798,7 +10798,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Le asserzioni CDK consentono di testare un modello CloudFormation sintetizzato.",
+      "reason": "Il controllo deve limitarsi a proprietà specifiche. Passando a hasResourceProperties il tipo di risorsa e le impostazioni di crittografia necessarie, è possibile verificare il template sintetizzato senza eseguire il deployment.",
       "concept": "Durante i test è possibile confrontare le proprietà dichiarate senza recuperare valori da un ambiente reale."
     },
     "categoryLabel": "Distribuzione, provisioning e automazione",

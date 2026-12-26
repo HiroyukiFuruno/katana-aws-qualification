@@ -10620,33 +10620,33 @@
   },
   {
     "id": "soa-c03-d3-041",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "ssm-automation-wait-resource-property",
     "title": "在非同步操作完成後繼續處理",
-    "prompt": "SSM Automation 要求啟動 EC2 執行個體。API 在接受要求後就會返回，因此下一個操作必須等到狀態變為 running 後才能執行。若要避免每次等待相同的秒數，應加入什麼？",
+    "prompt": "Systems Manager Automation 要求啟動一個 EC2 執行個體。即使啟動 API 回傳成功，執行個體隨後仍可能處於啟動中狀態。您希望不設定固定等待時間，而是在目標狀態變成 running 時進入下一個步驟。應在執行手冊中加入哪個動作？",
     "choices": [
       {
         "id": "A",
-        "text": "API 成功後立即執行後續操作。",
-        "explanation": "實際啟動可能尚未完成。"
+        "text": "使用 aws:assertAwsResourceProperty 驗證目前狀態是否為 running。",
+        "explanation": "適用於執行過程以條件已經滿足為前提的情況。它不會將啟動後立即出現的不符合狀況視為等待條件。"
       },
       {
         "id": "B",
-        "text": "使用 aws:waitForAwsResourceProperty，等待 DescribeInstances 的結果變為 running。",
-        "explanation": "這會確認實際啟動狀態，再進入後續操作。"
+        "text": "使用 aws:waitForAwsResourceProperty，等待狀態變更為 running。",
+        "explanation": "它可以從 DescribeInstances 的結果取得目標狀態，並在逾時範圍內等待指定值出現。"
       },
       {
         "id": "C",
-        "text": "記錄 API 已接受要求，並刪除所有狀態檢查。",
-        "explanation": "這無法確認資源已準備就緒。"
+        "text": "使用 aws:executeAwsApi 呼叫 DescribeInstances，並輸出目前狀態。",
+        "explanation": "它可以取得該時間點的狀態，但單次呼叫不會等待狀態達到指定值。"
       },
       {
         "id": "D",
-        "text": "為每個執行個體加入固定的 30 秒等待。",
-        "explanation": "如果這次啟動超過 30 秒，流程仍會繼續執行。"
+        "text": "使用 aws:sleep，等待相當於歷史平均啟動時間的一段期間。",
+        "explanation": "由於完成條件是指定時間經過，因此啟動較慢時，執行手冊可能在執行個體準備好之前就繼續執行。"
       }
     ],
     "correct": [
@@ -10657,7 +10657,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "可以輪詢資源狀態並等待所需狀態。",
+      "reason": "接受啟動要求與狀態轉換是兩個不同的事件。應將目標執行個體的狀態，而不是經過的時間，設定為等待條件。",
       "concept": "區分 API 接受要求與資源準備就緒。"
     },
     "categoryLabel": "部署、佈建與自動化",
@@ -10761,33 +10761,33 @@
   },
   {
     "id": "soa-c03-d3-044",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "cdk-assertions-template-has-resource-properties-test",
     "title": "在部署前測試合成範本的設定",
-    "prompt": "希望在 CI 中確保使用 CDK 建立的 S3 儲存貯體，其加密設定在程式庫更新後仍包含於合成範本中，同時不在 AWS 中建立實際資源。應使用什麼來檢查預設設定？",
+    "prompt": "AWS CDK 堆疊中有一個 S3 儲存貯體。在 CI 中，需要檢查合成後的範本；如果缺少指定加密方式的宣告，就讓測試失敗，但允許其他屬性變更。對於使用 Template.fromStack 取得的範本，應執行哪項檢查？",
     "choices": [
       {
         "id": "A",
-        "text": "部署成功後就視為儲存貯體已加密。",
-        "explanation": "這不會獨立驗證必要的屬性是否存在。"
+        "text": "使用 resourceCountIs 確認儲存貯體數量為 1。",
+        "explanation": "只要數量沒有變更，即使移除加密宣告，檢查也會通過。"
       },
       {
         "id": "B",
-        "text": "在堆疊名稱中加入 Encrypted。",
-        "explanation": "名稱無法保證合成資源已加密。"
+        "text": "使用 findResources 列出儲存貯體並確認邏輯 ID。",
+        "explanation": "只要邏輯 ID 維持不變，即使加密方式變更，此比較也不會發現差異。"
       },
       {
         "id": "C",
-        "text": "使用 Template.fromStack 和 hasResourceProperties 檢查目標儲存貯體的加密設定。",
-        "explanation": "這可在部署前確認合成結果包含必要的設定。"
+        "text": "使用 hasResourceProperties 比對加密所需的屬性。",
+        "explanation": "只會以部分比對檢查必要屬性，因此可以允許其他屬性變更。"
       },
       {
         "id": "D",
-        "text": "只比較生產堆疊的輸出與上一次執行的輸出。",
-        "explanation": "這不會檢查尚未部署的本次範本。"
+        "text": "使用快照將整個範本與已核准的版本比對。",
+        "explanation": "雖然可以偵測加密方式的變更，但不相關屬性的變更也會產生差異。"
       }
     ],
     "correct": [
@@ -10798,7 +10798,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CDK 斷言可以測試合成的 CloudFormation 範本。",
+      "reason": "檢查範圍應限制在特定屬性。將資源類型與必要的加密設定傳給 hasResourceProperties，即可在不部署的情況下驗證合成後的範本。",
       "concept": "測試時不必從實際環境取得值，也能比較宣告的屬性。"
     },
     "categoryLabel": "部署、佈建與自動化",

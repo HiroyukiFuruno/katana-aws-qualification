@@ -10620,33 +10620,33 @@
   },
   {
     "id": "soa-c03-d3-041",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "ssm-automation-wait-resource-property",
     "title": "Continue processing after an asynchronous operation completes",
-    "prompt": "An SSM Automation runbook requests that an EC2 instance start. The API returns after accepting the request, so the next operation must run only after the state becomes running. What should you add to avoid waiting the same number of seconds every time?",
+    "prompt": "Systems Manager Automation requested that an EC2 instance be started. Even if the start API returns success, the instance may still be starting immediately afterward. You want the runbook to proceed to the next step when the target reaches the running state, without using a fixed wait time. Which action should you add to the runbook?",
     "choices": [
       {
         "id": "A",
-        "text": "Run the subsequent operation immediately after the API succeeds.",
-        "explanation": "The actual startup might not have finished."
+        "text": "Use aws:assertAwsResourceProperty to verify that the current state is running.",
+        "explanation": "This is appropriate when execution assumes that the condition is already satisfied. It does not treat a mismatch immediately after startup as a wait condition."
       },
       {
         "id": "B",
-        "text": "Wait with aws:waitForAwsResourceProperty until the result of DescribeInstances becomes running.",
-        "explanation": "This verifies the actual startup state before proceeding to the subsequent operation."
+        "text": "Use aws:waitForAwsResourceProperty to wait until the state changes to running.",
+        "explanation": "It can obtain the target state from the result of DescribeInstances and wait until the specified value is reached, within the timeout."
       },
       {
         "id": "C",
-        "text": "Record that the API accepted the request and remove all state checks.",
-        "explanation": "This does not verify the condition that the resource is ready."
+        "text": "Use aws:executeAwsApi to call DescribeInstances and output the current state.",
+        "explanation": "This retrieves the state at that point, but a single call does not wait until the specified state is reached."
       },
       {
         "id": "D",
-        "text": "Add a fixed 30-second wait for every instance.",
-        "explanation": "The workflow could proceed even when this startup takes longer than 30 seconds."
+        "text": "Use aws:sleep to wait for a period equal to the historical average startup time.",
+        "explanation": "Because the specified elapsed time is the completion condition, the runbook may proceed before the instance is ready when startup is slow."
       }
     ],
     "correct": [
@@ -10657,7 +10657,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "You can poll a resource's state and wait for the desired state.",
+      "reason": "Acceptance of the start request and the state transition are separate events. Set the wait condition to the target instance state rather than to elapsed time.",
       "concept": "Distinguish API request acceptance from resource readiness."
     },
     "categoryLabel": "Deployment, provisioning, and automation",
@@ -10761,33 +10761,33 @@
   },
   {
     "id": "soa-c03-d3-044",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "cdk-assertions-template-has-resource-properties-test",
     "title": "Test the synthesized template configuration before deployment",
-    "prompt": "A CDK-created S3 bucket must retain its encryption configuration in the synthesized template after a library update. The team wants CI to guarantee this without creating real AWS resources. What should be used to inspect the default configuration?",
+    "prompt": "An AWS CDK stack contains one S3 bucket. In CI, you want a test to fail if the declaration for the specified encryption method is missing from the synthesized template, while allowing changes to other properties. What check should you perform on the template obtained with Template.fromStack?",
     "choices": [
       {
         "id": "A",
-        "text": "Assume the bucket is encrypted when deployment succeeds.",
-        "explanation": "This does not independently verify that the required property is present."
+        "text": "Use resourceCountIs to confirm that the number of buckets is 1.",
+        "explanation": "If the count does not change, the check passes even if the encryption declaration is removed."
       },
       {
         "id": "B",
-        "text": "Add Encrypted to the stack name.",
-        "explanation": "The name does not guarantee encryption for the synthesized resource."
+        "text": "Use findResources to enumerate the buckets and verify the logical ID.",
+        "explanation": "The comparison does not detect a change in the encryption method as long as the logical ID remains the same."
       },
       {
         "id": "C",
-        "text": "Use Template.fromStack and hasResourceProperties to inspect the encryption configuration for the target bucket.",
-        "explanation": "This verifies before deployment that the synthesized result contains the required configuration."
+        "text": "Use hasResourceProperties to match the properties required for encryption.",
+        "explanation": "This checks only the required properties using partial matching and allows changes to other properties."
       },
       {
         "id": "D",
-        "text": "Compare only the production stack outputs with those from the previous run.",
-        "explanation": "This does not inspect the current template, which has not been deployed."
+        "text": "Use a snapshot to compare the entire template with an approved version.",
+        "explanation": "Although a change to the encryption method is detected, changes to unrelated properties also produce a diff."
       }
     ],
     "correct": [
@@ -10798,7 +10798,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CDK assertions can test a synthesized CloudFormation template.",
+      "reason": "The check should be limited to specific properties. Passing the resource type and required encryption settings to hasResourceProperties verifies the synthesized template without deploying it.",
       "concept": "You can compare declared properties during testing without retrieving values from a live environment."
     },
     "categoryLabel": "Deployment, provisioning, and automation",

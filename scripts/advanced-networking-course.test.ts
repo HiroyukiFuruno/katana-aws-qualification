@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { certifications } from '../src/certifications';
 import { newExam } from '../src/exam';
-import { isCorrectAnswer, questionKey, type Question } from '../src/questions';
+import { isCorrectAnswer, type Question, questionKey } from '../src/questions';
 
 const readBank = (path: string) => JSON.parse(readFileSync(`public/${path}`, 'utf8')) as Question[];
 
@@ -20,10 +20,11 @@ test('ANS-C01 starts full exams and retains all archived question banks for save
     'courses/ans-c01/questions.json',
     'courses/ans-c01/mock-2026-11.json',
     'courses/ans-c01/archive-2026-12-26-depth.json',
+    'courses/ans-c01/archive-2026-12-26-full.json',
   ]);
   expect(bank).toHaveLength(325);
   expect(draft.order).toHaveLength(65);
   expect(draft.deadline).toBe(170 * 60_000);
-  expect(new Set(archived.map(questionKey)).size).toBe(21);
+  expect(new Set(archived.map(questionKey)).size).toBe(25);
   expect(archived.every((question) => isCorrectAnswer(question, question.correct))).toBe(true);
 });

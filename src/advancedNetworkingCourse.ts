@@ -9,6 +9,7 @@ export const advancedNetworkingCourse: Course = {
     'courses/ans-c01/questions.json',
     'courses/ans-c01/mock-2026-11.json',
     'courses/ans-c01/archive-2026-12-26-depth.json',
+    'courses/ans-c01/archive-2026-12-26-full.json',
   ],
   examStorageId: 'ans-c01',
   exam: {

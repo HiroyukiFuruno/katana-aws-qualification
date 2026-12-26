@@ -2426,33 +2426,33 @@
   },
   {
     "id": "aip-c01-d3-013",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "macie-training-data-scope",
     "title": "学習データバケットだけを機密検出対象にする",
-    "prompt": "多数のS3バケットのうち、AI学習データ用だけを機密データ検出の対象にして運用負荷を抑えたい。最も適切なMacie設定はどれか。",
+    "prompt": "学習用の S3 汎用バケットには Purpose=Training というバケットタグを付ける。名前やオブジェクトのタグには命名規則がない。毎週実行する Amazon Macie の機密データ検出ジョブに、新しく作られた学習用バケットも自動的に含めたい。どの設定が適切か。",
     "choices": [
       {
         "id": "A",
-        "text": "sensitive data discovery jobのS3 bucket scopeを学習バケットに指定する",
-        "explanation": "ジョブは対象バケットを明示して機密データ検出できる。"
+        "text": "バケットの選択条件に Purpose=Training のバケットタグを指定する。",
+        "explanation": "定期ジョブは実行時に選択条件を評価する。追加のバケットもタグが一致すれば対象になる。"
       },
       {
         "id": "B",
-        "text": "全バケットを必ず全件スキャンする",
-        "explanation": "限定スコープ要件に反する。"
+        "text": "作成時に Purpose=Training が付いているバケットを一覧から個別に指定する。",
+        "explanation": "対象が固定なら管理できるが、個別に指定した一覧に新しいバケットは自動で加わらない。"
       },
       {
         "id": "C",
-        "text": "S3 Inventoryだけを見る",
-        "explanation": "機密内容を検出しない。"
+        "text": "全バケットで Purpose=Training のオブジェクトタグを分析条件に指定する。",
+        "explanation": "オブジェクトのタグとバケットのタグは別である。バケットの用途を個々のオブジェクトタグからは判定できない。"
       },
       {
         "id": "D",
-        "text": "バケット名を変更する",
-        "explanation": "検出範囲を定義しない。"
+        "text": "バケット名に Training が含まれることをバケットの選択条件に指定する。",
+        "explanation": "名称による識別を徹底している場合には使えるが、この環境では名前と用途が対応していない。"
       }
     ],
     "correct": [
@@ -2463,7 +2463,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "データ分類は対象範囲と目的を定めて行う。",
+      "reason": "継続的に増えるバケットを対象にするには、個別の一覧を保守するより、各実行時に評価される条件を使う。用途を示すタグはバケットに設定されている。",
       "concept": "Macie scoped discovery"
     }
   },
@@ -4096,33 +4096,33 @@
   },
   {
     "id": "aip-c01-d1-042",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-comprehend-language-routing",
     "title": "多言語文書を言語別パイプラインへ振り分ける",
-    "prompt": "アップロードされる問い合わせ文書の言語は利用者ごとに異なる。固定言語の前処理へ送る前に、本文ごとに適切な言語パイプラインを選びたい。最も適切な処理はどれか。",
+    "prompt": "各問い合わせを Amazon Comprehend の DetectDominantLanguage で処理する。英語の資料が添付された日本語の問い合わせもある。本文の主要言語を高い確信度で推定できた場合だけ自動転送し、残りは人が確認する。転送の判断にどの値を使うか。",
     "choices": [
       {
         "id": "A",
-        "text": "Amazon ComprehendのDetectDominantLanguageで候補言語と信頼度を取得し、閾値を満たす言語別処理へ振り分ける。",
-        "explanation": "DetectDominantLanguageは本文の主な言語候補とスコアを返す。"
+        "text": "本文で最も高い言語スコアを基準値と比べる。",
+        "explanation": "スコアはその言語が主要言語であることへの確信度を示す。本文の最高値で自動転送の可否を決められる。"
       },
       {
         "id": "B",
-        "text": "ファイル名の拡張子で自然言語を決める。",
-        "explanation": "拡張子は本文言語を示さない。"
+        "text": "本文を等分し、同じ言語が首位の区間の割合を基準値と比べる。",
+        "explanation": "各言語が占める割合の推定には役立つが、各区間で低い確信度のまま同じ言語が首位になることもある。"
       },
       {
         "id": "C",
-        "text": "すべて英語としてトークン化する。",
-        "explanation": "多言語入力では誤った前処理になり得る。"
+        "text": "本文の首位と次点のスコアの差を基準値と比べる。",
+        "explanation": "候補間の差を測っても、首位のスコア自体が必要な水準かどうかは判定できない。"
       },
       {
         "id": "D",
-        "text": "推論モデルに言語を推測させ、前処理なしで保存する。",
-        "explanation": "言語別処理の決定を再現可能な入力契約として残せない。"
+        "text": "本文と添付資料を連結し、最高スコアを基準値と比べる。",
+        "explanation": "添付資料を含む全体の主要言語は、問い合わせ本文の主要言語と異なる場合がある。"
       }
     ],
     "correct": [
@@ -4133,7 +4133,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "ComprehendのDetectDominantLanguageは文書内の主な言語と信頼度を検出する。",
+      "reason": "言語ごとのスコアは独立した確信度で、文中の使用割合を表さない。本文だけを解析し、最も高いスコアが基準以上のときに限り、その言語の担当へ送る。",
       "concept": "言語検出に基づく多言語データ前処理ルーティング"
     }
   },
@@ -6012,33 +6012,33 @@
   },
   {
     "id": "aip-c01-d4-014",
-    "revision": 1,
+    "revision": 2,
     "category": "生成AIアプリの運用効率・最適化",
     "examDomain": "生成AIアプリの運用効率・最適化",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d4-sagemaker-target-tracking-invocations",
     "title": "推論エンドポイントを要求量で自動スケールする",
-    "prompt": "SageMakerリアルタイムエンドポイントの負荷試験で、インスタンス当たりの毎分呼び出し数が増えると遅延が悪化した。実負荷に応じて台数を調整する推奨設定はどれか。",
+    "prompt": "SageMaker の推論エンドポイントで、インスタンス当たりの毎分呼び出し数が一定の値を超えると遅延が増えた。CPU 使用率との相関は弱い。増減台数の段階を手動で決めずに、この負荷試験で得た適正水準を維持するにはどのポリシーを使うか。",
     "choices": [
       {
         "id": "A",
-        "text": "入力トークン数を毎回ランダムに変える。",
-        "explanation": "エンドポイント台数の調整基準にならない。"
+        "text": "CPUUtilization によるターゲット追跡",
+        "explanation": "目標値は CPU 使用率に対して設定される。呼び出し数との相関が弱いため、今回の適正水準を表せない。"
       },
       {
         "id": "B",
-        "text": "ログ保持日数を延ばす。",
-        "explanation": "計算容量は増えない。"
+        "text": "InvocationsPerInstance によるステップスケーリング",
+        "explanation": "指標は合っているが、しきい値からの乖離に応じてどれだけ台数を変えるかを設定する必要がある。"
       },
       {
         "id": "C",
-        "text": "インスタンス台数を手作業で固定する。",
-        "explanation": "実負荷変化へ自動追随しない。"
+        "text": "CPUUtilization によるステップスケーリング",
+        "explanation": "台数の増減を段階ごとに決める必要があり、基準にする指標も負荷試験の結果に合わない。"
       },
       {
         "id": "D",
-        "text": "InvocationsPerInstanceを目標値とするtarget trackingポリシーを設定する。",
-        "explanation": "target trackingはインスタンス当たり呼び出し数を目標値へ近づけるよう容量を調整する。"
+        "text": "InvocationsPerInstance によるターゲット追跡",
+        "explanation": "インスタンス当たりの呼び出し数に目標値を設定し、負荷の増減に応じて台数を自動調整できる。"
       }
     ],
     "correct": [
@@ -6049,7 +6049,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "SageMakerのtarget trackingはInvocationsPerInstanceなどのメトリクスで容量を管理できる。",
+      "reason": "試験で得た呼び出し数を InvocationsPerInstance の目標値にする。ターゲット追跡ではこの値に近づくように台数が調整される。",
       "concept": "推論エンドポイントのターゲット追跡オートスケーリング"
     }
   },
@@ -7424,33 +7424,33 @@
   },
   {
     "id": "aip-c01-d1-066",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "d1-feature-store-online-offline-consistency",
     "title": "学習と推論で同じ特徴量を使う",
-    "prompt": "生成AIの回答ルーティング用分類器では、学習時とオンライン推論時で顧客特徴量の計算差が品質劣化を起こしている。同じ定義をオフライン分析と低レイテンシ取得に使う構成はどれか。",
+    "prompt": "顧客別の特徴量について、過去の値を学習に使い、最新の値をリアルタイム推論で低遅延に取得する。学習用と推論用の定義のずれを防ぐため、定義と書き込み先を一元化したい。SageMaker Feature Store をどう構成するか。",
     "choices": [
       {
         "id": "A",
-        "text": "SageMaker Feature Storeで特徴量グループを管理し、offline storeとonline storeを用途別に利用する。",
-        "explanation": "Feature Storeは学習・分析向けのオフラインと低レイテンシ取得向けのオンラインを提供する。"
+        "text": "一つの特徴量グループでオンラインとオフラインの両ストアを使う。",
+        "explanation": "共通の定義で最新値の低遅延取得と履歴を使った学習の両方に対応できる。"
       },
       {
         "id": "B",
-        "text": "学習CSVと本番コードで別々に特徴量を実装する。",
-        "explanation": "計算式が別々に管理されるため、一方だけを変更すると特徴量の値がずれる。"
+        "text": "一つの特徴量グループでオンラインストアだけを使う。",
+        "explanation": "オンラインストアは最新値の取得に適するが、学習用の過去の値を蓄積するストアがない。"
       },
       {
         "id": "C",
-        "text": "特徴量をCloudTrailだけへ保存する。",
-        "explanation": "特徴量取得ストアではない。"
+        "text": "一つの特徴量グループでオフラインストアだけを使う。",
+        "explanation": "履歴を保存して学習に利用できるが、リアルタイム推論に必要な低遅延の取得に向かない。"
       },
       {
         "id": "D",
-        "text": "プロンプトへすべての顧客履歴を貼る。",
-        "explanation": "特徴量定義の一貫性を保証しない。"
+        "text": "ストアごとに別の特徴量グループを作り、それぞれに書き込む。",
+        "explanation": "用途に応じてストアを使い分けられるが、定義と書き込み先を二つ管理するため、ずれを防ぐ要件に合わない。"
       }
     ],
     "correct": [
@@ -7461,7 +7461,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Feature Storeはoffline storeとonline storeを備え、特徴量の再利用を支援する。",
+      "reason": "同じ特徴量グループで両ストアを有効にすると、オンラインストアで最新値を取得し、オフラインストアで履歴を学習に使える。",
       "concept": "Feature Storeによる学習・推論の特徴量一貫性"
     }
   },
@@ -8511,33 +8511,33 @@
   },
   {
     "id": "aip-c01-d3-032",
-    "revision": 1,
+    "revision": 2,
     "category": "AIの安全性・セキュリティ・ガバナンス",
     "examDomain": "AIの安全性・セキュリティ・ガバナンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "bedrock-guardrail-content-filter-action",
     "title": "有害分類を遮断ではなく検知から始める",
-    "prompt": "新しい安全ポリシーを導入する前に、正当な利用を遮断せず該当率を測りたい。最も適切な導入方法はどれか。",
+    "prompt": "Amazon Bedrock ガードレールのバージョン 3 を本番で使用している。担当者は有害コンテンツの検出設定を変更し、まだ新しいバージョンを作成していない。誤検知の有無を反復評価し、承認までは本番に影響を与えたくない。どの設定をテストすべきか。",
     "choices": [
       {
         "id": "A",
-        "text": "直ちに全利用者を拒否する",
-        "explanation": "影響を測定できない。"
+        "text": "バージョン 3 をテストし、本番は 3 のままにする。",
+        "explanation": "現在の動作を測る基準にはなるが、保存済みのバージョンに今回の変更は含まれない。"
       },
       {
         "id": "B",
-        "text": "Guardrailをテストして検知結果を確認後に本番アクションを決める",
-        "explanation": "導入前に影響を評価できる。"
+        "text": "DRAFT をテストし、本番は 3 のままにする。",
+        "explanation": "作業中の設定を繰り返し編集して検証できる。本番が参照するバージョン 3 は変わらない。"
       },
       {
         "id": "C",
-        "text": "ログを無効化する",
-        "explanation": "評価証跡を失う。"
+        "text": "バージョン 3 をテストし、本番を新版に切り替える。",
+        "explanation": "旧版の検証では変更後の誤検知を判断できず、承認前の切り替えにもなる。"
       },
       {
         "id": "D",
-        "text": "モデルを削除する",
-        "explanation": "ポリシー検証でない。"
+        "text": "DRAFT をテストし、試行ごとに本番を新版に切り替える。",
+        "explanation": "変更内容は試せるが、各試行の設定が承認前に利用者へ適用される。"
       }
     ],
     "correct": [
@@ -8548,7 +8548,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "安全制御は影響評価後に適用する。",
+      "reason": "DRAFT には編集中の変更が入る。番号付きバージョンは作成時点の設定を保持するので、本番の参照先を維持したまま変更内容を評価できる。",
       "concept": "Guardrail rollout"
     }
   },
@@ -11673,33 +11673,33 @@
   },
   {
     "id": "aip-c01-d2-079",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "eventbridge-pipes-lambda-enrichment",
-    "title": "イベントをLambdaで補強してから宛先へ送る",
-    "prompt": "SQSへ届く問い合わせイベントへ、既存Lambdaで顧客ランクを補足してからStep Functionsへ渡す。独自のpollingサービスを作らず、失敗時の運用もマネージドにしたい。この要件を満たすのはどれか。",
+    "title": "注文イベントを補強してワークフローを起動する",
+    "prompt": "Amazon SQS に届いた注文を、既存の Lambda 関数で顧客区分を補ってから Step Functions で処理する。関数とステートマシンを変更せず、独自のポーリング処理も追加しない。EventBridge Pipes の入力は SQS として、補強とターゲットをどの順で設定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "Lambdaが無限ループでSQSをpollする",
-        "explanation": "Pipesのマネージド統合を使わない。"
+        "text": "補強を Lambda、ターゲットをイベントバスにする。",
+        "explanation": "補強後の注文を複数のルールへ配信する場合に向く。これだけではステートマシンは起動しない。"
       },
       {
         "id": "B",
-        "text": "EventBridge PipesでSQS source、Lambda enrichment、Step Functions targetを設定する",
-        "explanation": "source・enrichment・targetをマネージドに接続できる。"
+        "text": "補強を Lambda、ターゲットを Step Functions にする。",
+        "explanation": "パイプが注文を取り出し、関数の戻り値をステートマシンに渡すため、処理順と運用要件を満たす。"
       },
       {
         "id": "C",
-        "text": "CloudTrailからSQS本文を取得する",
-        "explanation": "メッセージ処理パイプラインではない。"
+        "text": "補強を Step Functions Express、ターゲットを Lambda にする。",
+        "explanation": "ステートマシンが補強を担当する順序になるので、既存の関数で顧客区分を先に付けられない。"
       },
       {
         "id": "D",
-        "text": "promptに顧客ランクを推測させる",
-        "explanation": "既存顧客データの補強を保証しない。"
+        "text": "補強を省略し、ターゲットを Step Functions にする。",
+        "explanation": "注文を直接渡せるが、既存のステートマシンに渡す前に顧客区分を付ける処理がない。"
       }
     ],
     "correct": [
@@ -11710,7 +11710,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "EventBridge Pipesはsource、enrichment、targetを接続する。",
+      "reason": "パイプはソースからイベントを取得し、任意の補強処理を経てターゲットへ渡す。既存の関数を補強に、処理を開始するステートマシンをターゲットに設定する。",
       "concept": "EventBridge Pipes enrichment"
     }
   },
@@ -12852,33 +12852,33 @@
   },
   {
     "id": "aip-c01-d5-026",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w4-d5-agent-trace-request-id",
     "title": "エージェント実行をセッション単位で再現する",
-    "prompt": "同じ利用者の複数ターンでだけエージェントの挙動が変わる。調査時に一連の実行を結び付ける最も重要な識別子はどれか。",
+    "prompt": "Amazon Bedrock の同じエージェントとエイリアスを使い、利用者が複数の相談を並行して進める。アプリケーションは相談ごとに新しい会話を開始し、各ターンで InvokeAgent を呼び出す。特定の相談の履歴に起因する障害を追うには、どの値でログをまとめるか。",
     "choices": [
       {
         "id": "A",
-        "text": "ブラウザの色を保存する。",
-        "explanation": "実行を識別しない。"
+        "text": "アプリが利用者ごとに発行する利用者 ID",
+        "explanation": "利用者全体の傾向を調べるには有効だが、同じ人が並行する別の相談も含まれる。"
       },
       {
         "id": "B",
-        "text": "温度だけを保存する。",
-        "explanation": "会話を結び付けない。"
+        "text": "呼び出しごとに発行されるリクエスト ID",
+        "explanation": "一度の呼び出しは特定できるが、次のターンでは別のリクエストになる。"
       },
       {
         "id": "C",
-        "text": "同じagent sessionIdをアプリログとトレースで保存する。",
-        "explanation": "セッションIDで会話内の実行を関連付けられる。"
+        "text": "InvokeAgent に渡した sessionId",
+        "explanation": "相談の開始時に割り当て、同じ会話を続ける間は同じ値を使うため、複数ターンをまとめられる。"
       },
       {
         "id": "D",
-        "text": "ログを無効にする。",
-        "explanation": "再現調査できない。"
+        "text": "InvokeAgent に渡した agentAliasId",
+        "explanation": "エイリアス単位で集計できるが、同じエイリアスを使う他の相談も含まれる。"
       }
     ],
     "correct": [
@@ -12889,7 +12889,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Bedrock AgentsはsessionIdで会話セッションを管理する。",
+      "reason": "同じ sessionId を使って呼び出すと、会話の文脈がターンをまたいで維持される。利用者とエイリアスが共通でも相談単位で追跡できる。",
       "concept": "エージェント障害のセッション相関"
     }
   },
@@ -13859,33 +13859,33 @@
   },
   {
     "id": "aip-c01-d1-109",
-    "revision": 1,
+    "revision": 2,
     "category": "基盤モデルの統合・データ管理・コンプライアンス",
     "examDomain": "基盤モデルの統合・データ管理・コンプライアンス",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5d1-glue-streaming-kinesis",
     "title": "到着する会話イベントを継続変換する",
-    "prompt": "会話イベントがKinesis Data Streamsへ継続的に届く。バッチ待ちをせず、スキーマ変換してS3へ書きたい。適切なGlueジョブはどれか。",
+    "prompt": "Kinesis Data Streams の会話イベントを AWS Glue ストリーミング ETL で集計し、Amazon S3 に出力する。既定の処理間隔では結果の反映が遅い。再起動後も既読位置を引き継ぎつつ、集計精度より反映の速さを優先する。どの設定が適切か。",
     "choices": [
       {
         "id": "A",
-        "text": "毎日手作業でCSVを作る。",
-        "explanation": "継続到着に追随しない。"
+        "text": "ウィンドウを延ばし、チェックポイントを維持する。",
+        "explanation": "既読位置を引き継げるが、遅れて届くデータを長く待つため、反映の速さを優先する場合には合わない。"
       },
       {
         "id": "B",
-        "text": "AWS Glue streaming ETLをKinesisソースで実行する。",
-        "explanation": "ストリーミングデータを継続的に変換できる。"
+        "text": "ウィンドウを短くし、チェックポイントを維持する。",
+        "explanation": "処理と書き出しの間隔を短くしつつ、チェックポイントに記録した位置から再開できる。"
       },
       {
         "id": "C",
-        "text": "モデルを再学習する。",
-        "explanation": "ストリーム変換でない。"
+        "text": "ウィンドウを短くし、ジョブブックマークに切り替える。",
+        "explanation": "出力間隔は短くなるが、ストリーミングジョブで既読位置を管理する仕組みはチェックポイントである。"
       },
       {
         "id": "D",
-        "text": "ログを削除する。",
-        "explanation": "データ処理をしない。"
+        "text": "ウィンドウを延ばし、ジョブブックマークに切り替える。",
+        "explanation": "反映を待つ時間が長くなり、ストリーミングジョブの進捗管理方法も異なる。"
       }
     ],
     "correct": [
@@ -13896,7 +13896,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Glue streaming ETLはKinesisなどのストリームをソースにできる。",
+      "reason": "Glue のストリーミング ETL は既定で 100 秒のウィンドウを使う。より早い反映にはこの間隔を短くし、再開位置はチェックポイントで管理する。",
       "concept": "会話イベントのストリーミングETL"
     }
   },
@@ -14510,33 +14510,33 @@
   },
   {
     "id": "aip-c01-d2-089",
-    "revision": 1,
+    "revision": 2,
     "category": "実装と統合",
     "examDomain": "実装と統合",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "sfn-assign-workflow-variable",
-    "title": "State Machineのworkflow変数へ中間値を保存する",
-    "prompt": "複数stateで使う計算済みの顧客区分を、状態入力を肥大化させずworkflow内で再利用したい。この要件を満たすのはどれか。",
+    "title": "計算した顧客区分を後続の分岐で使う",
+    "prompt": "Step Functions で JSONata を使う注文処理がある。最初に決めた顧客区分は、途中の複数のタスクには渡さず、同じスコープにある後段の分岐で使いたい。途中のタスクはそれぞれ直前の出力を置き換える。外部に保存せずに値を再利用するにはどうするか。",
     "choices": [
       {
         "id": "A",
-        "text": "CloudTrailへ値を書く",
-        "explanation": "状態遷移で参照できない。"
+        "text": "最初のステートの Output に区分を追加し、分岐で直前の出力を読む。",
+        "explanation": "次のステートですぐに使うなら Output で渡せる。今回は途中で出力が置き換わるため、分岐まで残らない。"
       },
       {
         "id": "B",
-        "text": "modelIdへ区分を連結する",
-        "explanation": "workflow変数でない。"
+        "text": "実行開始時の入力を参照する $states.context.Execution.Input から計算済みの区分を読む。",
+        "explanation": "開始時の入力には、ワークフローを開始してから計算した値は含まれない。"
       },
       {
         "id": "C",
-        "text": "Wait stateへ保存する",
-        "explanation": "データ保存機能でない。"
+        "text": "分岐ステートの $states.input から最初のタスクが返した区分を読む。",
+        "explanation": "$states.input が表すのはそのステートに渡された入力である。前のタスクが値を引き継いでいなければ取得できない。"
       },
       {
         "id": "D",
-        "text": "JSONata Assignでworkflow variableへ値を保存し後続stateで参照する",
-        "explanation": "workflowスコープの変数を使える。"
+        "text": "最初のステートの Assign で区分を変数に保存し、分岐でその変数を読む。",
+        "explanation": "同じスコープなら後続のステートから変数を参照できる。途中のタスクに区分を渡し続ける必要はない。"
       }
     ],
     "correct": [
@@ -14547,7 +14547,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Assignがworkflow variableを作成・更新する。",
+      "reason": "ワークフロー変数はステート間の入出力と独立して値を保持できる。途中の出力が置き換わっても、後段の分岐では先に保存した値を使える。",
       "concept": "Step Functions workflow variables"
     }
   },
@@ -16272,33 +16272,33 @@
   },
   {
     "id": "aip-c01-d5-037",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5r-d5-bedrock-service-health-diagnosis",
     "title": "広域のBedrock障害情報を確認する",
-    "prompt": "複数のアプリ・モデル・入力で同時にBedrock呼び出しが失敗し始めた。自アカウント設定変更の前に確認するAWSの一次的な運用情報はどれか。",
+    "prompt": "同じリージョンで複数のアプリケーションから異なる Amazon Bedrock モデルへの呼び出しが同時に失敗し始めた。自社の設定を変更する前に、そのリージョンで AWS が公表しているサービス障害の有無を確認したい。最初にどこを調べるか。",
     "choices": [
       {
         "id": "A",
-        "text": "全プロンプトを削除する。",
-        "explanation": "サービス障害の診断にならない。"
+        "text": "CloudWatch で自社の Bedrock 呼び出しのエラー件数を確認する。",
+        "explanation": "影響の大きさや発生時刻を把握できるが、AWS が公表したリージョンの障害情報とは区別が必要である。"
       },
       {
         "id": "B",
-        "text": "モデルを無作為に切り替える。",
-        "explanation": "原因を隠す可能性がある。"
+        "text": "CloudTrail で自社アカウントの設定変更履歴を確認する。",
+        "explanation": "自社の変更と障害発生時刻の関係を追う場合に適する。AWS によるサービス障害の告知は確認できない。"
       },
       {
         "id": "C",
-        "text": "ログを削除する。",
-        "explanation": "調査証跡を失う。"
+        "text": "Service Quotas で自社に適用される Bedrock の上限値を確認する。",
+        "explanation": "利用量が上限に近い場合の調査に役立つが、サービス全体に対する障害の告知は扱わない。"
       },
       {
         "id": "D",
-        "text": "AWS Health DashboardでBedrockのサービスイベントを確認する。",
-        "explanation": "AWSサービス側の障害・メンテナンス情報を確認できる。"
+        "text": "AWS Health Dashboard で Bedrock のサービスイベントを確認する。",
+        "explanation": "サービスとリージョンを照合し、公開されているイベントの発生時刻や影響範囲を確認できる。"
       }
     ],
     "correct": [
@@ -16309,7 +16309,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "AWS Healthはアカウントに影響するサービスイベントを通知・表示する。",
+      "reason": "複数のアプリに共通するサービス側の事象を調べるには、まず公開イベントを確認する。掲載がなければ、自社の呼び出し状況や直前の変更も調べる。",
       "concept": "複数生成AIワークロード同時障害時のサービス健全性切り分け"
     }
   },
@@ -16401,33 +16401,33 @@
   },
   {
     "id": "aip-c01-d5-040",
-    "revision": 1,
+    "revision": 2,
     "category": "テスト・検証・トラブルシューティング",
     "examDomain": "テスト・検証・トラブルシューティング",
     "version": "AIP-C01 オリジナル問題 2026-11",
     "similarityGroup": "w5f-d5-xray-sampling-diagnosis",
     "title": "高負荷でも代表的な推論経路を追跡する",
-    "prompt": "生成AIアプリのAPIから後段処理までの遅延をX-Rayで調べるが、全要求を記録するとトレース量が大きすぎる。原因分析に必要な代表経路を残す適切な設定はどれか。",
+    "prompt": "AWS X-Ray の集中管理されたサンプリングルールで推論 API を監視する。低負荷時にも毎秒最初の1件を記録できる枠を確保し、その枠を超えたリクエストは平均して50件に1件の割合で記録したい。リザーバーと追加分のサンプリング率をどう設定するか。",
     "choices": [
       {
         "id": "A",
-        "text": "X-Rayを無効にする。",
-        "explanation": "経路分析ができない。"
+        "text": "リザーバーを毎秒1件、追加分のサンプリング率を5%にする。",
+        "explanation": "低負荷時の枠は合っているが、追加分を平均20件に1件の割合で記録することになる。"
       },
       {
         "id": "B",
-        "text": "X-Ray sampling ruleで要求の一部をサンプリングする。",
-        "explanation": "サンプリング規則で記録量を制御しつつ分散トレースを分析できる。"
+        "text": "リザーバーを毎秒1件、追加分のサンプリング率を2%にする。",
+        "explanation": "毎秒1件の枠を設けたうえで、枠を超えた分を1÷50に相当する2%の割合で記録できる。"
       },
       {
         "id": "C",
-        "text": "ログを削除する。",
-        "explanation": "調査証跡を減らす。"
+        "text": "リザーバーを毎秒0件、追加分のサンプリング率を2%にする。",
+        "explanation": "すべてを一定の確率で抽出する方式で、低負荷時に最初の1件を記録するための枠がない。"
       },
       {
         "id": "D",
-        "text": "モデルを再学習する。",
-        "explanation": "トレース量制御と無関係。"
+        "text": "リザーバーを毎秒2件、追加分のサンプリング率を1%にする。",
+        "explanation": "毎秒の枠は要件より多くなり、枠を超えた分の抽出は平均100件に1件に減る。"
       }
     ],
     "correct": [
@@ -16438,7 +16438,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "X-Ray sampling rulesは記録するリクエスト量を制御する。",
+      "reason": "リザーバーは毎秒のサンプリング枠を、固定レートは枠を超えた要求の抽出割合を決める。一定件数ごとに必ず記録する指定とは異なる。",
       "concept": "分散トレースのサンプリングによる可観測性最適化"
     }
   }

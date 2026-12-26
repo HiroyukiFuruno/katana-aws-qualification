@@ -16,7 +16,7 @@ test.each(targetLocalesFor('ja'))(
       paths.map(async (path) => parseQuestions(await Bun.file(`public/${path}`).json())),
     );
     const source = banks.flat();
-    expect(source).toHaveLength(447);
+    expect(source).toHaveLength(448);
     expect(new Set(source.map(({ id }) => id)).size).toBeLessThan(source.length);
     const keys = source.map(translationKey).sort();
     expect(new Set(keys).size).toBe(source.length);

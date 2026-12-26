@@ -2863,32 +2863,32 @@
   },
   {
     "id": "sap-c03-full-arch-018",
-    "revision": 2,
+    "revision": 3,
     "category": "クラウドアーキテクチャ",
     "similarityGroup": "centralized-egress-policy",
     "version": "オリジナル模試 2026-11",
-    "title": "Filtrado de salida para toda la organización",
-    "prompt": "Quiere controlar de forma centralizada mediante una lista de permitidos el tráfico saliente a Internet desde las subredes privadas de varias cuentas. Necesita inspección con estado y controles basados en nombres de dominio para TLS SNI y HTTP. También quiere que las reglas y políticas se apliquen automáticamente a toda la organización, incluidas las cuentas nuevas. No quiere operar el sistema operativo ni los clústeres de un firewall de terceros. ¿Qué arquitectura es la más adecuada?",
+    "title": "Centralizar la inspección en la ruta de salida de varias cuentas",
+    "prompt": "El tráfico de varias cuentas de la organización hacia Internet ya se enruta a través de la misma VPC de inspección. La organización quiere crear un AWS Network Firewall nuevo en la VPC de inspección y administrar sus reglas con AWS Firewall Manager. ¿Qué combinación de método de implementación y destino es adecuada?",
     "choices": [
       {
         "id": "A",
-        "text": "Escribir reglas FQDN en los grupos de seguridad de cada instancia EC2",
-        "explanation": "Los grupos de seguridad no ofrecen filtrado de salida basado en nombres de dominio ni inspección TLS."
+        "text": "Implementación distribuida con todas las VPC de producción como destino",
+        "explanation": "Esto proporcionaría un firewall para cada VPC de producción y no centralizaría la inspección en la VPC de inspección."
       },
       {
         "id": "B",
-        "text": "Almacenar los VPC Flow Logs en S3",
-        "explanation": "Esto ofrece visibilidad posterior, pero no permite ni bloquea el tráfico de salida."
+        "text": "Importación de un firewall existente con la VPC de inspección como destino",
+        "explanation": "Este método pone bajo administración un firewall que ya está en funcionamiento y no cumple el requisito de crear uno nuevo."
       },
       {
         "id": "C",
-        "text": "Implementar AWS Network Firewall en una VPC de inspección y aplicarlo a toda la organización mediante una política centralizada de Network Firewall en Firewall Manager",
-        "explanation": "Network Firewall proporciona inspección con estado y filtrado de salida basado en dominios, mientras que Firewall Manager puede aplicar una política coherente de Network Firewall a los recursos actuales y nuevos de AWS Organizations."
+        "text": "Implementación centralizada con la VPC de inspección como destino",
+        "explanation": "Esto crea un firewall en la VPC especificada y permite inspeccionar allí el tráfico centralizado."
       },
       {
         "id": "D",
-        "text": "Eliminar las rutas al Internet Gateway",
-        "explanation": "Esto detiene todo el tráfico de salida y no permite las comunicaciones necesarias según una lista de permitidos."
+        "text": "Implementación centralizada con una VPC de producción como destino",
+        "explanation": "Aunque solo se implementaría un firewall, no estaría situado en la ruta que reúne el tráfico de las demás cuentas."
       }
     ],
     "correct": [
@@ -2899,8 +2899,8 @@
       "label": "AWS Firewall Manager 開発者ガイド"
     },
     "learning": {
-      "reason": "Network Firewall proporciona inspección con estado administrada y filtrado de salida basado en dominios, mientras que Firewall Manager ayuda a implementar políticas coherentes en toda AWS Organizations.",
-      "concept": "El control mediante una lista de permitidos basada en nombres de dominio es distinto del descifrado de la carga útil TLS. Configure también las rutas a través de la VPC de inspección, el ámbito de la política de Firewall Manager y la corrección automática."
+      "reason": "El método de implementación depende de si la inspección se realiza por separado en cada VPC o de forma centralizada en un solo lugar. En este caso, se debe especificar la VPC de inspección situada en la ruta del tráfico como destino de la implementación centralizada.",
+      "concept": "Relación entre los métodos de implementación de Firewall Manager y las rutas de inspección"
     },
     "categoryLabel": "Arquitectura en la nube",
     "examDomainLabel": "Arquitectura en la nube",
@@ -3691,32 +3691,32 @@
   },
   {
     "id": "sap-c03-full-sec-005",
-    "revision": 1,
+    "revision": 2,
     "category": "セキュリティ・コンプライアンス・ガバナンス",
     "similarityGroup": "sapsec-kms-encryption-context",
     "version": "オリジナル模試 2026-11",
     "title": "Descifrado con límites entre inquilinos",
-    "prompt": "Un servicio compartido cifra documentos de muchos clientes con la misma clave KMS simétrica. El descifrado debe denegarse si el ID del cliente y el ID del documento no coinciden con los valores usados al cifrar. ¿Cómo se puede lograr esto sin crear más claves para cada cliente?",
+    "prompt": "Se utiliza la misma clave KMS de cifrado simétrico para los documentos de varios clientes. El descifrado debe permitirse únicamente cuando coincidan tanto el ID de cliente como el ID de documento utilizados durante el cifrado, y cuando el documento pertenezca a un cliente autorizado para el rol que realiza la llamada. Cada ID es un identificador que se puede registrar en los logs. ¿Qué configuración es adecuada?",
     "choices": [
       {
         "id": "A",
-        "text": "Incluya el ID del cliente y el ID del documento en el contexto de cifrado y use una condición kms:EncryptionContext para limitar los valores de contexto autorizados.",
-        "explanation": "KMS vincula el contexto de cifrado al texto cifrado como datos adicionales autenticados (AAD) y exige los mismos pares clave-valor al descifrar. Las condiciones de la política limitan los valores de contexto que pueden usar los llamadores."
+        "text": "Incluir ambos ID en el contexto de cifrado y comparar el ID de cliente autorizado en una condición de la política.",
+        "explanation": "El descifrado requiere el mismo contexto de cifrado utilizado durante el cifrado. Añadir una condición para el ID de cliente también limita el conjunto de clientes al que puede acceder el rol."
       },
       {
         "id": "B",
-        "text": "Registrar el ID del cliente en la descripción de la clave",
-        "explanation": "La descripción no se evalúa como condición de autorización."
+        "text": "Incluir el ID de cliente en el contexto de cifrado y registrar el ID de documento en el log de auditoría de la aplicación.",
+        "explanation": "Esto permite identificar al cliente, pero el ID de documento escrito en el log de auditoría no forma parte de la información que KMS comprueba durante el descifrado."
       },
       {
         "id": "C",
-        "text": "Incluir el ID del cliente solo en el nombre del archivo",
-        "explanation": "El nombre del objeto no es una condición de autorización de descifrado de KMS."
+        "text": "Incluir el ID de documento en el contexto de cifrado y registrar el ID de cliente en el log de auditoría de la solicitud.",
+        "explanation": "El ID de documento se comprueba, pero registrarlo únicamente en un log no permite limitar para qué clientes puede descifrar el rol."
       },
       {
         "id": "D",
-        "text": "Crear varios alias para la misma clave",
-        "explanation": "Un alias es otro nombre para una clave y no impone condiciones para cada operación."
+        "text": "Incluir ambos ID en el contexto de cifrado y conceder el mismo permiso de descifrado a los roles de todos los clientes.",
+        "explanation": "Si se pueden proporcionar los mismos valores, el rol de otro cliente también puede descifrar. La coincidencia del contexto por sí sola no determina el alcance permitido del rol."
       }
     ],
     "correct": [
@@ -3727,7 +3727,7 @@
       "label": "AWS KMS: 暗号化コンテキスト"
     },
     "learning": {
-      "reason": "El cifrado autenticado de KMS comprueba que los contextos usados al cifrar y descifrar coincidan. Las condiciones de la política restringen los valores de contexto permitidos para los llamadores.",
+      "reason": "La coincidencia del contexto de cifrado y la autorización del llamador se comprueban por separado. Restrinja los ID de cliente permitidos para el rol mediante una clave de condición como kms:EncryptionContext:customerId.",
       "concept": "El contexto de cifrado no se cifra y también queda registrado en los logs. Use únicamente identificadores no confidenciales que puedan hacerse públicos; nunca incluya información sensible."
     },
     "categoryLabel": "Seguridad, conformidad y gobernanza",

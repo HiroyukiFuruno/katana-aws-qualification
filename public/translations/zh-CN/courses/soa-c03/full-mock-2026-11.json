@@ -10620,33 +10620,33 @@
   },
   {
     "id": "soa-c03-d3-041",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "ssm-automation-wait-resource-property",
     "title": "在异步操作完成后继续处理",
-    "prompt": "SSM Automation 请求启动 EC2 实例。API 在接受请求后即返回，因此下一项操作必须等到状态变为 running 后才能执行。为了避免每次都等待相同的秒数，应添加什么？",
+    "prompt": "Systems Manager Automation 请求启动一个 EC2 实例。即使启动 API 返回成功，实例随后仍可能处于启动中状态。您希望不设置固定等待时间，而是在目标状态变为 running 时进入下一步。应向运行手册添加哪个操作？",
     "choices": [
       {
         "id": "A",
-        "text": "API 成功后立即执行后续操作。",
-        "explanation": "实际启动可能尚未完成。"
+        "text": "使用 aws:assertAwsResourceProperty 验证当前状态是否为 running。",
+        "explanation": "适用于执行过程以条件已经满足为前提的情况。它不会把启动后立即出现的不匹配作为等待条件处理。"
       },
       {
         "id": "B",
-        "text": "使用 aws:waitForAwsResourceProperty，等待 DescribeInstances 的结果变为 running。",
-        "explanation": "这会确认实际的启动状态，然后再执行后续操作。"
+        "text": "使用 aws:waitForAwsResourceProperty，等待状态变为 running。",
+        "explanation": "它可以从 DescribeInstances 的结果中获取目标状态，并在超时范围内等待指定值出现。"
       },
       {
         "id": "C",
-        "text": "记录 API 已接受请求，并删除所有状态检查。",
-        "explanation": "这不能确认资源已准备就绪。"
+        "text": "使用 aws:executeAwsApi 调用 DescribeInstances，并输出当前状态。",
+        "explanation": "它可以获取该时刻的状态，但单次调用不会等待状态达到指定值。"
       },
       {
         "id": "D",
-        "text": "为每个实例设置固定的 30 秒等待时间。",
-        "explanation": "如果本次启动超过 30 秒，流程仍可能继续执行。"
+        "text": "使用 aws:sleep，等待相当于历史平均启动时间的一段时间。",
+        "explanation": "由于完成条件是指定时间已经过去，因此启动较慢时，运行手册可能在实例准备好之前继续执行。"
       }
     ],
     "correct": [
@@ -10657,7 +10657,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "可以轮询资源状态并等待其达到所需状态。",
+      "reason": "接受启动请求与状态转换是两个不同的事件。应将目标实例的状态而不是经过的时间设置为等待条件。",
       "concept": "区分 API 接受请求与资源准备就绪。"
     },
     "categoryLabel": "部署、预置与自动化",
@@ -10761,33 +10761,33 @@
   },
   {
     "id": "soa-c03-d3-044",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "cdk-assertions-template-has-resource-properties-test",
     "title": "在部署前测试合成模板的配置",
-    "prompt": "希望在 CI 中确保使用 CDK 创建的 S3 存储桶的加密配置在库更新后仍包含在合成模板中，同时不在 AWS 中创建实际资源。应使用什么来检查默认配置？",
+    "prompt": "一个 AWS CDK 堆栈中有一个 S3 存储桶。在 CI 中，需要检查合成后的模板；如果缺少指定加密方式的声明，就让测试失败，但允许其他属性发生变化。对于通过 Template.fromStack 获取的模板，应执行哪项检查？",
     "choices": [
       {
         "id": "A",
-        "text": "部署成功后就认为存储桶已加密。",
-        "explanation": "这不会独立验证所需属性是否存在。"
+        "text": "使用 resourceCountIs 确认存储桶数量为 1。",
+        "explanation": "只要数量不变，即使删除了加密声明，检查也会通过。"
       },
       {
         "id": "B",
-        "text": "在堆栈名称中加入 Encrypted。",
-        "explanation": "名称无法保证合成资源已加密。"
+        "text": "使用 findResources 列出存储桶并确认逻辑 ID。",
+        "explanation": "只要逻辑 ID 不变，即使加密方式发生变化，该比较也不会发现差异。"
       },
       {
         "id": "C",
-        "text": "使用 Template.fromStack 和 hasResourceProperties 检查目标存储桶的加密配置。",
-        "explanation": "这可以在部署前确认合成结果包含所需配置。"
+        "text": "使用 hasResourceProperties 匹配加密所需的属性。",
+        "explanation": "只对所需属性进行部分匹配检查，因此可以允许其他属性发生变化。"
       },
       {
         "id": "D",
-        "text": "只将生产堆栈的输出与上一次运行的输出进行比较。",
-        "explanation": "这不会检查尚未部署的本次模板。"
+        "text": "使用快照将整个模板与已批准的版本进行比较。",
+        "explanation": "虽然可以检测加密方式的变化，但无关属性的变化也会产生差异。"
       }
     ],
     "correct": [
@@ -10798,7 +10798,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "CDK 断言可以测试合成的 CloudFormation 模板。",
+      "reason": "检查范围应限定为特定属性。将资源类型和所需的加密设置传递给 hasResourceProperties，即可在不部署的情况下验证合成后的模板。",
       "concept": "测试时无需从实际环境获取值，也可以比较声明的属性。"
     },
     "categoryLabel": "部署、预置和自动化",

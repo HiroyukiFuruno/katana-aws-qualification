@@ -1,0 +1,86 @@
+[
+  {
+    "id": "sap-c03-full-arch-018",
+    "revision": 2,
+    "category": "クラウドアーキテクチャ",
+    "similarityGroup": "centralized-egress-policy",
+    "version": "オリジナル模試 2026-11",
+    "title": "組織へ配布する送信フィルタリング",
+    "prompt": "複数アカウントのプライベートサブネットからのインターネット送信を中央で許可リスト方式に制御したい。ステートフル検査とTLS SNIおよびHTTPのドメイン名ベースの制御を行い、新規アカウントを含む組織全体へルールとポリシーを自動適用したい。第三者ファイアウォールのOSやクラスタは運用したくない。最も適切な構成はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "各EC2のセキュリティグループにFQDNルールを書く",
+        "explanation": "セキュリティグループはドメイン名ベースの送信フィルタやTLS検査を提供しない。"
+      },
+      {
+        "id": "B",
+        "text": "VPC Flow LogsをS3へ保存する",
+        "explanation": "事後観測であり、送信トラフィックを許可・遮断しない。"
+      },
+      {
+        "id": "C",
+        "text": "AWS Network Firewallを検査VPCに配置し、Firewall Managerの中央集約Network Firewallポリシーで組織へ適用する",
+        "explanation": "Network Firewallはステートフル検査とドメイン名ベースの送信フィルタリングを提供し、Firewall ManagerはAWS Organizations内の既存および新規の対象へ一貫したNetwork Firewallポリシーを適用できる。"
+      },
+      {
+        "id": "D",
+        "text": "Internet Gatewayのルートを削除する",
+        "explanation": "すべての送信を止めるだけで、許可リストに基づく必要通信を提供できない。"
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/waf/latest/developerguide/fms-starting.html",
+      "label": "AWS Firewall Manager 開発者ガイド"
+    },
+    "learning": {
+      "reason": "Network Firewallはマネージドなステートフル検査とドメイン名ベースの送信フィルタリングを提供し、Firewall ManagerはOrganizations全体への一貫したポリシー展開を支援する。",
+      "concept": "ドメイン名による許可リスト制御はTLSペイロードの復号とは異なる。検査VPCを通る経路と、Firewall Managerポリシーの適用範囲および自動修復も設定する。"
+    }
+  },
+  {
+    "id": "sap-c03-full-sec-005",
+    "revision": 1,
+    "category": "セキュリティ・コンプライアンス・ガバナンス",
+    "similarityGroup": "sapsec-kms-encryption-context",
+    "version": "オリジナル模試 2026-11",
+    "title": "テナント境界付きの復号",
+    "prompt": "共有サービスが多数の顧客文書を同じ対称暗号化KMSキーで暗号化する。復号時に顧客IDと文書IDが暗号化時と一致しなければ許可してはならない。キーを顧客ごとに増やさない方法はどれか。",
+    "choices": [
+      {
+        "id": "A",
+        "text": "顧客IDと文書IDを暗号化コンテキストに含め、kms:EncryptionContext条件で認可範囲を制限する",
+        "explanation": "KMSは暗号化コンテキストを追加認証データ（AAD）として暗号文に結び付け、復号時に同じキーと値の組を要求する。ポリシー条件では、呼び出し元が利用できるコンテキスト値を制限する。"
+      },
+      {
+        "id": "B",
+        "text": "キーの説明欄に顧客IDを記録する",
+        "explanation": "説明欄は認可条件として評価されない。"
+      },
+      {
+        "id": "C",
+        "text": "ファイル名だけに顧客IDを含める",
+        "explanation": "オブジェクト名はKMSの復号許可条件にならない。"
+      },
+      {
+        "id": "D",
+        "text": "同じキーに複数のエイリアスを付ける",
+        "explanation": "エイリアスはキーの別名で、操作ごとの条件を強制しない。"
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "source": {
+      "url": "https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html",
+      "label": "AWS KMS: 暗号化コンテキスト"
+    },
+    "learning": {
+      "reason": "暗号化時と復号時のコンテキストの一致はKMSの認証付き暗号で検証し、ポリシー条件は呼び出し元に認めるコンテキスト値を制限する。",
+      "concept": "暗号化コンテキストは暗号化されずログにも記録されるため、公開しても差し支えない識別子を使い、機微情報は含めない。"
+    }
+  }
+]

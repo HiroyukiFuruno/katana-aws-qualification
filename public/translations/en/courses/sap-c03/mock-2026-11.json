@@ -2863,32 +2863,32 @@
   },
   {
     "id": "sap-c03-full-arch-018",
-    "revision": 2,
+    "revision": 3,
     "category": "クラウドアーキテクチャ",
     "similarityGroup": "centralized-egress-policy",
     "version": "オリジナル模試 2026-11",
-    "title": "Organization-Wide Egress Filtering",
-    "prompt": "You want to centrally control internet egress from private subnets across multiple accounts using an allowlist. You need stateful inspection and domain-based controls for TLS SNI and HTTP, and you want rules and policies automatically applied across the organization, including to new accounts. You do not want to operate the OS or clusters of a third-party firewall. Which architecture is the best fit?",
+    "title": "Centralizing inspection on the outbound path of multiple accounts",
+    "prompt": "Traffic from multiple accounts in the organization to the internet is already routed through the same inspection VPC. The organization wants to create one new AWS Network Firewall in the inspection VPC and manage its rules with AWS Firewall Manager. Which combination of deployment method and target is appropriate?",
     "choices": [
       {
         "id": "A",
-        "text": "Write FQDN rules in the security groups of each EC2 instance",
-        "explanation": "Security groups do not provide domain-name-based egress filtering or TLS inspection."
+        "text": "Distributed deployment targeting all production VPCs",
+        "explanation": "This would provide a firewall for each production VPC and would not consolidate inspection in the inspection VPC."
       },
       {
         "id": "B",
-        "text": "Store VPC Flow Logs in S3",
-        "explanation": "This provides retrospective visibility; it does not allow or block egress traffic."
+        "text": "Importing an existing firewall targeting the inspection VPC",
+        "explanation": "This method places a firewall that is already in operation under management and does not meet the requirement to create a new one."
       },
       {
         "id": "C",
-        "text": "Deploy AWS Network Firewall in an inspection VPC and apply it across the organization using a centralized Firewall Manager Network Firewall policy",
-        "explanation": "Network Firewall provides stateful inspection and domain-based egress filtering, while Firewall Manager can apply a consistent Network Firewall policy to existing and new targets in AWS Organizations."
+        "text": "Centralized deployment targeting the inspection VPC",
+        "explanation": "This creates one firewall in the specified VPC, allowing the consolidated traffic to be inspected there."
       },
       {
         "id": "D",
-        "text": "Delete the routes to the internet gateway",
-        "explanation": "This stops all egress and cannot permit the required traffic based on an allowlist."
+        "text": "Centralized deployment targeting one of the production VPCs",
+        "explanation": "Although only one firewall would be deployed, it would not be placed on the route that collects traffic from the other accounts."
       }
     ],
     "correct": [
@@ -2899,8 +2899,8 @@
       "label": "AWS Firewall Manager 開発者ガイド"
     },
     "learning": {
-      "reason": "Network Firewall provides managed stateful inspection and domain-based egress filtering, while Firewall Manager helps deploy consistent policies across AWS Organizations.",
-      "concept": "Domain-name allowlisting is different from decrypting TLS payloads. Configure the routes through the inspection VPC, the Firewall Manager policy scope, and automatic remediation as well."
+      "reason": "The deployment method depends on whether inspection is performed separately in each VPC or centrally at one location. In this case, the inspection VPC on the traffic path should be specified as the target for centralized deployment.",
+      "concept": "Relationship between Firewall Manager deployment methods and inspection paths"
     },
     "categoryLabel": "Cloud Architecture",
     "examDomainLabel": "Cloud Architecture",
@@ -3691,32 +3691,32 @@
   },
   {
     "id": "sap-c03-full-sec-005",
-    "revision": 1,
+    "revision": 2,
     "category": "セキュリティ・コンプライアンス・ガバナンス",
     "similarityGroup": "sapsec-kms-encryption-context",
     "version": "オリジナル模試 2026-11",
     "title": "Decryption with tenant boundaries",
-    "prompt": "A shared service encrypts documents for many customers with the same symmetric KMS key. Decryption must be denied unless the customer ID and document ID match the values used during encryption. How can this be done without creating more keys for each customer?",
+    "prompt": "The same symmetric encryption KMS key is used for documents belonging to multiple customers. Decryption should be allowed only when both the customer ID and document ID used during encryption match, and the document belongs to a customer permitted for the calling role. Each ID is an identifier that can be recorded in logs. Which configuration is appropriate?",
     "choices": [
       {
         "id": "A",
-        "text": "Include the customer ID and document ID in the encryption context, and use a kms:EncryptionContext condition to restrict which context values are authorized.",
-        "explanation": "KMS binds the encryption context to the ciphertext as additional authenticated data (AAD) and requires the same key-value pairs during decryption. Policy conditions restrict the context values that callers are allowed to use."
+        "text": "Include both IDs in the encryption context, and match the permitted customer ID in a policy condition.",
+        "explanation": "Decryption requires the same encryption context that was used during encryption. Adding a condition for the customer ID also limits the range of customers that the role can access."
       },
       {
         "id": "B",
-        "text": "Record the customer ID in the key description",
-        "explanation": "The description is not evaluated as an authorization condition."
+        "text": "Include the customer ID in the encryption context, and record the document ID in the application's audit log.",
+        "explanation": "This can identify the customer, but the document ID written to the audit log is not included in the information that KMS checks during decryption."
       },
       {
         "id": "C",
-        "text": "Put the customer ID only in the filename",
-        "explanation": "An object name is not a KMS decryption authorization condition."
+        "text": "Include the document ID in the encryption context, and record the customer ID in the request audit log.",
+        "explanation": "The document ID is checked, but recording the customer ID only in a log cannot limit which customers the role can decrypt for."
       },
       {
         "id": "D",
-        "text": "Create multiple aliases for the same key",
-        "explanation": "An alias is another name for a key; it does not enforce per-operation conditions."
+        "text": "Include both IDs in the encryption context, and grant the same decryption permission to the roles of all customers.",
+        "explanation": "If the same values can be supplied, a role from another customer can also decrypt. Matching the context alone does not determine the role's permitted scope."
       }
     ],
     "correct": [
@@ -3727,7 +3727,7 @@
       "label": "AWS KMS: 暗号化コンテキスト"
     },
     "learning": {
-      "reason": "KMS authenticated encryption verifies that the encryption and decryption contexts match. Policy conditions restrict the context values callers are permitted to use.",
+      "reason": "Encryption-context matching and caller authorization are checked separately. Restrict the customer IDs permitted for the role with a condition key such as kms:EncryptionContext:customerId.",
       "concept": "The encryption context is not encrypted and is recorded in logs. Use only non-sensitive, publicly shareable identifiers; never include sensitive information."
     },
     "categoryLabel": "Security, Compliance, and Governance",

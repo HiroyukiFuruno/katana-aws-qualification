@@ -10620,33 +10620,33 @@
   },
   {
     "id": "soa-c03-d3-041",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "ssm-automation-wait-resource-property",
     "title": "Nach Abschluss eines asynchronen Vorgangs mit der Verarbeitung fortfahren",
-    "prompt": "Eine SSM-Automation fordert den Start einer EC2-Instance an. Die API gibt nach der Annahme der Anforderung eine Antwort zurück. Daher darf der nächste Vorgang erst ausgeführt werden, wenn der Status running lautet. Was sollten Sie hinzufügen, um nicht jedes Mal dieselbe Anzahl von Sekunden zu warten?",
+    "prompt": "Systems Manager Automation hat den Start einer EC2-Instanz angefordert. Auch wenn die Start-API Erfolg zurückgibt, kann sich die Instanz unmittelbar danach noch im Startvorgang befinden. Das Runbook soll ohne feste Wartezeit mit dem nächsten Schritt fortfahren, sobald das Ziel den Status running erreicht. Welche Aktion sollten Sie dem Runbook hinzufügen?",
     "choices": [
       {
         "id": "A",
-        "text": "Den nachfolgenden Vorgang unmittelbar nach dem erfolgreichen API-Aufruf ausführen.",
-        "explanation": "Der tatsächliche Start ist möglicherweise noch nicht abgeschlossen."
+        "text": "Mit aws:assertAwsResourceProperty prüfen, ob der aktuelle Status running ist.",
+        "explanation": "Das eignet sich, wenn die Ausführung voraussetzt, dass die Bedingung bereits erfüllt ist. Ein unmittelbares Abweichen nach dem Start wird dadurch nicht als Wartebedingung behandelt."
       },
       {
         "id": "B",
-        "text": "Mit aws:waitForAwsResourceProperty warten, bis das Ergebnis von DescribeInstances den Wert running annimmt.",
-        "explanation": "Dadurch wird der tatsächliche Startstatus geprüft, bevor mit dem nächsten Vorgang fortgefahren wird."
+        "text": "Mit aws:waitForAwsResourceProperty warten, bis sich der Status in running ändert.",
+        "explanation": "Die Aktion kann den Status des Ziels aus dem Ergebnis von DescribeInstances ermitteln und innerhalb des Timeouts auf den angegebenen Wert warten."
       },
       {
         "id": "C",
-        "text": "Die Annahme der Anforderung durch die API protokollieren und alle Statusprüfungen entfernen.",
-        "explanation": "Damit wird nicht bestätigt, dass die Ressource bereit ist."
+        "text": "Mit aws:executeAwsApi DescribeInstances aufrufen und den aktuellen Status ausgeben.",
+        "explanation": "Damit wird der Status zu diesem Zeitpunkt abgerufen; ein einzelner Aufruf wartet jedoch nicht, bis der angegebene Status erreicht ist."
       },
       {
         "id": "D",
-        "text": "Für jede Instance eine feste Wartezeit von 30 Sekunden einfügen.",
-        "explanation": "Der Ablauf könnte fortgesetzt werden, obwohl dieser Start länger als 30 Sekunden dauert."
+        "text": "Mit aws:sleep für einen Zeitraum entsprechend der bisherigen durchschnittlichen Startzeit warten.",
+        "explanation": "Da der Ablauf der angegebenen Zeit die Abschlussbedingung ist, kann das Runbook bei einem langsamen Start fortfahren, bevor die Instanz bereit ist."
       }
     ],
     "correct": [
@@ -10657,7 +10657,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Der Status einer Ressource kann regelmäßig abgefragt werden, bis der gewünschte Status erreicht ist.",
+      "reason": "Die Annahme der Startanforderung und der Zustandsübergang sind getrennte Ereignisse. Legen Sie als Wartebedingung den Status der Zielinstanz fest, nicht die verstrichene Zeit.",
       "concept": "Die Annahme der Anforderung durch die API und die Bereitschaft der Ressource werden unterschieden."
     },
     "categoryLabel": "Bereitstellung, Provisionierung und Automatisierung",
@@ -10761,33 +10761,33 @@
   },
   {
     "id": "soa-c03-d3-044",
-    "revision": 1,
+    "revision": 2,
     "category": "デプロイ・プロビジョニングと自動化",
     "examDomain": "デプロイ・プロビジョニングと自動化",
     "version": "SOA-C03 オリジナル問題 2026-11",
     "similarityGroup": "cdk-assertions-template-has-resource-properties-test",
     "title": "Die Konfiguration der synthetisierten Vorlage vor der Bereitstellung testen",
-    "prompt": "Es soll in CI sichergestellt werden, dass die Verschlüsselungskonfiguration eines mit CDK erstellten S3-Buckets auch nach einer Bibliotheksaktualisierung in der synthetisierten Vorlage enthalten ist. Was sollte verwendet werden, um die Standardkonfiguration zu prüfen, ohne reale Ressourcen in AWS zu erstellen?",
+    "prompt": "Ein AWS-CDK-Stack enthält einen S3-Bucket. In der CI soll ein Test fehlschlagen, wenn die Deklaration für die angegebene Verschlüsselungsmethode im synthetisierten Template fehlt. Änderungen an anderen Eigenschaften sollen jedoch zulässig sein. Welche Prüfung führen Sie für das mit Template.fromStack abgerufene Template durch?",
     "choices": [
       {
         "id": "A",
-        "text": "Den Bucket als verschlüsselt betrachten, sobald die Bereitstellung erfolgreich ist.",
-        "explanation": "Damit wird nicht unabhängig geprüft, ob die erforderliche Eigenschaft vorhanden ist."
+        "text": "Mit resourceCountIs prüfen, ob die Anzahl der Buckets 1 beträgt.",
+        "explanation": "Solange sich die Anzahl nicht ändert, besteht die Prüfung auch dann, wenn die Verschlüsselungsdeklaration entfernt wurde."
       },
       {
         "id": "B",
-        "text": "Encrypted an den Namen des Stacks anhängen.",
-        "explanation": "Der Name garantiert nicht die Verschlüsselung der synthetisierten Ressource."
+        "text": "Mit findResources die Buckets auflisten und die logische ID prüfen.",
+        "explanation": "Bleibt die logische ID gleich, erkennt der Vergleich keine Änderung der Verschlüsselungsmethode."
       },
       {
         "id": "C",
-        "text": "Template.fromStack und hasResourceProperties verwenden, um die Verschlüsselungskonfiguration des Ziel-Buckets zu prüfen.",
-        "explanation": "Damit lässt sich vor der Bereitstellung prüfen, ob das synthetisierte Ergebnis die erforderliche Konfiguration enthält."
+        "text": "Mit hasResourceProperties die für die Verschlüsselung erforderlichen Eigenschaften abgleichen.",
+        "explanation": "Nur die erforderlichen Eigenschaften werden per Teilübereinstimmung geprüft, sodass Änderungen an anderen Eigenschaften zulässig bleiben."
       },
       {
         "id": "D",
-        "text": "Nur die Ausgaben des Produktions-Stacks mit denen des vorherigen Durchlaufs vergleichen.",
-        "explanation": "Damit wird die aktuelle, noch nicht bereitgestellte Vorlage nicht geprüft."
+        "text": "Mit einem Snapshot das gesamte Template mit einer genehmigten Version vergleichen.",
+        "explanation": "Eine Änderung der Verschlüsselungsmethode wird erkannt, aber auch Änderungen an irrelevanten Eigenschaften erzeugen eine Abweichung."
       }
     ],
     "correct": [
@@ -10798,7 +10798,7 @@
       "label": "AWS公式ドキュメント"
     },
     "learning": {
-      "reason": "Mit CDK-Assertions kann eine synthetisierte CloudFormation-Vorlage getestet werden.",
+      "reason": "Die Prüfung sollte auf bestimmte Eigenschaften beschränkt werden. Durch Übergabe des Ressourcentyps und der erforderlichen Verschlüsselungseinstellungen an hasResourceProperties lässt sich das synthetisierte Template ohne Deployment prüfen.",
       "concept": "Während des Tests können deklarierte Eigenschaften verglichen werden, ohne Werte aus einer Live-Umgebung abzurufen."
     },
     "categoryLabel": "Bereitstellung, Provisionierung und Automatisierung",
